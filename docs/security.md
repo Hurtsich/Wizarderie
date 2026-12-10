@@ -76,7 +76,7 @@ The command, built by `wzdr-sandbox` from a specification:
 | Part | What it gives |
 |---|---|
 | `--unshare-all` | namespaces of its own: mounts, processes, users, IPC, host name, and the network unless `--share-net` follows |
-| `--die-with-parent`, the process namespace | the whole tree of a run dies with the process that started it — nothing an agent launched outlives its run |
+| `--die-with-parent`, the process namespace | the whole tree of a run dies with what started it — nothing an agent launched outlives its run. « What started it » is a thread: a sandbox whose spawning thread ends is killed, the process still alive (measured) |
 | `--new-session` | no terminal to push keystrokes into |
 | `--clearenv`, `--setenv` | the environment is the specification's, plus `PWD`, which bubblewrap sets to the working directory |
 | `--tmpfs /home/agent` | the empty home |
@@ -90,9 +90,11 @@ Three rules of the builder are worth knowing when a mount is added:
   read-write folder inside a read-only one works (the worktree inside the repository). A mount that would
   cover one applied before it is refused, with the two paths: the same place twice, a parent listed after
   its child, a read-only folder inside a read-write one, anything over `/proc`, `/dev`, `/tmp` or the home.
-- **One view of a file.** A read-only mount whose host path already shows at that same path in the sandbox
-  becomes a link to it instead of a second mount. That is how `/bin` is the link to `/usr/bin` it is on
-  most hosts — and why a masked file cannot be read around through a second view of its folder.
+- **One view of a file, where it can be.** A read-only mount whose host path already shows at that same
+  path in the sandbox becomes a link to it instead of a second mount. That is how `/bin` is the link to
+  `/usr/bin` it is on most hosts. It is not a guarantee: a mask covers a path, not a file, and a folder
+  mounted at a second place that is not such a link — read-write, or listed before the first — shows its
+  files unmasked there.
 - **Paths are checked first.** A relative path, a path with `..`, a host path that does not exist: refused
   before anything starts.
 

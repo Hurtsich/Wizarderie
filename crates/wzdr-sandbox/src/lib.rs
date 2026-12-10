@@ -18,6 +18,12 @@
 //! - **A path already visible is linked, not bound twice.** A read-only mount whose host path
 //!   already shows at that very path in the sandbox is rendered as a link to it. That is how the
 //!   `/bin` of a merged `/usr` comes out as the link it is on the host.
+//! - **The parent that must not die is a thread.** Bubblewrap is started with `--die-with-parent`,
+//!   and the kernel takes for the parent the *thread* that spawned it. Measured: a sandbox started
+//!   from a thread that then ended was killed at once, the process still alive. Spawn the wrapped
+//!   command from a thread that lives as long as the run — not from a pool thread that may idle out.
+//! - **A mask covers a path, not a file.** A folder shown at a second place that is not a link to
+//!   the first (a read-write mount, or one listed before the first) shows its files unmasked there.
 //! - **Write [`Wrapped::files`] before spawning, on Linux too.** A masked file is an empty file of
 //!   `scratch` bound over it — binding `/dev/null` there gives a file that cannot be opened, not an
 //!   empty one. Keep `scratch` out of what the sandbox can write.
