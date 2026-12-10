@@ -319,6 +319,39 @@ fn t9_a_comment_is_read_from_stdin_and_has_a_length() {
 }
 
 #[test]
+fn init_takes_the_folder_and_its_branch() {
+    let rig = Rig::new();
+    // No `main`: `master`, whatever the checkout is on.
+    support::git(&rig.repo, &["branch", "-m", "master"]);
+    support::git(&rig.repo, &["switch", "-qc", "topic"]);
+    std::fs::create_dir(rig.repo.join("sub")).unwrap();
+    let mut command = rig.command(&["--json", "init", "--name", "My App", "--verify", "true"]);
+    command.current_dir(rig.repo.join("sub"));
+    let made = support::Ran::from(command.output().unwrap()).json();
+    assert_eq!(made["slug"], "my-app");
+    assert_eq!(made["name"], "My App");
+    assert_eq!(made["repo"], rig.repo.to_str().unwrap());
+    assert_eq!(made["main_branch"], "master");
+    assert_eq!(made["verify_cmd"], "true");
+    // Outside any repository.
+    let mut outside = rig.command(&["init"]);
+    outside.current_dir("/");
+    assert_eq!(support::Ran::from(outside.output().unwrap()).code, 1);
+}
+
+#[test]
+fn what_is_not_there_yet_is_said() {
+    let rig = Rig::with_project();
+    let id = card(&rig, "one").to_string();
+    let deliver = rig.run(&["deliver", &id, "a.txt", "--element", "docs/note"]);
+    assert_eq!((deliver.code, deliver.out.as_str()), (1, ""));
+    assert!(deliver.err.contains("not built"), "{}", deliver.err);
+    let login = rig.run(&["harness", "login", "fake"]);
+    assert_eq!(login.code, 1);
+    assert!(login.err.contains("this harness has no login"), "{}", login.err);
+}
+
+#[test]
 fn t13_doctor_names_the_backend_and_its_exit_says_whether_it_runs() {
     // No server is needed.
     let rig = Rig::bare();

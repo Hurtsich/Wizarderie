@@ -14,7 +14,13 @@ use crate::client::{CliError, Out};
 use crate::cmd::{Command, Context};
 
 #[derive(Parser)]
-#[command(name = "wzdr", version, about, long_about = None, disable_help_subcommand = true)]
+#[command(
+    name = "wzdr",
+    version,
+    about = "A board of cards worked by headless agents: the server and its command line",
+    long_about = None,
+    disable_help_subcommand = true
+)]
 struct Cli {
     /// Print the API's JSON, one document and nothing else
     #[arg(long, global = true)]

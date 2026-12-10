@@ -317,8 +317,9 @@ fn detach(home: &Path, port: Option<u16>) -> Result<(), CliError> {
         if let Some(info) = server_info().filter(|info| info.pid == child.id())
             && healthy(info.port)
         {
+            // News, not a body: stdout stays what `--json` promises.
             let _ = writeln!(
-                std::io::stdout(),
+                std::io::stderr(),
                 "The server answers on http://127.0.0.1:{} (pid {}).",
                 info.port,
                 info.pid
@@ -406,7 +407,7 @@ pub fn stop() -> Result<(), CliError> {
         }
         std::thread::sleep(POLL);
     }
-    let _ = writeln!(std::io::stdout(), "The server (pid {}) is stopped.", info.pid);
+    let _ = writeln!(std::io::stderr(), "The server (pid {}) is stopped.", info.pid);
     Ok(())
 }
 

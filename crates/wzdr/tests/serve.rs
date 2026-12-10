@@ -54,7 +54,9 @@ fn t1_a_busy_port_names_the_server_of_the_file() {
 #[test]
 fn t2_detach_returns_once_healthy_and_a_second_serve_is_refused() {
     let rig = Rig::bare();
-    let said = rig.run(&["serve", "--port", "0", "--detach"]).ok();
+    let started = rig.run(&["--json", "serve", "--port", "0", "--detach"]);
+    assert_eq!((started.code, started.out.as_str()), (0, ""), "{}", started.err);
+    let said = started.err;
     let info = rig.server_json().unwrap();
     let pid = info["pid"].to_string();
     assert!(said.contains(&format!("pid {pid}")), "{said}");
@@ -77,7 +79,8 @@ fn t2_detach_returns_once_healthy_and_a_second_serve_is_refused() {
     }
     assert_eq!(rig.server_json().unwrap(), info);
 
-    rig.run(&["stop"]).ok();
+    let stopped = rig.run(&["--json", "stop"]);
+    assert_eq!((stopped.code, stopped.out.as_str()), (0, ""), "{}", stopped.err);
     assert!(!rig.home.join("server.json").exists());
 }
 
