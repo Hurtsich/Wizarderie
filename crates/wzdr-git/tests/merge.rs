@@ -1,0 +1,406 @@
+//! The steps of a merge: rebase, import, fast-forward, clean-up.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use wzdr_git::{Detached, FfOutcome, GitError, RebaseOutcome, Repo, Workspace};
+
+struct Fixture {
+    _tmp: Option<tempfile::TempDir>,
+    dir: PathBuf,
+    root: PathBuf,
+}
+
+impl Fixture {
+    /// A repository on `main` with one commit.
+    fn new() -> Fixture {
+        let tmp = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let dir = tmp.path().canonicalize().unwrap();
+        let root = dir.join("repo");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(dir.join("home")).unwrap();
+        let fixture = Fixture { _tmp: Some(tmp), dir, root };
+        fixture.git(&fixture.root, &["init", "-q", "-b", "main"]);
+        for (key, value) in [
+            ("user.name", "user"),
+            ("user.email", "user@wzdr.invalid"),
+            ("commit.gpgsign", "false"),
+        ] {
+            fixture.git(&fixture.root, &["config", key, value]);
+        }
+        fixture.commit(&fixture.root, "a.txt", "one\n");
+        fixture
+    }
+
+    fn command(&self, dir: &Path) -> Command {
+        let mut command = Command::new("git");
+        for (name, _) in std::env::vars_os() {
+            if name.as_encoded_bytes().starts_with(b"GIT_") {
+                command.env_remove(name);
+            }
+        }
+        command.env("HOME", self.dir.join("home")).env("LC_ALL", "C").current_dir(dir);
+        command
+    }
+
+    fn try_git(&self, dir: &Path, args: &[&str]) -> Output {
+        self.command(dir).args(args).output().unwrap()
+    }
+
+    fn git(&self, dir: &Path, args: &[&str]) -> String {
+        let out = self.try_git(dir, args);
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap().trim_end().to_owned()
+    }
+
+    fn commit(&self, dir: &Path, file: &str, content: &str) -> String {
+        fs::write(dir.join(file), content).unwrap();
+        self.git(dir, &["add", "-f", file]);
+        self.git(dir, &["commit", "-q", "-m", file]);
+        self.git(dir, &["rev-parse", "HEAD"])
+    }
+
+    /// A commit made the way a sandboxed agent makes it: its objects land in the card's store.
+    fn agent_commit(&self, repo: &Repo, ws: &Workspace, file: &str, content: &str) -> String {
+        fs::write(ws.path.join(file), content).unwrap();
+        let env = repo.work_mounts(ws, "worker").env;
+        for args in [&["add", "-f", file][..], &["commit", "-q", "-m", file]] {
+            let out = self.command(&ws.path).envs(env.clone()).args(args).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        }
+        self.git(&ws.path, &["rev-parse", "HEAD"])
+    }
+
+    /// An opened repository with card 7 prepared.
+    fn card(&self) -> (Repo, Workspace) {
+        let repo = Repo::open(&self.root, "main").unwrap();
+        repo.ensure_excluded().unwrap();
+        let ws = repo.workspace(7, &self.dir.join("home/objects"));
+        repo.prepare(&ws).unwrap();
+        (repo, ws)
+    }
+
+    fn merge_tree(&self, repo: &Repo, sha: &str) -> Detached {
+        repo.detach(&self.dir.join("home/merge/card-7"), sha).unwrap()
+    }
+
+    /// Runs `check` with the alternates file moved out of the way.
+    fn without_stores<T>(&self, check: impl FnOnce() -> T) -> T {
+        let line = self.root.join(".git/objects/info/alternates");
+        let aside = self.dir.join("alternates.aside");
+        fs::rename(&line, &aside).unwrap();
+        let result = check();
+        fs::rename(&aside, &line).unwrap();
+        result
+    }
+
+    fn reads(&self, tip: &str) -> bool {
+        self.try_git(&self.root, &["rev-list", "--objects", tip]).status.success()
+    }
+}
+
+fn rebased(repo: &Repo, tree: &Detached) -> String {
+    match repo.rebase(tree).unwrap() {
+        RebaseOutcome::Rebased { tip } => tip,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Every file and link under `dir`, with its size.
+fn files(dir: &Path) -> Vec<(PathBuf, u64)> {
+    let mut found = Vec::new();
+    let mut left = vec![dir.to_owned()];
+    while let Some(next) = left.pop() {
+        for entry in fs::read_dir(&next).unwrap() {
+            let path = entry.unwrap().path();
+            let meta = path.symlink_metadata().unwrap();
+            if meta.is_dir() {
+                left.push(path);
+            } else {
+                found.push((path, meta.len()));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn t07_rebase_gives_a_new_tip_or_names_the_conflict() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    let tip = f.agent_commit(&repo, &ws, "a.txt", "agent\n");
+    f.commit(&f.root, "other.txt", "main\n");
+
+    let tree = f.merge_tree(&repo, &tip);
+    assert_eq!(tree.sha, tip);
+    let new = rebased(&repo, &tree);
+    assert_ne!(new, tip);
+    assert_eq!(f.git(&f.root, &["rev-parse", &format!("{new}^")]), repo.main_sha().unwrap());
+    // The branch is the author's: the rebase happened beside it.
+    assert_eq!(repo.tip(7).unwrap(), Some(tip.clone()));
+
+    f.commit(&f.root, "a.txt", "main\n");
+    let tree = f.merge_tree(&repo, &tip);
+    assert_eq!(
+        repo.rebase(&tree).unwrap(),
+        RebaseOutcome::Conflict { files: vec!["a.txt".into()] }
+    );
+    assert_eq!(f.git(&tree.path, &["status", "--porcelain"]), "");
+    assert!(!tree.admin.join("rebase-merge").exists());
+    assert_eq!(f.git(&tree.path, &["rev-parse", "HEAD"]), tip);
+}
+
+#[test]
+fn t08_an_imported_tip_is_complete_without_the_store() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    let tip = f.agent_commit(&repo, &ws, "work.txt", "done\n");
+    f.commit(&f.root, "other.txt", "main\n");
+    let main = repo.main_sha().unwrap();
+    let new = rebased(&repo, &f.merge_tree(&repo, &tip));
+    assert!(!f.without_stores(|| f.reads(&new)), "the premise: some objects are in the store only");
+
+    repo.import(&new).unwrap();
+    repo.import(&new).unwrap();
+    assert_eq!(repo.fast_forward(&new, &main).unwrap(), FfOutcome::Advanced { sha: new.clone() });
+
+    assert!(f.without_stores(|| f.reads(&new)));
+    assert_eq!(repo.main_sha().unwrap(), new);
+    assert_eq!(fs::read_to_string(f.root.join("work.txt")).unwrap(), "done\n");
+    let left = fs::read_dir(f.root.join(".git")).unwrap();
+    assert!(left.map(|e| e.unwrap().file_name()).all(|n| !n.to_string_lossy().starts_with("wzdr")));
+}
+
+#[test]
+fn t09_fast_forward_refuses_a_moved_or_dirty_main() {
+    let f = Fixture::new();
+    fs::write(f.root.join(".git/info/exclude"), "secret.env\n").unwrap();
+    let stale = Repo::open(&f.root, "main").unwrap().main_sha().unwrap();
+    f.commit(&f.root, "b.txt", "two\n");
+    let (repo, ws) = f.card();
+    let main = repo.main_sha().unwrap();
+    f.agent_commit(&repo, &ws, "a.txt", "agent\n");
+    f.agent_commit(&repo, &ws, "new.txt", "agent\n");
+    let tip = f.agent_commit(&repo, &ws, "secret.env", "agent\n");
+    repo.import(&tip).unwrap();
+
+    assert_eq!(repo.fast_forward(&tip, &stale).unwrap(), FfOutcome::MainMoved);
+    assert_eq!(repo.main_sha().unwrap(), main);
+
+    // A modified file, an untracked one and an ignored one that the card would overwrite.
+    for (file, content) in [("a.txt", "mine\n"), ("new.txt", "mine\n"), ("secret.env", "mine\n")] {
+        let path = f.root.join(file);
+        let before = fs::read_to_string(&path).ok();
+        fs::write(&path, content).unwrap();
+        let outcome = repo.fast_forward(&tip, &main).unwrap();
+        assert_eq!(outcome, FfOutcome::MainDirty { files: vec![file.into()] });
+        assert_eq!(repo.main_sha().unwrap(), main);
+        assert_eq!(fs::read_to_string(&path).unwrap(), content);
+        match before {
+            Some(old) => fs::write(&path, old).unwrap(),
+            None => fs::remove_file(&path).unwrap(),
+        }
+    }
+
+    // A change to a file the card leaves alone does not hold the merge.
+    fs::write(f.root.join("b.txt"), "mine\n").unwrap();
+    assert!(matches!(repo.fast_forward(&tip, &main).unwrap(), FfOutcome::Advanced { .. }));
+    assert_eq!(fs::read_to_string(f.root.join("b.txt")).unwrap(), "mine\n");
+}
+
+#[test]
+fn t10_fast_forward_moves_a_main_branch_that_is_not_checked_out() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    let main = repo.main_sha().unwrap();
+    let tip = f.agent_commit(&repo, &ws, "a.txt", "agent\n");
+    repo.import(&tip).unwrap();
+    f.git(&f.root, &["switch", "-q", "-c", "other"]);
+    fs::write(f.root.join("a.txt"), "mine\n").unwrap();
+
+    assert_eq!(repo.fast_forward(&tip, &main).unwrap(), FfOutcome::Advanced { sha: tip.clone() });
+    assert_eq!(repo.main_sha().unwrap(), tip);
+    assert_eq!(fs::read_to_string(f.root.join("a.txt")).unwrap(), "mine\n");
+    assert_eq!(f.git(&f.root, &["rev-parse", "HEAD"]), main);
+
+    // A commit that does not descend from the branch is not a fast-forward.
+    assert_eq!(repo.fast_forward(&main, &tip).unwrap(), FfOutcome::MainMoved);
+    assert_eq!(repo.main_sha().unwrap(), tip);
+}
+
+#[test]
+fn t11_cleanup_after_a_host_gc_leaves_a_sound_repository() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    let tip = f.agent_commit(&repo, &ws, "work.txt", "done\n");
+    f.git(&f.root, &["gc", "-q"]);
+    assert!(f.root.join(".git/objects/info/commit-graph").is_file(), "the premise");
+    // `main` moves: the rebase replaces the commit the graph names, which stays in the store only.
+    f.commit(&f.root, "other.txt", "main\n");
+    let main = repo.main_sha().unwrap();
+    let tree = f.merge_tree(&repo, &tip);
+    let new = rebased(&repo, &tree);
+    repo.import(&new).unwrap();
+    assert!(matches!(repo.fast_forward(&new, &main).unwrap(), FfOutcome::Advanced { .. }));
+    repo.discard(&tree.path).unwrap();
+
+    repo.cleanup(&ws, true).unwrap();
+    f.git(&f.root, &["fsck", "--connectivity-only"]);
+    assert_eq!(repo.tip(7).unwrap(), None);
+    assert!(!ws.path.exists() && !ws.admin.exists() && !ws.objects.exists());
+    assert!(!f.root.join(".git/objects/info/alternates").exists());
+    assert!(!f.root.join(".git/logs/refs/heads/card/7").exists());
+    assert_eq!(f.git(&f.root, &["worktree", "list"]).lines().count(), 1);
+    repo.cleanup(&ws, true).unwrap();
+}
+
+#[test]
+fn t12_a_kept_branch_outlives_the_store() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    f.agent_commit(&repo, &ws, "work.txt", "first\n");
+    // The reflog then names a commit that nothing else holds.
+    fs::write(ws.path.join("work.txt"), "second\n").unwrap();
+    let env = repo.work_mounts(&ws, "worker").env;
+    let out = f
+        .command(&ws.path)
+        .envs(env)
+        .args(["commit", "-q", "-a", "--amend", "-m", "work"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let tip = repo.tip(7).unwrap().unwrap();
+
+    repo.cleanup(&ws, false).unwrap();
+    assert!(!ws.path.exists() && !ws.objects.exists());
+    assert_eq!(repo.tip(7).unwrap(), Some(tip.clone()));
+    assert!(f.reads(&tip));
+    f.git(&f.root, &["fsck", "--connectivity-only"]);
+    f.git(&f.root, &["gc", "-q"]);
+    repo.cleanup(&ws, false).unwrap();
+}
+
+#[test]
+fn t15_import_refuses_a_damaged_object_and_leaves_the_store() {
+    type Damage = fn(&Path, &Path);
+    let damages: [(&str, Damage); 3] = [
+        ("truncated", |object, _| {
+            let bytes = fs::read(object).unwrap();
+            fs::write(object, &bytes[..bytes.len() / 2]).unwrap();
+        }),
+        // Well formed, but not the content its name promises: only hashing it again sees it.
+        ("replaced", |object, other| {
+            fs::copy(other, object).unwrap();
+        }),
+        ("removed", |object, _| fs::remove_file(object).unwrap()),
+    ];
+    for (name, damage) in damages {
+        let f = Fixture::new();
+        let (repo, ws) = f.card();
+        let tip = f.agent_commit(&repo, &ws, "work.txt", &"line of work\n".repeat(50));
+        let object = |rev: &str| {
+            let id = f.git(&ws.path, &["rev-parse", rev]);
+            ws.objects.join(&id[..2]).join(&id[2..])
+        };
+        // The other content is one the pack does not hold: `a.txt` as the main branch has it.
+        let id = f.git(&ws.path, &["rev-parse", "HEAD:a.txt"]);
+        let other = f.root.join(".git/objects").join(&id[..2]).join(&id[2..]);
+        let blob = object("HEAD:work.txt");
+        fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
+        damage(&blob, &other);
+        let before = files(&f.root.join(".git/objects"));
+
+        let error = repo.import(&tip).expect_err(name);
+        assert!(matches!(error, GitError::Corrupt(_)), "{name}: {error}");
+        assert_eq!(files(&f.root.join(".git/objects")), before, "{name}");
+        let left = fs::read_dir(f.root.join(".git")).unwrap();
+        assert!(
+            left.map(|e| e.unwrap().file_name()).all(|n| !n.to_string_lossy().starts_with("wzdr")),
+            "{name}"
+        );
+        // A kept branch is not worth less than the store: nothing is removed.
+        assert!(matches!(repo.cleanup(&ws, false), Err(GitError::Corrupt(_))), "{name}");
+        assert!(ws.objects.is_dir() && ws.path.is_dir(), "{name}");
+    }
+}
+
+#[test]
+fn an_import_reads_the_users_own_alternate() {
+    let f = Fixture::new();
+    let shared = f.dir.join("shared");
+    f.git(&f.dir, &["clone", "-q", "--shared", f.root.to_str().unwrap(), shared.to_str().unwrap()]);
+    let borrower = Fixture { _tmp: None, dir: f.dir.clone(), root: shared };
+    for (key, value) in [("user.name", "user"), ("user.email", "user@wzdr.invalid")] {
+        borrower.git(&borrower.root, &["config", key, value]);
+    }
+    // The main branch's objects are in the repository this one borrows from.
+    let (repo, ws) = borrower.card();
+    let tip = borrower.agent_commit(&repo, &ws, "work.txt", "done\n");
+
+    repo.import(&tip).unwrap();
+    repo.cleanup(&ws, false).unwrap();
+    borrower.git(&borrower.root, &["fsck", "--connectivity-only"]);
+}
+
+#[test]
+fn an_import_does_not_lean_on_another_cards_store() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    f.agent_commit(&repo, &ws, "work.txt", "done\n");
+    // Moved by hand, without an import: `main` now needs the store of card 7.
+    f.git(&f.root, &["merge", "-q", "--ff-only", "card/7"]);
+    let next = repo.workspace(8, &f.dir.join("home/objects"));
+    repo.prepare(&next).unwrap();
+    let tip = f.agent_commit(&repo, &next, "more.txt", "done\n");
+
+    let error = repo.import(&tip).unwrap_err();
+    assert!(matches!(error, GitError::Corrupt(_)), "{error}");
+}
+
+#[test]
+fn the_engine_runs_no_hook() {
+    let f = Fixture::new();
+    let marker = f.dir.join("marker");
+    for hook in
+        ["post-checkout", "post-merge", "pre-rebase", "post-rewrite", "reference-transaction"]
+    {
+        let script = f.root.join(".git/hooks").join(hook);
+        fs::write(&script, format!("#!/bin/sh\necho {hook} >> '{}'\n", marker.display())).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    f.git(&f.root, &["switch", "-q", "main"]);
+    assert!(marker.exists(), "the premise: a plain git runs them");
+    let (repo, ws) = f.card();
+    let tip = f.agent_commit(&repo, &ws, "work.txt", "done\n");
+    f.commit(&f.root, "other.txt", "main\n");
+    let main = repo.main_sha().unwrap();
+    fs::remove_file(&marker).unwrap();
+
+    repo.prepare(&ws).unwrap();
+    let new = rebased(&repo, &f.merge_tree(&repo, &tip));
+    repo.import(&new).unwrap();
+    repo.fast_forward(&new, &main).unwrap();
+    repo.cleanup(&ws, true).unwrap();
+    assert_eq!(fs::read_to_string(&marker).unwrap_or_default(), "");
+}
+
+#[test]
+fn a_rebase_needs_no_identity_of_the_user() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    let tip = f.agent_commit(&repo, &ws, "work.txt", "done\n");
+    f.commit(&f.root, "other.txt", "main\n");
+    let committer = |tip: &str| f.git(&f.root, &["log", "-1", "--format=%cn <%ce>", tip]);
+
+    let new = rebased(&repo, &f.merge_tree(&repo, &tip));
+    assert_eq!(committer(&new), "user <user@wzdr.invalid>");
+
+    f.git(&f.root, &["config", "user.name", ""]);
+    f.git(&f.root, &["config", "user.email", ""]);
+    let new = rebased(&repo, &f.merge_tree(&repo, &tip));
+    assert_eq!(committer(&new), "wzdr-merge <merge@wzdr.invalid>");
+}
