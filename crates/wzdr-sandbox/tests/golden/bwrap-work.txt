@@ -52,7 +52,7 @@ WZDR_CARD
 <root>/repo/.git/logs/refs/heads/card
 <root>/repo/.git/logs/refs/heads/card
 --ro-bind
-/dev/null
+<root>/scratch/empty
 <root>/repo/.env
 --chdir
 <root>/repo/.worktrees/card-7

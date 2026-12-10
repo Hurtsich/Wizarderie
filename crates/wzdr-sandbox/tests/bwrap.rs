@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use wzdr_sandbox::{
-    Access, Backend, Mount, SandboxError, SandboxSpec, backend_name, detect, self_test, wrap,
+    Access, Backend, Mount, SandboxError, SandboxSpec, Wrapped, backend_name, detect, self_test,
+    wrap,
 };
 
 /// What stands for the temporary root in the golden file.
@@ -100,7 +101,9 @@ fn work_args(spec: &SandboxSpec, root: &Path) -> Result<Vec<String>, SandboxErro
         &root.join("scratch"),
     )?;
     assert_eq!(wrapped.program, Path::new("/usr/bin/bwrap"));
-    assert!(wrapped.files.is_empty(), "bubblewrap needs no file: {:?}", wrapped.files);
+    // the one file bubblewrap needs: the empty file of the masks, when there is a mask
+    let empty = (root.join("scratch/empty"), String::new());
+    assert_eq!(wrapped.files, if spec.masks.is_empty() { vec![] } else { vec![empty] });
     Ok(wrapped.args)
 }
 
@@ -123,6 +126,25 @@ fn t1_golden_bubblewrap_arguments() {
     let golden = include_str!("golden/bwrap-work.txt");
     let want: Vec<&str> = golden.lines().collect();
     assert_eq!(got, want, "one argument a line, got:\n{}", got.join("\n"));
+}
+
+#[test]
+fn a_masked_file_is_the_empty_file_of_the_scratch_folder() {
+    let (_dir, root) = temp_root();
+    let mut spec = work_spec(&root);
+    let empty = root.join("scratch/empty").to_str().unwrap().to_owned();
+    assert!(work_args(&spec, &root).unwrap().contains(&empty));
+
+    // no mask: no file to write, and nothing of the scratch folder in the command
+    spec.masks.clear();
+    assert!(!work_args(&spec, &root).unwrap().contains(&empty));
+
+    // the folder of that file is checked like every other path
+    let relative = wrap(&bwrap(), &work_spec(&root), Path::new("true"), &[], Path::new("scratch"));
+    match relative {
+        Err(SandboxError::Spec(sentence)) => assert!(sentence.contains("must be absolute")),
+        other => panic!("expected a refusal of the specification, got {other:?}"),
+    }
 }
 
 #[test]
@@ -452,9 +474,20 @@ mod live {
         }
     }
 
-    fn run(backend: &Backend, spec: &SandboxSpec, program: &str, args: &[&str]) -> String {
+    /// Wraps, and writes the files the command needs — in a folder the sandbox does not see.
+    fn ready(backend: &Backend, spec: &SandboxSpec, program: &str, args: &[&str]) -> Wrapped {
         let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
-        let wrapped = wrap(backend, spec, Path::new(program), &args, &spec.tmp).unwrap();
+        let scratch = spec.tmp.with_file_name("scratch");
+        let wrapped = wrap(backend, spec, Path::new(program), &args, &scratch).unwrap();
+        for (path, content) in &wrapped.files {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        wrapped
+    }
+
+    fn run(backend: &Backend, spec: &SandboxSpec, program: &str, args: &[&str]) -> String {
+        let wrapped = ready(backend, spec, program, args);
         let output = Command::new(&wrapped.program)
             .args(&wrapped.args)
             .stdin(Stdio::null())
@@ -494,7 +527,9 @@ mod live {
             (echo x > "$2/new") 2>/dev/null && echo read-only:written || echo read-only:refused
             (echo x > "$3/new") 2>/dev/null && echo read-write:written || echo read-write:refused
             (echo x > /tmp/new) 2>/dev/null && echo tmp:written || echo tmp:refused
-            echo @mask; cat "$2/.env"
+            echo @mask
+            if content=$(cat "$2/.env" 2>/dev/null); then echo "read:[$content]"; else echo unreadable; fi
+            (echo x > "$2/.env") 2>/dev/null && echo mask:written || echo mask:refused
             echo @pids; for p in /proc/[0-9]*; do echo "${p#/proc/}"; done
             echo @resolver; cat /etc/resolv.conf > /dev/null 2>&1 && echo readable || echo unreadable
         "#;
@@ -549,7 +584,7 @@ mod live {
         assert_eq!(std::fs::read_to_string(root.join("tmp/new")).unwrap(), "x\n");
 
         assert_eq!(std::fs::read_to_string(seen.join(".env")).unwrap(), "KEY=value\n");
-        assert_eq!(section("mask"), [""; 0], "a masked file reads empty");
+        assert_eq!(section("mask"), ["read:[]", "mask:refused"], "a masked file reads empty");
 
         // Its own processes only: a namespace that starts at 1, and far fewer than the host's.
         let pids: Vec<u32> = section("pids").iter().map(|pid| pid.parse().unwrap()).collect();
@@ -579,8 +614,7 @@ mod live {
         let Some(backend) = sandbox() else { return };
         let (_dir, root) = temp_root();
         let spec = live_spec(&root);
-        let inner = ["-c".to_owned(), "sleep 30 & echo started; wait".to_owned()];
-        let wrapped = wrap(&backend, &spec, Path::new("sh"), &inner, &spec.tmp).unwrap();
+        let wrapped = ready(&backend, &spec, "sh", &["-c", "sleep 30 & echo started; wait"]);
 
         // The sandbox's parent is a shell that starts it and waits — killing the test itself
         // would prove nothing. Every process of the tree holds the pipe: its end is their death.

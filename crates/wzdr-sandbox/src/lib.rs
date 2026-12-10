@@ -18,6 +18,9 @@
 //! - **A path already visible is linked, not bound twice.** A read-only mount whose host path
 //!   already shows at that very path in the sandbox is rendered as a link to it. That is how the
 //!   `/bin` of a merged `/usr` comes out as the link it is on the host.
+//! - **Write [`Wrapped::files`] before spawning, on Linux too.** A masked file is an empty file of
+//!   `scratch` bound over it — binding `/dev/null` there gives a file that cannot be opened, not an
+//!   empty one. Keep `scratch` out of what the sandbox can write.
 //! - **Bubblewrap sets `PWD`** to the working directory, after the environment was cleared: the
 //!   program sees the specification's variables and that one.
 
@@ -49,7 +52,8 @@ pub struct Mount {
 pub struct SandboxSpec {
     /// Applied read-only first, then read-write; [`system_mounts`] first among them.
     pub mounts: Vec<Mount>,
-    /// Files shown empty.
+    /// Files shown empty. Each must exist where it is mounted: nothing can be created in a
+    /// read-only mount to hold the empty file.
     pub masks: Vec<PathBuf>,
     /// Host folder mounted as `/tmp`.
     pub tmp: PathBuf,
@@ -83,7 +87,7 @@ pub enum Backend {
 pub struct Wrapped {
     pub program: PathBuf,
     pub args: Vec<String>,
-    /// Files to write before spawning (the seatbelt profile).
+    /// Files to write before spawning: the seatbelt profile, the empty file of bubblewrap's masks.
     pub files: Vec<(PathBuf, String)>,
 }
 
@@ -140,20 +144,20 @@ pub fn wrap(
     args: &[String],
     scratch: &Path,
 ) -> Result<Wrapped, SandboxError> {
-    match backend {
-        Backend::Unavailable { detail } => Err(SandboxError::Unavailable(detail.clone())),
-        Backend::Bubblewrap { program: bwrap, .. } => {
-            let checked = check(spec)?;
-            Ok(Wrapped {
-                program: bwrap.clone(),
-                args: bwrap::args(spec, &checked, text(program)?, args)?,
-                files: Vec::new(),
-            })
+    let (sandbox, bubblewrap) = match backend {
+        Backend::Unavailable { detail } => {
+            return Err(SandboxError::Unavailable(detail.clone()));
         }
-        Backend::Seatbelt { program: sandbox_exec } => {
-            let checked = check(spec)?;
-            seatbelt::wrap(sandbox_exec, spec, &checked, text(program)?, args, scratch)
-        }
+        Backend::Bubblewrap { program, .. } => (program, true),
+        Backend::Seatbelt { program } => (program, false),
+    };
+    let checked = check(spec)?;
+    plain(scratch, "the folder of the sandbox's files")?;
+    let program = text(program)?;
+    if bubblewrap {
+        bwrap::wrap(sandbox, spec, &checked, program, args, scratch)
+    } else {
+        seatbelt::wrap(sandbox, spec, &checked, program, args, scratch)
     }
 }
 

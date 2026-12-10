@@ -41,7 +41,7 @@ const PREAMBLE: &str = r#"(version 1)
 
 /// The folders of macOS a program needs to run, resolved.
 const SYSTEM_DIRS: [&str; 7] =
-    ["/usr", "/bin", "/sbin", "/System", "/Library", "/private/etc", "/private/var/db"];
+    ["/usr", "/bin", "/sbin", "/System", "/Library", "/private/etc", "/private/var/db/timezone"];
 
 pub(crate) fn detect() -> Backend {
     match find_in_path(PROGRAM) {
@@ -86,12 +86,6 @@ pub(crate) fn wrap(
     program_args: &[String],
     scratch: &Path,
 ) -> Result<crate::Wrapped, SandboxError> {
-    if !scratch.is_absolute() {
-        return Err(spec_error(format!(
-            "the folder of the profile must be absolute: {}",
-            scratch.display()
-        )));
-    }
     let file = scratch.join(PROFILE);
 
     // sandbox-exec starts the program where it is and with the environment it has: a shell moves

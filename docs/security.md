@@ -15,7 +15,7 @@ nothing is renamed, except the temporary folder, the home, and the two programs 
 | `/usr`, `/etc`, and `/bin` `/sbin` `/lib` `/lib64` as the host has them | read | the system, so that programs run |
 | `/proc`, `/dev` | fresh | the sandbox's own processes and devices, not the host's |
 | the home folder | **absent** | an empty folder at `/home/agent`, which is `HOME`; it lives in memory and is gone with the run |
-| the repository | read | each `.env*` file at its root reads empty |
+| the repository | read | each `.env*` file at its root reads empty (on macOS: cannot be read) |
 | the card's worktree | read-write for a work run | a review run gets a worktree of its own, thrown away after it, and cannot write the author's |
 | the card's object store, its branch and its worktree's entry in `.git` | read-write for a work run | what a commit on the card's branch needs, and no more |
 | the run's context folder | read | the prompt and the skills |
@@ -82,7 +82,7 @@ The command, built by `wzdr-sandbox` from a specification:
 | `--tmpfs /home/agent` | the empty home |
 | `--ro-bind`, `--bind` | a read-only mount, a read-write one |
 | `--symlink` | a path already visible, shown at a second place (below) |
-| `--ro-bind /dev/null <file>` | a file that reads empty |
+| `--ro-bind <an empty file> <file>` | a file that reads empty: the empty file is written beside the run before it starts |
 
 Three rules of the builder are worth knowing when a mount is added:
 

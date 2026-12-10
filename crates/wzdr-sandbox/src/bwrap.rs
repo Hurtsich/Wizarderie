@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::{
-    Access, Backend, Checked, GUEST_TMP, Mount, SandboxError, SandboxSpec, find_in_path, last_line,
-    text,
+    Access, Backend, Checked, GUEST_TMP, Mount, SandboxError, SandboxSpec, Wrapped, find_in_path,
+    last_line, text,
 };
 
 const PROGRAM: &str = "bwrap";
+/// The name, in the scratch folder, of the empty file bound over each masked file.
+const EMPTY: &str = "empty";
 
 /// The folders of the host's system, in the order they are mounted.
 const SYSTEM_DIRS: [&str; 8] =
@@ -66,24 +68,30 @@ pub(crate) fn self_test(program: &Path) -> Result<(), SandboxError> {
 }
 
 /// The arguments in the order bubblewrap applies them: what comes later covers what came before.
-pub(crate) fn args(
+pub(crate) fn wrap(
+    bwrap: &Path,
     spec: &SandboxSpec,
     checked: &Checked<'_>,
     program: &str,
     program_args: &[String],
-) -> Result<Vec<String>, SandboxError> {
+    scratch: &Path,
+) -> Result<Wrapped, SandboxError> {
     let mut args = head(spec.network, &spec.env, text(&spec.home)?);
     args.extend(strings(["--bind", text(&spec.tmp)?, GUEST_TMP]));
     read_only(&mut args, &checked.read_only)?;
     for mount in &checked.read_write {
         args.extend(strings(["--bind", text(&mount.host)?, text(&mount.guest)?]));
     }
+    // A masked file reads empty: an empty file of the host over it. `/dev/null` would not do —
+    // a bind forbids devices, and the file could not even be opened.
+    let empty = scratch.join(EMPTY);
     for mask in &spec.masks {
-        args.extend(strings(["--ro-bind", "/dev/null", text(mask)?]));
+        args.extend(strings(["--ro-bind", text(&empty)?, text(mask)?]));
     }
     args.extend(strings(["--chdir", text(&spec.chdir)?, "--", program]));
     args.extend(program_args.iter().cloned());
-    Ok(args)
+    let files = if spec.masks.is_empty() { Vec::new() } else { vec![(empty, String::new())] };
+    Ok(Wrapped { program: bwrap.to_path_buf(), args, files })
 }
 
 /// Namespaces, the death with the parent, the environment, then `/proc`, `/dev` and the empty home.
