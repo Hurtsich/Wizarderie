@@ -410,10 +410,10 @@ fn t2_merged() {
 
 #[test]
 fn t2_nothing_to_merge() {
-    // Seen in git, or recorded by a merge that found nothing.
-    let mut unseen = done(1);
-    unseen.branch_ahead = Some(0);
-    assert_eq!(held(unseen, |_| {}), Why::NothingToMerge);
+    // Recorded by a merge that found nothing: git alone settles nothing.
+    let mut empty = done(1);
+    empty.branch_ahead = Some(0);
+    assert_eq!(launched(&plan(&snapshot(vec![empty]))), vec![1]);
     let mut recorded = done(1);
     recorded.card.merged_sha = Some(String::new());
     assert_eq!(held(recorded, |_| {}), Why::NothingToMerge);
@@ -713,7 +713,10 @@ fn t15_merges() {
     );
     assert_eq!(p.why[&2], Why::MergeQueued { behind: 1 });
 
+    // A branch with nothing ahead has its merge run too: the run records it.
     s.cards[0].branch_ahead = Some(0);
+    assert_eq!(launched(&plan(&s)), vec![1]);
+    s.cards[0].card.merged_sha = Some(String::new());
     assert_eq!(why(&s, 1), Why::NothingToMerge);
     s.cards[0].card.merged_sha = Some("abc".into());
     assert_eq!(why(&s, 1), Why::Merged { sha: "abc".into() });

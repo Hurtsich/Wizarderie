@@ -203,13 +203,9 @@ fn wish<'a>(s: &'a Snapshot, facts: &'a CardFacts) -> Result<Candidate<'a>, Why>
             }
             (RunKind::Review, Some(reviewer(s, facts)?))
         }
-        Status::Done => {
-            // `None` is no branch, or an engine that did not look: the merge's first step settles it.
-            if facts.branch_ahead == Some(0) {
-                return Err(Why::NothingToMerge);
-            }
-            (RunKind::Merge, None)
-        }
+        // Nothing ahead included: only a merge run records that there was nothing to merge, which is
+        // what thaws the cards waiting for this one and removes its worktree.
+        Status::Done => (RunKind::Merge, None),
     };
     let retry = entry_allows(s.now, facts, kind)?;
     let resumed = role.and_then(|role| {

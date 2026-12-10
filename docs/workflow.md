@@ -208,7 +208,7 @@ entry leave room for one.
 |---|---|---|
 | `todo`, `in_progress` | work | the assignee, an active role of duty work; none after the third « changes » |
 | `review`, not yet approved | review | the card's reviewer, else the role picked for it |
-| `done`, not yet merged | merge | no role. A branch seen with nothing ahead asks for none; a branch not seen is left to the merge's first step |
+| `done`, not yet merged | merge | no role. Also when the branch has nothing ahead: the merge's first step records it |
 
 A card that names no reviewer gets the first active review role by name that `review.cross_harness` allows:
 `off`, any; `prefer`, one of another harness than the author's if its harness is available, else any
