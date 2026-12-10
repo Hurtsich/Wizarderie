@@ -585,6 +585,17 @@ fn t8_an_agent_failure_waits_for_a_new_entry() {
     assert_eq!(p.launches[0].entry_seq, 2);
     assert_eq!(p.launches[0].resumed_from, Some(5));
 
+    // Neither a review's session, nor another harness's.
+    let mut review = run(6, EndCause::Delivered, NOW - 1);
+    review.kind = RunKind::Review;
+    review.entry_seq = 2;
+    s.cards[0].runs.insert(0, review);
+    assert_eq!(plan(&s).launches[0].resumed_from, Some(5));
+    s.cards[0].runs.remove(0);
+    s.cards[0].runs[0].harness = Some("hermes".into());
+    assert_eq!(plan(&s).launches[0].resumed_from, None);
+    s.cards[0].runs[0].harness = Some("claude".into());
+
     // Another role's session is not this one's.
     s.cards[0].runs[0].role = Some("other".into());
     assert_eq!(plan(&s).launches[0].resumed_from, None);

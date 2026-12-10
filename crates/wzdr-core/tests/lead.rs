@@ -205,6 +205,14 @@ fn t20_what_gives_no_notice_or_only_one() {
     assert_eq!(kinds(&told(&both, &[], &why)), vec![NoticeKind::HarnessSuspended]);
     assert_eq!(kinds(&told(&both, &[], &[])), vec![NoticeKind::HarnessSuspended]);
 
+    // Credentials then limit: the older loss matches no card's reason, and is not a second notice.
+    let mut first = ended(1, 3, "work", EndCause::HarnessAuth);
+    first.card_id = Some(2);
+    let both = [first, ended(2, 4, "work", EndCause::HarnessLimit)];
+    let why = [(1, suspended(EndCause::HarnessLimit))];
+    let got = told(&both, &[], &why);
+    assert_eq!(got.iter().map(|n| n.run).collect::<Vec<_>>(), [Some(4)]);
+
     let failed = ended(1, 3, "work", EndCause::Timeout);
     let retried = Why::RetryScheduled { at: NOW + 30_000, after: EndCause::Timeout };
     assert_eq!(told(std::slice::from_ref(&failed), &[], &[(1, retried)]), []);
