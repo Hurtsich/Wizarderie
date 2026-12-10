@@ -129,6 +129,11 @@ mod tests {
         conn.execute("INSERT INTO schema_migrations VALUES (9, 'later', 'x', 3)", []).unwrap();
         let refusal = message(run(&mut conn, MIGRATIONS, None, 4));
         assert!(refusal.contains("newer"), "{refusal}");
+
+        conn.execute("DELETE FROM schema_migrations WHERE version = 1", []).unwrap();
+        conn.execute("UPDATE schema_migrations SET version = 2", []).unwrap();
+        let refusal = message(run(&mut conn, &[kernel(), SECOND], None, 5));
+        assert!(refusal.contains("lacks migration 1"), "{refusal}");
     }
 
     #[test]

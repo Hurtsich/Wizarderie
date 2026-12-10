@@ -1,3 +1,156 @@
 # Data model
 
-Filled by the card that builds it.
+The board is one SQLite database, `<home>/wzdr.db`, in WAL mode. Only `wzdr-store` opens it. The schema is
+[`0001_kernel.sql`](../crates/wzdr-store/migrations/0001_kernel.sql), the design is §6 of
+[the plan](plans/I1.md).
+
+## Conventions
+
+- Timestamps are integers: Unix milliseconds, UTC.
+- Enumerations are text in snake_case, spelled as in the API, guarded by a `CHECK`.
+- Lists and small objects are text holding JSON.
+- An **actor label** names who did something: `user`, `lead`, `system`, or `<role>-<instance>` for an agent
+  (`worker-2`). The run that did it is beside it (`run_id`) when there is one.
+- Nothing is deleted: a card is archived, a role is deactivated, a request is withdrawn.
+
+## Tables
+
+Each change is one write transaction: the rule of `wzdr_core::rules`, the write, the event. A read uses a
+read-only connection and sees one state of the database.
+
+### `projects`
+
+A git repository the cards are about: `slug` (a-z, 0-9, `-`; it names the project's folder and never
+changes), `name`, `repo`, `main_branch`, `verify_cmd` (the merge queue's check; NULL: none), `created_at`,
+`archived_at`.
+
+### `roles`
+
+`name`, `duty` (`work` / `review`), `harness`, `model`, `effort`, `prompt`, `skills`, `max_instances`,
+`network` (`host` / `none`), `sandbox` (`enforced` / `off`), `builtin`, `active`, `updated_at`.
+
+Seeded: `worker` (work, 2 instances), `researcher` (work, 1), `qc` (review, 2), all on `claude-code`, with an
+empty prompt.
+
+### `cards`
+
+| Columns | |
+|---|---|
+| `id`, `project_id`, `parent_id` | the parent is of the same project; the chain of parents has no cycle |
+| `title`, `description`, `status`, `position`, `priority` | a new card goes 1024 under the last of its column |
+| `assignee`, `reviewer` | a role, `user` or `lead` |
+| `review_state`, `reviewed_by`, `reviewed_harness`, `approved_sha` | the verdict in force, and the commit that was read |
+| `validated_by`, `validated_at`, `validated_sha`, `delegated` | the validation, and the commit the merge accepts |
+| `returned_cause` | why the merge queue sent the card back; cleared by the next validation |
+| `frozen_at`, `frozen_by`, `frozen_reason`, `frozen_until_cards`, `frozen_until_request` | the freeze |
+| `proposal` | `open`, `accepted` or `dismissed`; NULL: not a proposal |
+| `entry_seq`, `entered_at` | one more each time the card asks for a run again |
+| `rework_rounds` | « changes » and returns since the last relaunch |
+| `merged_sha`, `merged_at` | the integration branch after the merge; empty when there was nothing to merge |
+| `created_by`, `created_at`, `updated_at`, `archived_at` | |
+
+A freeze with `until_cards` and/or `until_request` lifts inside the mutation that meets the last of them
+(`mark_merged`, `answer`, `withdraw`); one with neither lifts by hand, or when the user validates the card.
+
+### `comments`
+
+`card_id`, `author` (actor label), `run_id`, `body`, `created_at`.
+
+### `requests`
+
+What somebody waits for from the user: `card_id`, `kind` (`decision` / `trial` / `validation`), `text`,
+`options`, `asked_by`, `run_id`, `asked_at`, `answer` (`{options, text}`), `answered_by`, `answered_at`,
+`withdrawn_at`. Open: neither answered nor withdrawn.
+
+### `runs`
+
+One row per run: `card_id`, `kind` (`work` / `review` / `merge`), `role`, `instance`, `harness` (all three
+NULL for a merge), `entry_seq` (the entry of the card it answers), `session`, `resumed_from`, `sandboxed`,
+`trial`, `started_at`, `ended_at`, `outcome`, `cause`, `note`, `reset_at`, `head_sha`, `input_tokens`,
+`output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`.
+
+Two unique indexes are the locks of the system: one active run for a card, one for an instance of a role.
+
+### `tokens`
+
+`hash` (SHA-256 of the token, which is never stored), `kind` (`user` / `lead` / `run`), `run_id`,
+`created_at`, `revoked_at`. A run's token is issued by its claim and revoked by its end; a merge has none.
+
+### `settings`
+
+`key`, `value`, `updated_by`, `updated_at`. Seeded: `delegation` = `on`, `review.cross_harness` = `prefer`,
+`dispatcher.max_runs` = `3`, `dispatcher.paused` = `off`, `run.max_secs` = `10800`,
+`merge.verify_max_secs` = `3600`, `runs.keep_days` = `30`; `lead.project` has no row until it is set.
+
+A row `harness.resumed.<id>` is not a setting: it holds the instant a harness's suspension was lifted by hand.
+
+### `lead`
+
+One row: `harness`, `session`, `cursor` (the last event the lead was told about, never backwards),
+`updated_at`.
+
+### `events`
+
+The journal: `id`, `at`, `actor` (actor label), `run_id`, `kind`, `project_id`, `card_id`, `data` (JSON).
+
+### `schema_migrations`
+
+`version`, `name`, `checksum` (SHA-256 of the file applied), `applied_at`.
+
+## Events
+
+Append-only, written inside the transaction of the change it describes and by nothing else; subscribers get
+each one after the commit, in the journal's order. A refused call writes none.
+
+A mutation writes one event, named for what was done: a validation is `card.validated` and not also a
+`card.moved`, a verdict is `card.reviewed` even when it moves the card and carries a comment, a return by
+the merge queue is `card.returned`. What a mutation does to something else has its own event: a thaw
+(`card.unfrozen`), the freeze asked with a request (`card.frozen`), the card a claim puts in progress
+(`card.moved`), a run without a sandbox (`run.unsandboxed`). `take` writes `card.updated` for the assignee
+and `card.moved` for the column.
+
+| Kind | Data |
+|---|---|
+| `server.started` | `{version, schema}` |
+| `server.recovered` | `{runs}` — runs found open at start and closed |
+| `skills.synced` | `{written, replaced, kept}` |
+| `project.created` | `{slug, name}` |
+| `project.updated` | `{<field>: {from, to}}` |
+| `role.saved` | `{name, changes: {<field>: {from, to}}, created}` |
+| `setting.changed` | `{key, from, to}` |
+| `card.created` | `{title, status, proposal}` |
+| `card.updated` | `{<field>: {from, to}}`; `description: {changed: true}` |
+| `card.moved` | `{from, to, by_claim}` — `by_claim` when the claim of a run put the card in progress |
+| `card.validated` | `{from, sha, delegated, warning}` |
+| `card.reopened` | `{to, was_validated_by}` |
+| `card.reviewed` | `{verdict, sha, harness}` |
+| `card.returned` | `{cause, run}` |
+| `card.frozen` | `{reason, until_cards, until_request, replaced}` |
+| `card.unfrozen` | `{auto, how}` — `how`: `hand`, `validated`, `cards`, `request`, `cards_and_request` |
+| `card.relaunched` | `{entry_seq}` |
+| `card.merged` | `{sha, files}` |
+| `card.archived` | `{}` |
+| `card.commented` | `{comment_id}` |
+| `proposal.accepted` | `{note}` |
+| `proposal.dismissed` | `{note}` |
+| `request.asked` | `{id, kind, text}` |
+| `request.answered` | `{id, answer}` |
+| `request.withdrawn` | `{id}` |
+| `run.started` | `{run, kind, role, instance, harness, entry_seq, resumed_from, sandboxed, trial}` |
+| `run.session` | `{run, session}` |
+| `run.unsandboxed` | `{run, role}` |
+| `run.message` | `{run, comment_id, delivered}` |
+| `run.nudged` | `{run}` |
+| `run.ended` | `{run, kind, outcome, cause, note, reset_at}` |
+| `harness.resumed` | `{harness}` |
+| `lead.session` | `{harness, session}` |
+
+Reads, the lead's cursor, the tokens and the usage counters are not journaled.
+
+## Migrations
+
+Files `crates/wzdr-store/migrations/NNNN_<name>.sql`, embedded in the binary, numbered without a gap. A
+merged file is never edited: a change of schema is a new file. At start the store refuses a database whose
+applied migration differs from the embedded file, or one at a version it does not know. Before migrating a
+database that holds a schema, it writes `<home>/backups/wzdr-before-<NNNN>-<timestamp>.db`, then applies each
+pending file in a transaction of its own.

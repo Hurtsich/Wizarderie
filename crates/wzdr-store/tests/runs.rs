@@ -1,0 +1,284 @@
+//! The claim, the end of a run, and the return of a card by the merge queue.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use wzdr_core::error::Error;
+use wzdr_core::model::{
+    Actor, CardId, EndCause, NewCard, NewFreeze, NewProject, Outcome, Role, RunKind, SandboxMode,
+    Status, Usage, Verdict,
+};
+use wzdr_core::ports::HarnessInfo;
+use wzdr_core::snapshot::Launch;
+use wzdr_store::{Claimed, RunEnding, Store};
+
+const USER: Actor = Actor::Human;
+
+fn board() -> Store {
+    let store = Store::open_in_memory(1).unwrap();
+    let project = NewProject {
+        slug: "demo".into(),
+        name: "Demo".into(),
+        repo: "/srv/demo".into(),
+        main_branch: None,
+        verify_cmd: None,
+    };
+    store.create_project(&USER, &project, 1).unwrap();
+    store
+}
+
+fn card(store: &Store, status: Status) -> CardId {
+    let new = NewCard {
+        project: "demo".into(),
+        title: "A card".into(),
+        description: String::new(),
+        status: Some(status),
+        priority: None,
+        assignee: Some("worker".into()),
+        reviewer: None,
+        parent_id: None,
+        proposal: false,
+    };
+    store.create_card(&USER, &new, 2).unwrap().id
+}
+
+fn work(store: &Store, card: CardId, instance: u32) -> Launch {
+    Launch {
+        card,
+        kind: RunKind::Work,
+        role: Some("worker".into()),
+        instance: Some(instance),
+        harness: Some("claude-code".into()),
+        entry_seq: store.card(card).unwrap().entry_seq,
+        resumed_from: None,
+        session: None,
+        sandboxed: true,
+        trial: false,
+    }
+}
+
+fn merge(store: &Store, card: CardId) -> Claimed {
+    let launch = Launch {
+        kind: RunKind::Merge,
+        role: None,
+        instance: None,
+        harness: None,
+        ..work(store, card, 1)
+    };
+    store.claim_run(&launch, 4).unwrap()
+}
+
+fn ending(cause: EndCause) -> RunEnding {
+    RunEnding {
+        cause,
+        note: Some("one line".into()),
+        reset_at: None,
+        head_sha: Some("abc".into()),
+        usage: Usage {
+            input_tokens: 10,
+            output_tokens: 20,
+            cost_usd: Some(0.5),
+            ..Usage::default()
+        },
+    }
+}
+
+fn kinds_since(store: &Store, after: i64) -> Vec<String> {
+    store.events_after(after, 1000).unwrap().into_iter().map(|e| e.kind).collect()
+}
+
+#[test]
+fn t11_a_claim_makes_the_run_moves_the_card_and_issues_its_token() {
+    let store = board();
+    let id = card(&store, Status::Todo);
+    let before = store.last_event_id().unwrap();
+    let claimed = store.claim_run(&work(&store, id, 1), 3).unwrap();
+
+    assert_eq!(store.run(claimed.run.id).unwrap(), claimed.run);
+    assert_eq!(claimed.card.status, Status::InProgress);
+    assert_eq!(store.card(id).unwrap(), claimed.card);
+    assert!(claimed.run.sandboxed);
+    assert_eq!(kinds_since(&store, before), ["card.moved", "run.started"]);
+    let moved = &store.events_after(before, 1).unwrap()[0];
+    assert_eq!((moved.actor.as_str(), moved.run_id), ("worker-1", Some(claimed.run.id)));
+    assert_eq!(moved.data["by_claim"], true);
+    assert_eq!(
+        store.actor_for(&claimed.token).unwrap(),
+        Some(Actor::Agent {
+            role: "worker".into(),
+            instance: 1,
+            run: claimed.run.id,
+            card: id,
+            kind: RunKind::Work,
+            harness: "claude-code".into(),
+        })
+    );
+}
+
+#[test]
+fn t11_a_role_without_a_sandbox_is_claimed_and_journaled_as_such() {
+    let store = board();
+    let role = Role { sandbox: SandboxMode::Off, ..store.roles().unwrap().pop().unwrap() };
+    assert_eq!(role.name, "worker");
+    let harness = HarnessInfo {
+        id: "claude-code".into(),
+        available: true,
+        version: None,
+        detail: String::new(),
+        needs_network: true,
+        suspension: None,
+    };
+    store.save_role(&USER, &role, &[harness], 2).unwrap();
+    let id = card(&store, Status::Todo);
+    let before = store.last_event_id().unwrap();
+
+    let claimed = store.claim_run(&work(&store, id, 1), 3).unwrap();
+    assert!(!claimed.run.sandboxed);
+    assert_eq!(kinds_since(&store, before), ["card.moved", "run.started", "run.unsandboxed"]);
+}
+
+#[test]
+fn a_claim_that_names_what_does_not_exist_is_refused() {
+    let store = board();
+    let id = card(&store, Status::InProgress);
+    let before = store.last_event_id().unwrap();
+    let unknown = Launch { role: Some("nobody".into()), ..work(&store, id, 1) };
+    assert!(matches!(store.claim_run(&unknown, 3), Err(Error::Conflict(_))));
+    let nameless = Launch { instance: None, ..work(&store, id, 1) };
+    assert!(matches!(store.claim_run(&nameless, 3), Err(Error::Invalid(_))));
+    assert_eq!(store.last_event_id().unwrap(), before);
+
+    // A card already in progress is not moved again.
+    store.claim_run(&work(&store, id, 1), 3).unwrap();
+    assert_eq!(kinds_since(&store, before), ["run.started"]);
+}
+
+#[test]
+fn t12_one_run_for_a_card_and_one_for_an_instance() {
+    let store = board();
+    let (first, second) = (card(&store, Status::Todo), card(&store, Status::Todo));
+    store.claim_run(&work(&store, first, 1), 3).unwrap();
+    let before = store.last_event_id().unwrap();
+
+    // The same card, another instance.
+    let again = store.claim_run(&work(&store, first, 2), 3);
+    assert!(matches!(again, Err(Error::Conflict(_))), "{again:?}");
+    // Another card, the same instance.
+    let busy = store.claim_run(&work(&store, second, 1), 3);
+    assert!(matches!(busy, Err(Error::Conflict(_))), "{busy:?}");
+    // An instance the role does not have.
+    let beyond = store.claim_run(&work(&store, second, 3), 3);
+    assert!(matches!(beyond, Err(Error::Conflict(_))), "{beyond:?}");
+    assert_eq!(store.last_event_id().unwrap(), before);
+    assert_eq!(store.card(second).unwrap().status, Status::Todo);
+
+    store.claim_run(&work(&store, second, 2), 3).unwrap();
+}
+
+#[test]
+fn t13_a_card_that_does_not_ask_is_not_claimed() {
+    let store = board();
+    let frozen = card(&store, Status::Todo);
+    let freeze = NewFreeze { reason: "waits".into(), until_cards: Vec::new(), until_request: None };
+    store.freeze_card(&USER, frozen, &freeze, 2).unwrap();
+    let archived = card(&store, Status::Todo);
+    store.archive_card(&USER, archived, 2).unwrap();
+    let elsewhere = card(&store, Status::Backlog);
+    let before = store.last_event_id().unwrap();
+
+    for id in [frozen, archived, elsewhere] {
+        let refused = store.claim_run(&work(&store, id, 1), 3);
+        assert!(matches!(refused, Err(Error::Conflict(_))), "card {id}: {refused:?}");
+        assert_eq!(store.runs(Some(id), false).unwrap(), []);
+    }
+    assert_eq!(store.last_event_id().unwrap(), before);
+}
+
+#[test]
+fn t14_the_end_revokes_the_token_and_happens_once() {
+    let store = board();
+    let id = card(&store, Status::Todo);
+    let claimed = store.claim_run(&work(&store, id, 1), 3).unwrap();
+    store.set_run_session(claimed.run.id, "s-1", 4).unwrap();
+    let card_before = store.card(id).unwrap();
+
+    let ended = store.end_run(claimed.run.id, &ending(EndCause::HarnessError), 5).unwrap();
+    assert_eq!(
+        (ended.ended_at, ended.outcome, ended.cause),
+        (Some(5), Some(Outcome::Failed), Some(EndCause::HarnessError))
+    );
+    assert_eq!((ended.session.as_deref(), ended.head_sha.as_deref()), (Some("s-1"), Some("abc")));
+    assert_eq!(ended.usage, ending(EndCause::HarnessError).usage);
+    assert_eq!(store.actor_for(&claimed.token).unwrap(), None);
+    assert_eq!(store.card(id).unwrap(), card_before, "the end moves the run alone");
+    assert_eq!(store.runs(None, true).unwrap(), []);
+
+    let before = store.last_event_id().unwrap();
+    let again = store.end_run(claimed.run.id, &ending(EndCause::ByHuman), 9).unwrap();
+    assert_eq!(again, ended);
+    assert_eq!(store.last_event_id().unwrap(), before);
+}
+
+#[test]
+fn t15_a_returned_card_goes_back_to_its_author_with_the_cause() {
+    let store = board();
+    let id = card(&store, Status::Review);
+    store.review_card(&USER, id, Verdict::Approve, None, Some("abc"), 3).unwrap();
+    store.move_card(&USER, id, Status::Done, None, Some("abc"), 3).unwrap();
+    let validated = store.card(id).unwrap();
+    let claimed = merge(&store, id);
+    assert_eq!(claimed.token, "", "a merge has no agent");
+    assert_eq!(store.actor_for("").unwrap(), None);
+    let before = store.last_event_id().unwrap();
+
+    let note = "CONFLICT in a.txt";
+    let card = store.return_card(claimed.run.id, id, EndCause::RebaseConflict, note, 5).unwrap();
+    assert_eq!(card.status, Status::InProgress);
+    assert_eq!(
+        (card.validated_by, card.validated_at, card.validated_sha, card.review_state),
+        (None, None, None, None)
+    );
+    assert_eq!(card.returned_cause, Some(EndCause::RebaseConflict));
+    assert_eq!((card.rework_rounds, card.entry_seq), (1, validated.entry_seq + 1));
+    let comment = store.comments(id).unwrap().pop().unwrap();
+    assert_eq!((comment.author.as_str(), comment.body.as_str()), ("system", note));
+    assert_eq!(comment.run_id, Some(claimed.run.id));
+    assert_eq!(kinds_since(&store, before), ["card.returned"]);
+
+    store.end_run(claimed.run.id, &ending(EndCause::RebaseConflict), 6).unwrap();
+    store.move_card(&USER, id, Status::Done, None, Some("def"), 7).unwrap();
+    assert_eq!(store.card(id).unwrap().returned_cause, None, "a validation closes the return");
+}
+
+#[test]
+fn the_queue_acts_on_a_card_from_its_merge_run_only() {
+    let store = board();
+    let id = card(&store, Status::Todo);
+    let worker = store.claim_run(&work(&store, id, 1), 3).unwrap();
+    let before = store.last_event_id().unwrap();
+
+    let merged = store.mark_merged(worker.run.id, id, "abc", &[], 4);
+    assert!(matches!(merged, Err(Error::Conflict(_))), "{merged:?}");
+    let returned = store.return_card(worker.run.id, id, EndCause::VerifyFailed, "", 4);
+    assert!(matches!(returned, Err(Error::Conflict(_))), "{returned:?}");
+    assert_eq!(store.last_event_id().unwrap(), before);
+
+    // The merge run of another card.
+    let (a, b) = (card(&store, Status::Review), card(&store, Status::Review));
+    for id in [a, b] {
+        store.move_card(&USER, id, Status::Done, None, Some("abc"), 4).unwrap();
+    }
+    let merging_a = merge(&store, a);
+    let crossed = store.mark_merged(merging_a.run.id, b, "abc", &[], 5);
+    assert!(matches!(crossed, Err(Error::Conflict(_))), "{crossed:?}");
+}
+
+#[test]
+fn the_replay_of_a_merge_s_last_step_changes_nothing() {
+    let store = board();
+    let id = card(&store, Status::Review);
+    store.move_card(&USER, id, Status::Done, None, Some("abc"), 3).unwrap();
+    let claimed = merge(&store, id);
+    let first = store.mark_merged(claimed.run.id, id, "abc", &[], 5).unwrap();
+    let before = store.last_event_id().unwrap();
+    assert_eq!(store.mark_merged(claimed.run.id, id, "abc", &[], 6).unwrap(), first);
+    assert_eq!(store.last_event_id().unwrap(), before);
+}
