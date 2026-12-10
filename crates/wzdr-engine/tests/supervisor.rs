@@ -1,0 +1,257 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! A run that goes its way: delivered, nudged, asking, messaged, and what it sees.
+
+mod support;
+
+use support::{Rig, git, sandbox, send, wait};
+use wzdr_core::error::Error;
+use wzdr_core::model::{
+    EndCause, NewRequest, Outcome, RequestKind, RunKind, SandboxMode, Status, Verdict,
+};
+use wzdr_core::ports::EnginePort;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t1_a_todo_card_is_claimed_runs_in_its_worktree_and_is_delivered() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let work = rig.work(card);
+    rig.harness
+        .then(card, format!("started sess-1; pwd > {}/where; read go; turn; hold", work.display()));
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    assert_eq!((run.kind, run.role.as_deref()), (RunKind::Work, Some("worker")));
+    assert_eq!(rig.read(&work.join("where")).await.trim(), rig.worktree(card).to_str().unwrap());
+    wait("the session", || rig.store.run(run.id).unwrap().session).await;
+    assert_eq!(rig.load(card).status, Status::InProgress);
+
+    rig.deliver(&run);
+    send(&engine, run.id, "go").await;
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Succeeded), Some(EndCause::Delivered)));
+    assert_eq!(run.session.as_deref(), Some("sess-1"));
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t2_a_turn_with_nothing_delivered_is_nudged_once() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let nudge = rig.work(card).join("nudge");
+    rig.harness.then(
+        card,
+        format!(
+            "started; turn; read -r line; printf '%s\\n' \"$line\" > {}; turn; hold",
+            nudge.display()
+        ),
+    );
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Failed), Some(EndCause::NoDelivery)));
+    assert!(rig.read(&nudge).await.contains("You ended your turn without handing over"));
+    let nudged = rig.kinds(card).into_iter().filter(|kind| kind == "run.nudged").count();
+    assert_eq!(nudged, 1);
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t3_a_request_asked_ends_the_run_asked() {
+    let rig = Rig::new();
+    let card = rig.card();
+    rig.harness.then(card, "started; read go; turn; hold");
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    let ask = NewRequest {
+        kind: RequestKind::Validation,
+        text: "may I?".into(),
+        options: Vec::new(),
+        freeze: false,
+    };
+    rig.store.ask(&rig.agent(&run), card, &ask, 5).unwrap();
+    send(&engine, run.id, "go").await;
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Succeeded), Some(EndCause::Asked)));
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t7_a_message_reaches_a_live_run_and_none_that_is_over() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let work = rig.work(card);
+    rig.harness.then(
+        card,
+        format!(
+            "started; echo up > {0}/up; read -r line; printf '%s\\n' \"$line\" > {0}/got; read go; turn; hold",
+            work.display()
+        ),
+    );
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    rig.read(&work.join("up")).await;
+    send(&engine, run.id, "stop and \"look\"").await;
+    assert_eq!(rig.read(&work.join("got")).await.trim(), r#"{"text":"stop and \"look\""}"#);
+    rig.deliver(&run);
+    send(&engine, run.id, "go").await;
+    rig.ended(run.id).await;
+
+    let refused = engine.message_run(run.id, "too late");
+    assert!(matches!(refused, Err(Error::Conflict(_))), "{refused:?}");
+    assert!(matches!(engine.stop_run(run.id), Err(Error::Conflict(_))));
+    assert!(matches!(engine.message_run(999, "nobody"), Err(Error::NotFound(_))));
+    let log = engine.run_log(run.id, 1).unwrap();
+    assert_eq!(log, [r#"wzdr-fake {"event":"turn_ended"}"#]);
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t9_the_usage_of_a_run_is_the_sum_of_its_processes_last_counts() {
+    let rig = Rig::new();
+    let card = rig.card();
+    // The first process leaves after its turn: the nudge resumes its session in a second one.
+    rig.harness.then(card, "started sess-9; usage 7; usage 10; turn; exit 0");
+    rig.harness.then(card, "started sess-9; usage 5; read go; turn; hold");
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    wait("the second process", || (rig.harness.launched(run.id).len() == 2).then_some(())).await;
+    let second = rig.harness.launched(run.id).remove(1);
+    assert_eq!(second.resume.as_deref(), Some("sess-9"));
+    assert!(second.first_message.starts_with("You ended your turn"), "{}", second.first_message);
+    rig.deliver(&run);
+    send(&engine, run.id, "go").await;
+    let run = rig.ended(run.id).await;
+    assert_eq!(run.cause, Some(EndCause::Delivered));
+    assert_eq!(run.usage.input_tokens, 15);
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t10_the_sandbox_of_a_work_run_and_of_a_review_run() {
+    if !sandbox() {
+        return;
+    }
+    let rig = Rig::new();
+    let card = rig.card_in(Status::Todo, "qc");
+    let work = rig.work(card);
+    let secret = rig.root.join("secret");
+    std::fs::write(&secret, "the user's\n").unwrap();
+    // The store of another card: its line is in the repository's alternates, its folder not mounted.
+    let other = rig.home.join("objects/card-999");
+    std::fs::create_dir_all(&other).unwrap();
+    let alternates = rig.repo.join(".git/objects/info/alternates");
+    std::fs::write(&alternates, format!("{}\n", other.display())).unwrap();
+    std::fs::write(rig.repo.join(".env"), "KEY=value\n").unwrap();
+
+    let (w, repo, secret) = (work.display(), rig.repo.display(), secret.display());
+    let token = rig.home.join("lead.token");
+    rig.harness.then(
+        card,
+        format!(
+            r#"started
+{{
+  echo "home=$HOME entries=$(ls -A "$HOME" | wc -l)"
+  cat {secret} 2>/dev/null || echo no-secret
+  cat {token} 2>/dev/null || echo no-token
+  echo "env=[$(cat {repo}/.env)]"
+  (echo x >> {repo}/README.md) 2>/dev/null || echo readme-read-only
+  echo y > made && git add made && git commit -qm made && echo committed
+  git log --oneline 2>&1 >/dev/null
+  command -v wzdr
+  echo end
+}} > {w}/seen
+read go; turn; hold"#,
+            token = token.display()
+        ),
+    );
+    let author = rig.worktree(card);
+    rig.harness.then(
+        card,
+        format!(
+            r#"started
+{{
+  pwd
+  git rev-parse HEAD
+  echo z > scratch && echo wrote
+  (echo no >> {a}/made) 2>/dev/null || echo author-read-only
+  git commit -q --allow-empty -m x 2>/dev/null || echo no-commit
+  git log --oneline 2>&1 >/dev/null
+  echo end
+}} > {w}/review
+read go; turn; hold"#,
+            a = author.display()
+        ),
+    );
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    let seen = wait("what the worker saw", || {
+        std::fs::read_to_string(work.join("seen")).ok().filter(|t| t.ends_with("end\n"))
+    })
+    .await;
+    assert_eq!(
+        seen,
+        "home=/home/agent entries=0\nno-secret\nno-token\nenv=[]\nreadme-read-only\ncommitted\n\
+         /opt/wzdr/bin/wzdr\nend\n"
+    );
+    assert!(engine.reviewed_sha(run.id).unwrap().is_none());
+    rig.deliver(&run);
+    send(&engine, run.id, "go").await;
+    assert_eq!(rig.ended(run.id).await.cause, Some(EndCause::Delivered));
+    let tip = engine.branch_tip(card).unwrap().unwrap();
+
+    let review = rig.run(card, 1).await;
+    assert_eq!(review.kind, RunKind::Review);
+    let seen = wait("what the reviewer saw", || {
+        std::fs::read_to_string(work.join("review")).ok().filter(|t| t.ends_with("end\n"))
+    })
+    .await;
+    let tree = rig.home.join(format!("review/run-{}", review.id));
+    assert_eq!(
+        seen,
+        format!("{}\n{tip}\nwrote\nauthor-read-only\nno-commit\nend\n", tree.display())
+    );
+    assert_eq!(engine.reviewed_sha(review.id).unwrap(), Some(tip.clone()));
+    assert!(tree.join("scratch").is_file());
+    assert_eq!(std::fs::read_to_string(author.join("made")).unwrap(), "y\n");
+
+    let reviewer = rig.agent(&review);
+    rig.store.review_card(&reviewer, card, Verdict::Approve, None, Some(&tip), 6).unwrap();
+    send(&engine, review.id, "go").await;
+    let review = rig.ended(review.id).await;
+    assert_eq!(review.cause, Some(EndCause::Delivered));
+    assert_eq!(review.head_sha, Some(tip.clone()));
+    assert!(!tree.exists());
+    assert_eq!(git(&rig.repo, &["worktree", "list"]).lines().count(), 2);
+    assert_eq!(engine.reviewed_sha(review.id).unwrap(), None);
+    // The host still sees every store.
+    assert!(std::fs::read_to_string(&alternates).unwrap().contains("card-999"));
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t11_a_role_without_a_sandbox_sees_the_host_and_is_journaled() {
+    let rig = Rig::with(SandboxMode::Off);
+    let card = rig.card();
+    let secret = rig.root.join("secret");
+    std::fs::write(&secret, "the host's\n").unwrap();
+    let seen = rig.work(card).join("seen");
+    rig.harness.then(
+        card,
+        format!("started; cat {} > {}; read go; turn; hold", secret.display(), seen.display()),
+    );
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    assert!(!run.sandboxed);
+    assert_eq!(rig.read(&seen).await, "the host's\n");
+    assert!(rig.kinds(card).contains(&"run.unsandboxed".to_owned()));
+    rig.deliver(&run);
+    send(&engine, run.id, "go").await;
+    assert_eq!(rig.ended(run.id).await.cause, Some(EndCause::Delivered));
+    engine.shutdown().await;
+}

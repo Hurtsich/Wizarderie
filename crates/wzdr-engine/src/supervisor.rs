@@ -439,6 +439,8 @@ fn prepare(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>) -> Result<Prepared,
         RunKind::Work | RunKind::Merge => (ws.path.clone(), repo.work_mounts(&ws, &role.name)),
     };
 
+    // The card's kitchen is there for a run without a sandbox too.
+    ctx.work_dir(&project, &card).map_err(workspace)?;
     let run_dir = ctx.run_dir(run.id);
     let context_dir = run_dir.join("context");
     create_dir(&context_dir).map_err(internal)?;

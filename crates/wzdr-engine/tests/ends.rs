@@ -1,0 +1,200 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! The ends that are not a delivery: a harness that fails, a time limit, a stop, a card taken away,
+//! and what every end leaves behind (GC8).
+
+mod support;
+
+use std::path::Path;
+use std::time::Duration;
+
+use support::{Rig, send, wait};
+use wzdr_core::model::{Actor, EndCause, NewFreeze, Outcome, Run, RunKind, Status};
+use wzdr_core::ports::EnginePort;
+
+/// One run of a fresh board whose script is `script`.
+async fn failed(script: &str) -> Run {
+    let rig = Rig::new();
+    let card = rig.card();
+    rig.harness.then(card, script);
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    let run = rig.ended(run.id).await;
+    engine.shutdown().await;
+    run
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t4_a_harness_that_fails_is_named_by_its_cause() {
+    let auth = failed(
+        r#"started; say '{"event":"error","kind":"auth","detail":"not logged in"}'
+say '{"event":"turn_ended","ok":false}'; exit 1"#,
+    )
+    .await;
+    assert_eq!((auth.outcome, auth.cause), (Some(Outcome::Failed), Some(EndCause::HarnessAuth)));
+    assert_eq!(auth.note.as_deref(), Some("not logged in"));
+
+    let limit = failed(
+        r#"started; say '{"event":"error","kind":"limit","detail":"spent","reset_at":9999999999999}'
+exit 1"#,
+    )
+    .await;
+    assert_eq!(limit.cause, Some(EndCause::HarnessLimit));
+    assert_eq!(limit.reset_at, Some(9_999_999_999_999));
+
+    let crash = failed("started; exit 7").await;
+    assert_eq!(crash.cause, Some(EndCause::HarnessError));
+    assert_eq!(crash.note.as_deref(), Some("process exited with code 7"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t5_the_time_limit_ends_the_process_and_its_child() {
+    let rig = Rig::new();
+    rig.setting("run.max_secs", "1");
+    let card = rig.card();
+    let beat = rig.work(card).join("beat");
+    rig.harness.then(
+        card,
+        format!(
+            "started; (while :; do echo . >> {}; sleep 0.05; done) & sleep 600",
+            beat.display()
+        ),
+    );
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Failed), Some(EndCause::Timeout)));
+    assert_still(&beat).await;
+    engine.shutdown().await;
+}
+
+/// Nothing writes the file any more.
+async fn assert_still(file: &Path) {
+    let size = || std::fs::metadata(file).unwrap().len();
+    let before = size();
+    assert!(before > 0);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(size(), before, "a process of the run still writes");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t6_a_run_stopped_by_hand_or_recalled() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let up = rig.work(card).join("up");
+    rig.harness.then(card, format!("started; echo up > {}; sleep 600", up.display()));
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    rig.read(&up).await;
+    engine.stop_run(run.id).unwrap();
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Stopped), Some(EndCause::ByHuman)));
+    assert_eq!(rig.load(card).status, Status::InProgress);
+
+    engine.set_recall_grace_ms(400);
+    let card = rig.card_in(Status::Review, "qc");
+    let work = rig.work(card);
+    rig.harness.then(
+        card,
+        format!(
+            "started; echo up > {0}/up; read -r told; printf '%s\\n' \"$told\" > {0}/told; hold",
+            work.display()
+        ),
+    );
+    let run = rig.run(card, 0).await;
+    assert_eq!(run.kind, RunKind::Review);
+    rig.read(&work.join("up")).await;
+    rig.store.move_card(&Actor::Human, card, Status::Backlog, None, None, 6).unwrap();
+    assert!(rig.read(&work.join("told")).await.contains("left the state"));
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Stopped), Some(EndCause::Recalled)));
+    engine.shutdown().await;
+}
+
+/// Not one of the numbered: a freeze reaches the running session and does not end it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_freeze_is_told_to_the_running_session() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let work = rig.work(card);
+    rig.harness.then(
+        card,
+        format!(
+            "started; echo up > {0}/up; read -r told; printf '%s\\n' \"$told\" > {0}/told; read go; turn; hold",
+            work.display()
+        ),
+    );
+    let engine = rig.start();
+    engine.set_recall_grace_ms(200);
+    let run = rig.run(card, 0).await;
+    rig.read(&work.join("up")).await;
+    let freeze =
+        NewFreeze { reason: "wait for me".into(), until_cards: Vec::new(), until_request: None };
+    rig.store.freeze_card(&Actor::Lead, card, &freeze, 6).unwrap();
+    assert!(rig.read(&work.join("told")).await.contains("frozen by lead: wait for me"));
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(rig.store.run(run.id).unwrap().ended_at.is_none(), "a freeze is not a recall");
+    rig.deliver(&run);
+    send(&engine, run.id, "go").await;
+    assert_eq!(rig.ended(run.id).await.cause, Some(EndCause::Delivered));
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t8_every_end_leaves_the_same_things_behind() {
+    // What the script does after its work, what the test does, the cause, where the card stays.
+    let ends = [
+        ("read go; turn; hold", true, EndCause::Delivered, Status::Review),
+        (
+            r#"say '{"event":"error","kind":"auth","detail":"no"}'; exit 1"#,
+            false,
+            EndCause::HarnessAuth,
+            Status::InProgress,
+        ),
+        ("sleep 600", false, EndCause::ByHuman, Status::InProgress),
+    ];
+    for (then, delivers, cause, status) in ends {
+        let rig = Rig::new();
+        let card = rig.card();
+        let up = rig.work(card).join("up");
+        rig.harness.then(
+            card,
+            format!("started; echo draft > uncommitted; echo up > {}; {then}", up.display()),
+        );
+        let engine = rig.start();
+        let run = rig.run(card, 0).await;
+        // The auth failure is over before anything can be asked of it.
+        if cause != EndCause::HarnessAuth {
+            rig.read(&up).await;
+        }
+        let token = wait("the launch", || rig.harness.launched(run.id).pop())
+            .await
+            .env
+            .into_iter()
+            .find(|(name, _)| name == "WZDR_TOKEN")
+            .unwrap()
+            .1;
+        if delivers {
+            assert!(rig.store.actor_for(&token).unwrap().is_some(), "a live run's token");
+            rig.deliver(&run);
+            send(&engine, run.id, "go").await;
+        } else if cause == EndCause::ByHuman {
+            engine.stop_run(run.id).unwrap();
+        }
+        let run = rig.ended(run.id).await;
+
+        assert_eq!(run.cause, Some(cause));
+        assert_eq!(rig.store.actor_for(&token).unwrap(), None, "{cause:?}: the token lives");
+        assert_eq!(run.head_sha, engine.branch_tip(card).unwrap(), "{cause:?}");
+        assert!(run.head_sha.is_some(), "{cause:?}");
+        let run_dir = rig.home.join(format!("runs/{}", run.id));
+        for gone in ["tmp", "wrap", "git-info", "pid"] {
+            assert!(!run_dir.join(gone).exists(), "{cause:?}: {gone} stays");
+        }
+        assert!(run_dir.join("log.jsonl").is_file() && run_dir.join("context").is_dir());
+        let draft = std::fs::read_to_string(rig.worktree(card).join("uncommitted"));
+        assert_eq!(draft.unwrap(), "draft\n", "{cause:?}");
+        assert_eq!(rig.load(card).status, status, "{cause:?}");
+        engine.shutdown().await;
+    }
+}
