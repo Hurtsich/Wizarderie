@@ -3,7 +3,8 @@
 
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
-use wzdr_core::model::{Actor, CardId, NewCard, NewProject};
+use wzdr_core::error::Error;
+use wzdr_core::model::{Actor, CardId, NewCard, NewProject, RunKind};
 use wzdr_core::ports::DeliverRequest;
 use wzdr_store::Store;
 
@@ -87,6 +88,20 @@ fn t2_a_delivery_replaces_the_file_of_its_name_and_no_other() {
         proposal: false,
     };
     let card = store.create_card(&Actor::Human, &new, 2).unwrap().id;
+
+    // The rule is checked again where the row is written (GC3).
+    let stranger = Actor::Agent {
+        role: "worker".into(),
+        instance: 1,
+        run: 1,
+        card: card + 1,
+        kind: RunKind::Work,
+        harness: "claude-code".into(),
+    };
+    let refused = DeliverRequest { by: stranger, ..request(card, "guide") };
+    let answer = store.record_delivery(&refused, "a.txt", 3);
+    assert!(matches!(answer, Err(Error::Forbidden(_))), "{answer:?}");
+    assert!(store.deliverables("demo", false).unwrap().is_empty());
 
     let (a, none) = store.record_delivery(&request(card, "guide"), "a.txt", 3).unwrap();
     assert!(none.is_none());
