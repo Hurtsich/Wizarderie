@@ -343,10 +343,6 @@ fn init_takes_the_folder_and_its_branch() {
 #[test]
 fn what_is_not_there_yet_is_said() {
     let rig = Rig::with_project();
-    let id = card(&rig, "one").to_string();
-    let deliver = rig.run(&["deliver", &id, "a.txt", "--element", "docs/note"]);
-    assert_eq!((deliver.code, deliver.out.as_str()), (1, ""));
-    assert!(deliver.err.contains("not built"), "{}", deliver.err);
     let login = rig.run(&["harness", "login", "fake"]);
     assert_eq!(login.code, 1);
     assert!(login.err.contains("this harness has no login"), "{}", login.err);

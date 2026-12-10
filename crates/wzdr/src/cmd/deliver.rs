@@ -1,12 +1,12 @@
-//! `wzdr deliver` (plan §14): declared here, built by the card of the deliverables.
+//! `wzdr deliver` (plan §14).
 
 use clap::Args;
+use serde_json::{Value, json};
 
+use super::field;
 use crate::client::{CliError, Client, Out};
 
 #[derive(Args)]
-// Read by the body, which is not built yet.
-#[allow(dead_code)]
 pub struct DeliverArgs {
     /// The card's number
     pub card: i64,
@@ -20,6 +20,25 @@ pub struct DeliverArgs {
     pub what: Option<String>,
 }
 
-pub fn deliver(_client: &Client, _out: &Out, _args: &DeliverArgs) -> Result<(), CliError> {
-    Err(CliError::Refused { status: 500, code: "internal".into(), message: "not built".into() })
+pub fn deliver(client: &Client, out: &Out, args: &DeliverArgs) -> Result<(), CliError> {
+    // The server reads the file: it needs the path from the root, not from here.
+    let file = std::path::absolute(&args.file)
+        .map_err(|e| CliError::Usage(format!("`{}` is not a path: {e}", args.file)))?;
+    let Some(file) = file.to_str() else {
+        return Err(CliError::Usage(format!("`{}` is not written in UTF-8", args.file)));
+    };
+    let body = json!({"file": file, "element": args.element, "what": args.what});
+    let path = format!("/api/cards/{}/deliveries", args.card);
+    let answer = client.send_raw("POST", &path, &body)?;
+    out.body(&answer, &delivered)
+}
+
+fn delivered(row: &Value) -> String {
+    format!(
+        "delivered {} to deliverables/{}/{}/ for card #{}",
+        field(row, "file"),
+        field(row, "domain"),
+        field(row, "element"),
+        field(row, "card_id")
+    )
 }

@@ -117,4 +117,4 @@ Acting (an agent: on its own card):
 | `wzdr card propose <title> [-d <text>]` | suggest a card |
 | `wzdr request ask <card> <text> --kind <decision\|trial\|validation> [--option <label>]… [--freeze]` | ask the user; `--kind` has no default and a `decision` has 2 to 5 `--option` |
 | `wzdr request withdraw <id>` | take it back |
-| `wzdr deliver <card> <file> --element <domain>/<element> [--what <text>]` | hand a file over as a deliverable (not built yet) |
+| `wzdr deliver <card> <file> --element <domain>/<element> [--what <text>]` | hand a file of the card's `work/` folder or worktree over as a [deliverable](deliverables.md) |
