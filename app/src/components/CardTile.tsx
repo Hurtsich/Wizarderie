@@ -44,7 +44,7 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
       draggable={Boolean(onDragStart)}
       onDragStart={(e) => onDragStart?.(e, card)}
       onDragEnd={() => onDragEnd?.()}
-      className="flex flex-col gap-1.5 p-2.5 transition-colors"
+      className="flex min-w-0 flex-col gap-1.5 p-2.5 transition-colors"
       style={{
         backgroundColor: 'var(--wz-surface)',
         border: '1px solid var(--wz-border)',
@@ -52,12 +52,12 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
         boxShadow: 'var(--wz-shadow-sm)',
       }}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex min-w-0 items-start justify-between gap-2">
         <button
           type="button"
           onClick={() => onSelect(card.id)}
-          className="cursor-pointer text-left text-sm font-medium hover:underline"
-          style={{ color: 'var(--wz-text)' }}
+          className="min-w-0 max-w-full cursor-pointer break-words text-left text-sm font-medium hover:underline"
+          style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}
         >
           <span className="mr-1.5 font-mono text-xs" style={{ color: 'var(--wz-text-muted)' }}>
             {t('card.idPrefix', { id: card.id })}
@@ -172,11 +172,12 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
         {card.returned_cause ? (
           <span
             data-badge="returned"
-            className="px-1.5 py-0.5 font-medium"
+            className="max-w-full break-words px-1.5 py-0.5 font-medium"
             style={{
               backgroundColor: 'var(--wz-danger-soft)',
               color: 'var(--wz-danger)',
               borderRadius: 'var(--wz-radius-sm)',
+              overflowWrap: 'anywhere',
             }}
           >
             {t('card.returned', { cause: card.returned_cause })}

@@ -35,6 +35,14 @@ describe('App and i18n rules', () => {
       badAttr[0].messages.some((m) => m.ruleId === 'wzdr/no-literal-jsx-text'),
     ).toBe(true);
 
+    const badExprs = await eslint.lintText(
+      'export function B({x}:{x:boolean}) { return <div title={"Hello"}>{"Literal text"}{x ? "Yes" : `No way`}{x && "And"}</div>; }',
+      { filePath: 'src/components/BadExprs.tsx' },
+    );
+    expect(
+      badExprs[0].messages.filter((m) => m.ruleId === 'wzdr/no-literal-jsx-text').length,
+    ).toBe(4);
+
     const results = await eslint.lintFiles(['src/**/*.tsx']);
     const violations = results.flatMap((r) =>
       r.messages

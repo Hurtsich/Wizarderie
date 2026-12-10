@@ -89,12 +89,19 @@ export function CardPanel({
   const [showRequestForm, setShowRequestForm] = useState(false);
   const [requestKind, setRequestKind] = useState<RequestKind>('decision');
   const [requestText, setRequestText] = useState('');
+  const [requestOptions, setRequestOptions] = useState<string[]>(['', '']);
   const [requestFreeze, setRequestFreeze] = useState(true);
 
   useEffect(() => {
     setEditing(false);
     setShowFreezeForm(false);
     setShowRequestForm(false);
+    setCommentBody('');
+    setReviewComment('');
+    setProposalNote('');
+    setFreezeReason('');
+    setRequestText('');
+    setRequestOptions(['', '']);
   }, [cardId]);
 
   useEffect(() => {
@@ -249,16 +256,20 @@ export function CardPanel({
     e.preventDefault();
     const text = requestText.trim();
     if (!text) return;
+    const options =
+      requestKind === 'decision' ? requestOptions.map((opt) => opt.trim()).filter(Boolean) : undefined;
     await runAction(async () => {
       await askRequest.mutateAsync({
         id: card.id,
         body: {
           kind: requestKind,
           text,
+          options,
           freeze: requestFreeze,
         },
       });
       setRequestText('');
+      setRequestOptions(['', '']);
       setShowRequestForm(false);
     });
   };
@@ -273,7 +284,7 @@ export function CardPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="card-panel-title"
-        className="flex h-full w-full max-w-2xl flex-col gap-5 overflow-y-auto p-5"
+        className="flex h-full w-full max-w-2xl min-w-0 flex-col gap-5 overflow-x-hidden overflow-y-auto p-5"
         style={{
           backgroundColor: 'var(--wz-surface)',
           color: 'var(--wz-text)',
@@ -334,12 +345,16 @@ export function CardPanel({
                 </span>
               ) : null}
             </div>
-            <h2 id="card-panel-title" className="text-lg font-semibold">
+            <h2
+              id="card-panel-title"
+              className="break-words text-lg font-semibold"
+              style={{ overflowWrap: 'anywhere' }}
+            >
               {card.title}
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {canEdit && !editing ? (
               <button
                 type="button"
@@ -404,7 +419,7 @@ export function CardPanel({
                 </button>
               ) : null}
             </div>
-            <p style={{ color: 'var(--wz-text)' }}>{card.frozen.reason}</p>
+            <p style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}>{card.frozen.reason}</p>
             {card.frozen.until_cards.length > 0 ? (
               <span>
                 {t('card.frozenUntilCards', { cards: card.frozen.until_cards.join(', ') })}
@@ -578,7 +593,21 @@ export function CardPanel({
               </h3>
               {card.description.trim() ? (
                 <div className="wz-markdown">
-                  <Markdown>{card.description}</Markdown>
+                  <Markdown
+                    components={{
+                      img: ({ src, alt }) => {
+                        const label = alt || src || '';
+                        if (!src) return <span>{label}</span>;
+                        return (
+                          <a href={src} rel="noreferrer noopener" target="_blank">
+                            {label}
+                          </a>
+                        );
+                      },
+                    }}
+                  >
+                    {card.description}
+                  </Markdown>
                 </div>
               ) : (
                 <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
@@ -904,19 +933,22 @@ export function CardPanel({
                   <button
                     type="button"
                     onClick={() => onSelectCard(sub.id)}
-                    className="flex w-full cursor-pointer items-center justify-between px-2.5 py-1.5 text-left text-xs hover:underline"
+                    className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs hover:underline"
                     style={{
                       backgroundColor: 'var(--wz-surface-muted)',
                       borderRadius: 'var(--wz-radius-sm)',
                     }}
                   >
-                    <span>
+                    <span
+                      className="min-w-0 flex-1 break-words"
+                      style={{ overflowWrap: 'anywhere' }}
+                    >
                       <span className="mr-1.5 font-mono" style={{ color: 'var(--wz-text-muted)' }}>
                         {t('card.idPrefix', { id: sub.id })}
                       </span>
                       {sub.title}
                     </span>
-                    <span style={{ color: 'var(--wz-text-muted)' }}>
+                    <span className="shrink-0" style={{ color: 'var(--wz-text-muted)' }}>
                       {t(`status.${sub.status}`)}
                     </span>
                   </button>
@@ -987,6 +1019,59 @@ export function CardPanel({
                   borderRadius: 'var(--wz-radius-sm)',
                 }}
               />
+              {requestKind === 'decision' ? (
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <span style={{ color: 'var(--wz-text-muted)' }}>
+                      {t('panel.requestOptions')}
+                    </span>
+                    {requestOptions.length < 5 ? (
+                      <button
+                        type="button"
+                        onClick={() => setRequestOptions((prev) => [...prev, ''])}
+                        className="cursor-pointer underline"
+                        style={{ color: 'var(--wz-accent)' }}
+                      >
+                        {t('panel.addRequestOption')}
+                      </button>
+                    ) : null}
+                  </div>
+                  {requestOptions.map((opt, idx) => (
+                    <div key={idx} className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        required
+                        value={opt}
+                        onChange={(e) =>
+                          setRequestOptions((prev) =>
+                            prev.map((item, i) => (i === idx ? e.target.value : item)),
+                          )
+                        }
+                        placeholder={t('panel.requestOptionPlaceholder', { index: idx + 1 })}
+                        className="min-w-0 flex-1 px-2 py-1"
+                        style={{
+                          backgroundColor: 'var(--wz-surface)',
+                          color: 'var(--wz-text)',
+                          border: '1px solid var(--wz-border)',
+                          borderRadius: 'var(--wz-radius-sm)',
+                        }}
+                      />
+                      {requestOptions.length > 2 ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRequestOptions((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="cursor-pointer underline"
+                          style={{ color: 'var(--wz-text-muted)' }}
+                        >
+                          {t('panel.removeRequestOption')}
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -1066,7 +1151,10 @@ export function CardPanel({
                       {formatShortTime(comment.created_at)}
                     </span>
                   </div>
-                  <p className="whitespace-pre-wrap text-sm" style={{ color: 'var(--wz-text)' }}>
+                  <p
+                    className="whitespace-pre-wrap text-sm"
+                    style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}
+                  >
                     {comment.body}
                   </p>
                 </li>

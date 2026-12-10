@@ -1,5 +1,7 @@
+import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStoredToken } from '../shell/browser';
+import { invalidateForEvent, queryKeys } from './hooks';
 import { follow } from './stream';
 import type { BoardEvent } from './types';
 
@@ -75,5 +77,27 @@ describe('SSE stream client', () => {
     expect(calls[0].headers.Authorization).toBe('Bearer stream-token');
     expect(calls[1].url).toContain('/api/stream?after=41');
     expect(calls[1].headers['Last-Event-ID']).toBe('41');
+  });
+
+  it('t04b_invalidate_for_event_refreshes_open_parent_card_and_why', async () => {
+    const qc = new QueryClient();
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    qc.setQueryData(queryKeys.card(1), { id: 1, sub_cards: [] });
+    qc.setQueryData(queryKeys.cardWhy(1), { why: { code: 'waiting' }, sentence: 'waiting' });
+
+    invalidateForEvent(qc, {
+      id: 99,
+      at: 3000,
+      actor: 'user',
+      kind: 'card.moved',
+      card_id: 2,
+      data: {},
+    });
+
+    const card1State = qc.getQueryState(queryKeys.card(1));
+    const why1State = qc.getQueryState(queryKeys.cardWhy(1));
+    expect(card1State?.isInvalidated).toBe(true);
+    expect(why1State?.isInvalidated).toBe(true);
+    expect(invalidateSpy).toHaveBeenCalled();
   });
 });

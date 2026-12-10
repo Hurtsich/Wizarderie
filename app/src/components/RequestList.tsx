@@ -93,7 +93,10 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
               </span>
             </div>
 
-            <p className="whitespace-pre-wrap text-sm" style={{ color: 'var(--wz-text)' }}>
+            <p
+              className="whitespace-pre-wrap text-sm"
+              style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}
+            >
               {req.text}
             </p>
 
@@ -176,7 +179,11 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
                     time: formatShortTime(req.answered_at),
                   })}
                 </span>
-                {req.answer?.text ? <span style={{ color: 'var(--wz-text)' }}>{req.answer.text}</span> : null}
+                {req.answer?.text ? (
+                  <span style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}>
+                    {req.answer.text}
+                  </span>
+                ) : null}
               </div>
             ) : null}
 

@@ -19,10 +19,39 @@ const noLiteralJsxText = {
     },
   },
   create(context) {
+    function hasUserFacingString(expr) {
+      if (!expr) return false;
+      switch (expr.type) {
+        case 'Literal':
+          return typeof expr.value === 'string' && expr.value.trim().length > 0;
+        case 'TemplateLiteral':
+          return expr.quasis.some((q) => (q.value.cooked ?? q.value.raw ?? '').trim().length > 0);
+        case 'ConditionalExpression':
+          return hasUserFacingString(expr.consequent) || hasUserFacingString(expr.alternate);
+        case 'LogicalExpression':
+          return hasUserFacingString(expr.left) || hasUserFacingString(expr.right);
+        case 'ParenthesizedExpression':
+        case 'TSAsExpression':
+        case 'TSTypeAssertion':
+        case 'TSSatisfiesExpression':
+          return hasUserFacingString(expr.expression);
+        default:
+          return false;
+      }
+    }
+
     return {
       JSXText(node) {
         const raw = node.value ?? '';
         if (raw.trim().length > 0) {
+          context.report({ node, messageId: 'literalText' });
+        }
+      },
+      JSXExpressionContainer(node) {
+        if (node.parent?.type !== 'JSXElement' && node.parent?.type !== 'JSXFragment') {
+          return;
+        }
+        if (hasUserFacingString(node.expression)) {
           context.report({ node, messageId: 'literalText' });
         }
       },
@@ -33,6 +62,15 @@ const noLiteralJsxText = {
           node.value?.type === 'Literal' &&
           typeof node.value.value === 'string' &&
           node.value.value.trim().length > 0
+        ) {
+          context.report({
+            node,
+            messageId: 'literalAttr',
+            data: { name: attrName },
+          });
+        } else if (
+          node.value?.type === 'JSXExpressionContainer' &&
+          hasUserFacingString(node.value.expression)
         ) {
           context.report({
             node,

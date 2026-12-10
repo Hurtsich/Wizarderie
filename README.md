@@ -10,7 +10,7 @@ A desktop application (Tauri 2) shows the board and hosts the lead's terminal.
 Linux and macOS. Everything runs locally: the server listens on `127.0.0.1` only.
 The first harness is Claude Code; others come through the same adapter.
 
-**State:** the core server, store, dispatcher, and web board are in place; the CLI (`wzdr`) and desktop shell are being wired in increment I1. The plan of the first increment is [`docs/plans/I1.md`](docs/plans/I1.md); the map of the documentation is [`docs/README.md`](docs/README.md).
+**State:** the core types, SQLite store, git worktree manager, sandbox runner, HTTP/SSE server, and web board are in place; the dispatcher, merge queue, CLI (`wzdr`), and desktop shell are being wired in increment I1. The plan of the first increment is [`docs/plans/I1.md`](docs/plans/I1.md); the map of the documentation is [`docs/README.md`](docs/README.md).
 
 ## The first five minutes
 

@@ -181,8 +181,8 @@ export function useMoveCard() {
   return useMutation({
     mutationFn: ({ id, body }: { id: number; body: MoveCardBody }) =>
       api<Card>('POST', `/api/cards/${id}/move`, body),
-    onSuccess: (_card, { id }) => {
-      void qc.invalidateQueries({ queryKey: ['cards'] });
+    onSuccess: async (_card, { id }) => {
+      await qc.invalidateQueries({ queryKey: ['cards'] });
       void qc.invalidateQueries({ queryKey: queryKeys.card(id) });
       void qc.invalidateQueries({ queryKey: queryKeys.cardWhy(id) });
       void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
@@ -270,8 +270,8 @@ export function useTriageProposal() {
   return useMutation({
     mutationFn: ({ id, body }: { id: number; body: ProposalBody }) =>
       api<Card>('POST', `/api/cards/${id}/proposal`, body),
-    onSuccess: (_card, { id }) => {
-      void qc.invalidateQueries({ queryKey: ['cards'] });
+    onSuccess: async (_card, { id }) => {
+      await qc.invalidateQueries({ queryKey: ['cards'] });
       void qc.invalidateQueries({ queryKey: queryKeys.card(id) });
       void qc.invalidateQueries({ queryKey: queryKeys.cardWhy(id) });
       void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
@@ -378,12 +378,19 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
   const kind = event.kind;
   const cardId = event.card_id ?? null;
 
+  const invalidateOpenCardsAndWhy = () => {
+    void qc.invalidateQueries({
+      predicate: (query) =>
+        query.queryKey[0] === 'card' &&
+        (query.queryKey.length === 2 || query.queryKey[2] === 'why'),
+    });
+  };
+
   if (kind.startsWith('card.') || kind.startsWith('proposal.')) {
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
+    invalidateOpenCardsAndWhy();
     if (cardId !== null) {
-      void qc.invalidateQueries({ queryKey: queryKeys.card(cardId) });
-      void qc.invalidateQueries({ queryKey: queryKeys.cardWhy(cardId) });
       if (kind === 'card.commented') {
         void qc.invalidateQueries({ queryKey: queryKeys.cardComments(cardId) });
       }
@@ -398,10 +405,9 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: queryKeys.activeRuns });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
+    invalidateOpenCardsAndWhy();
     if (cardId !== null) {
-      void qc.invalidateQueries({ queryKey: queryKeys.card(cardId) });
       void qc.invalidateQueries({ queryKey: queryKeys.cardRuns(cardId) });
-      void qc.invalidateQueries({ queryKey: queryKeys.cardWhy(cardId) });
       if (kind === 'run.message') {
         void qc.invalidateQueries({ queryKey: queryKeys.cardComments(cardId) });
       }
@@ -416,10 +422,9 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: ['requests'] });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
+    invalidateOpenCardsAndWhy();
     if (cardId !== null) {
-      void qc.invalidateQueries({ queryKey: queryKeys.card(cardId) });
       void qc.invalidateQueries({ queryKey: queryKeys.cardRequests(cardId) });
-      void qc.invalidateQueries({ queryKey: queryKeys.cardWhy(cardId) });
     }
     return;
   }
@@ -434,12 +439,14 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     void qc.invalidateQueries({ queryKey: queryKeys.roles });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
     void qc.invalidateQueries({ queryKey: ['cards'] });
+    invalidateOpenCardsAndWhy();
     return;
   }
 
   void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
   void qc.invalidateQueries({ queryKey: queryKeys.settings });
   void qc.invalidateQueries({ queryKey: ['cards'] });
+  invalidateOpenCardsAndWhy();
 }
 
 /** Subscribes to the live SSE event stream starting from the current journal tail; never polls. */

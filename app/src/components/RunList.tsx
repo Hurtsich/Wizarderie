@@ -141,7 +141,10 @@ export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) 
             </div>
 
             {run.note ? (
-              <p className="whitespace-pre-wrap" style={{ color: 'var(--wz-text)' }}>
+              <p
+                className="whitespace-pre-wrap"
+                style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}
+              >
                 {run.note}
               </p>
             ) : null}
