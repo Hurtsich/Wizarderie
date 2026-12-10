@@ -162,6 +162,12 @@ fn the_environment_is_read_from_a_descriptor_not_from_the_command_line() {
     assert!(shown.is_empty(), "{shown:?}");
     assert_eq!(wrapped.env, []);
 
+    // arguments to hand over and no place for the descriptor's number: no command
+    let mut nowhere = wrapped.clone();
+    nowhere.args.retain(|arg| arg != HIDDEN_FD);
+    let refused = nowhere.command().map(|_| ()).unwrap_err();
+    assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput, "{refused}");
+
     // no variable: no descriptor to read, the environment is cleared all the same
     spec.env.clear();
     let wrapped = work_wrapped(&spec, &root).unwrap();
@@ -731,6 +737,26 @@ mod live {
         let by_hand = by_hand.unwrap();
         assert!(!by_hand.status.success() && by_hand.stdout.is_empty(), "{by_hand:?}");
         assert!(String::from_utf8_lossy(&by_hand.stderr).contains(HIDDEN_FD), "{by_hand:?}");
+    }
+
+    #[test]
+    fn the_descriptor_is_open_in_no_other_program() {
+        let (_dir, root) = temp_root();
+        let wrapped =
+            wrap(&bwrap(), &work_spec(&root), Path::new("true"), &[], &root.join("scratch"));
+        // The command holds the descriptor from here on; a second run's sandbox, a `git`, any
+        // program started meanwhile must not find the first run's variables open in its hands.
+        let command = wrapped.unwrap().command().unwrap();
+        let named = command.get_args().skip_while(|arg| *arg != "--args").nth(1).unwrap();
+        let ours = std::fs::read_link(format!("/proc/self/fd/{}", named.to_str().unwrap()));
+        let ours = ours.unwrap().to_string_lossy().into_owned();
+        assert!(ours.contains("memfd:"), "a file in memory, got {ours}");
+
+        let other = Command::new("ls").args(["-l", "/proc/self/fd"]).output().unwrap();
+        let listed = String::from_utf8_lossy(&other.stdout);
+        assert!(other.status.success() && listed.contains(" 0 -> "), "{other:?}");
+        assert!(!listed.contains("memfd:"), "another program inherited it:\n{listed}");
+        drop(command);
     }
 
     #[test]

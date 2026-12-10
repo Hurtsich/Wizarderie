@@ -161,6 +161,22 @@ fn t2_golden_seatbelt_profile() {
     assert_eq!(backend_name(&seatbelt()), "seatbelt");
 }
 
+/// `sandbox-exec` hands its own environment on: what a command is started with is all there is.
+#[cfg(unix)]
+#[test]
+fn a_command_has_the_environment_it_is_given_and_no_other() {
+    assert!(std::env::vars_os().count() > 1, "the test itself has an environment to keep out");
+    let wrapped = Wrapped {
+        program: PathBuf::from("/usr/bin/env"),
+        args: Vec::new(),
+        hidden: Vec::new(),
+        env: vec![("ONLY".to_owned(), "this one".to_owned())],
+        files: Vec::new(),
+    };
+    let output = wrapped.command().unwrap().output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "ONLY=this one\n");
+}
+
 #[test]
 fn t3_no_network_is_a_denial() {
     let (_dir, root) = temp_root();
