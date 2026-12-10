@@ -15,12 +15,13 @@ General form:
 wzdr [--json] [--url <u>] <command>
 ```
 
-Use `--json` when reading so stdout is a single machine-readable JSON document (errors print JSON on stderr). Use plain commands without `--json` when acting.
+Use `--json` when reading structured data (errors print JSON on stderr). Note: `wzdr card show <id>` without `--json` prints card, comments, and `why`, while `--json` returns the card object alone; use `wzdr --json card comments <id>` and `wzdr --json why <id>` for those in JSON. Use plain commands without `--json` when acting.
 
 ## Reading (all duties)
 
 - `wzdr --json board [--project <slug>]` — cards grouped by column
-- `wzdr --json card show <id>` — card details, comments, and `why`
+- `wzdr card show <id>` — card details, comments, and `why` (`--json` returns only the card object)
+- `wzdr --json card comments <id>` — card comments in JSON
 - `wzdr --json why <id>` — why a card is launched or held
 - `wzdr --json runs [--active]` / `wzdr --json run show <id>` — run history or one run
 - `wzdr --json request list [--open]` — open or past user requests
@@ -34,7 +35,7 @@ Use `--json` when reading so stdout is a single machine-readable JSON document (
 All duties (your card only):
 
 - `wzdr card comment <id> <text>|-` — post a progress or closing comment (`-` reads stdin; max 20 000 chars)
-- `wzdr request ask <card> <text> [--kind <kind>] [--option <label>]... [--freeze]` — ask the user (`--kind`: `decision`, `trial`, or `validation`; `decision` requires 2 to 5 `--option` labels; `--freeze` holds the card until answered)
+- `wzdr request ask <card> <text> --kind <kind> [--option <label>]... [--freeze]` — ask the user (`--kind` is required: `decision` with 2 to 5 `--option` labels, `validation` to confirm, or `trial` to ask the user to try something; `--freeze` holds the card until answered)
 - `wzdr request withdraw <id>` — withdraw a request you asked
 - `wzdr card freeze <id> -m <reason> [--until-card <id>]... [--until-request <id>]` / `wzdr card unfreeze <id>` — hold or release your card (`-m` required, max 300 chars)
 - `wzdr card propose <title> [-d <text>]` — suggest an out-of-scope card as an open proposal in `backlog`
@@ -49,7 +50,7 @@ Review duty (`review`):
 
 ## Refused to agents (exit 1)
 
-Agents cannot create non-proposal cards, edit card fields, take cards, move cards to `todo` or `done`, relaunch or archive cards, triage proposals, answer requests, read or control runs (`run log`, `run stop`, `run message`), or modify projects, roles, settings, and harnesses.
+Agents cannot create non-proposal cards, edit card fields, take cards, move cards to `todo` or `done`, relaunch or archive cards, triage proposals, answer requests, read run logs or control runs (`run log`, `run stop`, `run message`), or modify projects, roles, settings, and harnesses.
 
 ## Exit codes
 

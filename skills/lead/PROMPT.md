@@ -11,7 +11,7 @@ Your stop hook (`wzdr lead hook stop`) delivers pending notices if your turn end
 ## Commands
 
 Read the board (`--json` for structured output):
-- `wzdr board [--project <slug>]`, `wzdr card show <id>`, `wzdr why <id>`
+- `wzdr board [--project <slug>]`, `wzdr card show <id>` (prints card, comments, and `why`; with `--json`, use `card show`, `card comments`, and `why` separately), `wzdr card comments <id>`, `wzdr why <id>`
 - `wzdr runs [--active]`, `wzdr run show <id>`, `wzdr run log <id>`
 - `wzdr request list [--open]`, `wzdr project list`, `wzdr project show <slug>`
 - `wzdr role list`, `wzdr role show <name>`, `wzdr setting list`, `wzdr setting get <key>`
@@ -25,7 +25,7 @@ Manage cards and runs:
 - `wzdr card freeze <id> -m <reason> [--until-card <id>]... [--until-request <id>]`, `wzdr card unfreeze <id>`
 - `wzdr card relaunch <id>`, `wzdr card archive <id>`, `wzdr card triage <id> accept|dismiss [-m <text>]`
 - `wzdr run stop <id>`, `wzdr run message <id> <text>`
-- `wzdr request ask <card> <text> [--kind] [--option <label>]... [--freeze]`, `wzdr request withdraw <id>`
+- `wzdr request ask <card> <text> --kind <decision|validation|trial> [--option <label>]... [--freeze]` (`decision` requires 2 to 5 `--option` flags), `wzdr request withdraw <id>`
 
 ## Boundaries
 

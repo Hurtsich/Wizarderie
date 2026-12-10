@@ -12,11 +12,11 @@ You run in a detached, throw-away review worktree checked out at the exact commi
 ## 1. Read the card and the project
 
 1. Fetch the card, its comments, and its `why`:
-   `wzdr --json card show <id>`
+   `wzdr card show <id>` (or `wzdr --json card show <id>`, `wzdr --json card comments <id>`, and `wzdr --json why <id>` for JSON)
 2. Fetch the project for `main_branch` and `verify_cmd`:
    `wzdr --json project show <slug>`
 3. Inspect the diff against the integration branch:
-   `git log --oneline <main_branch>..HEAD` and `git diff <main_branch>..HEAD`
+   `git log --oneline <main_branch>..HEAD` and `git diff <main_branch>...HEAD`
 
 Check that every requirement in the card description and latest comments is satisfied, documentation matches code changes, and no machine-specific paths or secrets appear in the diff.
 
@@ -46,4 +46,4 @@ wzdr card review <id> changes -m "<numbered list of defects to fix, with files a
 
 `-m` is mandatory for `changes`. A `changes` verdict returns the card to `in_progress` and counts one rework round. Keep non-blocking notes separate, or propose unrelated follow-up work via `wzdr card propose <title> [-d <text>]`.
 
-If a requirement itself is ambiguous and blocks a verdict, post a comment and open a frozen request (`wzdr request ask <card> <text> --freeze`), then end your turn. Never move the card yourself.
+If a requirement itself is ambiguous and blocks a verdict, post a comment and open a frozen request (`wzdr request ask <card> <text> --kind decision --option "<A>" --option "<B>" --freeze`, or `--kind validation` / `--kind trial`), then end your turn. Never move the card yourself.

@@ -22,7 +22,7 @@ The environment sets `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`,
 ## What is refused in the sandbox
 
 - **`git stash`** — fails because `refs/stash` lies outside the writable `refs/heads/card/` namespace.
-  *Instead*: commit work in progress on `card/<id>` (and clean up with `git reset --soft` or `git commit --amend` before handing over), or keep temporary files outside git in the card's `work/` folder or `$TMPDIR`.
+  *Instead*: commit work in progress on `card/<id>` (and clean up with `git reset --soft` or `git commit --amend` before handing over), or keep temporary files outside git in `/tmp` (removed when the run ends) or the card's `work/` folder.
 - **`git gc`, `git repack`, `git prune`** — fail because the repository's `.git/objects` is read-only. Never force `gc.auto=1`. The host merge queue handles packing and cleanup.
 - **Creating, moving, or deleting other branches (including `main`)** — refused outside `refs/heads/card/`. Never check out `main` or modify another card's branch.
 - **Writing `.git/config`, `.git/hooks`, or running `git push`** — refused or forbidden. Nothing leaves the machine.

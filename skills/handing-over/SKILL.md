@@ -11,7 +11,7 @@ Never end your turn while the card is still `in_progress` without an open frozen
 
 ## 1. Before handing over
 
-1. Re-read the card (`wzdr --json card show <id>`) and confirm every item in the description and recent comments is complete.
+1. Re-read the card, its comments, and `why` (`wzdr card show <id>`, or `wzdr --json card show <id>`, `wzdr --json card comments <id>`, and `wzdr --json why <id>` for JSON) and confirm every item in the description and recent comments is complete.
 2. Check the project's `verify_cmd` (`wzdr --json project show <slug>`) and run it along with any checks named on the card.
 3. Commit all intended changes on your card's branch (`card/<id>`) and make sure the worktree is clean (`git status --porcelain` prints nothing). The merge queue rejects a dirty worktree (`dirty_worktree`) and only merges committed state. Remove untracked temporary files before handing over.
 
@@ -19,9 +19,9 @@ Never end your turn while the card is still `in_progress` without an open frozen
 
 Post a concise closing summary with `wzdr card comment <id> -`:
 
-- **Changed**: what files and behaviour changed.
+- **Done**: what files and behaviour changed.
 - **Verified**: exact commands run and their observed outputs (including tests shown red before a fix).
-- **Not verified**: anything you could not test here, if applicable.
+- **What is left**: any remaining steps, unverified checks, or follow-ups (write "None" if complete).
 
 Keep scope strict. If you noticed an unrelated bug or improvement, file it separately:
 
@@ -50,4 +50,4 @@ If the plan is ambiguous, contradicts the code, or requires a human choice, stop
 wzdr request ask <card> "<question>" --kind decision --option "<A>" --option "<B>" --freeze
 ```
 
-Use `--kind trial` or `--kind validation` (without `--option`) when you need the user to run a test or confirm an environment step. End your turn once the frozen request is open; your session will resume after the user answers.
+Always pass `--kind`: `--kind decision --option … --option …` for a choice (2 to 5 options), `--kind validation` to confirm ("is this good?"), or `--kind trial` to ask the user to try something ("try this"). End your turn once the frozen request is open; your session will resume after the user answers.

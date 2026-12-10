@@ -1,6 +1,6 @@
 # Skills and prompts
 
-These files are embedded in the `wzdr` binary and synced to `<home>/skills/` on startup (keeping user edits in place and writing updates as `SKILL.md.new`). Every text speaks only of `wzdr` and git so it applies unchanged across harnesses.
+These files are embedded in the `wzdr` binary. Each `SKILL.md` is synced to `<home>/skills/` on startup (keeping user edits in place and writing updates as `SKILL.md.new`); role prompts are seeded into the database when empty, and the lead prompt is passed to the lead session. Every text speaks only of `wzdr` and git so it applies unchanged across harnesses.
 
 ## Skills (`skills/<name>/SKILL.md`)
 
