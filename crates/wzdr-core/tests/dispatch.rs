@@ -258,6 +258,10 @@ fn t2_role_unknown() {
     let mut f = facts(1, Status::Todo);
     f.card.assignee = Some("ghost".into());
     assert_eq!(held(f, |_| {}), Why::RoleUnknown { role: "ghost".into() });
+    // A review role does no work.
+    let mut f = facts(1, Status::Todo);
+    f.card.assignee = Some("qc".into());
+    assert_eq!(held(f, |_| {}), Why::RoleUnknown { role: "qc".into() });
 }
 
 #[test]
@@ -328,6 +332,11 @@ fn t2_sandbox_unavailable() {
 fn t2_network_rule() {
     let got = held(facts(1, Status::Todo), |s| s.roles[0].network = Network::None);
     assert_eq!(got, Why::NetworkRule { role: "worker".into(), harness: "claude".into() });
+    // A harness that does without runs there.
+    let mut s = snapshot(vec![facts(1, Status::Todo)]);
+    s.roles[0].network = Network::None;
+    s.harnesses[0].needs_network = false;
+    assert_eq!(launched(&plan(&s)), vec![1]);
 }
 
 #[test]
@@ -633,6 +642,14 @@ fn t12_a_suspended_harness_gets_one_trial() {
     let mut blocked = s.clone();
     blocked.cards[1].project_problem = Some("gone".into());
     assert_eq!(launched(&plan(&blocked)), vec![1]);
+
+    // Nor does one whose role is full.
+    let mut full = s.clone();
+    full.roles.push(role("busy", Duty::Work, "claude"));
+    full.roles[2].max_instances = 1;
+    full.cards[1].card.assignee = Some("busy".into());
+    full.active = vec![running(92, 9, RunKind::Work, "busy", 1)];
+    assert_eq!(launched(&plan(&full)), vec![1]);
 
     let mut trial = running(91, 3, RunKind::Work, "worker", 1);
     trial.trial = true;
