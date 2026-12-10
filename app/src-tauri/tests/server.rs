@@ -83,13 +83,9 @@ async fn t01_server_info_starts_once_and_returns_url() {
     let new_path =
         std::env::join_paths(std::iter::once(bin.clone()).chain(std::env::split_paths(&old_path)))
             .unwrap();
-    // SAFETY: only this test mutates PATH, and we restore it before returning.
-    unsafe { std::env::set_var("PATH", &new_path) };
 
-    let mgr = Arc::new(ServerManager::with_home(home.clone(), None));
+    let mgr = Arc::new(ServerManager::with_home_and_path(home.clone(), new_path));
     let (r1, r2) = tokio::join!(mgr.server_info(), mgr.server_info());
-
-    unsafe { std::env::set_var("PATH", old_path) };
 
     let info1 = r1.unwrap();
     let info2 = r2.unwrap();

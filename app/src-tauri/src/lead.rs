@@ -1,5 +1,6 @@
 //! Lead PTY session management for the desktop shell.
 
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -9,6 +10,7 @@ use wzdr_pty::{PtyCommand, PtySession, PtySize};
 use crate::server::ServerManager;
 
 const SPEC_TIMEOUT: Duration = Duration::from_secs(5);
+const SCROLLBACK_BYTES: usize = 256 * 1024;
 
 /// Result of `lead_start`: whether an existing PTY was re-attached, plus any buffered output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,18 +32,23 @@ pub struct LeadLaunchSpec {
 /// Non-blocking byte sink for PTY output; an empty slice signals EOF / process exit.
 pub type DataSink = Arc<dyn Fn(&[u8]) + Send + Sync>;
 
+struct OutputState {
+    scrollback: VecDeque<u8>,
+    sink: Option<DataSink>,
+}
+
 struct ActiveLead {
     pty: Arc<PtySession>,
-    sink: Arc<Mutex<Option<DataSink>>>,
+    output: Arc<Mutex<OutputState>>,
 }
 
 struct EofGuard {
-    sink: Arc<Mutex<Option<DataSink>>>,
+    output: Arc<Mutex<OutputState>>,
 }
 
 impl Drop for EofGuard {
     fn drop(&mut self) {
-        let cb = lock_unpoison(&self.sink).clone();
+        let cb = lock_unpoison(&self.output).sink.clone();
         if let Some(cb) = cb {
             cb(&[]);
         }
@@ -74,8 +81,11 @@ impl LeadManager {
         if let Some(active) = guard.as_ref()
             && active.pty.exit_code().is_none()
         {
-            *lock_unpoison(&active.sink) = Some(sink);
-            let scrollback = active.pty.scrollback();
+            let scrollback = {
+                let mut out = lock_unpoison(&active.output);
+                out.sink = Some(sink);
+                out.scrollback.make_contiguous().to_vec()
+            };
             let _ = active.pty.resize(PtySize { cols, rows });
             return Ok(LeadStarted { resumed: true, scrollback });
         }
@@ -88,9 +98,12 @@ impl LeadManager {
         let cmd =
             PtyCommand { program: spec.program, args: spec.args, env: spec.env, cwd: spec.cwd };
 
-        let sink_slot = Arc::new(Mutex::new(Some(sink)));
-        let reader_sink = Arc::clone(&sink_slot);
-        let eof_guard = EofGuard { sink: Arc::clone(&sink_slot) };
+        let output_slot = Arc::new(Mutex::new(OutputState {
+            scrollback: VecDeque::with_capacity(SCROLLBACK_BYTES),
+            sink: Some(sink),
+        }));
+        let reader_output = Arc::clone(&output_slot);
+        let eof_guard = EofGuard { output: Arc::clone(&output_slot) };
 
         let pty = PtySession::spawn(
             &cmd,
@@ -100,7 +113,11 @@ impl LeadManager {
                 if bytes.is_empty() {
                     return;
                 }
-                let cb = lock_unpoison(&reader_sink).clone();
+                let cb = {
+                    let mut out = lock_unpoison(&reader_output);
+                    push_scrollback(&mut out.scrollback, bytes);
+                    out.sink.clone()
+                };
                 if let Some(cb) = cb {
                     cb(bytes);
                 }
@@ -108,7 +125,7 @@ impl LeadManager {
         )
         .map_err(|e| format!("failed to spawn lead PTY: {e}"))?;
 
-        *guard = Some(ActiveLead { pty: Arc::new(pty), sink: sink_slot });
+        *guard = Some(ActiveLead { pty: Arc::new(pty), output: output_slot });
         Ok(LeadStarted { resumed: spec.resumed, scrollback: Vec::new() })
     }
 
@@ -140,7 +157,7 @@ impl LeadManager {
     pub fn stop(&self) {
         let active = lock_unpoison(&self.session).take();
         if let Some(active) = active {
-            *lock_unpoison(&active.sink) = None;
+            lock_unpoison(&active.output).sink = None;
             active.pty.close();
         }
     }
@@ -222,4 +239,17 @@ pub async fn lead_stop(lead: tauri::State<'_, Arc<LeadManager>>) -> Result<(), S
 
 fn lock_unpoison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|err| err.into_inner())
+}
+
+fn push_scrollback(ring: &mut VecDeque<u8>, chunk: &[u8]) {
+    if chunk.len() >= SCROLLBACK_BYTES {
+        ring.clear();
+        ring.extend(&chunk[chunk.len() - SCROLLBACK_BYTES..]);
+        return;
+    }
+    let overflow = (ring.len() + chunk.len()).saturating_sub(SCROLLBACK_BYTES);
+    if overflow > 0 {
+        ring.drain(..overflow);
+    }
+    ring.extend(chunk);
 }

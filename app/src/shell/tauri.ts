@@ -12,8 +12,15 @@ export function available(): boolean {
 
 const tauriLead: LeadTerminal = {
   async start(cols, rows, onData) {
+    let ready = false;
+    const pending: Uint8Array[] = [];
     const channel = new Channel<number[]>((bytes) => {
-      onData(new Uint8Array(bytes));
+      const chunk = new Uint8Array(bytes);
+      if (!ready) {
+        pending.push(chunk);
+        return;
+      }
+      onData(chunk);
     });
     const res = await invoke<LeadStartedResponse>('lead_start', {
       cols,
@@ -22,6 +29,10 @@ const tauriLead: LeadTerminal = {
     });
     if (res.scrollback.length > 0) {
       onData(new Uint8Array(res.scrollback));
+    }
+    ready = true;
+    for (const chunk of pending) {
+      onData(chunk);
     }
     return { resumed: res.resumed };
   },

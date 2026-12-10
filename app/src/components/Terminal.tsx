@@ -41,17 +41,21 @@ export function Terminal({ lead }: TerminalProps) {
     const rows = dims?.rows && dims.rows > 0 ? dims.rows : xterm.rows || DEFAULT_ROWS;
 
     try {
+      let endedDuringStart = false;
       await lead.start(cols, rows, (bytes) => {
         if (bytes.length === 0) {
+          endedDuringStart = true;
           activeRef.current = false;
           setStatus('ended');
           return;
         }
         xterm.write(bytes);
       });
-      activeRef.current = true;
-      setStatus('running');
-      xterm.focus();
+      if (!endedDuringStart) {
+        activeRef.current = true;
+        setStatus('running');
+        xterm.focus();
+      }
     } catch (err) {
       activeRef.current = false;
       setStatus('ended');
@@ -74,9 +78,13 @@ export function Terminal({ lead }: TerminalProps) {
     const container = containerRef.current;
     if (!container) return;
 
+    const resolvedFont =
+      getComputedStyle(container).getPropertyValue('--wz-font-mono').trim() ||
+      'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
     const xterm = new XTerm({
       cursorBlink: true,
-      fontFamily: 'var(--wz-font-mono)',
+      fontFamily: resolvedFont,
       fontSize: 13,
       theme: {
         background: '#111317',
@@ -187,15 +195,19 @@ export function Terminal({ lead }: TerminalProps) {
       )}
 
       <div
-        ref={containerRef}
-        aria-label={t('lead.terminalLabel')}
-        className="min-h-[24rem] flex-1 overflow-hidden p-2"
+        className="relative min-h-[24rem] flex-1 overflow-hidden"
         style={{
           backgroundColor: '#111317',
           border: '1px solid var(--wz-border)',
           borderRadius: 'var(--wz-radius-lg)',
         }}
-      />
+      >
+        <div
+          ref={containerRef}
+          aria-label={t('lead.terminalLabel')}
+          className="absolute inset-2 overflow-hidden"
+        />
+      </div>
     </div>
   );
 }

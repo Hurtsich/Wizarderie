@@ -6,6 +6,7 @@ import type { LeadTerminal } from '../shell';
 
 const xtermState = vi.hoisted(() => ({
   written: [] as Uint8Array[],
+  fontFamily: '' as string,
   onDataCb: null as ((data: string) => void) | null,
   onResizeCb: null as ((size: { cols: number; rows: number }) => void) | null,
   proposeCols: 100,
@@ -16,6 +17,9 @@ vi.mock('@xterm/xterm', () => {
   class MockTerminal {
     cols = 80;
     rows = 24;
+    constructor(opts?: { fontFamily?: string }) {
+      xtermState.fontFamily = opts?.fontFamily ?? '';
+    }
     loadAddon() {}
     open() {}
     focus() {}
@@ -99,5 +103,29 @@ describe('Terminal', () => {
     await waitFor(() => {
       expect(start).toHaveBeenCalledTimes(2);
     });
+    expect(xtermState.fontFamily).not.toContain('var(');
+  });
+
+  it('t06_terminal_stays_ended_when_eof_arrives_before_start_resolves', async () => {
+    const start = vi.fn(
+      async (_cols: number, _rows: number, onData: (bytes: Uint8Array) => void) => {
+        onData(new Uint8Array(0));
+        return { resumed: false };
+      },
+    );
+    const fakeLead: LeadTerminal = {
+      start,
+      write: vi.fn(async () => {}),
+      resize: vi.fn(async () => {}),
+      stop: vi.fn(async () => {}),
+    };
+
+    render(<Terminal lead={fakeLead} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(en['lead.ended'])).toBeTruthy();
+      expect(screen.getByRole('button', { name: en['lead.restart'] })).toBeTruthy();
+    });
+    expect(screen.queryByRole('button', { name: en['lead.stop'] })).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 //! Server discovery and detached startup for the desktop shell.
 
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -28,6 +29,7 @@ struct ServerFile {
 pub struct ServerManager {
     home_override: Option<PathBuf>,
     program_override: Option<PathBuf>,
+    path_override: Option<OsString>,
     lock: Mutex<()>,
 }
 
@@ -39,12 +41,32 @@ impl Default for ServerManager {
 
 impl ServerManager {
     pub fn new() -> Self {
-        Self { home_override: None, program_override: None, lock: Mutex::new(()) }
+        Self {
+            home_override: None,
+            program_override: None,
+            path_override: None,
+            lock: Mutex::new(()),
+        }
     }
 
     #[allow(dead_code)]
     pub fn with_home(home: PathBuf, program: Option<PathBuf>) -> Self {
-        Self { home_override: Some(home), program_override: program, lock: Mutex::new(()) }
+        Self {
+            home_override: Some(home),
+            program_override: program,
+            path_override: None,
+            lock: Mutex::new(()),
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn with_home_and_path(home: PathBuf, path: OsString) -> Self {
+        Self {
+            home_override: Some(home),
+            program_override: None,
+            path_override: Some(path),
+            lock: Mutex::new(()),
+        }
     }
 
     fn home(&self) -> PathBuf {
@@ -59,10 +81,16 @@ impl ServerManager {
         let _guard = self.lock.lock().await;
         let home = self.home();
         let program_override = self.program_override.clone();
+        let path_override = self.path_override.clone();
         let explicit_home = self.home_override.is_some();
 
         tokio::task::spawn_blocking(move || {
-            ensure_server(&home, program_override.as_deref(), explicit_home)
+            ensure_server(
+                &home,
+                program_override.as_deref(),
+                path_override.as_deref(),
+                explicit_home,
+            )
         })
         .await
         .map_err(|e| format!("server task failed: {e}"))?
@@ -87,6 +115,7 @@ pub fn default_home() -> PathBuf {
 fn ensure_server(
     home: &Path,
     program_override: Option<&Path>,
+    path_override: Option<&OsStr>,
     explicit_home: bool,
 ) -> Result<ServerInfo, String> {
     if let Some(url) = healthy_url_from_file(home) {
@@ -94,11 +123,14 @@ fn ensure_server(
         return Ok(ServerInfo { url, token });
     }
 
-    let program = resolve_wzdr_binary(program_override);
+    let program = resolve_wzdr_binary(program_override, path_override);
     let mut cmd = Command::new(&program);
     cmd.args(["serve", "--detach"]);
     if explicit_home {
         cmd.env("WZDR_HOME", home);
+    }
+    if let Some(path) = path_override {
+        cmd.env("PATH", path);
     }
     let output = cmd
         .output()
@@ -153,7 +185,7 @@ fn read_user_token(home: &Path) -> Result<String, String> {
     Ok(raw.trim().to_owned())
 }
 
-fn resolve_wzdr_binary(override_path: Option<&Path>) -> PathBuf {
+fn resolve_wzdr_binary(override_path: Option<&Path>, path_override: Option<&OsStr>) -> PathBuf {
     if let Some(path) = override_path {
         return path.to_path_buf();
     }
@@ -163,6 +195,14 @@ fn resolve_wzdr_binary(override_path: Option<&Path>) -> PathBuf {
         let sidecar = dir.join("wzdr");
         if sidecar.is_file() {
             return sidecar;
+        }
+    }
+    if let Some(path) = path_override {
+        for dir in std::env::split_paths(path) {
+            let candidate = dir.join("wzdr");
+            if candidate.is_file() {
+                return candidate;
+            }
         }
     }
     PathBuf::from("wzdr")
