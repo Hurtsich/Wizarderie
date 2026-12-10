@@ -72,6 +72,8 @@ fn t2_detach_returns_once_healthy_and_a_second_serve_is_refused() {
         let refused = rig.run(again);
         assert_eq!(refused.code, 1, "{}", refused.err);
         assert!(refused.err.contains(&format!("pid {pid}")), "{}", refused.err);
+        // Said at once, not as the end of a second server that was started to find it out.
+        assert!(refused.err.starts_with("wzdr: a server is already running"), "{}", refused.err);
     }
     assert_eq!(rig.server_json().unwrap(), info);
 
