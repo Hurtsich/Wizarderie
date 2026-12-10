@@ -17,7 +17,7 @@ use crate::state::ServerState;
 
 const ALLOW_DEV_ORIGIN: bool = cfg!(debug_assertions);
 const ALLOWED_METHODS: &str = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
-const ALLOWED_HEADERS: &str = "Authorization, Content-Type, Accept";
+const ALLOWED_HEADERS: &str = "Authorization, Content-Type, Accept, Last-Event-ID";
 
 /// Authenticated actor extracted from request extensions.
 #[derive(Debug, Clone)]

@@ -156,22 +156,29 @@ async fn t14_cors_preflight_and_headers() {
     for origin in ["tauri://localhost", "http://tauri.localhost"] {
         let preflight = srv.http_headers(
             "OPTIONS",
-            "/api/whoami",
+            "/api/stream?after=1",
             None,
             &[
                 ("Origin", origin),
                 ("Access-Control-Request-Method", "GET"),
-                ("Access-Control-Request-Headers", "Authorization"),
+                ("Access-Control-Request-Headers", "Accept, Authorization, Last-Event-ID"),
             ],
             None,
         );
         assert_eq!(preflight.status, 204, "preflight for {origin}");
         assert_eq!(preflight.header("access-control-allow-origin"), Some(origin));
         assert_ne!(preflight.header("access-control-allow-origin"), Some("*"));
+        let allow_headers = preflight
+            .header("access-control-allow-headers")
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         assert!(
-            preflight
-                .header("access-control-allow-headers")
-                .is_some_and(|h| h.to_ascii_lowercase().contains("authorization"))
+            allow_headers.contains("authorization"),
+            "missing authorization in {allow_headers}"
+        );
+        assert!(
+            allow_headers.contains("last-event-id"),
+            "missing last-event-id in {allow_headers}"
         );
         assert_eq!(preflight.header("vary"), Some("Origin"));
 

@@ -9,7 +9,7 @@ Implement a strict CORS layer directly inside `crates/wzdr-server/src/auth.rs` w
 
 1. Validate `Host` and `Origin` before bearer authentication so disallowed origins are rejected with `403` even on preflight requests.
 2. Answer `OPTIONS` preflights from allowed origins with `204 No Content` and no bearer token required.
-3. Echo the exact validated `Origin` in `Access-Control-Allow-Origin` (never `*`) together with `Vary: Origin`, `Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS`, and `Access-Control-Allow-Headers: Authorization, Content-Type, Accept`.
+3. Echo the exact validated `Origin` in `Access-Control-Allow-Origin` (never `*`) together with `Vary: Origin`, `Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS`, and `Access-Control-Allow-Headers: Authorization, Content-Type, Accept, Last-Event-ID`.
 4. Gate `http://localhost:5173` behind `cfg!(debug_assertions)` so release builds never accept the Vite dev server origin.
 
 ## Consequences
