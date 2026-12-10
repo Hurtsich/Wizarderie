@@ -11,7 +11,7 @@ use axum::response::IntoResponse;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use serde::Deserialize;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio_stream::wrappers::ReceiverStream;
 use utoipa::IntoParams;
 use wzdr_core::error::Error;
@@ -19,7 +19,7 @@ use wzdr_core::model::{Event, EventId};
 use wzdr_store::Store;
 
 use crate::reply::{ApiQuery, ReplyError};
-use crate::state::ServerState;
+use crate::state::{ServerState, wait_shutdown};
 
 const DEFAULT_EVENTS_LIMIT: usize = 200;
 const MAX_EVENTS_LIMIT: usize = 1000;
@@ -78,41 +78,73 @@ pub(crate) async fn stream(
         .get("last-event-id")
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.trim().parse::<EventId>().ok());
-    let after = query.after.or(last_event_id).unwrap_or(0);
+    let after = last_event_id.or(query.after).unwrap_or(0);
 
     // Subscribe to live broadcasts before reading the journal so no committed event falls in between.
     let mut broadcast_rx = state.broadcast.subscribe();
+    let mut shutdown_rx = state.shutdown.subscribe();
     let store = Arc::clone(&state.app.store);
     let (tx, rx) = mpsc::channel::<Result<SseEvent, Infallible>>(128);
 
     tokio::spawn(async move {
+        if *shutdown_rx.borrow() {
+            return;
+        }
         let mut last_id = after;
-        if !replay_after(&store, &tx, &mut last_id).await {
+        if !replay_or_shutdown(&store, &tx, &mut last_id, &mut shutdown_rx).await {
             return;
         }
         loop {
-            match broadcast_rx.recv().await {
-                Ok(event) => {
-                    if event.id <= last_id {
-                        continue;
-                    }
-                    last_id = event.id;
-                    if !send_event(&tx, &event).await {
-                        break;
+            tokio::select! {
+                () = wait_shutdown(&mut shutdown_rx) => break,
+                recv = broadcast_rx.recv() => {
+                    match recv {
+                        Ok(event) => {
+                            if event.id <= last_id {
+                                continue;
+                            }
+                            last_id = event.id;
+                            if !send_or_shutdown(&tx, &event, &mut shutdown_rx).await {
+                                break;
+                            }
+                        }
+                        Err(RecvError::Lagged(_)) => {
+                            if !replay_or_shutdown(&store, &tx, &mut last_id, &mut shutdown_rx).await {
+                                break;
+                            }
+                        }
+                        Err(RecvError::Closed) => break,
                     }
                 }
-                Err(RecvError::Lagged(_)) => {
-                    if !replay_after(&store, &tx, &mut last_id).await {
-                        break;
-                    }
-                }
-                Err(RecvError::Closed) => break,
             }
         }
     });
 
     Sse::new(ReceiverStream::new(rx))
         .keep_alive(KeepAlive::new().interval(Duration::from_secs(SSE_KEEPALIVE_SECS)))
+}
+
+async fn replay_or_shutdown(
+    store: &Arc<Store>,
+    tx: &mpsc::Sender<Result<SseEvent, Infallible>>,
+    last_id: &mut EventId,
+    shutdown_rx: &mut watch::Receiver<bool>,
+) -> bool {
+    tokio::select! {
+        () = wait_shutdown(shutdown_rx) => false,
+        ok = replay_after(store, tx, last_id) => ok,
+    }
+}
+
+async fn send_or_shutdown(
+    tx: &mpsc::Sender<Result<SseEvent, Infallible>>,
+    event: &Event,
+    shutdown_rx: &mut watch::Receiver<bool>,
+) -> bool {
+    tokio::select! {
+        () = wait_shutdown(shutdown_rx) => false,
+        ok = send_event(tx, event) => ok,
+    }
 }
 
 async fn replay_after(

@@ -18,6 +18,7 @@ use axum::extract::OriginalUri;
 use axum::middleware;
 use axum::routing::any;
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 use wzdr_core::error::Error;
 
 use crate::reply::ReplyError;
@@ -30,8 +31,13 @@ pub use state::{AppState, LeadWatch};
 
 /// Builds the Axum router serving `/api` routes, JSON `/api/*` 404s, and the embedded web UI.
 pub fn router(state: AppState) -> axum::Router {
+    let (shutdown_tx, _) = watch::channel(false);
+    router_with_shutdown(state, shutdown_tx)
+}
+
+fn router_with_shutdown(state: AppState, shutdown: watch::Sender<bool>) -> axum::Router {
     let broadcast = stream::spawn_pump(Arc::clone(&state.store));
-    let server_state = ServerState { app: state, broadcast };
+    let server_state = ServerState { app: state, broadcast, shutdown };
     let (api, _) = routes::api_router().split_for_parts();
 
     api.route("/api", any(api_not_found))
@@ -59,9 +65,14 @@ pub async fn serve(
     listener: TcpListener,
     shutdown: Pin<Box<dyn Future<Output = ()> + Send>>,
 ) -> Result<(), Error> {
-    let app = router(state);
+    let (shutdown_tx, _) = watch::channel(false);
+    let app = router_with_shutdown(state, shutdown_tx.clone());
+    let graceful = async move {
+        shutdown.await;
+        let _ = shutdown_tx.send(true);
+    };
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown)
+        .with_graceful_shutdown(graceful)
         .await
         .map_err(|e| Error::Internal(format!("server error: {e}")))
 }

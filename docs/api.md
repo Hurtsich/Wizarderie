@@ -15,7 +15,8 @@ and return errors as `{"error": {"status": <u16>, "code": "<code_name>", "messag
 
 `GET /api/stream` (with optional `?after=<id>`) replays all journal events with `id > after` in ascending `id` order,
 then streams newly committed events with SSE `id:` set to the event id and `data:` set to the
-serialized `Event` JSON. A keep-alive comment line is emitted every 15 seconds while idle.
+serialized `Event` JSON. On reconnect, the `Last-Event-ID` header takes precedence over `?after=`.
+A keep-alive comment line is emitted every 15 seconds while idle.
 
 ## Routes
 

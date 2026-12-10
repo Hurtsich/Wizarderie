@@ -22,7 +22,7 @@ use wzdr_store::Store;
 use crate::auth::CurrentActor;
 use crate::clock::now;
 use crate::reply::{ApiJson, ApiQuery, ReplyError};
-use crate::state::ServerState;
+use crate::state::{ServerState, wait_shutdown};
 
 const DEFAULT_WAIT_SECS: u64 = 1_800;
 const MAX_WAIT_SECS: u64 = 3_600;
@@ -185,19 +185,30 @@ pub(crate) async fn wait(
     let deadline = Instant::now() + Duration::from_secs(secs);
 
     let _guard = state.app.watch.arm();
+    state.app.watch.seen(now());
     let mut rx = state.broadcast.subscribe();
+    let mut shutdown_rx = state.shutdown.subscribe();
 
     loop {
+        if *shutdown_rx.borrow() {
+            return Ok(StatusCode::NO_CONTENT.into_response());
+        }
         let engine = Arc::clone(&state.app.engine);
         let inbox = state.store(move |s| collect_inbox(s, engine.as_ref())).await?;
         if !inbox.notices.is_empty() {
+            state.app.watch.seen(now());
             return Ok((StatusCode::OK, Json(inbox)).into_response());
         }
         if Instant::now() >= deadline {
+            state.app.watch.seen(now());
             return Ok(StatusCode::NO_CONTENT.into_response());
         }
         tokio::select! {
+            () = wait_shutdown(&mut shutdown_rx) => {
+                return Ok(StatusCode::NO_CONTENT.into_response());
+            }
             () = tokio::time::sleep_until(deadline) => {
+                state.app.watch.seen(now());
                 return Ok(StatusCode::NO_CONTENT.into_response());
             }
             recv = rx.recv() => {

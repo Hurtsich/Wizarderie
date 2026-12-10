@@ -1,9 +1,9 @@
 //! Bearer token authentication and Origin / Host guard (plan §13.1).
 
 use axum::extract::{FromRequestParts, Request, State};
-use axum::http::header::{AUTHORIZATION, HOST, ORIGIN};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST, ORIGIN};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, Method};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use wzdr_core::error::Error;
@@ -60,7 +60,14 @@ pub(crate) async fn require_auth_and_origin(
         return err.into_response();
     }
 
-    next.run(req).await
+    let response = next.run(req).await;
+    if is_api
+        && response.status() == StatusCode::METHOD_NOT_ALLOWED
+        && !response.headers().contains_key(CONTENT_TYPE)
+    {
+        return ReplyError::method_not_allowed("method not allowed").into_response();
+    }
+    response
 }
 
 fn bearer_token(headers: &HeaderMap) -> Option<String> {

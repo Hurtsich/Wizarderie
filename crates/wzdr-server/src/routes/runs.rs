@@ -141,7 +141,6 @@ pub(crate) async fn stop(
         (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
         (status = 403, description = "Forbidden", body = crate::reply::ErrorBody),
         (status = 404, description = "Not found", body = crate::reply::ErrorBody),
-        (status = 409, description = "Conflict", body = crate::reply::ErrorBody),
     )
 )]
 pub(crate) async fn message(
@@ -152,12 +151,6 @@ pub(crate) async fn message(
 ) -> Result<Json<MessageRunResponse>, ReplyError> {
     rules::check_run_control(&actor).map_err(ReplyError::from)?;
     let run = state.store(move |s| s.run(id)).await?;
-    if run.ended_at.is_some() {
-        return Err(Error::Conflict(format!(
-            "run {id} has already ended: send a message to a live run only"
-        ))
-        .into());
-    }
     let timestamp = now();
     let text = body.text;
     let text_for_comment = text.clone();

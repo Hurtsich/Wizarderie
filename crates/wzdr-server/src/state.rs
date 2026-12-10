@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use wzdr_core::error::Error;
 use wzdr_core::model::{Event, Timestamp};
 use wzdr_core::ports::EnginePort;
@@ -81,11 +81,17 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Internal Axum state adding the live event broadcast channel.
+/// Internal Axum state adding the live event broadcast channel and shutdown signal.
 #[derive(Clone)]
 pub(crate) struct ServerState {
     pub app: AppState,
     pub broadcast: broadcast::Sender<Event>,
+    pub shutdown: watch::Sender<bool>,
+}
+
+/// Resolves once server shutdown has been requested (or the watch channel closes).
+pub(crate) async fn wait_shutdown(rx: &mut watch::Receiver<bool>) {
+    let _ = rx.wait_for(|&stopped| stopped).await;
 }
 
 impl ServerState {
