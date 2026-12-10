@@ -614,12 +614,16 @@ async fn a_merge_worktree_left_behind_does_not_keep_the_author_s_place() {
     let left = repo.detach(&rig.home.join(format!("merge/card-{card}")), &tip).unwrap();
     assert_eq!(left.admin, ws.admin, "the premise: the name is taken");
     verify(&rig, "false");
-    let run = merged_once(&rig, card).await;
+    // By hand: a start of the engine would sweep the leftover before the merge met it.
+    let claimed = claim(&rig, card);
+    let id = claimed.run.id;
+    merge::run(context(&rig, detect()), claimed).await;
 
+    let run = rig.store.run(id).unwrap();
     assert_eq!(run.cause, Some(EndCause::VerifyFailed), "{}", note(&run));
-    // The returned card's next work run starts with this: the failed merge left the name free.
-    repo.discard(&ws.path).unwrap();
+    // The returned card's next work run starts with this.
     repo.prepare(&ws).unwrap();
+    assert!(!left.path.exists());
 }
 
 #[tokio::test(flavor = "multi_thread")]

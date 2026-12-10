@@ -118,8 +118,9 @@ commands. The eight steps are those of the plan (§9.4):
 8. `card.merged`, then the merge's worktree, the author's, the branch, the store and the alternates line go.
    Nothing fails the run any more.
 
-However it ends, the merge's worktree is discarded **before** the card is returned: it has the folder name of
-the author's, and can hold the admin folder that the author's worktree is to have.
+The merge's worktree has the folder name of the author's: one left by a crash, while the author's worktree is
+missing, holds the admin folder that the author's is to have, and `Repo::prepare` refuses. A merge therefore
+discards it before anything else. However it ends, it discards its own **before** the card is returned.
 
 **`finish_interrupted`** runs at start and at the end of every merge. For each project it looks at the cards
 that have a store, an alternates line, a folder under `.worktrees/` or under `<home>/merge/`. A card with an

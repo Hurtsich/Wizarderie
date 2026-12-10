@@ -63,8 +63,8 @@ pub(super) fn merge(ctx: &Ctx, claimed: &Claimed, handle: &Handle) {
         Ok((project, repo)) => attempt(ctx, claimed, handle, project, repo, &mut head_sha),
         Err(error) => Err(workspace(error)),
     };
-    // Whatever happened, the merge's worktree goes, and before the card does: the author's worktree,
-    // made again, wants the name its admin folder may hold.
+    // Whatever happened, the merge's worktree goes, and before the card does: the author's next run
+    // finds nothing of this merge.
     if let Ok((_, repo)) = &repo
         && let Err(error) = repo.discard(&merge_dir(ctx, card))
     {
