@@ -1,0 +1,44 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "wzdr",
+    "description": "HTTP routes, tokens, the live stream, the OpenAPI document, the page's files.",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {},
+  "components": {
+    "schemas": {
+      "Probe": {
+        "type": "object",
+        "required": [
+          "card",
+          "payload"
+        ],
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/i64"
+          },
+          "ended_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/i64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payload": {}
+        }
+      },
+      "i64": {
+        "type": "integer",
+        "format": "int64"
+      }
+    }
+  }
+}

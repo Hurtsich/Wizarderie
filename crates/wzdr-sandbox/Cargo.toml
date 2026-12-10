@@ -1,0 +1,18 @@
+[package]
+name = "wzdr-sandbox"
+description = "A sandbox specification turned into a command line or a profile."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

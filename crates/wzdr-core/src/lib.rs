@@ -1,0 +1,12 @@
+//! The model, the rules and the ports of the board. No I/O (GC2).
+
+pub mod config;
+pub mod dispatch;
+pub mod error;
+pub mod lead;
+pub mod model;
+pub mod notice;
+pub mod ports;
+pub mod rules;
+pub mod snapshot;
+pub mod text;

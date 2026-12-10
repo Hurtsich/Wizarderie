@@ -1,0 +1,4 @@
+# Pinned here so that no configuration found by walking up a parent folder applies.
+edition = "2024"
+max_width = 100
+use_small_heuristics = "Max"

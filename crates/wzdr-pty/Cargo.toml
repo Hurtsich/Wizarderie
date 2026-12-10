@@ -1,0 +1,19 @@
+[package]
+name = "wzdr-pty"
+description = "A pseudo-terminal session with a scroll-back ring."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc.workspace = true
+portable-pty.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

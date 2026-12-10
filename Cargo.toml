@@ -1,0 +1,54 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "app/src-tauri"]
+# `app/src-tauri` needs the system libraries of Tauri: a plain `cargo build` leaves it out.
+default-members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.98"
+publish = false
+
+[workspace.dependencies]
+wzdr-core = { path = "crates/wzdr-core" }
+wzdr-engine = { path = "crates/wzdr-engine" }
+wzdr-git = { path = "crates/wzdr-git" }
+wzdr-harness = { path = "crates/wzdr-harness" }
+wzdr-pty = { path = "crates/wzdr-pty" }
+wzdr-sandbox = { path = "crates/wzdr-sandbox" }
+wzdr-server = { path = "crates/wzdr-server" }
+wzdr-store = { path = "crates/wzdr-store" }
+
+# One line of reason for each in docs/decisions/2026-12-10-dependencies.md.
+# `~` holds the minor: a new one is a card's decision, not a `cargo update`.
+axum = "~0.8"
+clap = { version = "~4.6", features = ["derive", "env"] }
+dirs = "~7.0"
+getrandom = "~0.4"
+libc = "~0.2"
+mime_guess = "~2.0"
+portable-pty = "~0.9"
+rusqlite = { version = "~0.44", features = ["bundled"] }
+rust-embed = "~8.14"
+serde = { version = "~1.0", features = ["derive"] }
+serde_json = "~1.0"
+sha2 = "~0.11"
+tauri = "~2.13"
+tauri-build = "~2.8"
+tempfile = "~3.27"
+thiserror = "~2.0"
+time = { version = "~0.3", features = ["formatting"] }
+tokio = { version = "~1.54", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "signal", "fs", "net"] }
+tokio-stream = { version = "~0.1", features = ["sync"] }
+toml = "~1.2"
+tracing = "~0.1"
+tracing-subscriber = "~0.3"
+ureq = { version = "~3.6", features = ["json"] }
+utoipa = "~6.0"
+utoipa-axum = "~0.3"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

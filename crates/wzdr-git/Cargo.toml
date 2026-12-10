@@ -1,0 +1,18 @@
+[package]
+name = "wzdr-git"
+description = "Worktrees, the private object store, rebase, import, fast-forward, clean-up."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

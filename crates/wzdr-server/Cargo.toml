@@ -1,0 +1,30 @@
+[package]
+name = "wzdr-server"
+description = "HTTP routes, tokens, the live stream, the OpenAPI document, the page's files."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wzdr-core.workspace = true
+wzdr-store.workspace = true
+axum.workspace = true
+mime_guess.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true
