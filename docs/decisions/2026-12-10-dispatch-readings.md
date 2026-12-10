@@ -1,0 +1,21 @@
+# Readings the dispatcher makes where the plan is silent
+
+**Context.** §8 and §11.3 of the plan leave a few cases open that `dispatch::plan`, `dispatch::suspension`
+and `lead::notices` have to answer.
+
+**Decisions.**
+
+- **The provider's reset instant** is believed when it was still to come *at the loss*, not at the time of
+  asking: judged against the clock, the instant « reset + 60 s » would be dropped just before it is reached.
+- **Suspension** follows §8.3 to the letter: the newest loss decides between « one is enough »
+  (`harness_auth`, `harness_limit`) and « three in a row » (`harness_error`). So a trial that ends
+  `harness_error` after a usage limit lifts the suspension; the next `harness_limit` holds it again. A good
+  run lifts every loss that ended before it started, whatever order the runs ended in.
+- **`awaiting_answer`** replaces `already_ran` when the entry's last run ended `asked` and the request is
+  still open. A request alone does not hold a card: freezing does.
+- **A `done` card whose branch was not seen** (`branch_ahead` unset) asks for its merge, whose first step
+  records `nothing_to_merge`. One seen with nothing ahead asks for none (test 15 of C7).
+- **`harness_suspended`** needs a harness's name, which `run.ended` does not carry: it is read from the reason
+  of a held card, else from the batch's `run.started`. A `harness_error` gives the notice only when a card is
+  held for it.
+- **An assignee or reviewer that is a role of the other duty** is `role_unknown`.

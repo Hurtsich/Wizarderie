@@ -192,4 +192,71 @@ Every card has exactly one reason.
 
 ## The dispatcher
 
-Written by the card that builds the dispatcher.
+One pure function, `dispatch::plan` (`crates/wzdr-core/src/dispatch.rs`), decides at each tick which cards
+start, and gives every card its reason. The claim checks the rules again: the plan proposes, the claim
+disposes.
+
+### When a card asks for a run
+
+A card asks for a run when it has no active run, is not frozen and not archived, and the runs of its current
+entry leave room for one.
+
+| Column | Run | Who runs it |
+|---|---|---|
+| `todo`, `in_progress` | work | the assignee, an active role of duty work; none after the third « changes » |
+| `review`, not yet approved | review | the card's reviewer, else the role picked for it |
+| `done`, not yet merged | merge | no role. A branch seen with nothing ahead asks for none; a branch not seen is left to the merge's first step |
+
+A card that names no reviewer gets the first active review role by name that `review.cross_harness` allows:
+`off`, any; `prefer`, one of another harness than the author's if its harness is available, else any
+available; `require`, only one of another harness. A reviewer the card names is refused by the same rule
+under `require`.
+
+### Retries
+
+For the runs of this kind in the current entry, from the last one:
+
+| The last one ended | Then |
+|---|---|
+| `succeeded` | nothing; if its cause is `asked` and the request is still open, the card waits for the answer |
+| `failed`, `machine` | once more, 30 s after the end; a second failure of the machine in the entry: nothing |
+| `failed`, `harness_wide` | again, not counted: the suspension below holds it |
+| `failed`, `agent` | nothing |
+| `stopped`, `server_shutdown` | again, not counted |
+| `stopped`, `by_human` or `recalled` | nothing until a relaunch or a new entry |
+
+A new run resumes the session of the card's last ended run of the same kind, role and harness.
+
+### Suspension of a harness
+
+Derived from the harness's ended runs, never stored. A loss is a run ended `harness_auth`, `harness_limit` or
+`harness_error`. A loss is lifted by any other run that **started** after it ended, or by the user; a
+`stopped` run counts for nothing. The harness is held when the newest loss left is `harness_auth` or
+`harness_limit`, or when the three newest are `harness_error`.
+
+While held, one trial run at a time starts, 600 s after the last loss, the delay doubling at each further loss
+up to 3 600 s; or 60 s after the provider's reset instant, when that instant was still to come at the loss. The
+trial goes to a card that lost its last run to the outage, else to the first in order, among those no other
+gate holds. Merges are never held.
+
+### Gates
+
+A card that asks is held by the first of these that applies, in this order:
+
+| Gate | Reason | Merges |
+|---|---|---|
+| dispatching is paused | `paused` | held |
+| the project's repository cannot be used | `project_not_ready` | held |
+| the harness is not available | `harness_unavailable` | no harness |
+| the harness is suspended, and this card has no trial | `harness_suspended` | no harness |
+| the sandbox is unavailable while the role enforces it, and for a merge always | `sandbox_unavailable` | held |
+| the role has no network and its harness needs one | `network_rule` | no role |
+| the role runs `max_instances` runs | `role_at_cap` | no role |
+| the board runs `dispatcher.max_runs` work and review runs | `board_at_cap` | outside the cap |
+| another merge runs, or starts, in the project | `merge_queued` | one at a time |
+
+### Order
+
+Candidates are served merges first, then reviews, then work runs that resume or retry, then new work runs;
+within each, by priority (`urgent` first), position and id. A held card keeps its place and takes no slot. A
+launch takes the lowest free instance of its role.
