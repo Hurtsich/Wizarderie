@@ -145,6 +145,23 @@ async fn a_crash_during_the_grace_of_a_recall_ends_the_run_recalled() {
     }
 }
 
+/// Not one of the numbered: a card handed over and then closed was not taken from its run.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_crash_after_the_handover_of_a_closed_card_is_not_a_recall() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let up = rig.work(card).join("up");
+    rig.harness.then(card, format!("started; echo up > {}; read -r go; exit 7", up.display()));
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    rig.read(&up).await;
+    rig.deliver(&run);
+    rig.store.move_card(&Actor::Human, card, Status::Done, None, None, 6).unwrap();
+    send(&engine, run.id, "go").await;
+    assert_eq!(rig.ended(run.id).await.cause, Some(EndCause::HarnessError));
+    engine.shutdown().await;
+}
+
 /// Not one of the numbered: a freeze reaches the running session and does not end it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_freeze_is_told_to_the_running_session() {
