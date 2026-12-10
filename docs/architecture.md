@@ -15,8 +15,9 @@ One section for each part, written by the card that builds it.
 
 **What an agent can write** (`Repo::work_mounts`): the store, the worktree's admin folder, and the two folders
 of card branches and their reflogs — beside the worktree itself, which the caller mounts. The environment points
-git at the store and gives the commit its role's identity. A review run (`Repo::review_mounts`) reads the store
-and writes only the admin folder of its own throw-away worktree.
+git at the store and gives the commit its role's identity. The folder of all the cards' stores is read-only
+under it. A review run (`Repo::review_mounts`) reads the stores and writes only the admin folder of its own
+throw-away worktree.
 
 **The host runs no git in a worktree an agent wrote**: its `.git` link or `commondir` can name a repository whose
 configuration runs a program. Facts about a card are read from the root, by commit id; a clean check
@@ -85,7 +86,7 @@ Git is asked about a project at its first tick, then about the `done` cards that
 | Shown | Access |
 |---|---|
 | the system (`/usr`, `/etc`, …), the repository (its root `.env*` files empty) | read |
-| the repository's `objects/info`, replaced by the run's: only this card's store is listed | read |
+| the folder of the cards' private stores (`<home>/objects`), under this card's own | read |
 | the context folder, `projects/<slug>/deliverables`, this binary as `/opt/wzdr/bin/wzdr` | read |
 | the worktree (a review: its own), git's writable paths, `projects/<slug>/work/<id>-<slug>` | read-write |
 | `<run>/tmp`, as `/tmp` | read-write |

@@ -18,11 +18,13 @@
   card went to `backlog` or `done` without this run having handed it over. A work card somebody else moved
   to `review` counts as handed over.
 - **A card's `work/` folder is made for every run**, with a sandbox or without one.
-- **The sandbox shows an `objects/info` folder of the run's own** over the repository's: its alternates file
-  keeps this card's store and drops the other cards', which are not mounted and of which git would complain at
-  each command. A folder and not the file: the host replaces the file by a rename, which would take a mount
-  put on the file itself away. What else the repository keeps in `objects/info` (a commit-graph) is not seen
-  from inside, which costs speed only.
+- **A run sees the store of every card, read-only** (`Repo::work_mounts`, `Repo::review_mounts`), its own
+  read-write over it for a work run. The cards' branches sit in one folder the sandbox shows: with the other
+  stores absent, `git log --all` fails (M15, variant A). The price: a card reads the other live cards'
+  commits.
+- **A harness that dies while its recalled card gives it a grace ends `recalled`**: a crash or an API error
+  then says nothing of the harness. A refused login or a spent quota keeps its cause, since it holds for
+  every card and suspends the harness.
 - **A process is started from a thread of its own**, which lives as long as it: bubblewrap's
   `--die-with-parent` follows the thread that started it.
 - **A run's process is known after a crash by its id and its start time**, written in `<home>/runs/<run>/pid`.

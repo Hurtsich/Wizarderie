@@ -18,6 +18,7 @@ nothing is renamed, except the temporary folder, the home, and the two programs 
 | the repository | read | each `.env*` file at its root reads empty (on macOS: cannot be read) |
 | the card's worktree | read-write for a work run | a review run gets a worktree of its own, thrown away after it, and cannot write the author's |
 | the card's object store, its branch and its worktree's entry in `.git` | read-write for a work run | what a commit on the card's branch needs, and no more |
+| the other cards' object stores (`<home>/objects`) | read | their commits can be read, never written (below) |
 | the run's context folder | read | the prompt and the skills |
 | the run's temporary folder | read-write, as `/tmp` | removed when the run ends |
 | the card's work folder | read-write | |
@@ -49,6 +50,10 @@ Said plainly, so that nobody finds out by accident:
 - **A socket in a mounted folder is reachable, whatever the network.** A Unix socket is a file: `none` does
   not close it. Never mount a folder that holds one (a container engine's socket, an agent of the desktop).
   The tool itself mounts the resolver's file alone for that reason (« Linux » below).
+- **A card reads the other live cards' commits.** The cards' branches share one folder, so each card's
+  private store is shown to the others, read-only: without it, `git log --all` fails on a branch whose
+  objects are missing, and every git command prints an error. The repository's alternates file names those
+  stores. Nothing of another card can be written there.
 - **The harness's credential is inside the sandbox.** The harness runs there, so its login is there, and the
   agent's shell can read it. What the sandbox keeps out is everything else of the user: the home folder, the
   other credentials, the user's own configuration and history of that harness. The tool uses a login made
