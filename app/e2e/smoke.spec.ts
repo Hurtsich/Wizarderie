@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
+import { attachPageGuards, Rig } from './support';
 
-// Skipped until the page is served by `wzdr serve` (card C14 of the plan of I1).
-test.fixme('the page says the name of the tool', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading')).toBeVisible();
+test('the page says the name of the tool', async ({ page }) => {
+  const rig = await Rig.create();
+  const guards = attachPageGuards(page);
+  try {
+    await page.goto(rig.url(true));
+    await expect(page.getByRole('heading', { name: 'wzdr' })).toBeVisible();
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
 });

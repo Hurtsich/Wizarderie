@@ -1,0 +1,221 @@
+import { expect, type Page } from '@playwright/test';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '../..');
+const TARGET_DIR = process.env.CARGO_TARGET_DIR
+  ? path.resolve(REPO_ROOT, process.env.CARGO_TARGET_DIR)
+  : path.join(REPO_ROOT, 'target');
+
+export const WZDR_BIN = path.join(TARGET_DIR, 'release', 'wzdr');
+
+const CLEAN_PATH = '/usr/local/bin:/usr/bin:/bin';
+
+export interface RigOptions {
+  withProject?: boolean;
+  fakeHarness?: boolean;
+  verifyCmd?: string;
+}
+
+export class Rig {
+  readonly root: string;
+  readonly home: string;
+  readonly repo: string;
+  readonly userHome: string;
+  private server: ChildProcess | null = null;
+  private port = 0;
+  private userToken = '';
+
+  private constructor(root: string) {
+    this.root = root;
+    this.home = path.join(root, 'home');
+    this.repo = path.join(root, 'repo');
+    this.userHome = path.join(root, 'user');
+  }
+
+  static async create(options: RigOptions = {}): Promise<Rig> {
+    if (!fs.existsSync(WZDR_BIN)) {
+      throw new Error(`wzdr binary not found at ${WZDR_BIN} (run 'make build' first)`);
+    }
+
+    const tmpParent = path.join(REPO_ROOT, '.tmp');
+    fs.mkdirSync(tmpParent, { recursive: true });
+    const root = fs.mkdtempSync(path.join(tmpParent, 'e2e-'));
+    const rig = new Rig(root);
+
+    fs.mkdirSync(rig.home, { recursive: true });
+    fs.mkdirSync(rig.repo, { recursive: true });
+    fs.mkdirSync(rig.userHome, { recursive: true });
+
+    rig.git(['init', '-q', '-b', 'main']);
+    rig.git(['config', 'user.name', 'Test']);
+    rig.git(['config', 'user.email', 'test@wzdr.invalid']);
+    fs.writeFileSync(path.join(rig.repo, 'README.md'), 'demo\n');
+    rig.git(['add', 'README.md']);
+    rig.git(['commit', '-qm', 'start']);
+
+    await rig.startServer();
+
+    if (options.withProject) {
+      rig.wzdr(['init']);
+    }
+    if (options.fakeHarness) {
+      rig.wzdr(['role', 'set', 'worker', '--harness', 'fake']);
+    }
+    if (options.verifyCmd !== undefined) {
+      rig.wzdr(['project', 'set', 'repo', '--verify', options.verifyCmd]);
+    }
+
+    return rig;
+  }
+
+  private env(): NodeJS.ProcessEnv {
+    return {
+      PATH: CLEAN_PATH,
+      HOME: this.userHome,
+      LANG: 'C.UTF-8',
+      WZDR_HOME: this.home,
+      WZDR_FAKE_HARNESS: '1',
+    };
+  }
+
+  private git(args: string[]): string {
+    return execFileSync('git', args, {
+      cwd: this.repo,
+      env: this.env(),
+      encoding: 'utf8',
+    });
+  }
+
+  wzdr(args: string[]): string {
+    return execFileSync(WZDR_BIN, args, {
+      cwd: this.repo,
+      env: this.env(),
+      encoding: 'utf8',
+    });
+  }
+
+  wzdrJson<T = unknown>(args: string[]): T {
+    const out = this.wzdr(['--json', ...args]);
+    return JSON.parse(out) as T;
+  }
+
+  private async startServer(): Promise<void> {
+    const logPath = path.join(this.root, 'serve.log');
+    const logFd = fs.openSync(logPath, 'w');
+    const child = spawn(WZDR_BIN, ['serve', '--port', '0'], {
+      cwd: this.repo,
+      env: this.env(),
+      stdio: ['ignore', 'ignore', logFd],
+    });
+    fs.closeSync(logFd);
+    this.server = child;
+
+    const serverJsonPath = path.join(this.home, 'server.json');
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) {
+        const log = fs.readFileSync(logPath, 'utf8');
+        throw new Error(`wzdr serve exited early (${child.exitCode}): ${log}`);
+      }
+      if (fs.existsSync(serverJsonPath)) {
+        try {
+          const info = JSON.parse(fs.readFileSync(serverJsonPath, 'utf8')) as {
+            pid?: number;
+            port?: number;
+          };
+          if (info.pid === child.pid && typeof info.port === 'number' && info.port > 0) {
+            const res = await fetch(`http://127.0.0.1:${info.port}/api/health`);
+            if (res.ok) {
+              this.port = info.port;
+              this.userToken = fs.readFileSync(path.join(this.home, 'token'), 'utf8').trim();
+              return;
+            }
+          }
+        } catch {
+          // Server still starting up.
+        }
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error('Timed out waiting for wzdr serve to become healthy');
+  }
+
+  url(withToken = true): string {
+    const base = `http://127.0.0.1:${this.port}/`;
+    return withToken ? `${base}#token=${this.userToken}` : base;
+  }
+
+  get token(): string {
+    return this.userToken;
+  }
+
+  async stop(): Promise<void> {
+    try {
+      this.wzdr(['stop']);
+    } catch {
+      // Ignore if already stopped.
+    }
+    if (this.server && this.server.exitCode === null) {
+      this.server.kill('SIGKILL');
+      await new Promise<void>((resolve) => {
+        this.server?.once('exit', () => resolve());
+        setTimeout(resolve, 1_000);
+      });
+    }
+    this.server = null;
+    fs.rmSync(this.root, { recursive: true, force: true });
+  }
+}
+
+export interface PageGuards {
+  assertClean: () => void;
+}
+
+export function attachPageGuards(page: Page): PageGuards {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  const failedRequests: string[] = [];
+
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      consoleErrors.push(msg.text());
+    }
+  });
+  page.on('pageerror', (err) => {
+    pageErrors.push(err.message);
+  });
+  page.on('requestfailed', (req) => {
+    failedRequests.push(`${req.method()} ${req.url()}: ${req.failure()?.errorText ?? 'failed'}`);
+  });
+  page.on('response', (res) => {
+    if (res.status() >= 400) {
+      failedRequests.push(`${res.status()} ${res.url()}`);
+    }
+  });
+
+  return {
+    assertClean() {
+      expect(consoleErrors, 'console errors').toEqual([]);
+      expect(pageErrors, 'page errors').toEqual([]);
+      expect(failedRequests, 'failed HTTP requests').toEqual([]);
+    },
+  };
+}
+
+export async function assertNoHorizontalOverflow(
+  page: Page,
+  widths: number[] = [1280, 390],
+): Promise<void> {
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 844 });
+    const dims = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(dims.scrollWidth, `overflow at width ${width}px`).toBeLessThanOrEqual(dims.clientWidth);
+  }
+}
