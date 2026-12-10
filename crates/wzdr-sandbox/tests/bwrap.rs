@@ -750,12 +750,12 @@ mod live {
         let named = command.get_args().skip_while(|arg| *arg != "--args").nth(1).unwrap();
         let ours = std::fs::read_link(format!("/proc/self/fd/{}", named.to_str().unwrap()));
         let ours = ours.unwrap().to_string_lossy().into_owned();
-        assert!(ours.contains("memfd:"), "a file in memory, got {ours}");
+        assert!(ours.contains("memfd:wzdr-sandbox"), "a file in memory, got {ours}");
 
         let other = Command::new("ls").args(["-l", "/proc/self/fd"]).output().unwrap();
         let listed = String::from_utf8_lossy(&other.stdout);
         assert!(other.status.success() && listed.contains(" 0 -> "), "{other:?}");
-        assert!(!listed.contains("memfd:"), "another program inherited it:\n{listed}");
+        assert!(!listed.contains("memfd:wzdr-sandbox"), "another program inherited it:\n{listed}");
         drop(command);
     }
 
