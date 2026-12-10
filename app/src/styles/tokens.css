@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+
+/* Every colour, radius and space of the page is a variable of this file. */
+:root {
+  color-scheme: light;
+  --wz-bg: #ffffff;
+  --wz-text: #17181a;
+  --wz-radius: 0.375rem;
+  --wz-space: 0.5rem;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --wz-bg: #131416;
+  --wz-text: #e8e9eb;
+}
+
+body {
+  background: var(--wz-bg);
+  color: var(--wz-text);
+}
