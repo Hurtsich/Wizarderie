@@ -254,7 +254,8 @@ fn t5_one_mutation_one_event() {
     // Taking, triage, archiving.
     let taken = card(s, Status::Todo);
     writes(s, &["card.updated", "card.moved"], || s.take_card(&LEAD, taken, 11));
-    writes(s, &[], || s.take_card(&LEAD, taken, 11));
+    let again = writes(s, &[], || s.take_card(&LEAD, taken, 12));
+    assert_eq!(again.updated_at, 11, "a card already taken is not written again");
     refused(s, || s.take_card(agent, taken, 11));
     for (accept, kind) in [(true, "proposal.accepted"), (false, "proposal.dismissed")] {
         let new = new_card(Status::Backlog, true);
