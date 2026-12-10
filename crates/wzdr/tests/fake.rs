@@ -97,3 +97,12 @@ fn t12_the_script_goes_on_at_the_reminder() {
     let reminder = log.find("message: ").unwrap_or_else(|| panic!("{log}"));
     assert!(reminder < log.find("Commit").unwrap(), "{log}");
 }
+
+#[test]
+fn t12_a_refused_tool_ends_the_run_blocked() {
+    let Some(rig) = rig() else { return };
+    let id = card(&rig, "blocked Bash");
+    let run = ended(&rig, id);
+    assert_eq!(run["cause"], "blocked", "{run}");
+    assert_eq!(run["note"], "permission refused: Bash — the script says so");
+}

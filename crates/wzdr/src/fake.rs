@@ -21,16 +21,24 @@ use crate::cmd::Context;
 
 #[derive(Debug, PartialEq)]
 enum Action {
-    Commit { file: String, text: String },
+    Commit {
+        file: String,
+        text: String,
+    },
     Comment(String),
     Move(String),
-    Review { verdict: String, text: String },
+    Review {
+        verdict: String,
+        text: String,
+    },
     Ask(String),
     Sleep(u64),
     Turn,
     Exit(i32),
     AuthFail,
     Limit(i64),
+    /// The named tool is refused; the script goes on, as a model would.
+    Blocked(String),
 }
 
 fn action(line: &str) -> Option<Action> {
@@ -49,6 +57,7 @@ fn action(line: &str) -> Option<Action> {
         "exit" => Action::Exit(rest.parse().ok()?),
         "auth-fail" if rest.is_empty() => Action::AuthFail,
         "limit" => Action::Limit(rest.parse().ok()?),
+        "blocked" => Action::Blocked(named(rest)?),
         _ => return None,
     })
 }
@@ -145,6 +154,10 @@ fn perform(action: &Action, client: &Client, card: i64, review: bool) -> Result<
         Action::AuthFail => {
             say(&json!({"event": "error", "kind": "auth", "detail": "the script says so"}));
             Ok(Next::Leave(1))
+        }
+        Action::Blocked(tool) => {
+            say(&json!({"event": "blocked", "tool": tool, "reason": "the script says so"}));
+            Ok(Next::On)
         }
         Action::Limit(secs) => {
             let reset_at = now_ms().saturating_add(secs.saturating_mul(1000));
