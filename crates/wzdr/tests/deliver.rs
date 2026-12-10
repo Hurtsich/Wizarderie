@@ -59,6 +59,9 @@ fn t9_t10_from_its_sandbox_an_agent_delivers_for_its_card_and_writes_nothing_its
 {{
   if (echo direct > '{folder}/direct.txt') 2>/dev/null; then echo wrote; else echo refused; fi
   wzdr deliver "$WZDR_CARD" hello.txt --element docs/hello; echo "own $?"
+  work=$(echo "$WZDR_CONTEXT"/../../../projects/*/work/"$WZDR_CARD"-*)
+  echo made > "$work/made.txt"
+  wzdr deliver "$WZDR_CARD" "$work/made.txt" --element docs/made; echo "work $?"
   wzdr deliver {other} hello.txt --element docs/stolen 2>&1; echo "other $?"
 }} > hook.log
 "#,
@@ -79,6 +82,7 @@ fn t9_t10_from_its_sandbox_an_agent_delivers_for_its_card_and_writes_nothing_its
     assert_eq!(lines.first(), Some(&"refused"), "{log}");
     assert_eq!(lines.get(1..3), Some(&[delivered.as_str(), "own 0"][..]), "{log}");
     assert_eq!(lines.last(), Some(&"other 1"), "{log}");
+    assert!(log.contains("work 0"), "{log}");
     assert!(log.contains("on its own card only"), "{log}");
 
     assert!(!deliverables.join("direct.txt").exists());
@@ -86,7 +90,7 @@ fn t9_t10_from_its_sandbox_an_agent_delivers_for_its_card_and_writes_nothing_its
     let held = std::fs::read_to_string(deliverables.join("docs/hello/hello.txt")).unwrap();
     assert_eq!(held, "hello\n");
     let listed = rig.get("/api/deliverables?project=repo&all=1");
-    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
+    assert_eq!(listed.as_array().unwrap().len(), 2, "{listed}");
     assert_eq!(listed[0]["delivered_by"], "worker-1", "{listed}");
     assert!(listed[0]["run_id"].is_i64(), "{listed}");
 }

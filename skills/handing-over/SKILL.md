@@ -15,7 +15,24 @@ Never end your turn while the card is still `in_progress` without an open frozen
 2. Check the project's `verify_cmd` (`wzdr --json project show <slug>`) and run it along with any checks named on the card.
 3. Commit all intended changes on your card's branch (`card/<id>`) and make sure the worktree is clean (`git status --porcelain` prints nothing). The merge queue rejects a dirty worktree (`dirty_worktree`) and only merges committed state. Remove untracked temporary files before handing over.
 
-## 2. Closing comment
+## 2. Deliverables
+
+When the card asks for a file somebody will use as it is (a document, an export, a build), deliver it: a
+copy goes to the project's `deliverables/`, which your sandbox shows read-only. Only finals are delivered;
+drafts and intermediate files stay in the card's kitchen, its `work/` folder:
+
+```text
+work=$(echo "$WZDR_CONTEXT"/../../../projects/*/work/"$WZDR_CARD"-*)
+wzdr deliver "$WZDR_CARD" "$work/<file>" --element <domain>/<element> --what "<what it is>"
+```
+
+- A file of your worktree can be delivered too; an untracked one left there makes the worktree dirty.
+- `<domain>` and `<element>` are `a-z`, `0-9` and `-`. Read what exists first: `deliverables/` is beside
+  `work/`, under the same folder (`$work/../../deliverables`).
+- Delivering a name the element already holds replaces that file; the old one is kept under `versions/`.
+- Name the delivered files in your closing comment.
+
+## 3. Closing comment
 
 Post a concise closing summary with `wzdr card comment <id> -`:
 
@@ -29,7 +46,7 @@ Keep scope strict. If you noticed an unrelated bug or improvement, file it separ
 wzdr card propose "<short title>" -d "<what was observed and where>"
 ```
 
-## 3. Move to review
+## 4. Move to review
 
 Once the worktree is clean and the closing comment is posted:
 
@@ -39,7 +56,7 @@ wzdr card move <id> review
 
 Do not try to move a card to `done`: only the user or the lead (by delegation after approval) validates.
 
-## 4. Asking instead of guessing
+## 5. Asking instead of guessing
 
 If the plan is ambiguous, contradicts the code, or requires a human choice, stop before writing code or moving to `review`:
 
