@@ -1,0 +1,188 @@
+import type { DragEvent } from 'react';
+import type { Card, Priority, Run } from '../api/types';
+import { t } from '../i18n';
+
+interface CardTileProps {
+  card: Card;
+  runningRun?: Run | null;
+  onSelect: (cardId: number) => void;
+  onDragStart?: (e: DragEvent<HTMLDivElement>, card: Card) => void;
+  onDragEnd?: () => void;
+}
+
+export function formatShortTime(timestampMs: number): string {
+  const date = new Date(timestampMs);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function priorityColors(priority: Priority): { bg: string; fg: string } {
+  switch (priority) {
+    case 'urgent':
+      return { bg: 'var(--wz-danger-soft)', fg: 'var(--wz-danger)' };
+    case 'high':
+      return { bg: 'var(--wz-warning-soft)', fg: 'var(--wz-warning)' };
+    case 'medium':
+      return { bg: 'var(--wz-info-soft)', fg: 'var(--wz-info)' };
+    case 'low':
+      return { bg: 'var(--wz-neutral-soft)', fg: 'var(--wz-neutral)' };
+  }
+}
+
+function runActorLabel(run: Run): string {
+  if (run.role && run.instance != null) return `${run.role}-${run.instance}`;
+  if (run.role) return run.role;
+  return run.kind;
+}
+
+export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }: CardTileProps) {
+  const prio = priorityColors(card.priority);
+
+  return (
+    <div
+      data-card-id={card.id}
+      draggable={Boolean(onDragStart)}
+      onDragStart={(e) => onDragStart?.(e, card)}
+      onDragEnd={() => onDragEnd?.()}
+      className="flex flex-col gap-1.5 p-2.5 transition-colors"
+      style={{
+        backgroundColor: 'var(--wz-surface)',
+        border: '1px solid var(--wz-border)',
+        borderRadius: 'var(--wz-radius)',
+        boxShadow: 'var(--wz-shadow-sm)',
+      }}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => onSelect(card.id)}
+          className="cursor-pointer text-left text-sm font-medium hover:underline"
+          style={{ color: 'var(--wz-text)' }}
+        >
+          <span className="mr-1.5 font-mono text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+            {t('card.idPrefix', { id: card.id })}
+          </span>
+          <span>{card.title}</span>
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span
+          data-badge="priority"
+          className="px-1.5 py-0.5 font-medium"
+          style={{
+            backgroundColor: prio.bg,
+            color: prio.fg,
+            borderRadius: 'var(--wz-radius-sm)',
+          }}
+        >
+          {t(`priority.${card.priority}`)}
+        </span>
+
+        {card.assignee ? (
+          <span
+            data-badge="assignee"
+            className="px-1.5 py-0.5"
+            style={{
+              backgroundColor: 'var(--wz-surface-muted)',
+              color: 'var(--wz-text-muted)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            {card.assignee}
+          </span>
+        ) : null}
+
+        {runningRun ? (
+          <span
+            data-badge="running"
+            className="px-1.5 py-0.5 font-medium"
+            style={{
+              backgroundColor: 'var(--wz-info-soft)',
+              color: 'var(--wz-info)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            {t('card.running', {
+              who: runActorLabel(runningRun),
+              since: formatShortTime(runningRun.started_at),
+            })}
+          </span>
+        ) : null}
+
+        {card.frozen ? (
+          <span
+            data-badge="frozen"
+            title={card.frozen.reason}
+            className="px-1.5 py-0.5 font-medium"
+            style={{
+              backgroundColor: 'var(--wz-warning-soft)',
+              color: 'var(--wz-warning)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            {t('card.frozen')}
+          </span>
+        ) : null}
+
+        {card.review_state ? (
+          <span
+            data-badge="review-state"
+            className="px-1.5 py-0.5 font-medium"
+            style={{
+              backgroundColor:
+                card.review_state === 'approved' ? 'var(--wz-success-soft)' : 'var(--wz-warning-soft)',
+              color: card.review_state === 'approved' ? 'var(--wz-success)' : 'var(--wz-warning)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            {t(`card.review.${card.review_state}`)}
+          </span>
+        ) : null}
+
+        {card.proposal ? (
+          <span
+            data-badge="proposal"
+            className="px-1.5 py-0.5"
+            style={{
+              backgroundColor: 'var(--wz-accent-soft)',
+              color: 'var(--wz-accent)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            {t(`card.proposal.${card.proposal}`)}
+          </span>
+        ) : null}
+
+        {card.merged_at != null ? (
+          <span
+            data-badge="merged"
+            title={card.merged_sha ?? undefined}
+            className="px-1.5 py-0.5 font-medium"
+            style={{
+              backgroundColor: 'var(--wz-success-soft)',
+              color: 'var(--wz-success)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            {t('card.merged')}
+          </span>
+        ) : null}
+
+        {card.returned_cause ? (
+          <span
+            data-badge="returned"
+            className="px-1.5 py-0.5 font-medium"
+            style={{
+              backgroundColor: 'var(--wz-danger-soft)',
+              color: 'var(--wz-danger)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            {t('card.returned', { cause: card.returned_cause })}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}

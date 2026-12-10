@@ -1,0 +1,225 @@
+import { useState, type FormEvent } from 'react';
+import { useRunLog } from '../api/hooks';
+import type { Actor, Run } from '../api/types';
+import { t } from '../i18n';
+import { formatShortTime } from './CardTile';
+
+interface RunListProps {
+  runs: Run[];
+  actor: Actor;
+  onStopRun: (runId: number) => Promise<void>;
+  onMessageRun: (runId: number, text: string) => Promise<void>;
+}
+
+function RunLogViewer({ runId }: { runId: number }) {
+  const { data: lines, isLoading } = useRunLog(runId);
+
+  if (isLoading) {
+    return (
+      <p className="mt-1 text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+        {t('panel.loading')}
+      </p>
+    );
+  }
+  if (!lines || lines.length === 0) {
+    return (
+      <p className="mt-1 text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+        {t('run.emptyLog')}
+      </p>
+    );
+  }
+  return (
+    <pre
+      className="mt-1.5 max-h-48 overflow-auto p-2 font-mono text-xs"
+      style={{
+        backgroundColor: 'var(--wz-bg)',
+        border: '1px solid var(--wz-border)',
+        borderRadius: 'var(--wz-radius-sm)',
+        color: 'var(--wz-text)',
+      }}
+    >
+      {lines.join('\n')}
+    </pre>
+  );
+}
+
+export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) {
+  const [messageByRun, setMessageByRun] = useState<Record<number, string>>({});
+  const [logRunId, setLogRunId] = useState<number | null>(null);
+  const canControl = actor.type === 'human' || actor.type === 'lead';
+
+  if (runs.length === 0) {
+    return (
+      <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+        {t('run.none')}
+      </p>
+    );
+  }
+
+  const handleMessageSubmit = async (e: FormEvent, runId: number) => {
+    e.preventDefault();
+    const text = (messageByRun[runId] ?? '').trim();
+    if (!text) return;
+    await onMessageRun(runId, text);
+    setMessageByRun((prev) => ({ ...prev, [runId]: '' }));
+  };
+
+  return (
+    <ul className="flex flex-col gap-2">
+      {runs.map((run) => {
+        const active = run.ended_at == null;
+        const actorName = run.role
+          ? run.instance != null
+            ? `${run.role}-${run.instance}`
+            : run.role
+          : run.kind;
+        const outcomeStyle =
+          run.outcome === 'succeeded'
+            ? { bg: 'var(--wz-success-soft)', fg: 'var(--wz-success)' }
+            : run.outcome === 'failed'
+              ? { bg: 'var(--wz-danger-soft)', fg: 'var(--wz-danger)' }
+              : { bg: 'var(--wz-warning-soft)', fg: 'var(--wz-warning)' };
+
+        return (
+          <li
+            key={run.id}
+            data-run-id={run.id}
+            className="flex flex-col gap-1.5 p-2.5 text-xs"
+            style={{
+              backgroundColor: 'var(--wz-surface-muted)',
+              border: '1px solid var(--wz-border)',
+              borderRadius: 'var(--wz-radius)',
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono font-semibold" style={{ color: 'var(--wz-text)' }}>
+                  {t('card.idPrefix', { id: run.id })}
+                </span>
+                <span className="font-medium" style={{ color: 'var(--wz-text)' }}>
+                  {actorName}
+                </span>
+                {run.harness ? (
+                  <span style={{ color: 'var(--wz-text-muted)' }}>{run.harness}</span>
+                ) : null}
+                {active ? (
+                  <span
+                    className="px-1.5 py-0.5 font-medium"
+                    style={{
+                      backgroundColor: 'var(--wz-info-soft)',
+                      color: 'var(--wz-info)',
+                      borderRadius: 'var(--wz-radius-sm)',
+                    }}
+                  >
+                    {t('run.active')}
+                  </span>
+                ) : run.outcome ? (
+                  <span
+                    className="px-1.5 py-0.5 font-medium"
+                    style={{
+                      backgroundColor: outcomeStyle.bg,
+                      color: outcomeStyle.fg,
+                      borderRadius: 'var(--wz-radius-sm)',
+                    }}
+                  >
+                    {t(`run.outcome.${run.outcome}`)}
+                  </span>
+                ) : null}
+                {run.cause ? (
+                  <span style={{ color: 'var(--wz-text-muted)' }}>
+                    {t('run.cause', { cause: run.cause })}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-2" style={{ color: 'var(--wz-text-muted)' }}>
+                <span>{t('run.startedAt', { time: formatShortTime(run.started_at) })}</span>
+                {run.ended_at != null ? (
+                  <span>{t('run.endedAt', { time: formatShortTime(run.ended_at) })}</span>
+                ) : null}
+              </div>
+            </div>
+
+            {run.note ? (
+              <p className="whitespace-pre-wrap" style={{ color: 'var(--wz-text)' }}>
+                {run.note}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono" style={{ color: 'var(--wz-text-muted)' }}>
+                {t('run.usage', {
+                  input: run.usage.input_tokens,
+                  output: run.usage.output_tokens,
+                })}
+              </span>
+
+              {canControl ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setLogRunId((cur) => (cur === run.id ? null : run.id))}
+                    className="cursor-pointer underline"
+                    style={{ color: 'var(--wz-accent)' }}
+                  >
+                    {logRunId === run.id ? t('run.hideLog') : t('run.showLog')}
+                  </button>
+                  {active ? (
+                    <button
+                      type="button"
+                      onClick={() => void onStopRun(run.id)}
+                      className="cursor-pointer px-2 py-0.5 font-medium"
+                      style={{
+                        backgroundColor: 'var(--wz-danger-soft)',
+                        color: 'var(--wz-danger)',
+                        borderRadius: 'var(--wz-radius-sm)',
+                      }}
+                    >
+                      {t('run.stop')}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            {active && canControl ? (
+              <form
+                onSubmit={(e) => void handleMessageSubmit(e, run.id)}
+                className="mt-1 flex gap-1.5"
+              >
+                <input
+                  type="text"
+                  value={messageByRun[run.id] ?? ''}
+                  onChange={(e) =>
+                    setMessageByRun((prev) => ({ ...prev, [run.id]: e.target.value }))
+                  }
+                  placeholder={t('run.messagePlaceholder')}
+                  className="min-w-0 flex-1 px-2 py-1 text-xs"
+                  style={{
+                    backgroundColor: 'var(--wz-surface)',
+                    color: 'var(--wz-text)',
+                    border: '1px solid var(--wz-border)',
+                    borderRadius: 'var(--wz-radius-sm)',
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="cursor-pointer px-2 py-1 font-medium"
+                  style={{
+                    backgroundColor: 'var(--wz-accent)',
+                    color: 'var(--wz-text-inverse)',
+                    borderRadius: 'var(--wz-radius-sm)',
+                  }}
+                >
+                  {t('run.sendMessage')}
+                </button>
+              </form>
+            ) : null}
+
+            {logRunId === run.id && canControl ? <RunLogViewer runId={run.id} /> : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

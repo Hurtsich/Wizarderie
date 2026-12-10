@@ -3,19 +3,171 @@
 /* Every colour, radius and space of the page is a variable of this file. */
 :root {
   color-scheme: light;
-  --wz-bg: #ffffff;
+  --wz-bg: #f6f7f9;
+  --wz-surface: #ffffff;
+  --wz-surface-muted: #eef0f4;
+  --wz-surface-hover: #e5e8ef;
+  --wz-overlay: rgba(18, 20, 26, 0.45);
   --wz-text: #17181a;
+  --wz-text-muted: #5a6070;
+  --wz-text-inverse: #ffffff;
+  --wz-border: #d8dce4;
+  --wz-border-strong: #b4bac8;
+
+  --wz-accent: #2563eb;
+  --wz-accent-hover: #1d4ed8;
+  --wz-accent-soft: #dbeafe;
+
+  --wz-info: #0284c7;
+  --wz-info-soft: #e0f2fe;
+
+  --wz-success: #15803d;
+  --wz-success-soft: #dcfce7;
+
+  --wz-warning: #b45309;
+  --wz-warning-soft: #fef3c7;
+
+  --wz-danger: #b91c1c;
+  --wz-danger-soft: #fee2e2;
+
+  --wz-neutral: #4b5563;
+  --wz-neutral-soft: #e5e7eb;
+
+  --wz-radius-sm: 0.25rem;
   --wz-radius: 0.375rem;
+  --wz-radius-lg: 0.625rem;
+
+  --wz-space-xs: 0.25rem;
   --wz-space: 0.5rem;
+  --wz-space-md: 0.75rem;
+  --wz-space-lg: 1.25rem;
+
+  --wz-shadow-sm: 0 1px 2px rgba(18, 20, 26, 0.06);
+  --wz-shadow-md: 0 8px 24px rgba(18, 20, 26, 0.14);
+
+  --wz-font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --wz-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --wz-bg: #131416;
+  --wz-bg: #111317;
+  --wz-surface: #191c22;
+  --wz-surface-muted: #22262f;
+  --wz-surface-hover: #2b303b;
+  --wz-overlay: rgba(0, 0, 0, 0.65);
   --wz-text: #e8e9eb;
+  --wz-text-muted: #9ca3b4;
+  --wz-text-inverse: #111317;
+  --wz-border: #2c313c;
+  --wz-border-strong: #414858;
+
+  --wz-accent: #60a5fa;
+  --wz-accent-hover: #93c5fd;
+  --wz-accent-soft: #1e3a5f;
+
+  --wz-info: #38bdf8;
+  --wz-info-soft: #14364a;
+
+  --wz-success: #4ade80;
+  --wz-success-soft: #143823;
+
+  --wz-warning: #fbbf24;
+  --wz-warning-soft: #3d2c0d;
+
+  --wz-danger: #f87171;
+  --wz-danger-soft: #431818;
+
+  --wz-neutral: #9ca3af;
+  --wz-neutral-soft: #272b35;
+
+  --wz-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --wz-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
 body {
   background: var(--wz-bg);
   color: var(--wz-text);
+  font-family: var(--wz-font-sans);
+  margin: 0;
+  min-height: 100vh;
+}
+
+.wz-markdown {
+  color: var(--wz-text);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.wz-markdown h1,
+.wz-markdown h2,
+.wz-markdown h3 {
+  font-weight: 600;
+  margin-top: 0.75rem;
+  margin-bottom: 0.375rem;
+}
+
+.wz-markdown h1 {
+  font-size: 1.125rem;
+}
+
+.wz-markdown h2 {
+  font-size: 1rem;
+}
+
+.wz-markdown h3 {
+  font-size: 0.9375rem;
+}
+
+.wz-markdown p {
+  margin-bottom: 0.5rem;
+}
+
+.wz-markdown ul,
+.wz-markdown ol {
+  margin-bottom: 0.5rem;
+  padding-left: 1.25rem;
+}
+
+.wz-markdown ul {
+  list-style-type: disc;
+}
+
+.wz-markdown ol {
+  list-style-type: decimal;
+}
+
+.wz-markdown code {
+  background: var(--wz-surface-muted);
+  border-radius: var(--wz-radius-sm);
+  font-family: var(--wz-font-mono);
+  font-size: 0.8125rem;
+  padding: 0.1rem 0.3rem;
+}
+
+.wz-markdown pre {
+  background: var(--wz-surface-muted);
+  border: 1px solid var(--wz-border);
+  border-radius: var(--wz-radius);
+  overflow-x: auto;
+  padding: 0.625rem;
+  margin-bottom: 0.5rem;
+}
+
+.wz-markdown pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.wz-markdown a {
+  color: var(--wz-accent);
+  text-decoration: underline;
+}
+
+.wz-markdown blockquote {
+  border-left: 3px solid var(--wz-border-strong);
+  color: var(--wz-text-muted);
+  padding-left: 0.75rem;
+  margin: 0.5rem 0;
 }

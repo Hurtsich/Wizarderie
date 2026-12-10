@@ -1,0 +1,128 @@
+import { useState, type DragEvent } from 'react';
+import type { Card, Run, Status } from '../api/types';
+import { t } from '../i18n';
+import { CardTile } from './CardTile';
+
+interface ColumnProps {
+  status: Status;
+  cards: Card[];
+  activeRunsByCard: Map<number, Run>;
+  onSelectCard: (cardId: number) => void;
+  onMoveCard: (cardId: number, to: Status, position?: number) => void;
+}
+
+export function computeDropPosition(cardsInColumn: Card[], targetIndex: number, draggedId: number): number | undefined {
+  const others = cardsInColumn.filter((c) => c.id !== draggedId);
+  if (others.length === 0) return undefined;
+  if (targetIndex <= 0) {
+    return others[0].position > 0 ? others[0].position / 2 : others[0].position - 1024;
+  }
+  if (targetIndex >= others.length) {
+    return others[others.length - 1].position + 1024;
+  }
+  return (others[targetIndex - 1].position + others[targetIndex].position) / 2;
+}
+
+export function Column({ status, cards, activeRunsByCard, onSelectCard, onMoveCard }: ColumnProps) {
+  const [dragOver, setDragOver] = useState(false);
+
+  const ordered = [...cards].sort((a, b) => a.position - b.position || a.id - b.id);
+
+  const handleDragOver = (e: DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (!dragOver) setDragOver(true);
+  };
+
+  const handleDragLeave = () => {
+    setDragOver(false);
+  };
+
+  const handleDropOnColumn = (e: DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    setDragOver(false);
+    const raw = e.dataTransfer.getData('text/plain');
+    const cardId = Number(raw);
+    if (!Number.isFinite(cardId) || cardId <= 0) return;
+    const position = computeDropPosition(ordered, ordered.length, cardId);
+    onMoveCard(cardId, status, position);
+  };
+
+  const handleDropOnCard = (e: DragEvent<HTMLDivElement>, index: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(false);
+    const raw = e.dataTransfer.getData('text/plain');
+    const cardId = Number(raw);
+    if (!Number.isFinite(cardId) || cardId <= 0) return;
+    const position = computeDropPosition(ordered, index, cardId);
+    onMoveCard(cardId, status, position);
+  };
+
+  const handleDragStart = (e: DragEvent<HTMLDivElement>, card: Card) => {
+    e.dataTransfer.setData('text/plain', String(card.id));
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  return (
+    <section
+      data-column={status}
+      aria-label={t(`status.${status}`)}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDropOnColumn}
+      className="flex min-h-48 min-w-0 flex-col gap-2 p-2.5 transition-colors"
+      style={{
+        backgroundColor: dragOver ? 'var(--wz-accent-soft)' : 'var(--wz-surface-muted)',
+        border: `1px solid ${dragOver ? 'var(--wz-accent)' : 'var(--wz-border)'}`,
+        borderRadius: 'var(--wz-radius-lg)',
+      }}
+    >
+      <header className="flex items-center justify-between gap-2 px-1">
+        <h2 className="text-sm font-semibold" style={{ color: 'var(--wz-text)' }}>
+          {t(`status.${status}`)}
+        </h2>
+        <span
+          className="px-1.5 py-0.5 font-mono text-xs"
+          style={{
+            backgroundColor: 'var(--wz-surface)',
+            color: 'var(--wz-text-muted)',
+            borderRadius: 'var(--wz-radius-sm)',
+          }}
+        >
+          {ordered.length}
+        </span>
+      </header>
+
+      <div className="flex flex-1 flex-col gap-2">
+        {ordered.length === 0 ? (
+          <p
+            className="py-6 text-center text-xs"
+            style={{ color: 'var(--wz-text-muted)' }}
+          >
+            {dragOver ? t('board.dropHere') : t('board.emptyColumn')}
+          </p>
+        ) : (
+          ordered.map((card, index) => (
+            <div
+              key={card.id}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+              }}
+              onDrop={(e) => handleDropOnCard(e, index)}
+            >
+              <CardTile
+                card={card}
+                runningRun={activeRunsByCard.get(card.id) ?? null}
+                onSelect={onSelectCard}
+                onDragStart={handleDragStart}
+                onDragEnd={() => setDragOver(false)}
+              />
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}

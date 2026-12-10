@@ -1,0 +1,259 @@
+import { useState, type FormEvent } from 'react';
+import type { Actor, CreateCardBody, Priority, Role, Status } from '../api/types';
+import { t } from '../i18n';
+
+interface NewCardDialogProps {
+  open: boolean;
+  projectSlug: string;
+  actor: Actor;
+  roles: Role[];
+  onClose: () => void;
+  onCreate: (body: CreateCardBody) => Promise<void>;
+}
+
+const CREATE_STATUSES: Status[] = ['backlog', 'todo', 'in_progress', 'review'];
+const PRIORITIES: Priority[] = ['low', 'medium', 'high', 'urgent'];
+
+export function NewCardDialog({
+  open,
+  projectSlug,
+  actor,
+  roles,
+  onClose,
+  onCreate,
+}: NewCardDialogProps) {
+  const isAgent = actor.type === 'agent';
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [status, setStatus] = useState<Status>('backlog');
+  const [priority, setPriority] = useState<Priority>('medium');
+  const [assignee, setAssignee] = useState('');
+  const [reviewer, setReviewer] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  if (!open) return null;
+
+  const workRoles = roles.filter((r) => r.active && r.duty === 'work').map((r) => r.name);
+  const reviewRoles = roles.filter((r) => r.active && r.duty === 'review').map((r) => r.name);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    setSubmitting(true);
+    try {
+      await onCreate({
+        project: projectSlug,
+        title: trimmed,
+        description,
+        status: isAgent ? 'backlog' : status,
+        priority,
+        assignee: assignee || undefined,
+        reviewer: reviewer || undefined,
+        proposal: isAgent,
+      });
+      setTitle('');
+      setDescription('');
+      setStatus('backlog');
+      setPriority('medium');
+      setAssignee('');
+      setReviewer('');
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'var(--wz-overlay)' }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-card-title"
+        className="w-full max-w-lg p-5"
+        style={{
+          backgroundColor: 'var(--wz-surface)',
+          color: 'var(--wz-text)',
+          border: '1px solid var(--wz-border)',
+          borderRadius: 'var(--wz-radius-lg)',
+          boxShadow: 'var(--wz-shadow-md)',
+        }}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="new-card-title" className="text-base font-semibold">
+            {isAgent ? t('newCard.proposalTitle') : t('newCard.title')}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer text-xs underline"
+            style={{ color: 'var(--wz-text-muted)' }}
+          >
+            {t('panel.close')}
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1 text-xs font-medium">
+            <span>{t('newCard.titleLabel')}</span>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={t('newCard.titlePlaceholder')}
+              className="px-2.5 py-1.5 text-sm font-normal"
+              style={{
+                backgroundColor: 'var(--wz-bg)',
+                color: 'var(--wz-text)',
+                border: '1px solid var(--wz-border)',
+                borderRadius: 'var(--wz-radius)',
+              }}
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 text-xs font-medium">
+            <span>{t('newCard.descriptionLabel')}</span>
+            <textarea
+              rows={4}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={t('newCard.descriptionPlaceholder')}
+              className="px-2.5 py-1.5 text-sm font-normal"
+              style={{
+                backgroundColor: 'var(--wz-bg)',
+                color: 'var(--wz-text)',
+                border: '1px solid var(--wz-border)',
+                borderRadius: 'var(--wz-radius)',
+              }}
+            />
+          </label>
+
+          <div className="grid grid-cols-2 gap-3">
+            {!isAgent ? (
+              <label className="flex flex-col gap-1 text-xs font-medium">
+                <span>{t('newCard.statusLabel')}</span>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as Status)}
+                  className="px-2 py-1.5 text-sm font-normal"
+                  style={{
+                    backgroundColor: 'var(--wz-bg)',
+                    color: 'var(--wz-text)',
+                    border: '1px solid var(--wz-border)',
+                    borderRadius: 'var(--wz-radius)',
+                  }}
+                >
+                  {CREATE_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {t(`status.${s}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              <span>{t('newCard.priorityLabel')}</span>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as Priority)}
+                className="px-2 py-1.5 text-sm font-normal"
+                style={{
+                  backgroundColor: 'var(--wz-bg)',
+                  color: 'var(--wz-text)',
+                  border: '1px solid var(--wz-border)',
+                  borderRadius: 'var(--wz-radius)',
+                }}
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {t(`priority.${p}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              <span>{t('newCard.assigneeLabel')}</span>
+              <select
+                value={assignee}
+                onChange={(e) => setAssignee(e.target.value)}
+                className="px-2 py-1.5 text-sm font-normal"
+                style={{
+                  backgroundColor: 'var(--wz-bg)',
+                  color: 'var(--wz-text)',
+                  border: '1px solid var(--wz-border)',
+                  borderRadius: 'var(--wz-radius)',
+                }}
+              >
+                <option value="">{t('card.unassigned')}</option>
+                <option value="user">{t('auth.actorHuman')}</option>
+                <option value="lead">{t('auth.actorLead')}</option>
+                {workRoles.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              <span>{t('newCard.reviewerLabel')}</span>
+              <select
+                value={reviewer}
+                onChange={(e) => setReviewer(e.target.value)}
+                className="px-2 py-1.5 text-sm font-normal"
+                style={{
+                  backgroundColor: 'var(--wz-bg)',
+                  color: 'var(--wz-text)',
+                  border: '1px solid var(--wz-border)',
+                  borderRadius: 'var(--wz-radius)',
+                }}
+              >
+                <option value="">{t('card.unassigned')}</option>
+                <option value="user">{t('auth.actorHuman')}</option>
+                <option value="lead">{t('auth.actorLead')}</option>
+                {reviewRoles.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="mt-2 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="cursor-pointer px-3 py-1.5 text-sm"
+              style={{
+                backgroundColor: 'var(--wz-surface-muted)',
+                color: 'var(--wz-text)',
+                borderRadius: 'var(--wz-radius)',
+              }}
+            >
+              {t('newCard.cancel')}
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="cursor-pointer px-3 py-1.5 text-sm font-medium"
+              style={{
+                backgroundColor: 'var(--wz-accent)',
+                color: 'var(--wz-text-inverse)',
+                borderRadius: 'var(--wz-radius)',
+              }}
+            >
+              {isAgent ? t('newCard.submitProposal') : t('newCard.submit')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
