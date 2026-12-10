@@ -1,3 +1,79 @@
 # API
 
-Filled by the card that builds it.
+All routes live under `/api`, take and return JSON (`GET /api/stream` returns `text/event-stream`),
+and return errors as `{"error": {"status": <u16>, "code": "<code_name>", "message": "<sentence>"}}`.
+
+## Authentication and origins
+
+- Every route under `/api` except `GET /api/health` requires `Authorization: Bearer <token>` (401
+  `unauthorized` when missing, unknown, or revoked).
+- All requests (including `GET /api/health` and the embedded web UI) must carry an allowed `Host`
+  and, when present, an allowed `Origin` (403 `forbidden` otherwise). See
+  [Security](security.md#tokens-and-origins).
+
+## Live stream
+
+`GET /api/stream` (with optional `?after=<id>`) replays all journal events with `id > after` in ascending `id` order,
+then streams newly committed events with SSE `id:` set to the event id and `data:` set to the
+serialized `Event` JSON. A keep-alive comment line is emitted every 15 seconds while idle.
+
+## Routes
+
+Who: `U` user (`Actor::Human`), `L` lead (`Actor::Lead`), `A` agent (on its own card / own run
+unless noted), `—` none.
+
+| Route | Who | Request / Query | Response / Notes |
+|---|---|---|---|
+| `GET /api/health` | — | — | `{version, schema, started_at}` |
+| `GET /api/whoami` | U L A | — | `Actor` |
+| `GET /api/events` | U L A | `?after=<id>&limit=<n>` | `[Event]`, ascending by id |
+| `GET /api/stream` | U L A | `?after=<id>` | SSE `Event` stream, 15 s keep-alive |
+| `GET /api/projects` | U L A | — | `[Project]` |
+| `POST /api/projects` | U | `NewProject` | `Project` (201) |
+| `GET /api/projects/{slug}` | U L A | — | `Project` |
+| `PATCH /api/projects/{slug}` | U | `ProjectPatch` | `Project` |
+| `GET /api/roles` | U L A | — | `[Role]` |
+| `PUT /api/roles/{name}` | U | `SaveRoleBody` | `Role` (`active` is a field) |
+| `GET /api/settings` | U L A | — | `Settings` |
+| `PUT /api/settings/{key}` | U | `{value}` | `Settings` |
+| `GET /api/cards` | U L A | `?project=&status=&archived=` | `[Card]` |
+| `POST /api/cards` | U L A | `CreateCardBody` | `Card` (201; `A`: proposals only) |
+| `GET /api/cards/{id}` | U L A | — | `Card` flattened + `{running, comment_count, sub_cards}` |
+| `PATCH /api/cards/{id}` | U L | `CardPatch` | `Card` |
+| `POST /api/cards/{id}/move` | U L A | `{to, position?}` | `Card` (validation and reopening included) |
+| `POST /api/cards/{id}/take` | U L | — | `Card` (assign to self and move to `in_progress`) |
+| `POST /api/cards/{id}/review` | U L A | `{verdict, comment?}` | `Card` (`A`: review run on own card) |
+| `POST /api/cards/{id}/freeze` | U L A | `{reason, until_cards?, until_request?}` | `Card` |
+| `POST /api/cards/{id}/unfreeze` | U L A | — | `Card` |
+| `POST /api/cards/{id}/relaunch` | U L | — | `Card` |
+| `POST /api/cards/{id}/archive` | U L | — | `Card` (`L`: not `done` cards) |
+| `POST /api/cards/{id}/proposal` | U L | `{accept, note?}` | `Card` |
+| `GET /api/cards/{id}/comments` | U L A | — | `[Comment]`, oldest first |
+| `POST /api/cards/{id}/comments` | U L A | `{body}` | `Comment` (201) |
+| `GET /api/cards/{id}/why` | U L A | — | `{why, sentence}` |
+| `GET /api/cards/{id}/runs` | U L A | — | `[Run]`, newest first |
+| `GET /api/cards/{id}/requests` | U L A | — | `[Request]`, oldest first |
+| `POST /api/cards/{id}/requests` | U L A | `{kind, text, options?, freeze?}` | `Request` (201) |
+| `GET /api/requests` | U L A | `?open=` | `[Request]`, oldest first |
+| `POST /api/requests/{id}/answer` | U | `{options?, text?}` | `Request` |
+| `POST /api/requests/{id}/withdraw` | U L A | — | `Request` (`A`: its own run's request) |
+| `GET /api/runs` | U L A | `?active=` | `[Run]`, newest first |
+| `GET /api/runs/{id}` | U L A | — | `Run` |
+| `GET /api/runs/{id}/log` | U L | `?tail=<n>` | `[String]` (harness stream lines) |
+| `POST /api/runs/{id}/stop` | U L | — | `{ok}` |
+| `POST /api/runs/{id}/messages` | U L | `{text}` | `{comment, delivered}` |
+| `GET /api/dispatcher` | U L A | — | `{paused, max_runs, running, harnesses, sandbox, lead}` |
+| `POST /api/harnesses/{id}/resume` | U | — | `{ok}` |
+| `GET /api/lead/inbox` | U L | — | `{notices, digest, cursor}` |
+| `POST /api/lead/inbox/ack` | L | `{cursor}` | `{cursor}` (never backwards) |
+| `GET /api/lead/wait` | L | `?timeout=<s>` | `{notices, digest, cursor}` or `204` (max 3 600 s) |
+| `POST /api/lead/session` | L | `{harness, session}` | `{present}` |
+| `GET /api/lead/spec` | U L | — | `LeadLaunch` |
+| `POST /api/cards/{id}/deliveries` | U L A | `{file, element, what?}` | not built yet (500 until C16) |
+| `GET /api/deliverables` | U L A | `?project=&all=` | not built yet (500 until C16) |
+
+## Embedded web UI
+
+Paths outside `/api` serve matching assets from `app/dist`, falling back to `index.html` for
+client-side routes (or a short notice to run `make build` when `app/dist` has not been built).
+Unknown routes under `/api` return JSON `404 not_found`.

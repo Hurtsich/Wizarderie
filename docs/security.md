@@ -125,3 +125,23 @@ macOS has no mount namespace, and four things follow:
 - **`sandbox-exec` neither clears the environment nor changes directory.** The wrapped command does both
   itself: a shell moves to the working directory, then `env -i` starts the program with the specification's
   variables and nothing else.
+
+## Tokens and origins
+
+The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP routes carry two guards:
+
+- **Bearer tokens.** Every route under `/api` except `GET /api/health` requires `Authorization: Bearer <token>`
+  (missing, unknown, or revoked tokens answer `401 unauthorized`). Each token is 32 random bytes encoded as
+  hex and stored only as its SHA-256 digest in `tokens`:
+  - **user** (`<home>/token`, mode `0600`) resolves to `Actor::Human`;
+  - **lead** (`<home>/lead.token`, mode `0600`) resolves to `Actor::Lead`;
+  - **run** (`WZDR_TOKEN` in the agent's environment) is issued when a run is claimed, resolves to
+    `Actor::Agent` for that run and card, and is revoked when the run ends.
+  Because the sandbox hides the user's home folder, an agent cannot read `<home>/token` or `<home>/lead.token`.
+  The lead runs on the host as the user's own interactive session, so separation between lead and user is a
+  journaled rule rather than a filesystem boundary.
+- **Origin and Host checks.** Every request — including `GET /api/health` and the embedded web UI — is
+  rejected with `403 forbidden` if its `Host` header is not `127.0.0.1:<port>` or `localhost:<port>`, or if
+  an `Origin` header is present and is not one of `http://127.0.0.1:<port>`, `http://localhost:<port>`,
+  `tauri://localhost`, or `http://tauri.localhost`. This blocks cross-origin requests from browser tabs and
+  DNS rebinding.
