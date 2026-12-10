@@ -6,6 +6,7 @@
 
 mod cards;
 mod comments;
+mod deliverables;
 mod facts;
 mod lead;
 mod migrate;

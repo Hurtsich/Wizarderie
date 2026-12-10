@@ -8,6 +8,8 @@ use wzdr_core::model::{Duty, Settings};
 use wzdr_store::Store;
 
 const KERNEL_SHA256: &str = "4d8517239ad146cc5429723c453dffb70031593693c9dd30548caf4163f99f40";
+const DELIVERABLES_SHA256: &str =
+    "9d151a9898854c5dde8c80107a26dc3b84bff7f86d804cb7d0206d10665abc96";
 
 fn names(conn: &Connection, kind: &str) -> Vec<String> {
     let mut statement = conn
@@ -31,6 +33,7 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
         [
             "cards",
             "comments",
+            "deliverables",
             "events",
             "lead",
             "projects",
@@ -50,6 +53,7 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
             "events_by_card",
             "events_by_kind",
             "one_active_run_per_card",
+            "one_current_deliverable",
             "one_run_per_instance",
             "requests_open",
             "runs_by_card",
@@ -80,15 +84,18 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
 
     let lead = store.lead_state().unwrap();
     assert_eq!((lead.harness, lead.session, lead.cursor), (None, None, 0));
-    assert_eq!(store.schema_version().unwrap(), 1);
+    assert_eq!(store.schema_version().unwrap(), 2);
     assert_eq!(store.last_event_id().unwrap(), 0, "the seed is not journaled");
 }
 
 #[test]
-fn t2_the_kernel_migration_is_the_one_released() {
+fn t2_the_migrations_are_the_ones_released() {
     let text = include_str!("../migrations/0001_kernel.sql");
     let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(sum, KERNEL_SHA256, "a merged migration is never edited: add a new one");
+    let text = include_str!("../migrations/0002_deliverables.sql");
+    let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(sum, DELIVERABLES_SHA256, "a merged migration is never edited: add a new one");
 }
 
 #[test]

@@ -1,7 +1,8 @@
 # Data model
 
 The board is one SQLite database, `<home>/wzdr.db`, in WAL mode. Only `wzdr-store` opens it. The schema is
-[`0001_kernel.sql`](../crates/wzdr-store/migrations/0001_kernel.sql), the design is §6 of
+[`0001_kernel.sql`](../crates/wzdr-store/migrations/0001_kernel.sql) then
+[`0002_deliverables.sql`](../crates/wzdr-store/migrations/0002_deliverables.sql), the design is §6 and §14 of
 [the plan](plans/I1.md).
 
 ## Conventions
@@ -89,6 +90,13 @@ A row `harness.resumed.<id>` is not a setting: it holds the instant a harness's 
 One row: `harness`, `session`, `cursor` (the last event the lead was told about, never backwards),
 `updated_at`.
 
+### `deliverables`
+
+One row per file delivered ([Deliverables](deliverables.md)): `project_id`, `domain`, `element`, `file` (its
+name, without a separator), `card_id`, `run_id` (NULL: the user or the lead), `what`, `delivered_by` (actor
+label), `delivered_at`, `replaced_at`. The rows with `replaced_at` NULL are the current files: one per name
+in an element.
+
 ### `events`
 
 The journal: `id`, `at`, `actor` (actor label), `run_id`, `kind`, `project_id`, `card_id`, `data` (JSON).
@@ -143,6 +151,7 @@ and `card.moved` for the column.
 | `run.nudged` | `{run}` |
 | `run.ended` | `{run, kind, outcome, cause, note, reset_at}` |
 | `harness.resumed` | `{harness}` |
+| `deliverable.delivered` | `{id, domain, element, file, replaced}` — `replaced`: the id of the row it replaced, or `null` |
 | `lead.session` | `{harness, session}` |
 
 Reads, the lead's cursor, the tokens and the usage counters are not journaled.

@@ -16,8 +16,14 @@ pub(crate) struct Migration {
 }
 
 /// In order, without a gap. A merged entry's file is never edited (GC5).
-pub(crate) const MIGRATIONS: &[Migration] =
-    &[Migration { version: 1, name: "kernel", sql: include_str!("../migrations/0001_kernel.sql") }];
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    Migration { version: 1, name: "kernel", sql: include_str!("../migrations/0001_kernel.sql") },
+    Migration {
+        version: 2,
+        name: "deliverables",
+        sql: include_str!("../migrations/0002_deliverables.sql"),
+    },
+];
 
 const TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
   version    INTEGER PRIMARY KEY,
@@ -120,14 +126,14 @@ mod tests {
     #[test]
     fn t3_a_rewritten_or_unknown_migration_is_refused() {
         let mut conn = Connection::open_in_memory().unwrap();
-        run(&mut conn, MIGRATIONS, None, 1).unwrap();
+        run(&mut conn, &[kernel()], None, 1).unwrap();
 
         let edited = Migration { sql: "-- edited", ..kernel() };
         let refusal = message(run(&mut conn, &[edited], None, 2));
         assert!(refusal.contains("0001_kernel"), "{refusal}");
 
         conn.execute("INSERT INTO schema_migrations VALUES (9, 'later', 'x', 3)", []).unwrap();
-        let refusal = message(run(&mut conn, MIGRATIONS, None, 4));
+        let refusal = message(run(&mut conn, &[kernel()], None, 4));
         assert!(refusal.contains("newer"), "{refusal}");
 
         conn.execute("DELETE FROM schema_migrations WHERE version = 1", []).unwrap();
@@ -151,7 +157,7 @@ mod tests {
         let backups = home.path().join("backups");
         let mut conn = Connection::open(home.path().join("wzdr.db")).unwrap();
 
-        run(&mut conn, MIGRATIONS, Some(&backups), 1).unwrap();
+        run(&mut conn, &[kernel()], Some(&backups), 1).unwrap();
         assert!(!backups.exists(), "an empty database has nothing to keep");
 
         run(&mut conn, &[kernel(), SECOND], Some(&backups), 7).unwrap();
