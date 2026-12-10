@@ -197,6 +197,11 @@ fn t6_a_source_outside_the_card_s_folders_is_refused() {
     fs::create_dir_all(other.parent().unwrap()).unwrap();
     fs::write(&other, "other").unwrap();
 
+    // A relative path that, from here, leads to a file of the card: no folder is the server's own.
+    let here = std::env::current_dir().unwrap();
+    let up = "../".repeat(here.components().count() - 1);
+    let relative = PathBuf::from(up).join(work.join("sub/inside.txt").strip_prefix("/").unwrap());
+    assert!(relative.is_file(), "{}", relative.display());
     let refused = [
         secret,
         work.join("../../../../secret.txt"),
@@ -207,7 +212,7 @@ fn t6_a_source_outside_the_card_s_folders_is_refused() {
         work.join("pipe"),
         work.join("sub"),
         work.join("absent.txt"),
-        PathBuf::from("inside.txt"),
+        relative,
     ];
     for source in refused {
         let answer = deliver::deliver(&bench.ctx, &bench.request(&source));
