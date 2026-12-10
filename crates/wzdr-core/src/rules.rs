@@ -1,1 +1,599 @@
+//! Who may do what, and when (plan §7). Every function is pure: a fact the database does not hold is
+//! an argument. A refusal is decided on the actor first (403), then on the card's state (409), then on
+//! the request's content (400), except where a function says otherwise.
 
+use crate::error::Error;
+use crate::model::{
+    Actor, Card, CardId, CardPatch, CrossHarness, Duty, Network, NewCard, NewFreeze, NewRequest,
+    Proposal, Request, RequestAnswer, RequestKind, ReviewState, Role, RunKind, Settings, Status,
+    Verdict,
+};
+use crate::ports::HarnessInfo;
+
+/// « changes » verdicts after which the author is still launched again.
+pub const MAX_REWORK: u32 = 2;
+pub const MAX_COMMENT: usize = 20_000;
+pub const MAX_DESCRIPTION: usize = 50_000;
+pub const MAX_REASON: usize = 300;
+
+const MAX_ROLE_NAME: usize = 32;
+const DECISION_OPTIONS: std::ops::RangeInclusive<usize> = 2..=5;
+/// The assignees and reviewers that are not roles.
+const PEOPLE: [&str; 2] = ["user", "lead"];
+const RESERVED_NAMES: [&str; 3] = ["user", "lead", "system"];
+
+/// What a move needs to know beyond the card.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MoveFacts {
+    pub active_run: Option<RunKind>,
+    pub open_sub_cards: Vec<CardId>,
+    /// The tip of the card's branch.
+    pub tip: Option<String>,
+    pub settings: Settings,
+    /// The harness of the card's last work run.
+    pub author_harness: Option<String>,
+}
+
+/// What a move does besides changing the column.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MoveEffect {
+    pub validates: bool,
+    pub reopens: bool,
+    pub delegated: bool,
+    /// The card asks for a run again.
+    pub new_entry: bool,
+    pub thaws: bool,
+    pub warning: Option<String>,
+}
+
+fn forbidden(sentence: impl Into<String>) -> Error {
+    Error::Forbidden(sentence.into())
+}
+
+fn conflict(sentence: impl Into<String>) -> Error {
+    Error::Conflict(sentence.into())
+}
+
+fn invalid(sentence: impl Into<String>) -> Error {
+    Error::Invalid(sentence.into())
+}
+
+/// The user and the lead; `what` completes « only the user or the lead may … ».
+fn user_or_lead(actor: &Actor, what: &str) -> Result<(), Error> {
+    match actor {
+        Actor::Human | Actor::Lead => Ok(()),
+        _ => Err(forbidden(format!("only the user or the lead may {what}"))),
+    }
+}
+
+/// The user, the lead, or the agent whose card it is.
+fn on_own_card(actor: &Actor, card: &Card, what: &str) -> Result<(), Error> {
+    match actor {
+        Actor::Human | Actor::Lead => Ok(()),
+        Actor::Agent { card: own, .. } if *own == card.id => Ok(()),
+        _ => Err(forbidden(format!(
+            "an agent may {what} on its own card only: ask the user or the lead for card {}",
+            card.id
+        ))),
+    }
+}
+
+fn not_archived(card: &Card) -> Result<(), Error> {
+    match card.archived_at {
+        Some(_) => {
+            Err(conflict(format!("card {} is archived: nothing on it changes any more", card.id)))
+        }
+        None => Ok(()),
+    }
+}
+
+/// Whether `name`, an assignee or a reviewer, is the actor.
+fn is_actor(actor: &Actor, name: Option<&str>) -> bool {
+    let own = match actor {
+        Actor::Human => "user",
+        Actor::Lead => "lead",
+        Actor::System => "system",
+        Actor::Agent { role, .. } => role,
+    };
+    name == Some(own)
+}
+
+fn check_length(what: &str, text: &str, max: usize) -> Result<(), Error> {
+    if text.chars().count() > max {
+        return Err(invalid(format!("{what} holds at most {max} characters: shorten it")));
+    }
+    Ok(())
+}
+
+/// `None` and `""` name nobody.
+fn named(value: Option<&str>) -> Option<&str> {
+    value.filter(|name| !name.is_empty())
+}
+
+fn check_holder(name: &str, duty: Duty, roles: &[Role]) -> Result<(), Error> {
+    if PEOPLE.contains(&name) || roles.iter().any(|r| r.name == name && r.active && r.duty == duty)
+    {
+        return Ok(());
+    }
+    let (what, kind) = match duty {
+        Duty::Work => ("an assignee", "work"),
+        Duty::Review => ("a reviewer", "review"),
+    };
+    Err(invalid(format!("`{name}` cannot be {what}: give `user`, `lead` or an active {kind} role")))
+}
+
+fn check_distinct(assignee: Option<&str>, reviewer: Option<&str>) -> Result<(), Error> {
+    match (assignee, reviewer) {
+        (Some(a), Some(r)) if a == r => {
+            Err(invalid(format!("`{a}` cannot review its own work: name another reviewer")))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The parent's project is compared by the caller: a new card names its project by its slug.
+pub fn check_create(
+    actor: &Actor,
+    new: &NewCard,
+    parent: Option<&Card>,
+    roles: &[Role],
+) -> Result<(), Error> {
+    let proposes = new.proposal && matches!(new.status, None | Some(Status::Backlog));
+    match actor {
+        Actor::Human | Actor::Lead => {}
+        Actor::Agent { .. } if proposes => {}
+        Actor::Agent { .. } => {
+            return Err(forbidden(
+                "an agent only proposes cards: create a proposal, which goes to the backlog",
+            ));
+        }
+        Actor::System => return Err(forbidden("only the user, the lead or an agent create cards")),
+    }
+    if new.status == Some(Status::Done) {
+        return Err(forbidden(
+            "a card is not created `done`: create it elsewhere, then validate it",
+        ));
+    }
+    if let Some(id) = new.parent_id
+        && parent.is_none()
+    {
+        return Err(Error::NotFound(format!("there is no card {id}: name an existing parent")));
+    }
+    check_length("a description", &new.description, MAX_DESCRIPTION)?;
+    let assignee = named(new.assignee.as_deref());
+    let reviewer = named(new.reviewer.as_deref());
+    if let Some(name) = assignee {
+        check_holder(name, Duty::Work, roles)?;
+    }
+    if let Some(name) = reviewer {
+        check_holder(name, Duty::Review, roles)?;
+    }
+    check_distinct(assignee, reviewer)
+}
+
+/// Only the direct parent is known here: the caller looks for a longer cycle.
+pub fn check_edit(
+    actor: &Actor,
+    card: &Card,
+    patch: &CardPatch,
+    parent: Option<&Card>,
+    roles: &[Role],
+) -> Result<(), Error> {
+    user_or_lead(actor, "edit a card")?;
+    not_archived(card)?;
+    if let Some(description) = &patch.description {
+        check_length("a description", description, MAX_DESCRIPTION)?;
+    }
+    if let Some(name) = named(patch.assignee.as_deref()) {
+        check_holder(name, Duty::Work, roles)?;
+    }
+    if let Some(name) = named(patch.reviewer.as_deref()) {
+        check_holder(name, Duty::Review, roles)?;
+    }
+    if patch.assignee.is_some() || patch.reviewer.is_some() {
+        check_distinct(
+            named(patch.assignee.as_deref().or(card.assignee.as_deref())),
+            named(patch.reviewer.as_deref().or(card.reviewer.as_deref())),
+        )?;
+    }
+    if let Some(id) = patch.parent_id.filter(|id| *id != 0) {
+        let Some(parent) = parent else {
+            return Err(Error::NotFound(format!("there is no card {id}: name an existing parent")));
+        };
+        if parent.project_id != card.project_id {
+            return Err(invalid(format!(
+                "card {} is in another project: name a parent of this card's project",
+                parent.id
+            )));
+        }
+        if parent.id == card.id || parent.parent_id == Some(card.id) {
+            return Err(invalid(format!(
+                "card {} cannot be the parent of card {}: that makes a cycle",
+                parent.id, card.id
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A move to the card's own column only changes its position.
+pub fn check_move(
+    actor: &Actor,
+    card: &Card,
+    to: Status,
+    facts: &MoveFacts,
+) -> Result<MoveEffect, Error> {
+    let from = card.status;
+    let validates = to == Status::Done && from != Status::Done;
+    let reopens = from == Status::Done && to != Status::Done;
+    match actor {
+        Actor::Human => {}
+        Actor::Lead if reopens => {
+            return Err(forbidden("only the user reopens a card that is `done`"));
+        }
+        Actor::Lead => {}
+        Actor::Agent { card: own, kind: RunKind::Work, .. }
+            if *own == card.id && from == Status::InProgress && to == Status::Review => {}
+        _ => {
+            return Err(forbidden(
+                "an agent only moves its own card from `in_progress` to `review`, from a work run",
+            ));
+        }
+    }
+    not_archived(card)?;
+    if validates {
+        if *actor == Actor::Lead {
+            check_delegation(card, facts)?;
+        }
+        if !facts.open_sub_cards.is_empty() {
+            let open: Vec<String> = facts.open_sub_cards.iter().map(ToString::to_string).collect();
+            return Err(conflict(format!(
+                "card {} has open sub-cards ({}): close or archive them first",
+                card.id,
+                open.join(", ")
+            )));
+        }
+    }
+    let warning = facts.active_run.filter(|_| validates).map(|kind| {
+        let kind = match kind {
+            RunKind::Work => "work",
+            RunKind::Review => "review",
+            RunKind::Merge => "merge",
+        };
+        format!("a {kind} run is still active on card {}: it is told, then stopped", card.id)
+    });
+    Ok(MoveEffect {
+        validates,
+        reopens,
+        delegated: validates && *actor == Actor::Lead,
+        new_entry: from != to && matches!(to, Status::Todo | Status::Review | Status::Done),
+        thaws: validates && card.frozen.is_some(),
+        warning,
+    })
+}
+
+/// The conditions of a validation by delegation (plan §7.4), save the sub-cards, which hold for
+/// everybody. What the lead may not do comes first (403), what is not ready after (409).
+fn check_delegation(card: &Card, facts: &MoveFacts) -> Result<(), Error> {
+    let id = card.id;
+    if !facts.settings.delegation {
+        return Err(forbidden("delegation is off: the user validates"));
+    }
+    if card.assignee.as_deref() == Some("lead") || card.reviewed_by.as_deref() == Some("lead") {
+        return Err(forbidden(format!(
+            "the lead worked on or approved card {id}: the user validates it"
+        )));
+    }
+    if card.status != Status::Review || card.review_state != Some(ReviewState::Approved) {
+        return Err(conflict(format!("card {id} is not approved in `review`: have it reviewed")));
+    }
+    // An agent's verdict carries its harness; the user's and the lead's carry none.
+    let independent_approval = card.reviewed_by.as_deref() == Some("user")
+        || card.reviewed_harness.as_deref().is_some_and(|harness| {
+            independent(
+                Some(harness),
+                facts.author_harness.as_deref(),
+                facts.settings.cross_harness,
+            )
+        });
+    if !independent_approval {
+        return Err(forbidden(format!(
+            "the approval of card {id} is not independent: the user validates it, or a review role \
+             of another harness reviews it again"
+        )));
+    }
+    if card.frozen.is_some() {
+        return Err(conflict(format!("card {id} is frozen: thaw it first")));
+    }
+    if facts.active_run.is_some() {
+        return Err(conflict(format!("a run is active on card {id}: wait for its end or stop it")));
+    }
+    if card.approved_sha != facts.tip {
+        return Err(conflict(format!(
+            "the branch of card {id} moved since its approval: it needs its review again"
+        )));
+    }
+    Ok(())
+}
+
+/// Assign the card to oneself and put it in progress.
+pub fn check_take(actor: &Actor, card: &Card) -> Result<(), Error> {
+    user_or_lead(actor, "take a card")?;
+    not_archived(card)?;
+    if card.status == Status::Done {
+        return Err(conflict(format!("card {} is `done`: reopen it first", card.id)));
+    }
+    check_distinct(Some(&actor.label()), card.reviewer.as_deref())
+}
+
+pub fn check_comment(actor: &Actor, card: &Card, body: &str) -> Result<(), Error> {
+    on_own_card(actor, card, "comment")?;
+    not_archived(card)?;
+    if body.trim().is_empty() {
+        return Err(invalid("a comment is not empty: write something"));
+    }
+    check_length("a comment", body, MAX_COMMENT)
+}
+
+/// `author_harness` is the harness of the card's last work run.
+pub fn check_review(
+    actor: &Actor,
+    card: &Card,
+    verdict: Verdict,
+    comment: Option<&str>,
+    author_harness: Option<&str>,
+    settings: &Settings,
+) -> Result<(), Error> {
+    let harness = match actor {
+        Actor::Human | Actor::Lead => None,
+        Actor::Agent { card: own, kind: RunKind::Review, harness, .. } if *own == card.id => {
+            Some(harness.as_str())
+        }
+        _ => {
+            return Err(forbidden(
+                "an agent only gives a verdict from a review run, on that run's card",
+            ));
+        }
+    };
+    if is_actor(actor, card.assignee.as_deref()) {
+        return Err(forbidden("nobody reviews their own work: leave the verdict to somebody else"));
+    }
+    if !independent(harness, author_harness, settings.cross_harness) {
+        return Err(forbidden(
+            "the setting `review.cross_harness` is `require`: a review role of another harness \
+             reviews this card",
+        ));
+    }
+    not_archived(card)?;
+    if card.status != Status::Review {
+        return Err(conflict(format!("card {} is not in `review`: move it there first", card.id)));
+    }
+    if card.review_state == Some(ReviewState::Approved) {
+        return Err(conflict(format!(
+            "card {} is already approved: it is reviewed again when it enters `review` again",
+            card.id
+        )));
+    }
+    let comment = comment.unwrap_or_default();
+    if verdict == Verdict::Changes && comment.trim().is_empty() {
+        return Err(invalid("`changes` needs a comment: say what to change"));
+    }
+    check_length("a comment", comment, MAX_COMMENT)
+}
+
+/// `already_met`: what the card would wait for has happened.
+pub fn check_freeze(
+    actor: &Actor,
+    card: &Card,
+    freeze: &NewFreeze,
+    already_met: bool,
+) -> Result<(), Error> {
+    on_own_card(actor, card, "freeze")?;
+    not_archived(card)?;
+    if freeze.reason.trim().is_empty() {
+        return Err(invalid("a freeze needs a reason: say what the card waits for"));
+    }
+    check_length("a freeze reason", &freeze.reason, MAX_REASON)?;
+    if already_met {
+        return Err(conflict("what this freeze waits for has already happened: do not freeze"));
+    }
+    Ok(())
+}
+
+pub fn check_unfreeze(actor: &Actor, card: &Card) -> Result<(), Error> {
+    on_own_card(actor, card, "thaw")?;
+    not_archived(card)?;
+    if card.frozen.is_none() {
+        return Err(conflict(format!("card {} is not frozen: there is nothing to thaw", card.id)));
+    }
+    Ok(())
+}
+
+pub fn check_relaunch(actor: &Actor, card: &Card, active_run: bool) -> Result<(), Error> {
+    user_or_lead(actor, "relaunch a card")?;
+    not_archived(card)?;
+    if active_run {
+        return Err(conflict(format!("a run is active on card {}: stop it first", card.id)));
+    }
+    Ok(())
+}
+
+pub fn check_archive(
+    actor: &Actor,
+    card: &Card,
+    open_sub_cards: bool,
+    active_run: bool,
+) -> Result<(), Error> {
+    user_or_lead(actor, "archive a card")?;
+    if *actor == Actor::Lead && card.status == Status::Done {
+        return Err(forbidden("only the user archives a card that is `done`"));
+    }
+    not_archived(card)?;
+    if open_sub_cards {
+        return Err(conflict(format!(
+            "card {} has open sub-cards: close or archive them first",
+            card.id
+        )));
+    }
+    if active_run {
+        return Err(conflict(format!("a run is active on card {}: stop it first", card.id)));
+    }
+    Ok(())
+}
+
+/// Accept or dismiss a proposal.
+pub fn check_triage(actor: &Actor, card: &Card) -> Result<(), Error> {
+    user_or_lead(actor, "accept or dismiss a proposal")?;
+    not_archived(card)?;
+    if card.proposal != Some(Proposal::Open) {
+        return Err(conflict(format!("card {} is not an open proposal", card.id)));
+    }
+    Ok(())
+}
+
+pub fn check_ask(actor: &Actor, card: &Card, new: &NewRequest) -> Result<(), Error> {
+    on_own_card(actor, card, "ask a request")?;
+    not_archived(card)?;
+    if new.text.trim().is_empty() {
+        return Err(invalid("a request needs a text: say what you ask"));
+    }
+    check_length("the text of a request", &new.text, MAX_COMMENT)?;
+    if new.kind == RequestKind::Decision && !DECISION_OPTIONS.contains(&new.options.len()) {
+        return Err(invalid(format!(
+            "a decision offers {} to {} options",
+            DECISION_OPTIONS.start(),
+            DECISION_OPTIONS.end()
+        )));
+    }
+    Ok(())
+}
+
+fn still_open(request: &Request) -> Result<(), Error> {
+    if request.answered_at.is_some() || request.withdrawn_at.is_some() {
+        return Err(conflict(format!("request {} is closed: ask a new one", request.id)));
+    }
+    Ok(())
+}
+
+pub fn check_answer(actor: &Actor, request: &Request, answer: &RequestAnswer) -> Result<(), Error> {
+    if *actor != Actor::Human {
+        return Err(forbidden("only the user answers a request"));
+    }
+    still_open(request)?;
+    if let Some(index) = answer.options.iter().find(|i| **i >= request.options.len()) {
+        return Err(invalid(format!(
+            "there is no option {index}: request {} has {}, counted from 0",
+            request.id,
+            request.options.len()
+        )));
+    }
+    check_length("an answer", answer.text.as_deref().unwrap_or_default(), MAX_COMMENT)
+}
+
+/// An agent withdraws what its own run asked: an instance's label is used again by later runs.
+pub fn check_withdraw(actor: &Actor, request: &Request) -> Result<(), Error> {
+    match actor {
+        Actor::Human | Actor::Lead => {}
+        Actor::Agent { run, .. } if request.run_id == Some(*run) => {}
+        _ => return Err(forbidden("an agent only withdraws the request its run asked")),
+    }
+    still_open(request)
+}
+
+/// Deliver a file for a card.
+pub fn check_deliver(actor: &Actor, card: &Card) -> Result<(), Error> {
+    on_own_card(actor, card, "deliver")?;
+    not_archived(card)
+}
+
+/// Roles, settings, projects and lifting a suspension.
+pub fn check_admin(actor: &Actor) -> Result<(), Error> {
+    match actor {
+        Actor::Human => Ok(()),
+        _ => Err(forbidden("only the user changes the board's configuration")),
+    }
+}
+
+/// Stop a run, or send it a message.
+pub fn check_run_control(actor: &Actor) -> Result<(), Error> {
+    user_or_lead(actor, "stop or message a run")
+}
+
+pub fn check_role(role: &Role, harnesses: &[HarnessInfo]) -> Result<(), Error> {
+    let name = role.name.as_str();
+    if RESERVED_NAMES.contains(&name) {
+        return Err(invalid(format!("`{name}` is not a role's name: choose another one")));
+    }
+    let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+    if name.is_empty() || name.len() > MAX_ROLE_NAME || !name.chars().all(allowed) {
+        return Err(invalid(format!(
+            "a role's name is 1 to {MAX_ROLE_NAME} characters among a-z, 0-9 and `-`"
+        )));
+    }
+    if role.max_instances == 0 {
+        return Err(invalid("a role runs at least one instance: set `max_instances` to 1 or more"));
+    }
+    let Some(harness) = harnesses.iter().find(|h| h.id == role.harness) else {
+        let known: Vec<&str> = harnesses.iter().map(|h| h.id.as_str()).collect();
+        return Err(invalid(format!(
+            "unknown harness `{}`: use one of {}",
+            role.harness,
+            known.join(", ")
+        )));
+    };
+    if role.network == Network::None && harness.needs_network {
+        return Err(invalid(format!(
+            "the harness `{}` needs the network: set the role's network to `host`",
+            harness.id
+        )));
+    }
+    Ok(())
+}
+
+/// The rules checked again inside the claim's transaction (plan §8.5). `role` is `None` for a merge.
+pub fn check_claim(card: &Card, kind: RunKind, role: Option<&Role>) -> Result<(), Error> {
+    let id = card.id;
+    not_archived(card)?;
+    if card.frozen.is_some() {
+        return Err(conflict(format!("card {id} is frozen: thaw it first")));
+    }
+    let (columns, duty): (&[Status], _) = match kind {
+        RunKind::Work => (&[Status::Todo, Status::InProgress], Some(Duty::Work)),
+        RunKind::Review => (&[Status::Review], Some(Duty::Review)),
+        RunKind::Merge => (&[Status::Done], None),
+    };
+    if !columns.contains(&card.status) {
+        return Err(conflict(format!("card {id} is not in the column of this kind of run")));
+    }
+    if kind == RunKind::Review && card.review_state == Some(ReviewState::Approved) {
+        return Err(conflict(format!("card {id} is already approved")));
+    }
+    if kind == RunKind::Merge && card.merged_at.is_some() {
+        return Err(conflict(format!("card {id} is already merged")));
+    }
+    match (duty, role) {
+        (None, None) => Ok(()),
+        (None, Some(role)) => Err(conflict(format!("a merge has no role, `{}` given", role.name))),
+        (Some(_), None) => Err(conflict(format!("a run on card {id} needs a role"))),
+        (Some(_), Some(role)) if !role.active => {
+            Err(conflict(format!("the role `{}` is inactive: enable it", role.name)))
+        }
+        (Some(duty), Some(role)) if role.duty != duty => {
+            Err(conflict(format!("the role `{}` does not do this kind of run", role.name)))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Whether an approval counts as independent of the author. `approver_harness` is `None` for the user
+/// and the lead.
+pub fn independent(
+    approver_harness: Option<&str>,
+    author_harness: Option<&str>,
+    rule: CrossHarness,
+) -> bool {
+    match (rule, approver_harness, author_harness) {
+        (CrossHarness::Require, Some(approver), Some(author)) => approver != author,
+        _ => true,
+    }
+}
