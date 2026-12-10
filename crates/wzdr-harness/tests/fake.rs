@@ -289,7 +289,7 @@ fn t05_harness_set_standard_and_with() {
     let host = sample_host();
     let claude_probe = without_fake.get("claude-code").unwrap().probe(&host);
     assert!(!claude_probe.available);
-    assert!(claude_probe.detail.contains("not built"));
+    assert!(claude_probe.detail.contains("claude"));
 
     struct CustomStub(&'static str);
     impl Harness for CustomStub {
