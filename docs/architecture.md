@@ -1,6 +1,6 @@
 # Architecture
 
-Filled by the card that builds it.
+One section for each part, written by the card that builds it.
 
 ## Git
 
@@ -38,3 +38,59 @@ following what is there.
 
 `orphan_stores` lists every card that still has a store or an alternates line, live ones included: git cannot
 tell which are finished, the caller does.
+
+## The engine
+
+`wzdr-engine` is the process side of the board: it runs inside `wzdr serve` and starts what the pure
+decision of `dispatch::plan` asks for. Nothing in it names a harness: an adapter says how to start one and
+how to read it.
+
+| Module | What it does |
+|---|---|
+| `dispatcher` | the loop: the snapshot (store, git, probes, sandbox), `plan`, one claim for each launch |
+| `supervisor` | a claimed work or review run, from the worktree to its end; the processes and their groups |
+| `spec` | what an agent sees, as a `SandboxSpec` |
+| `prompt` · `skills` | the first message of a session; the skills installed under `<home>/skills` |
+| `recover` | at start, the runs a stop left open; each day, a backup (14 kept) and the old run folders |
+| `port` | what the server asks (`EnginePort`): snapshot, status, stop, message, log, the lead's launch |
+| `merge` · `deliver` | the merge queue and the deliverables, stubs for now |
+
+**A start** detects the sandbox and tries it, installs the skills, gives the built-in roles their prompt,
+closes the runs left open (`server.recovered`), then starts the loop. **The loop** ticks on every event of
+the store (500 ms after the first of a burst), on a poke, when a retry falls due, and every `tick_ms`. A
+claim the store refuses is skipped. **A shutdown** ends the ticks, then every live run `stopped` /
+`server_shutdown`.
+
+Git is asked about a project at its first tick, then about the `done` cards that wait for their merge.
+
+## A run from claim to end
+
+1. **Prepare**: the card's worktree and `work/` folder; for a review, a detached worktree of its own at the
+   branch's tip (`<home>/review/run-<run>`); the context folder `<home>/runs/<run>/context` (the first
+   message and the role's skills); what the adapter adds.
+2. **Start**: the adapter's command, wrapped by the sandbox unless the role has none, in a process group of
+   its own, from a thread that lives as long as it. The group's id and start time go to `<run>/pid`.
+3. **Follow**: each line of the output is appended to `<run>/log.jsonl` and parsed. At each end of turn the
+   board is asked, never the harness: the card handed over or the verdict given ends the run `delivered`,
+   an open request of this run `asked`; else one nudge, then `no_delivery`.
+4. **Interrupt**: a time limit, a stop asked for, a card that left the run's state (told, then given
+   `RECALL_GRACE_MS`) or a shutdown signal the group (SIGTERM, SIGKILL `STOP_GRACE_MS` later). A freeze is
+   told to the session and ends nothing.
+5. **End**, one way out for every cause: the group is killed, the branch's tip recorded, the review's
+   worktree discarded, `tmp/` removed, the run closed in the store (which revokes its token), the dispatcher
+   poked. The card is not moved; the author's worktree is left as it is.
+
+### The sandbox of a run
+
+| Shown | Access |
+|---|---|
+| the system (`/usr`, `/etc`, …), the repository (its root `.env*` files empty) | read |
+| the repository's `objects/info`, replaced by the run's: only this card's store is listed | read |
+| the context folder, `projects/<slug>/deliverables`, this binary as `/opt/wzdr/bin/wzdr` | read |
+| the worktree (a review: its own), git's writable paths, `projects/<slug>/work/<id>-<slug>` | read-write |
+| `<run>/tmp`, as `/tmp` | read-write |
+| what the adapter and `config.toml` add (`{home}` and `~` are expanded) | as declared |
+
+The environment is rebuilt: `PATH` (the command line first), `HOME=/home/agent`, `LANG`, `TERM`,
+`[sandbox.env]`, the adapter's, git's, and `WZDR_URL`, `WZDR_TOKEN`, `WZDR_CARD`, `WZDR_RUN`, `WZDR_ROLE`,
+`WZDR_KIND`, `WZDR_CONTEXT`.
