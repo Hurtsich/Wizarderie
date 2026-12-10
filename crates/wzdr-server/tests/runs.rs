@@ -93,4 +93,28 @@ async fn t08_message_run_writes_comment_when_undelivered() {
     let stop = srv.http("POST", &format!("/api/runs/{}/stop", claimed.run.id), Some(&u), None);
     assert_eq!(stop.status, 200);
     assert_eq!(srv.engine.stop_calls(), vec![claimed.run.id]);
+
+    // Ended run still accepts a message as a card comment + `delivered: false` (§10.3 fallback).
+    srv.store
+        .end_run(
+            claimed.run.id,
+            &wzdr_store::RunEnding {
+                cause: wzdr_core::model::EndCause::ByHuman,
+                note: None,
+                reset_at: None,
+                head_sha: None,
+                usage: wzdr_core::model::Usage::default(),
+            },
+            FIXED_NOW + 2,
+        )
+        .unwrap();
+    let after_end = srv.http(
+        "POST",
+        &format!("/api/runs/{}/messages", claimed.run.id),
+        Some(&u),
+        Some(&json!({"text": "post-end note"}).to_string()),
+    );
+    assert_eq!(after_end.status, 200, "{}", after_end.body);
+    assert_eq!(after_end.json()["delivered"], false);
+    assert_eq!(after_end.json()["comment"]["body"], "post-end note");
 }

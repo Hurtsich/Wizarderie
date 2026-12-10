@@ -917,7 +917,29 @@ async fn t04_who_table_of_section_13_2() {
         );
         assert_eq!(r.status, 200, "{who} review: {}", r.body);
     }
-    // 2. archive: fresh todo card for lead, done card: lead 403, user 200.
+    // 2. archive: fresh todo card for lead (200), done card: lead 403, user 200.
+    let c_todo = srv
+        .store
+        .create_card(
+            &Actor::Human,
+            &NewCard {
+                project: "demo".into(),
+                title: "todo-arch".into(),
+                description: String::new(),
+                status: Some(Status::Todo),
+                priority: None,
+                assignee: None,
+                reviewer: None,
+                parent_id: None,
+                proposal: false,
+            },
+            FIXED_NOW + 20,
+        )
+        .unwrap();
+    assert_eq!(
+        srv.http("POST", &format!("/api/cards/{}/archive", c_todo.id), Some(&l), None).status,
+        200
+    );
     let done_reply =
         srv.http("POST", &format!("/api/cards/{ac}/move"), Some(&l), Some(r#"{"to":"done"}"#));
     assert_eq!(done_reply.status, 200, "lead validate: {}", done_reply.body);
@@ -1109,8 +1131,15 @@ async fn t12_error_classes_have_shape_and_status() {
             409,
             "conflict",
         ),
-        // 500 Internal (stub delivery route)
-        (srv.http("GET", "/api/deliverables", Some(u), None), 500, "internal"),
+        // 500 Internal (engine failure on a non-stub route)
+        (
+            {
+                srv.engine.fail_lead_launch("engine unavailable");
+                srv.http("GET", "/api/lead/spec", Some(u), None)
+            },
+            500,
+            "internal",
+        ),
     ];
 
     for (reply, expected_status, expected_code) in cases {
@@ -1120,6 +1149,13 @@ async fn t12_error_classes_have_shape_and_status() {
         assert_eq!(v["error"]["code"], expected_code, "{}", reply.body);
         assert!(!v["error"]["message"].as_str().unwrap_or_default().is_empty());
     }
+
+    // Wrong HTTP method on an API route also returns JSON in §7.6 shape.
+    let wrong_method = srv.http("DELETE", "/api/cards", Some(u), None);
+    assert_eq!(wrong_method.status, 405, "{}", wrong_method.body);
+    let v = wrong_method.json();
+    assert_eq!(v["error"]["status"], 405, "{}", wrong_method.body);
+    assert_eq!(v["error"]["code"], "method_not_allowed", "{}", wrong_method.body);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

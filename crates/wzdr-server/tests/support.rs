@@ -30,6 +30,7 @@ struct FakeInner {
     snapshot_override: Option<Snapshot>,
     harnesses: Option<Vec<HarnessInfo>>,
     sandbox_ok: Option<bool>,
+    lead_launch_error: Option<String>,
 }
 
 pub struct FakeEngine {
@@ -60,6 +61,10 @@ impl FakeEngine {
 
     pub fn set_snapshot(&self, snapshot: Snapshot) {
         self.inner.lock().unwrap().snapshot_override = Some(snapshot);
+    }
+
+    pub fn fail_lead_launch(&self, message: impl Into<String>) {
+        self.inner.lock().unwrap().lead_launch_error = Some(message.into());
     }
 
     pub fn pokes(&self) -> usize {
@@ -197,6 +202,9 @@ impl EnginePort for FakeEngine {
     }
 
     fn lead_launch(&self) -> Result<LeadLaunch, Error> {
+        if let Some(msg) = &self.inner.lock().unwrap().lead_launch_error {
+            return Err(Error::Internal(msg.clone()));
+        }
         Ok(LeadLaunch {
             program: "claude".into(),
             args: vec!["--settings".into(), "lead.json".into()],
@@ -219,12 +227,16 @@ pub struct TestServer {
     pub user_token: String,
     pub lead_token: String,
     shutdown: Option<oneshot::Sender<()>>,
+    join: Option<tokio::task::JoinHandle<Result<(), Error>>>,
 }
 
 impl Drop for TestServer {
     fn drop(&mut self) {
         if let Some(tx) = self.shutdown.take() {
             let _ = tx.send(());
+        }
+        if let Some(handle) = self.join.take() {
+            handle.abort();
         }
     }
 }
@@ -246,17 +258,36 @@ impl TestServer {
             version: "0.1.0-test",
         };
         let (tx, rx) = oneshot::channel::<()>();
-        tokio::spawn(async move {
-            let _ = serve(
+        let join = tokio::spawn(async move {
+            serve(
                 state,
                 listener,
                 Box::pin(async move {
                     let _ = rx.await;
                 }),
             )
-            .await;
+            .await
         });
-        Self { store, engine, watch, port, user_token, lead_token, shutdown: Some(tx) }
+        Self {
+            store,
+            engine,
+            watch,
+            port,
+            user_token,
+            lead_token,
+            shutdown: Some(tx),
+            join: Some(join),
+        }
+    }
+
+    pub async fn shutdown(&mut self) -> Result<(), Error> {
+        if let Some(tx) = self.shutdown.take() {
+            let _ = tx.send(());
+        }
+        if let Some(handle) = self.join.take() {
+            handle.await.map_err(|e| Error::Internal(format!("server task panicked: {e}")))??;
+        }
+        Ok(())
     }
 
     pub fn url(&self, path: &str) -> String {

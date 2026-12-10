@@ -152,8 +152,36 @@ async fn t11_lead_wait_immediate_hold_wakeup_and_timeout() {
     let c2 = body_json["cursor"].as_i64().unwrap();
     srv.http("POST", "/api/lead/inbox/ack", Some(&l), Some(&json!({"cursor": c2}).to_string()));
 
-    // 3. Timeout returns 204.
+    // 3. Timeout returns 204 and refreshes last_seen so lead remains present.
     let timed_out = srv.http("GET", "/api/lead/wait?timeout=1", Some(&l), None);
     assert_eq!(timed_out.status, 204);
     assert!(!srv.watch.armed());
+    assert!(srv.watch.present(now()));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t11b_serve_shutdown_closes_held_wait() {
+    let mut srv = TestServer::start().await;
+    create_project(&srv, "demo");
+    let wait_url = srv.url("/api/lead/wait?timeout=3600");
+    let lead_tok = srv.lead_token.clone();
+
+    let waiter = tokio::task::spawn_blocking(move || {
+        let agent = ureq::config::Config::builder().http_status_as_error(false).build().new_agent();
+        agent.get(&wait_url).header("Authorization", &format!("Bearer {lead_tok}")).call()
+    });
+
+    for _ in 0..40 {
+        if srv.watch.armed() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(srv.watch.armed(), "watch must be armed while wait holds");
+
+    let stopped = tokio::time::timeout(Duration::from_secs(3), srv.shutdown()).await;
+    assert!(matches!(stopped, Ok(Ok(()))), "serve did not return on shutdown: {stopped:?}");
+    assert!(!srv.watch.armed(), "watch must disarm when shutdown closes wait");
+    let wait_res = tokio::time::timeout(Duration::from_secs(2), waiter).await;
+    assert!(wait_res.is_ok(), "wait client did not unblock on shutdown");
 }
