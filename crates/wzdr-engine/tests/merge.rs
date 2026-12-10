@@ -209,7 +209,7 @@ async fn t1_a_validated_card_is_merged_and_cleaned() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t2_nothing_ahead_is_nothing_to_merge() {
-    let rig = Rig::with(SandboxMode::Off);
+    let Some(rig) = bwrap_rig() else { return };
     let card = prepared(&rig);
     validate(&rig, card);
     let claimed = claim(&rig, card);
@@ -219,6 +219,17 @@ async fn t2_nothing_ahead_is_nothing_to_merge() {
     let run = rig.store.run(id).unwrap();
     assert_eq!(end(&run), (Some(Outcome::Succeeded), Some(EndCause::NothingToMerge)));
     assert_eq!(rig.load(card).merged_sha.as_deref(), Some(""));
+    assert_cleaned(&rig, card);
+
+    // With no worktree there is nothing to look at, so no sandbox is needed.
+    let card = rig.card_in(Status::Backlog, "user");
+    validate(&rig, card);
+    let claimed = claim(&rig, card);
+    let id = claimed.run.id;
+    let none = Backend::Unavailable { detail: "no program".into() };
+    merge::run(context(&rig, none), claimed).await;
+
+    assert_eq!(rig.store.run(id).unwrap().cause, Some(EndCause::NothingToMerge));
     assert_cleaned(&rig, card);
 }
 
@@ -605,6 +616,27 @@ async fn a_card_with_nothing_ahead_thaws_what_waited_for_it() {
     assert_eq!(rig.load(waiting).frozen, None);
     assert_eq!(event(&rig, waiting, "card.unfrozen").unwrap()["auto"], true);
     assert_cleaned(&rig, card);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_card_with_nothing_committed_keeps_its_uncommitted_files() {
+    // With its branch, and with a branch somebody removed from under the worktree.
+    for branch in [true, false] {
+        let Some(rig) = bwrap_rig() else { return };
+        let card = prepared(&rig);
+        let ws = workspace(&rig, card);
+        fs::write(ws.path.join("draft.txt"), "never committed\n").unwrap();
+        validate(&rig, card);
+        if !branch {
+            git(&rig.repo, &["update-ref", "-d", &format!("refs/heads/card/{card}")]);
+        }
+        let run = merged_once(&rig, card).await;
+
+        assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::DirtyWorktree)), "{branch}");
+        assert_returned(&rig, card, EndCause::DirtyWorktree);
+        let kept = fs::read_to_string(ws.path.join("draft.txt")).unwrap();
+        assert_eq!(kept, "never committed\n");
+    }
 }
 
 /// The merge's own worktree has the folder name of the author's: left behind while the author's is

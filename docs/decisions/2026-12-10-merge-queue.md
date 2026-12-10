@@ -10,6 +10,10 @@
   records `merged_sha = ''`. Recording the main branch's tip without a run was the other way: it would have
   shown « merged » for a card that merged nothing and needed a second writer of `merged_sha`. A price: on a
   machine with no sandbox such a card waits for one like any merge.
+- **Uncommitted work is never removed** (the lead's rule). Step 1 as first written cleaned a card with nothing
+  ahead, files and all, which the run launched for such a card made certain. A worktree that is there is asked
+  about first, in the sandbox: dirty, the card is returned as `dirty_worktree` and nothing is removed. So step 1
+  needs the sandbox too, unless there is no worktree. Git's ignored files are not counted, as after any merge.
 - **Step 2 starts by repairing the author's worktree** (`Repo::prepare`), made again if it is gone. The links
   an agent can rewrite are put back, so the sandboxed `git status` reads the card's work and not a repository
   planted there. A status that fails is `workspace`, never « clean ».

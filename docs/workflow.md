@@ -167,7 +167,7 @@ Neither moves the main branch.
 
 | Cause | Why | The card | The merge |
 |---|---|---|---|
-| `dirty_worktree` | the author's worktree has uncommitted changes | returned | after the card is validated again |
+| `dirty_worktree` | the author's worktree has uncommitted changes, even with nothing committed: it is kept | returned | after the card is validated again |
 | `sha_mismatch` | the branch is not at the validated commit | returned | after the card is validated again |
 | `rebase_conflict` | the branch conflicts with the main branch | returned | after the card is validated again |
 | `verify_failed` | the project's check command failed | returned | after the card is validated again |

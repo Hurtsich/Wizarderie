@@ -104,23 +104,29 @@ fn attempt(
     // One that a crash left may hold the name the author's admin folder is to have.
     repo.discard(&merge_at).map_err(workspace)?;
 
-    // 1. Nothing to merge.
+    // 1. Nothing to merge, and no worktree that could hold anything.
     *head_sha = repo.tip(card.id).map_err(workspace)?;
-    if repo.ahead(card.id).map_err(workspace)?.unwrap_or(0) == 0 {
-        let marked = ctx.store.mark_merged(run, card.id, "", &[], ctx.now()).map_err(internal)?;
-        clean_up(repo, &ws, &marked);
-        return Ok(EndCause::NothingToMerge);
+    let empty = repo.ahead(card.id).map_err(workspace)?.unwrap_or(0) == 0;
+    if empty && !ws.path.exists() {
+        return nothing_to_merge(ctx, run, card, repo, &ws);
     }
     if let Backend::Unavailable { detail } = &ctx.backend {
         return Err(Failure::with(EndCause::SandboxUnavailable, detail));
     }
 
-    // 2. The author's worktree is clean. Made again if it is gone, and the links an agent can rewrite
-    // put back: git then looks at the card's work.
+    // 2. The author's worktree is clean: also before a card with nothing ahead is cleaned, since
+    // uncommitted work is never removed. Made again if it is gone, and the links an agent can
+    // rewrite put back: git then looks at the card's work.
     repo.prepare(&ws).map_err(workspace)?;
     let clean = handle.block_on(clean(ctx, repo, project, card, run));
     if !clean.map_err(workspace)? {
-        return Err(Failure::new(EndCause::DirtyWorktree));
+        return Err(match empty {
+            true => Failure::with(EndCause::DirtyWorktree, "nothing is committed on the branch"),
+            false => Failure::new(EndCause::DirtyWorktree),
+        });
+    }
+    if empty {
+        return nothing_to_merge(ctx, run, card, repo, &ws);
     }
 
     // 3. The branch is the one that was validated.
@@ -175,6 +181,19 @@ fn attempt(
         Err(error) => tracing::error!(run, "the merge is not recorded: {error}"),
     }
     Ok(EndCause::Merged)
+}
+
+/// The end of a card with nothing ahead of the main branch and nothing uncommitted.
+fn nothing_to_merge(
+    ctx: &Ctx,
+    run: RunId,
+    card: &Card,
+    repo: &Repo,
+    ws: &wzdr_git::Workspace,
+) -> Result<EndCause, Failure> {
+    let marked = ctx.store.mark_merged(run, card.id, "", &[], ctx.now()).map_err(internal)?;
+    clean_up(repo, ws, &marked);
+    Ok(EndCause::NothingToMerge)
 }
 
 /// A card reopened while it was merging is not marked, and keeps its worktree and branch.

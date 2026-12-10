@@ -103,7 +103,9 @@ The environment is rebuilt: `PATH` (the command line first), `HOME=/home/agent`,
 Its git and store calls block, so a merge has a thread of its own, which waits there for the two sandboxed
 commands. The eight steps are those of the plan (§9.4):
 
-1. nothing ahead of the main branch: `nothing_to_merge`, `merged_sha` empty, the card cleaned;
+1. nothing ahead of the main branch: `nothing_to_merge`, `merged_sha` empty, the card cleaned. A worktree
+   that is there goes through step 2 first: with uncommitted files the card is returned (`dirty_worktree`)
+   and the worktree kept;
 2. the author's worktree is made again if it is gone and its links are put back, then `git status` runs there,
    **in a sandbox** with no network and only the admin folder writable among the git paths;
 3. the branch's tip is the validated commit;
