@@ -1,0 +1,62 @@
+# Contributing
+
+## What you need
+
+- Rust through `rustup`: the toolchain is pinned by `rust-toolchain.toml` and installed on first use.
+- Node 24 or later and npm.
+- Python 3 (the check of the plan) and git.
+- For the desktop shell only, on Linux, Tauri 2's system libraries. Debian and Ubuntu:
+
+      sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+        libayatana-appindicator3-dev librsvg2-dev
+
+## The gates
+
+| Command | What it does | Last line |
+|---|---|---|
+| `make check` | `cargo fmt --check`, clippy, Rust tests and the tests of the gates, `npm ci` if needed, generated files, TypeScript, ESLint, Vitest, the check of the plan, `scripts/public-check.sh` | `check: OK <sha> in <n> s` or `check: FAILED at <step>` |
+| `make build` | the page into `app/dist`, then `cargo build --release -p wzdr` | `build: OK …` or `build: FAILED at <step>` |
+| `make e2e` | builds, then the suites `core` (Rust, `crates/wzdr/tests/e2e_*.rs`) and `ui` (Playwright, `app/e2e`); `TEST_ONLY=core` or `ui` plays one | `e2e: OK …`, `e2e: FAILED at build` or `e2e: FAILED <suite>…` |
+| `make check-app` | clippy and tests of `app/src-tauri`; **fails**, naming it, when a system library is missing | |
+
+Each of the three writes its whole output to `.tmp/<name>.log`. `make types` regenerates `openapi.json` and
+`app/src/api/schema.d.ts`; `make fmt` formats; `make e2e-families` reads changed paths on its input and says
+which suites they call for. The build folder is whatever `CARGO_TARGET_DIR` says.
+
+## The rules a change obeys
+
+- **Rust.** Edition 2024, the pinned toolchain, the repository's `rustfmt.toml`, clippy with `-D warnings`.
+  No `unsafe` outside `wzdr-pty` and the two process-group calls of `wzdr-engine`. No `unwrap()` / `expect()`
+  outside tests; a file under `tests/` starts with
+  `#![allow(clippy::unwrap_used, clippy::expect_used)]`.
+- **I/O boundaries.** Each crate does only the I/O of its row in [`docs/architecture.md`](docs/architecture.md).
+  `wzdr-core` takes the time as an argument; only `wzdr-store` opens the database; only `wzdr-git` runs `git`;
+  only `wzdr-engine` and `wzdr-app` start a harness.
+- **One mutation, one event.** Every change of the board is one transaction in `wzdr-store` that checks the
+  rule, writes the change and appends the event. No route and no engine task writes SQL. A read never writes.
+- **Rules live in `rules.rs`.** A refusal is a `wzdr_core::Error` variant with one HTTP status.
+- **Migrations are append-only.** A merged migration is never edited; a schema change is a new file.
+- **The server listens on `127.0.0.1` only.** Every route but `/api/health` needs a token; a foreign `Origin`
+  or `Host` is refused.
+- **Generated files are committed and compared.** `openapi.json` and `app/src/api/schema.d.ts` come from
+  `make types`; the front takes API types from `schema.d.ts` only.
+- **The three ends of a run** — succeeded, failed, stopped — move the run alone, never the card. Commits and
+  comments stay, the worktree is left as it is, the run's token is revoked, its sandbox and `tmp/` are gone.
+- **Language.** Code, comments, documentation, commits: English. Every string shown to a user goes through the
+  catalogue (`t()` in the front, `wzdr_core::text` for the reasons).
+- **Nothing of an installation.** The repository is public: no path of a machine, user name, token, host name
+  or private project's name, anywhere. Tests use temporary folders.
+- **Nothing leaves the machine by itself.** No push, pull request or outside call without a gesture of the user.
+- **Secrets.** A token is stored hashed, printed once, never logged. The tool never writes a harness's
+  credential anywhere.
+- **Dependencies** are pinned once, with a line of reason in
+  [`docs/decisions/2026-12-10-dependencies.md`](docs/decisions/2026-12-10-dependencies.md). A new one is asked
+  for first, and comes with its own decision file.
+- **Decisions.** A significant choice is one file `docs/decisions/<date>-<slug>.md` in the same commit.
+- **Tests** run offline and without a real harness. A test that needs the sandbox program skips only under
+  `WZDR_ALLOW_NO_SANDBOX=1`.
+- **Scope.** A change touches the files its card lists.
+- **Docs with the code.** A changed table, event, route, command or rule updates its page in the same commit
+  ([`docs/README.md`](docs/README.md) says which).
+
+Commits are small, their subject in the imperative, the *why* in the body.
