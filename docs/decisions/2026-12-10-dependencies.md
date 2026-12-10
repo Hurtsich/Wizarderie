@@ -52,4 +52,6 @@ React and of the configuration files).
 ## Which crate declares what
 
 Each manifest declares what the plan gives its crate to do, so that a later card fills code without touching a
-manifest. A declared crate nobody uses yet costs build time only.
+manifest. A declared crate nobody uses yet costs build time only. Two are not obvious: `getrandom` in `wzdr-harness` (the
+Claude Code adapter starts a session under a fresh UUID), `time` in `wzdr-core` (a reason or a digest that
+names an instant).

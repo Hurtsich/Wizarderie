@@ -5094,6 +5094,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "toml",
  "utoipa",
 ]
@@ -5135,6 +5136,7 @@ dependencies = [
 name = "wzdr-harness"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.4",
  "serde",
  "serde_json",
  "tempfile",
