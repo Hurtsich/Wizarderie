@@ -1,8 +1,6 @@
 //! What an agent sees, as data (plan §12.2): the one place where a run's sandbox is described.
 
 use std::fs;
-use std::io::ErrorKind;
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use wzdr_core::error::Error;
@@ -45,7 +43,6 @@ pub fn sandbox_spec(ctx: &Ctx, input: &SpecInput) -> Result<SandboxSpec, Error> 
     for path in &input.git.read_only {
         mounts.push(at(path, path, Access::ReadOnly));
     }
-    mounts.extend(own_alternates(ctx, repo.root(), input.card.id, &run_dir)?);
     mounts.push(at(&context, &context, Access::ReadOnly));
     mounts.push(at(&deliverables, &deliverables, Access::ReadOnly));
     mounts.push(at(&ctx.host.self_exe, &Path::new(GUEST_BIN).join("wzdr"), Access::ReadOnly));
@@ -150,40 +147,6 @@ fn configured(ctx: &Ctx) -> Result<Vec<Mount>, Error> {
         mounts.push(at(&path, &path, access));
     }
     Ok(mounts)
-}
-
-/// The repository's alternates file names the stores of every live card, and the sandbox shows one:
-/// git inside would complain of the others at each command. Shown instead, the folder `objects/info`
-/// of this run, whose file keeps this card's line. A folder, because the host replaces the file by a
-/// rename, which would take a mount put on the file itself away.
-fn own_alternates(
-    ctx: &Ctx,
-    root: &Path,
-    card: i64,
-    run_dir: &Path,
-) -> Result<Option<Mount>, Error> {
-    let info = root.join(".git").join("objects").join("info");
-    let file = info.join("alternates");
-    let content = match fs::read(&file) {
-        Ok(content) => content,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(Error::Internal(format!("cannot read {}: {e}", file.display()))),
-    };
-    let (stores, own) = (ctx.objects_root(), ctx.objects_root().join(format!("card-{card}")));
-    let kept: Vec<u8> = content
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
-        .filter(|line| {
-            let path = Path::new(std::ffi::OsStr::from_bytes(line));
-            path.parent() != Some(stores.as_path()) || path == own
-        })
-        .flat_map(|line| [line, b"\n"].concat())
-        .collect();
-    let shown = run_dir.join("git-info");
-    create_dir(&shown)?;
-    fs::write(shown.join("alternates"), kept)
-        .map_err(|e| Error::Internal(format!("cannot write {}: {e}", shown.display())))?;
-    Ok(Some(at(&shown, &info, Access::ReadOnly)))
 }
 
 /// The `.env*` files at the repository's root, to be shown empty. A link is masked where it leads,

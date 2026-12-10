@@ -183,7 +183,9 @@ impl Repo {
         }
     }
 
-    /// What an agent's work run needs: its four writable git paths and its environment.
+    /// What an agent's work run needs: its four writable git paths, the cards' stores to read and its
+    /// environment. The branches of the live cards share one folder, which the agent sees: without
+    /// their stores, any git command that walks them fails.
     pub fn work_mounts(&self, ws: &Workspace, role: &str) -> GitMounts {
         let text = |path: &Path| path.display().to_string();
         let name = format!("wzdr-{role}");
@@ -200,7 +202,7 @@ impl Repo {
             ("GIT_COMMITTER_EMAIL", email),
         ];
         GitMounts {
-            read_only: vec![self.root.clone()],
+            read_only: vec![self.root.clone(), stores_of(ws)],
             read_write: vec![
                 ws.objects.clone(),
                 ws.admin.clone(),
@@ -229,10 +231,10 @@ impl Repo {
         Ok(Detached { path: at.to_owned(), admin, sha })
     }
 
-    /// What a review run needs: the card's objects to read, its own worktree's admin folder.
+    /// What a review run needs: the cards' objects to read, its own worktree's admin folder.
     pub fn review_mounts(&self, ws: &Workspace, review: &Detached) -> GitMounts {
         GitMounts {
-            read_only: vec![self.root.clone(), ws.objects.clone()],
+            read_only: vec![self.root.clone(), stores_of(ws)],
             read_write: vec![review.admin.clone()],
             env: Vec::new(),
         }
@@ -715,6 +717,11 @@ fn nul_separated(out: &[u8]) -> Vec<String> {
         .filter(|s| !s.is_empty())
         .map(|s| String::from_utf8_lossy(s).into_owned())
         .collect()
+}
+
+/// The folder that holds the store of every card, this one's among them.
+fn stores_of(ws: &Workspace) -> PathBuf {
+    ws.objects.parent().unwrap_or(&ws.objects).to_owned()
 }
 
 /// The card a store path is for: its last component is `card-<n>`.

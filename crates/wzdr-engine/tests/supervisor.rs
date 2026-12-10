@@ -140,11 +140,13 @@ async fn t10_the_sandbox_of_a_work_run_and_of_a_review_run() {
     let work = rig.work(card);
     let secret = rig.root.join("secret");
     std::fs::write(&secret, "the user's\n").unwrap();
-    // The store of another card: its line is in the repository's alternates, its folder not mounted.
+    // Another live card with a commit of its own: its branch is in the folder the sandbox shows, its
+    // objects in its own store.
+    another_card(&rig, 999);
     let other = rig.home.join("objects/card-999");
-    std::fs::create_dir_all(&other).unwrap();
+    let own = rig.home.join(format!("objects/card-{card}"));
+    let git_dir = rig.repo.join(".git");
     let alternates = rig.repo.join(".git/objects/info/alternates");
-    std::fs::write(&alternates, format!("{}\n", other.display())).unwrap();
     std::fs::write(rig.repo.join(".env"), "KEY=value\n").unwrap();
 
     let (w, repo, secret) = (work.display(), rig.repo.display(), secret.display());
@@ -160,12 +162,15 @@ async fn t10_the_sandbox_of_a_work_run_and_of_a_review_run() {
   echo "env=[$(cat {repo}/.env)]"
   (echo x >> {repo}/README.md) 2>/dev/null || echo readme-read-only
   echo y > made && git add made && git commit -qm made && echo committed
-  git log --oneline 2>&1 >/dev/null
+  git log --all --format=%s 2>&1 | grep -x theirs
+  git branch -v 2>&1 >/dev/null
+  (echo x > {other}/probe) 2>/dev/null || echo other-store-read-only
   command -v wzdr
   echo end
 }} > {w}/seen
 read go; turn; hold"#,
-            token = token.display()
+            token = token.display(),
+            other = other.display()
         ),
     );
     let author = rig.worktree(card);
@@ -179,11 +184,18 @@ read go; turn; hold"#,
   echo z > scratch && echo wrote
   (echo no >> {a}/made) 2>/dev/null || echo author-read-only
   git commit -q --allow-empty -m x 2>/dev/null || echo no-commit
-  git log --oneline 2>&1 >/dev/null
+  git log --all --format=%s 2>&1 | grep -x theirs
+  (echo x > {g}/refs/heads/card/probe) 2>/dev/null || echo refs-read-only
+  (echo x > {own}/probe) 2>/dev/null || echo store-read-only
+  (echo x > {g}/worktrees/card-{card}/probe) 2>/dev/null || echo admin-read-only
+  (echo x > {other}/probe) 2>/dev/null || echo other-store-read-only
   echo end
 }} > {w}/review
 read go; turn; hold"#,
-            a = author.display()
+            a = author.display(),
+            g = git_dir.display(),
+            own = own.display(),
+            other = other.display()
         ),
     );
     let engine = rig.start();
@@ -195,7 +207,7 @@ read go; turn; hold"#,
     .await;
     assert_eq!(
         seen,
-        "home=/home/agent entries=0\nno-secret\nno-token\nenv=[]\nreadme-read-only\ncommitted\n\
+        "home=/home/agent entries=0\nno-secret\nno-token\nenv=[]\nreadme-read-only\ncommitted\ntheirs\nother-store-read-only\n\
          /opt/wzdr/bin/wzdr\nend\n"
     );
     assert!(engine.reviewed_sha(run.id).unwrap().is_none());
@@ -213,7 +225,11 @@ read go; turn; hold"#,
     let tree = rig.home.join(format!("review/run-{}", review.id));
     assert_eq!(
         seen,
-        format!("{}\n{tip}\nwrote\nauthor-read-only\nno-commit\nend\n", tree.display())
+        format!(
+            "{}\n{tip}\nwrote\nauthor-read-only\nno-commit\ntheirs\nrefs-read-only\n\
+             store-read-only\nadmin-read-only\nother-store-read-only\nend\n",
+            tree.display()
+        )
     );
     assert_eq!(engine.reviewed_sha(review.id).unwrap(), Some(tip.clone()));
     assert!(tree.join("scratch").is_file());
@@ -226,11 +242,29 @@ read go; turn; hold"#,
     assert_eq!(review.cause, Some(EndCause::Delivered));
     assert_eq!(review.head_sha, Some(tip.clone()));
     assert!(!tree.exists());
-    assert_eq!(git(&rig.repo, &["worktree", "list"]).lines().count(), 2);
+    // The repository, the author's and the other card's: the review's is gone.
+    assert_eq!(git(&rig.repo, &["worktree", "list"]).lines().count(), 3);
     assert_eq!(engine.reviewed_sha(review.id).unwrap(), None);
     // The host still sees every store.
     assert!(std::fs::read_to_string(&alternates).unwrap().contains("card-999"));
     engine.shutdown().await;
+}
+
+/// A card of the repository with one commit, `theirs`, made as its agent makes it.
+fn another_card(rig: &Rig, id: i64) {
+    let repo = wzdr_git::Repo::open(&rig.repo, "main").unwrap();
+    repo.ensure_excluded().unwrap();
+    let objects = rig.home.join("objects");
+    std::fs::create_dir_all(&objects).unwrap();
+    let ws = repo.workspace(id, &objects);
+    repo.prepare(&ws).unwrap();
+    std::fs::write(ws.path.join("theirs"), "theirs\n").unwrap();
+    for args in [&["add", "theirs"][..], &["commit", "-qm", "theirs"]] {
+        let env = repo.work_mounts(&ws, "worker").env;
+        let mut command = std::process::Command::new("git");
+        let out = command.current_dir(&ws.path).envs(env).args(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

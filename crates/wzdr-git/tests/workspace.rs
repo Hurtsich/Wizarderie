@@ -199,7 +199,7 @@ fn t04_mounts_of_a_work_run_and_of_a_review() {
     let git_dir = f.root.join(".git");
 
     let work = repo.work_mounts(&ws, "worker");
-    assert_eq!(work.read_only, std::slice::from_ref(&f.root));
+    assert_eq!(work.read_only, [f.root.clone(), f.objects.clone()]);
     assert_eq!(
         work.read_write,
         [
@@ -226,7 +226,7 @@ fn t04_mounts_of_a_work_run_and_of_a_review() {
 
     let review = repo.detach(&f.dir.join("home/review/run-1"), &repo.main_sha().unwrap()).unwrap();
     let mounts = repo.review_mounts(&ws, &review);
-    assert_eq!(mounts.read_only, [f.root.clone(), ws.objects.clone()]);
+    assert_eq!(mounts.read_only, [f.root.clone(), f.objects.clone()]);
     assert_eq!(mounts.read_write, [git_dir.join("worktrees/run-1")]);
     assert!(mounts.env.iter().all(|(k, _)| k != "GIT_OBJECT_DIRECTORY"));
 }

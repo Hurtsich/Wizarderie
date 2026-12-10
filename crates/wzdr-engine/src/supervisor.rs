@@ -995,7 +995,7 @@ fn finish(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>, ending: Ending) {
 
 /// Removes what a run only needed while it lived: the log and the context stay.
 pub(crate) fn clean_run_dir(run_dir: &Path) {
-    for name in ["tmp", "wrap", "git-info"] {
+    for name in ["tmp", "wrap"] {
         let dir = run_dir.join(name);
         if fs::remove_dir_all(&dir).is_err() && dir.exists() {
             // An agent, or a build, may have left folders that refuse the removal.

@@ -188,7 +188,7 @@ async fn t8_every_end_leaves_the_same_things_behind() {
         assert_eq!(run.head_sha, engine.branch_tip(card).unwrap(), "{cause:?}");
         assert!(run.head_sha.is_some(), "{cause:?}");
         let run_dir = rig.home.join(format!("runs/{}", run.id));
-        for gone in ["tmp", "wrap", "git-info", "pid"] {
+        for gone in ["tmp", "wrap", "pid"] {
             assert!(!run_dir.join(gone).exists(), "{cause:?}: {gone} stays");
         }
         assert!(run_dir.join("log.jsonl").is_file() && run_dir.join("context").is_dir());
