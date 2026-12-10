@@ -166,11 +166,13 @@ The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP r
   Because the sandbox hides the user's home folder, an agent cannot read `<home>/token` or `<home>/lead.token`.
   The lead runs on the host as the user's own interactive session, so separation between lead and user is a
   journaled rule rather than a filesystem boundary.
-- **Origin and Host checks.** Every request — including `GET /api/health` and the embedded web UI — is
+- **Origin, Host, and CORS checks.** Every request — including `GET /api/health` and the embedded web UI — is
   rejected with `403 forbidden` if its `Host` header is not `127.0.0.1:<port>` or `localhost:<port>`, or if
   an `Origin` header is present and is not one of `http://127.0.0.1:<port>`, `http://localhost:<port>`,
-  `tauri://localhost`, or `http://tauri.localhost`. This blocks cross-origin requests from browser tabs and
-  DNS rebinding.
+  `tauri://localhost`, `http://tauri.localhost`, or (in debug builds only, never release) `http://localhost:5173`.
+  Preflight `OPTIONS` requests from an allowed origin are answered (`204`) without a bearer token, echoing
+  the exact `Origin` in `Access-Control-Allow-Origin` (never `*`) along with `Vary: Origin`. This blocks
+  cross-origin requests from browser tabs and DNS rebinding while letting the desktop shell reach the API.
 
 ## The lead
 

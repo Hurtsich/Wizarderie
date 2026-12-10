@@ -337,6 +337,7 @@ impl TestServer {
 pub struct HttpReply {
     pub status: u16,
     pub body: String,
+    pub headers: Vec<(String, String)>,
 }
 
 impl HttpReply {
@@ -344,6 +345,10 @@ impl HttpReply {
         serde_json::from_str(&self.body).unwrap_or_else(|e| {
             panic!("invalid JSON ({e}) for status {}: {}", self.status, self.body)
         })
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
 }
 
@@ -360,8 +365,13 @@ fn send_raw(
 ) -> HttpReply {
     let agent = agent();
     let response = match method {
-        "GET" | "DELETE" => {
-            let mut b = if method == "GET" { agent.get(url) } else { agent.delete(url) };
+        "GET" | "DELETE" | "OPTIONS" => {
+            let mut b = match method {
+                "GET" => agent.get(url),
+                "DELETE" => agent.delete(url),
+                "OPTIONS" => agent.options(url),
+                _ => unreachable!(),
+            };
             if let Some(tok) = token {
                 b = b.header("Authorization", &format!("Bearer {tok}"));
             }
@@ -392,8 +402,13 @@ fn send_raw(
         other => panic!("unsupported method {other}"),
     };
     let status = response.status().as_u16();
+    let headers = response
+        .headers()
+        .iter()
+        .filter_map(|(k, v)| v.to_str().ok().map(|val| (k.as_str().to_owned(), val.to_owned())))
+        .collect();
     let body = response.into_body().read_to_string().unwrap();
-    HttpReply { status, body }
+    HttpReply { status, body, headers }
 }
 
 pub fn create_project(srv: &TestServer, slug: &str) {

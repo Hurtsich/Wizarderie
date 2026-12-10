@@ -147,6 +147,52 @@ async fn t02_origin_and_host_guard() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t14_cors_preflight_and_headers() {
+    let srv = TestServer::start().await;
+    let tok = Some(srv.user_token.as_str());
+
+    // Preflight OPTIONS from desktop shell origins succeeds without a token and echoes the exact origin.
+    for origin in ["tauri://localhost", "http://tauri.localhost"] {
+        let preflight = srv.http_headers(
+            "OPTIONS",
+            "/api/whoami",
+            None,
+            &[
+                ("Origin", origin),
+                ("Access-Control-Request-Method", "GET"),
+                ("Access-Control-Request-Headers", "Authorization"),
+            ],
+            None,
+        );
+        assert_eq!(preflight.status, 204, "preflight for {origin}");
+        assert_eq!(preflight.header("access-control-allow-origin"), Some(origin));
+        assert_ne!(preflight.header("access-control-allow-origin"), Some("*"));
+        assert!(
+            preflight
+                .header("access-control-allow-headers")
+                .is_some_and(|h| h.to_ascii_lowercase().contains("authorization"))
+        );
+        assert_eq!(preflight.header("vary"), Some("Origin"));
+
+        let get = srv.http_headers("GET", "/api/whoami", tok, &[("Origin", origin)], None);
+        assert_eq!(get.status, 200);
+        assert_eq!(get.header("access-control-allow-origin"), Some(origin));
+        assert_eq!(get.header("vary"), Some("Origin"));
+    }
+
+    // Disallowed origin on preflight is rejected with 403 and no Access-Control-Allow-Origin.
+    let bad_preflight = srv.http_headers(
+        "OPTIONS",
+        "/api/whoami",
+        None,
+        &[("Origin", "http://evil.example"), ("Access-Control-Request-Method", "GET")],
+        None,
+    );
+    assert_eq!(bad_preflight.status, 403);
+    assert_eq!(bad_preflight.header("access-control-allow-origin"), None);
+}
+
 fn raw_get(port: u16, path: &str, host: &str, token: Option<&str>) -> String {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     let auth = token.map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
