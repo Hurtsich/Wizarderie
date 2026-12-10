@@ -119,7 +119,8 @@ pub struct Wrapped {
 
 impl Wrapped {
     /// The command to spawn, once [`Wrapped::files`] are written: the program, its arguments with
-    /// the descriptor's number in place, [`Wrapped::env`] for only environment.
+    /// the descriptor's number in place, and [`Wrapped::env`] as its whole environment — nothing
+    /// of the caller's is inherited.
     ///
     /// The descriptor is a file in memory that holds [`Wrapped::hidden`]. It belongs to the
     /// command: it is closed when the command is dropped, and the spawned program alone inherits
