@@ -5,7 +5,7 @@ mod support;
 
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 
 use support::{Rig, wait};
 use wzdr_core::model::{EndCause, Outcome, RunKind};
@@ -48,12 +48,11 @@ struct Left(Child);
 
 impl Drop for Left {
     fn drop(&mut self) {
-        // A group already reaped has no id left to signal.
-        if matches!(self.0.try_wait(), Ok(None)) {
-            let group = format!("-{}", self.0.id());
-            let _ = Command::new("kill").args(["-KILL", "--", &group]).status();
-            let _ = self.0.wait();
-        }
+        // The leader may be gone and its child not: the group keeps its id while it has a member,
+        // and an empty one is only refused.
+        let group = format!("-{}", self.0.id());
+        let _ = Command::new("kill").args(["-KILL", "--", &group]).stderr(Stdio::null()).status();
+        let _ = self.0.wait();
     }
 }
 
@@ -67,7 +66,11 @@ fn stat(pid: u32) -> Option<Vec<String>> {
 /// folder says of the leader.
 async fn left_behind(file: &Path) -> (Left, u32, String) {
     let script = format!("sleep 600 & echo $! > '{}'; wait", file.display());
-    let leader = Left(Command::new("sh").args(["-c", &script]).process_group(0).spawn().unwrap());
+    let mut command = Command::new("sh");
+    command.args(["-c", &script]).process_group(0);
+    // A child that survives must not hold the test's own output open.
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let leader = Left(command.spawn().unwrap());
     let child = wait("the child of the group", || {
         std::fs::read_to_string(file).ok()?.strip_suffix('\n')?.parse().ok()
     })
