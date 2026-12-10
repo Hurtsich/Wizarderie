@@ -276,8 +276,11 @@ fn t06_one_turn_gives_its_events_and_completes() {
     assert_eq!(ClaudeCode.end(&state, CLEAN_EXIT), SessionEnd::Completed);
 
     // The same stream, ended by a signal or a failing code, is no completion.
-    for exit in [ExitInfo { code: None, signal: Some(9) }, ExitInfo { code: Some(1), signal: None }]
-    {
+    for exit in [
+        ExitInfo { code: None, signal: Some(9) },
+        ExitInfo { code: Some(0), signal: Some(9) },
+        ExitInfo { code: Some(1), signal: None },
+    ] {
         let end = ClaudeCode.end(&state, exit);
         assert!(matches!(end, SessionEnd::Crashed { .. }), "{exit:?}: {end:?}");
     }
@@ -480,6 +483,15 @@ fn t18_a_later_clean_turn_does_not_undo_a_refusal() {
         ClaudeCode.end(&state, CLEAN_EXIT),
         SessionEnd::ApiError { detail: "permission refused: Edit, Bash".to_owned() }
     );
+}
+
+#[test]
+fn t21_a_later_clean_turn_recovers_from_an_api_error() {
+    let (events, state) = replay("error-then-clean.jsonl");
+
+    assert!(events.contains(&SessionEvent::TurnEnded { ok: false }));
+    assert_eq!(events.last(), Some(&SessionEvent::TurnEnded { ok: true }));
+    assert_eq!(ClaudeCode.end(&state, CLEAN_EXIT), SessionEnd::Completed);
 }
 
 #[test]
