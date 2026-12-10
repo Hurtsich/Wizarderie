@@ -1,0 +1,159 @@
+//! Tests 10 and 11: lead inbox, ack cursor, long-poll wait, watch armed/present, and spec.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod support;
+
+use std::time::Duration;
+
+use serde_json::json;
+use support::{FIXED_NOW, TestServer, create_project};
+use wzdr_core::model::{Actor, NewCard, RunKind, Status};
+use wzdr_server::now;
+
+fn agent_propose(srv: &TestServer, title: &str) {
+    let agent = Actor::Agent {
+        role: "worker".into(),
+        instance: 1,
+        run: 1,
+        card: 1,
+        kind: RunKind::Work,
+        harness: "claude-code".into(),
+    };
+    srv.store
+        .create_card(
+            &agent,
+            &NewCard {
+                project: "demo".into(),
+                title: title.into(),
+                description: String::new(),
+                status: Some(Status::Backlog),
+                priority: None,
+                assignee: None,
+                reviewer: None,
+                parent_id: None,
+                proposal: true,
+            },
+            FIXED_NOW + 10,
+        )
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t10_lead_inbox_and_ack() {
+    let srv = TestServer::start().await;
+    create_project(&srv, "demo");
+    let l = srv.lead_token.clone();
+
+    assert_eq!(srv.http("GET", "/api/lead/inbox", Some(&l), None).json()["notices"], json!([]));
+
+    agent_propose(&srv, "proposed task");
+
+    let inbox = srv.http("GET", "/api/lead/inbox", Some(&l), None);
+    assert_eq!(inbox.status, 200);
+    let v = inbox.json();
+    assert_eq!(v["notices"].as_array().unwrap().len(), 1);
+    assert_eq!(v["notices"][0]["kind"], "proposal");
+    let cursor = v["cursor"].as_i64().unwrap();
+    assert!(cursor > 0);
+
+    // Ack empties inbox.
+    let ack = srv.http(
+        "POST",
+        "/api/lead/inbox/ack",
+        Some(&l),
+        Some(&json!({"cursor": cursor}).to_string()),
+    );
+    assert_eq!(ack.status, 200);
+    assert_eq!(ack.json()["cursor"], cursor);
+
+    let after_ack = srv.http("GET", "/api/lead/inbox", Some(&l), None).json();
+    assert_eq!(after_ack["notices"], json!([]));
+
+    // Ack with an older cursor changes nothing.
+    let older = srv.http(
+        "POST",
+        "/api/lead/inbox/ack",
+        Some(&l),
+        Some(&json!({"cursor": cursor - 1}).to_string()),
+    );
+    assert_eq!(older.status, 200);
+    assert_eq!(older.json()["cursor"], cursor);
+    assert_eq!(srv.http("GET", "/api/lead/inbox", Some(&l), None).json()["notices"], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t11_lead_wait_immediate_hold_wakeup_and_timeout() {
+    let srv = TestServer::start().await;
+    create_project(&srv, "demo");
+    let l = srv.lead_token.clone();
+
+    // `session` records session and marks lead present.
+    assert!(!srv.watch.present(now()));
+    let sess = srv.http(
+        "POST",
+        "/api/lead/session",
+        Some(&l),
+        Some(r#"{"harness":"claude-code","session":"s-1"}"#),
+    );
+    assert_eq!(sess.status, 200);
+    assert!(srv.watch.present(now()));
+
+    // `spec` returns LeadLaunch.
+    let spec = srv.http("GET", "/api/lead/spec", Some(&l), None);
+    assert_eq!(spec.status, 200);
+    assert_eq!(spec.json()["program"], "claude");
+
+    // 1. Returns at once when a notice already exists.
+    agent_propose(&srv, "ready notice");
+    let immediate = srv.http("GET", "/api/lead/wait?timeout=10", Some(&l), None);
+    assert_eq!(immediate.status, 200);
+    let cursor = immediate.json()["cursor"].as_i64().unwrap();
+    srv.http("POST", "/api/lead/inbox/ack", Some(&l), Some(&json!({"cursor": cursor}).to_string()));
+
+    // 2. Otherwise holds, `armed` is true meanwhile, and a notice written during wait ends it.
+    assert!(!srv.watch.armed());
+    let wait_url = srv.url("/api/lead/wait?timeout=10");
+    let lead_tok = l.clone();
+    let waiter = tokio::task::spawn_blocking(move || {
+        let agent = ureq::config::Config::builder().http_status_as_error(false).build().new_agent();
+        let resp = agent
+            .get(&wait_url)
+            .header("Authorization", &format!("Bearer {lead_tok}"))
+            .call()
+            .unwrap();
+        let status = resp.status().as_u16();
+        let body = resp.into_body().read_to_string().unwrap();
+        (status, body)
+    });
+
+    // Wait until the handler marks the watch armed.
+    for _ in 0..40 {
+        if srv.watch.armed() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(srv.watch.armed(), "watch must be armed while wait holds");
+
+    // Trigger a new notice while wait is holding.
+    agent_propose(&srv, "wakes wait");
+    let (status, body) = waiter.await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    let body_json: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body_json["notices"].as_array().unwrap().len(), 1);
+    for _ in 0..20 {
+        if !srv.watch.armed() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(!srv.watch.armed(), "watch must be disarmed after wait returns");
+
+    let c2 = body_json["cursor"].as_i64().unwrap();
+    srv.http("POST", "/api/lead/inbox/ack", Some(&l), Some(&json!({"cursor": c2}).to_string()));
+
+    // 3. Timeout returns 204.
+    let timed_out = srv.http("GET", "/api/lead/wait?timeout=1", Some(&l), None);
+    assert_eq!(timed_out.status, 204);
+    assert!(!srv.watch.armed());
+}
