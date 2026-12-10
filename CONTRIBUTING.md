@@ -29,7 +29,8 @@ which suites they call for. The build folder is whatever `CARGO_TARGET_DIR` says
   No `unsafe` outside `wzdr-pty` and the two process-group calls of `wzdr-engine`. No `unwrap()` / `expect()`
   outside tests; a file under `tests/` starts with
   `#![allow(clippy::unwrap_used, clippy::expect_used)]`.
-- **I/O boundaries.** Each crate does only the I/O of its row in [`docs/architecture.md`](docs/architecture.md).
+- **I/O boundaries.** Each crate does only the I/O of its row in the table of
+  [§3.2 of the plan](docs/plans/I1.md).
   `wzdr-core` takes the time as an argument; only `wzdr-store` opens the database; only `wzdr-git` runs `git`;
   only `wzdr-engine` and `wzdr-app` start a harness.
 - **One mutation, one event.** Every change of the board is one transaction in `wzdr-store` that checks the

@@ -55,7 +55,7 @@ e2e-core:
 e2e-ui:
 	@set -o pipefail; mkdir -p .tmp; \
 	(cd app && npm run --silent e2e) 2>&1 | tee .tmp/e2e-ui.log || exit 1; \
-	grep -E '^ +[0-9]+ (passed|skipped|flaky)' .tmp/e2e-ui.log | sed -E 's/^ +/::note e2e ui: /'
+	grep -E '^ +[0-9]+ (passed|skipped|flaky)' .tmp/e2e-ui.log | sed -E 's/^ +/::note e2e ui: /' || true
 
 e2e-families: ## reads changed paths on stdin, prints none, core, ui or all
 	@core=0; ui=0; while IFS= read -r path; do \
