@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","cwd":"/work","model":"claude-haiku","permissionMode":"bypassPermissions"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"Done."}]}}
+{"type":"result","subtype":"success","is_error":false,"terminal_reason":"completed","num_turns":3,"result":"I could not.","total_cost_usd":0.0033,"permission_denials":[{"tool_name":"Edit","tool_use_id":"t2","tool_input":{"file_path":"hello.txt"}},{"tool_name":"Bash","tool_use_id":"t3","tool_input":{"command":"git commit"}},{"tool_name":"Bash","tool_use_id":"t4","tool_input":{"command":"git add"}}],"usage":{"input_tokens":5,"cache_creation_input_tokens":100,"cache_read_input_tokens":200,"output_tokens":60}}
+{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","cwd":"/work","model":"claude-haiku","permissionMode":"bypassPermissions"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"Done."}]}}
+{"type":"result","subtype":"success","is_error":false,"terminal_reason":"completed","num_turns":1,"result":"Done again.","total_cost_usd":0.0041,"permission_denials":[],"usage":{"input_tokens":9,"cache_creation_input_tokens":12500,"cache_read_input_tokens":47700,"output_tokens":512}}

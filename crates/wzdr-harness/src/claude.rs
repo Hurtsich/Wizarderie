@@ -200,6 +200,10 @@ fn result(line: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
     let mut events = vec![SessionEvent::Usage(state.usage.clone())];
     let failed = line["is_error"].as_bool().unwrap_or(false);
     let refused = denials(line);
+    if !refused.is_empty() {
+        // Kept for the life of the process: a later clean turn does not undo a refusal (M14).
+        state.scratch["refused"] = Value::String(refused.join(", "));
+    }
     if failed {
         let detail = line["result"]
             .as_str()
@@ -213,13 +217,9 @@ fn result(line: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
         } else if state.last_error.is_none() {
             state.last_error = Some(SessionError::Api(detail));
         }
-    } else if refused.is_empty() {
+    } else {
         // The turn went through: an earlier error of this process was recovered from.
         state.last_error = None;
-    } else {
-        // A `success` with a refusal is not one (M14): the reason names the tool.
-        state.last_error =
-            Some(SessionError::Api(format!("permission refused: {}", refused.join(", "))));
     }
     events.push(SessionEvent::TurnEnded { ok: !failed && refused.is_empty() });
     events
@@ -357,12 +357,18 @@ impl Harness for ClaudeCode {
     }
 
     fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd {
+        // A `success` with a refusal is not one: the reason names the tool.
+        let refused =
+            state.scratch["refused"].as_str().map(|tools| format!("permission refused: {tools}"));
         match &state.last_error {
             Some(SessionError::Auth(detail)) => SessionEnd::AuthFailed { detail: detail.clone() },
             Some(SessionError::Limit(detail)) => {
                 SessionEnd::UsageLimit { reset_at: state.limit_reset_at, detail: detail.clone() }
             }
-            Some(SessionError::Api(detail)) => SessionEnd::ApiError { detail: detail.clone() },
+            Some(SessionError::Api(detail)) => {
+                SessionEnd::ApiError { detail: refused.unwrap_or_else(|| detail.clone()) }
+            }
+            None if let Some(detail) = refused => SessionEnd::ApiError { detail },
             None if exit.signal.is_none() && exit.code == Some(0) && state.turns > 0 => {
                 SessionEnd::Completed
             }

@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","cwd":"/work","model":"claude-haiku","permissionMode":"bypassPermissions"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"Done."}]}}
+{"type":"result","subtype":"success","is_error":false,"terminal_reason":"completed","num_turns":2,"result":"Done.","total_cost_usd":0.0029,"permission_denials":[],"usage":{"input_tokens":4,"cache_creation_input_tokens":12136,"cache_read_input_tokens":35466,"output_tokens":391}}
+{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","cwd":"/work","model":"claude-haiku","permissionMode":"bypassPermissions"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"Done."}]}}
+{"type":"result","subtype":"success","is_error":false,"terminal_reason":"completed","num_turns":1,"result":"Done again.","total_cost_usd":0.0041,"permission_denials":[],"usage":{"input_tokens":9,"cache_creation_input_tokens":12500,"cache_read_input_tokens":47700,"output_tokens":512}}
