@@ -1,0 +1,367 @@
+//! The runs: the claim, what a run says while it lives, its end, and what the merge queue does to a card.
+
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde_json::{Value, json};
+use wzdr_core::error::Error;
+use wzdr_core::model::{
+    Actor, Card, CardId, EndCause, Role, Run, RunId, RunKind, SandboxMode, Status, Timestamp, Usage,
+};
+use wzdr_core::rules::{self, MAX_COMMENT};
+use wzdr_core::snapshot::Launch;
+
+use crate::record::{record, record_card};
+use crate::{Store, cards, column_required, column_word, comments, db, roles, tokens, word};
+
+/// The kinds `note_run` and `note_system` take from their callers (plan §6.3).
+const RUN_NOTES: [&str; 2] = ["run.message", "run.nudged"];
+const SYSTEM_NOTES: [&str; 3] = ["server.started", "server.recovered", "skills.synced"];
+
+#[derive(Debug, Clone)]
+pub struct Claimed {
+    pub run: Run,
+    /// The run's token, in clear this once; empty for a merge, which has no agent to hold one.
+    pub token: String,
+    pub card: Card,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunEnding {
+    pub cause: EndCause,
+    pub note: Option<String>,
+    pub reset_at: Option<Timestamp>,
+    pub head_sha: Option<String>,
+    pub usage: Usage,
+}
+
+pub(crate) const COLUMNS: &str = "id, card_id, kind, role, instance, harness, entry_seq, session,
+    resumed_from, sandboxed, trial, started_at, ended_at, outcome, cause, note, reset_at, head_sha,
+    input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd";
+
+pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<Run> {
+    // SQLite holds signed integers; a count of tokens is never negative.
+    let tokens = |name: &str| row.get::<_, i64>(name).map(|n| u64::try_from(n).unwrap_or(0));
+    Ok(Run {
+        id: row.get("id")?,
+        card_id: row.get("card_id")?,
+        kind: column_required(row, "kind")?,
+        role: row.get("role")?,
+        instance: row.get("instance")?,
+        harness: row.get("harness")?,
+        entry_seq: row.get("entry_seq")?,
+        session: row.get("session")?,
+        resumed_from: row.get("resumed_from")?,
+        sandboxed: row.get("sandboxed")?,
+        trial: row.get("trial")?,
+        started_at: row.get("started_at")?,
+        ended_at: row.get("ended_at")?,
+        outcome: column_word(row, "outcome")?,
+        cause: column_word(row, "cause")?,
+        note: row.get("note")?,
+        reset_at: row.get("reset_at")?,
+        head_sha: row.get("head_sha")?,
+        usage: Usage {
+            input_tokens: tokens("input_tokens")?,
+            output_tokens: tokens("output_tokens")?,
+            cache_read_tokens: tokens("cache_read_tokens")?,
+            cache_write_tokens: tokens("cache_write_tokens")?,
+            cost_usd: row.get("cost_usd")?,
+        },
+    })
+}
+
+fn load(conn: &Connection, id: RunId) -> Result<Run, Error> {
+    conn.query_row(&format!("SELECT {COLUMNS} FROM runs WHERE id = ?1"), [id], from_row)
+        .optional()
+        .map_err(db)?
+        .ok_or_else(|| Error::NotFound(format!("there is no run {id}")))
+}
+
+/// The card of a merge run: what the queue does to a card, it does from that card's own run.
+fn merging(conn: &Connection, run: RunId, card: CardId) -> Result<Card, Error> {
+    let found = load(conn, run)?;
+    if found.kind != RunKind::Merge || found.card_id != card {
+        return Err(Error::Conflict(format!("run {run} is not a merge of card {card}")));
+    }
+    cards::load(conn, card)
+}
+
+/// What an agent run is made of; a merge has none of it.
+struct Agent {
+    role: String,
+    instance: u32,
+    harness: String,
+}
+
+fn agent_of(launch: &Launch, role: Option<&Role>) -> Result<Option<Agent>, Error> {
+    let Some(role) = role else { return Ok(None) };
+    let (Some(instance), Some(harness)) = (launch.instance, launch.harness.clone()) else {
+        return Err(Error::Invalid("a run of a role names its instance and its harness".into()));
+    };
+    if instance < 1 || instance > role.max_instances {
+        return Err(Error::Conflict(format!(
+            "the role `{}` has instances 1 to {}, not {instance}",
+            role.name, role.max_instances
+        )));
+    }
+    Ok(Some(Agent { role: role.name.clone(), instance, harness }))
+}
+
+impl Store {
+    /// Takes a launch the dispatcher proposed, if the rules still allow it (plan §8.5).
+    pub fn claim_run(&self, launch: &Launch, now: Timestamp) -> Result<Claimed, Error> {
+        self.mutate(|tx| {
+            let mut card = cards::load(&tx.db, launch.card)?;
+            let role = match &launch.role {
+                Some(name) => Some(
+                    roles::all(&tx.db)?
+                        .into_iter()
+                        .find(|r| r.name == *name)
+                        .ok_or_else(|| Error::Conflict(format!("there is no role `{name}`")))?,
+                ),
+                None => None,
+            };
+            rules::check_claim(&card, launch.kind, role.as_ref())?;
+            let agent = agent_of(launch, role.as_ref())?;
+            let sandboxed = role.as_ref().is_none_or(|r| r.sandbox == SandboxMode::Enforced);
+            tx.db
+                .execute(
+                    "INSERT INTO runs (card_id, kind, role, instance, harness, entry_seq, session,
+                       resumed_from, sandboxed, trial, started_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    params![
+                        card.id,
+                        word(&launch.kind)?,
+                        agent.as_ref().map(|a| &a.role),
+                        agent.as_ref().map(|a| a.instance),
+                        agent.as_ref().map(|a| &a.harness),
+                        launch.entry_seq,
+                        launch.session,
+                        launch.resumed_from,
+                        sandboxed,
+                        launch.trial,
+                        now
+                    ],
+                )
+                // The two unique indexes are the locks of the system.
+                .map_err(|e| match db(e) {
+                    Error::Conflict(_) => Error::Conflict(format!(
+                        "card {} already has an active run, or this instance of the role is busy",
+                        card.id
+                    )),
+                    other => other,
+                })?;
+            let run = load(&tx.db, tx.db.last_insert_rowid())?;
+            let project = Some(card.project_id);
+            let mut token = String::new();
+            if let Some(agent) = &agent {
+                token = tokens::issue(&tx.db, "run", Some(run.id), now)?;
+                if launch.kind == RunKind::Work && card.status == Status::Todo {
+                    cards::place(&tx.db, &mut card, Status::InProgress)?;
+                    cards::save(&tx.db, &mut card, now)?;
+                    let actor = Actor::Agent {
+                        role: agent.role.clone(),
+                        instance: agent.instance,
+                        run: run.id,
+                        card: card.id,
+                        kind: run.kind,
+                        harness: agent.harness.clone(),
+                    };
+                    let data = json!({"from": Status::Todo, "to": card.status, "by_claim": true});
+                    record_card(tx, &actor, "card.moved", &card, data, now)?;
+                }
+            }
+            let data = json!({
+                "run": run.id,
+                "kind": run.kind,
+                "role": run.role,
+                "instance": run.instance,
+                "harness": run.harness,
+                "entry_seq": run.entry_seq,
+                "resumed_from": run.resumed_from,
+                "sandboxed": run.sandboxed,
+                "trial": run.trial,
+            });
+            let system = Actor::System;
+            record(tx, &system, Some(run.id), "run.started", project, Some(card.id), data, now)?;
+            if !sandboxed {
+                let data = json!({"run": run.id, "role": run.role});
+                let kind = "run.unsandboxed";
+                record(tx, &system, Some(run.id), kind, project, Some(card.id), data, now)?;
+            }
+            Ok(Claimed { run, token, card })
+        })
+    }
+
+    pub fn set_run_session(&self, run: RunId, session: &str, now: Timestamp) -> Result<(), Error> {
+        self.mutate(|tx| {
+            let card = cards::load(&tx.db, load(&tx.db, run)?.card_id)?;
+            tx.db
+                .execute("UPDATE runs SET session = ?2 WHERE id = ?1", params![run, session])
+                .map_err(db)?;
+            let data = json!({"run": run, "session": session});
+            let (project, card) = (Some(card.project_id), Some(card.id));
+            record(tx, &Actor::System, Some(run), "run.session", project, card, data, now)
+        })
+    }
+
+    /// `run.message` or `run.nudged`; `data` is an object, to which the run's id is added.
+    pub fn note_run(
+        &self,
+        run: RunId,
+        kind: &str,
+        data: Value,
+        now: Timestamp,
+    ) -> Result<(), Error> {
+        self.mutate(|tx| {
+            if !RUN_NOTES.contains(&kind) {
+                return Err(Error::Internal(format!("`{kind}` is not a note on a run")));
+            }
+            let Value::Object(mut data) = data else {
+                return Err(Error::Internal("the data of a note is an object".into()));
+            };
+            let card = cards::load(&tx.db, load(&tx.db, run)?.card_id)?;
+            data.insert("run".into(), json!(run));
+            let (project, card) = (Some(card.project_id), Some(card.id));
+            record(tx, &Actor::System, Some(run), kind, project, card, Value::Object(data), now)
+        })
+    }
+
+    /// `server.started`, `server.recovered` or `skills.synced`.
+    pub fn note_system(&self, kind: &str, data: Value, now: Timestamp) -> Result<(), Error> {
+        self.mutate(|tx| {
+            if !SYSTEM_NOTES.contains(&kind) {
+                return Err(Error::Internal(format!("`{kind}` is not a note of the server")));
+            }
+            record(tx, &Actor::System, None, kind, None, None, data, now)
+        })
+    }
+
+    /// The end moves the run alone, never the card (GC8). A run already ended is returned as it is.
+    pub fn end_run(&self, run: RunId, ending: &RunEnding, now: Timestamp) -> Result<Run, Error> {
+        self.mutate(|tx| {
+            let before = load(&tx.db, run)?;
+            if before.ended_at.is_some() {
+                return Ok(before);
+            }
+            let card = cards::load(&tx.db, before.card_id)?;
+            let usage = &ending.usage;
+            let count = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+            let outcome = ending.cause.outcome();
+            tx.db
+                .execute(
+                    "UPDATE runs SET ended_at = ?2, outcome = ?3, cause = ?4, note = ?5,
+                       reset_at = ?6, head_sha = ?7, input_tokens = ?8, output_tokens = ?9,
+                       cache_read_tokens = ?10, cache_write_tokens = ?11, cost_usd = ?12
+                     WHERE id = ?1",
+                    params![
+                        run,
+                        now,
+                        word(&outcome)?,
+                        word(&ending.cause)?,
+                        ending.note,
+                        ending.reset_at,
+                        ending.head_sha,
+                        count(usage.input_tokens),
+                        count(usage.output_tokens),
+                        count(usage.cache_read_tokens),
+                        count(usage.cache_write_tokens),
+                        usage.cost_usd,
+                    ],
+                )
+                .map_err(db)?;
+            tokens::revoke_run(&tx.db, run, now)?;
+            let data = json!({
+                "run": run,
+                "kind": before.kind,
+                "outcome": outcome,
+                "cause": ending.cause,
+                "note": ending.note,
+                "reset_at": ending.reset_at,
+            });
+            let (project, card) = (Some(card.project_id), Some(card.id));
+            record(tx, &Actor::System, Some(run), "run.ended", project, card, data, now)?;
+            load(&tx.db, run)
+        })
+    }
+
+    /// `sha` is empty when there was nothing to merge. Told again with the same commit, it changes
+    /// nothing: the queue replays its last step after a stop.
+    pub fn mark_merged(
+        &self,
+        run: RunId,
+        card: CardId,
+        sha: &str,
+        files: &[String],
+        now: Timestamp,
+    ) -> Result<Card, Error> {
+        self.mutate(|tx| {
+            let mut card = merging(&tx.db, run, card)?;
+            if card.merged_at.is_some() && card.merged_sha.as_deref() == Some(sha) {
+                return Ok(card);
+            }
+            card.merged_sha = Some(sha.to_owned());
+            card.merged_at = Some(now);
+            cards::save(&tx.db, &mut card, now)?;
+            let data = json!({"sha": sha, "files": files});
+            let (project, id) = (Some(card.project_id), Some(card.id));
+            record(tx, &Actor::System, Some(run), "card.merged", project, id, data, now)?;
+            cards::thaw_met(tx, now)?;
+            cards::load(&tx.db, card.id)
+        })
+    }
+
+    /// The merge failed on the branch's account: the card goes back to its author (plan §9.4).
+    pub fn return_card(
+        &self,
+        run: RunId,
+        card: CardId,
+        cause: EndCause,
+        note: &str,
+        now: Timestamp,
+    ) -> Result<Card, Error> {
+        self.mutate(|tx| {
+            let mut card = merging(&tx.db, run, card)?;
+            if card.status != Status::Done || card.archived_at.is_some() {
+                return Err(Error::Conflict(format!(
+                    "card {} is no longer waiting for its merge: there is nothing to return",
+                    card.id
+                )));
+            }
+            cards::place(&tx.db, &mut card, Status::InProgress)?;
+            cards::clear_validation(&mut card);
+            cards::clear_review(&mut card);
+            card.returned_cause = Some(cause);
+            card.rework_rounds += 1;
+            cards::new_entry(&mut card, now);
+            cards::save(&tx.db, &mut card, now)?;
+            let body = match note.trim() {
+                "" => format!("The merge failed: {}.", word(&cause)?),
+                _ => note.chars().take(MAX_COMMENT).collect(),
+            };
+            comments::insert(&tx.db, card.id, &Actor::System.label(), Some(run), &body, now)?;
+            let data = json!({"cause": cause, "run": run});
+            let (project, id) = (Some(card.project_id), Some(card.id));
+            record(tx, &Actor::System, Some(run), "card.returned", project, id, data, now)?;
+            Ok(card)
+        })
+    }
+
+    pub fn run(&self, id: RunId) -> Result<Run, Error> {
+        self.read(|conn| load(conn, id))
+    }
+
+    /// Newest first; of one card or of all.
+    pub fn runs(&self, card: Option<CardId>, active_only: bool) -> Result<Vec<Run>, Error> {
+        self.read(|conn| {
+            let mut statement = conn
+                .prepare(&format!(
+                    "SELECT {COLUMNS} FROM runs
+                     WHERE (?1 IS NULL OR card_id = ?1) AND (NOT ?2 OR ended_at IS NULL)
+                     ORDER BY id DESC"
+                ))
+                .map_err(db)?;
+            let rows = statement.query_map(params![card, active_only], from_row).map_err(db)?;
+            rows.collect::<Result<_, _>>().map_err(db)
+        })
+    }
+}
