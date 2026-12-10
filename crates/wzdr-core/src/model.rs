@@ -1,1 +1,576 @@
+//! Every type the parts of the board share (plan §6, §7).
 
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::error::Error;
+
+/// Unix milliseconds, UTC.
+pub type Timestamp = i64;
+pub type CardId = i64;
+pub type RunId = i64;
+pub type ProjectId = i64;
+pub type RequestId = i64;
+pub type CommentId = i64;
+pub type EventId = i64;
+
+/// The column of a card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Backlog,
+    Todo,
+    InProgress,
+    Review,
+    Done,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Priority {
+    Low,
+    Medium,
+    High,
+    Urgent,
+}
+
+/// The verdict in force on a card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewState {
+    Approved,
+    ChangesRequested,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    Approve,
+    Changes,
+}
+
+/// What a role is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Duty {
+    Work,
+    Review,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Network {
+    Host,
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SandboxMode {
+    Enforced,
+    Off,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RunKind {
+    Work,
+    Review,
+    Merge,
+}
+
+/// One of the three ends of a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Succeeded,
+    Failed,
+    Stopped,
+}
+
+/// What the dispatcher does after a run depends on this.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CauseClass {
+    Ok,
+    Machine,
+    HarnessWide,
+    Agent,
+    Operator,
+}
+
+/// Why a run ended (plan §7.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EndCause {
+    // succeeded
+    Delivered,
+    Asked,
+    Merged,
+    NothingToMerge,
+    // failed, harness-wide
+    HarnessAuth,
+    HarnessLimit,
+    // failed, machine
+    HarnessError,
+    SandboxUnavailable,
+    Workspace,
+    Launch,
+    Timeout,
+    MainMoved,
+    Internal,
+    // failed, agent
+    NoDelivery,
+    RebaseConflict,
+    VerifyFailed,
+    DirtyWorktree,
+    ShaMismatch,
+    // stopped, operator
+    ByHuman,
+    Recalled,
+    // stopped, machine, not counted
+    ServerShutdown,
+}
+
+impl EndCause {
+    pub fn outcome(self) -> Outcome {
+        use EndCause::*;
+        match self {
+            Delivered | Asked | Merged | NothingToMerge => Outcome::Succeeded,
+            HarnessAuth | HarnessLimit | HarnessError | SandboxUnavailable | Workspace | Launch
+            | Timeout | MainMoved | Internal | NoDelivery | RebaseConflict | VerifyFailed
+            | DirtyWorktree | ShaMismatch => Outcome::Failed,
+            ByHuman | Recalled | ServerShutdown => Outcome::Stopped,
+        }
+    }
+
+    pub fn class(self) -> CauseClass {
+        use EndCause::*;
+        match self {
+            Delivered | Asked | Merged | NothingToMerge => CauseClass::Ok,
+            HarnessAuth | HarnessLimit => CauseClass::HarnessWide,
+            HarnessError | SandboxUnavailable | Workspace | Launch | Timeout | MainMoved
+            | Internal | ServerShutdown => CauseClass::Machine,
+            NoDelivery | RebaseConflict | VerifyFailed | DirtyWorktree | ShaMismatch => {
+                CauseClass::Agent
+            }
+            ByHuman | Recalled => CauseClass::Operator,
+        }
+    }
+
+    /// Whether the run is charged to the card: an outage of the provider or of the server is not.
+    pub fn counted(self) -> bool {
+        !matches!(self, EndCause::HarnessAuth | EndCause::HarnessLimit | EndCause::ServerShutdown)
+    }
+}
+
+/// A card an agent proposed, and what became of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Proposal {
+    Open,
+    Accepted,
+    Dismissed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestKind {
+    Decision,
+    Trial,
+    Validation,
+}
+
+/// Whether a review must come from another harness (plan §7.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CrossHarness {
+    Off,
+    Prefer,
+    Require,
+}
+
+/// Who acts. The server derives it from the token (plan §7.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Actor {
+    Human,
+    Lead,
+    System,
+    Agent {
+        role: String,
+        instance: u32,
+        #[schema(value_type = i64)]
+        run: RunId,
+        #[schema(value_type = i64)]
+        card: CardId,
+        kind: RunKind,
+        harness: String,
+    },
+}
+
+impl Actor {
+    /// The name written beside what the actor did: `user`, `lead`, `system` or `<role>-<instance>`.
+    pub fn label(&self) -> String {
+        match self {
+            Actor::Human => "user".into(),
+            Actor::Lead => "lead".into(),
+            Actor::System => "system".into(),
+            Actor::Agent { role, instance, .. } => format!("{role}-{instance}"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Project {
+    #[schema(value_type = i64)]
+    pub id: ProjectId,
+    pub slug: String,
+    pub name: String,
+    pub repo: String,
+    pub main_branch: String,
+    pub verify_cmd: Option<String>,
+    #[schema(value_type = i64)]
+    pub created_at: Timestamp,
+    #[schema(value_type = Option<i64>)]
+    pub archived_at: Option<Timestamp>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct NewProject {
+    pub slug: String,
+    pub name: String,
+    pub repo: String,
+    pub main_branch: Option<String>,
+    pub verify_cmd: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct ProjectPatch {
+    pub name: Option<String>,
+    pub main_branch: Option<String>,
+    /// `Some("")` clears it.
+    pub verify_cmd: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Role {
+    pub name: String,
+    pub duty: Duty,
+    pub harness: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub prompt: String,
+    pub skills: Vec<String>,
+    pub max_instances: u32,
+    pub network: Network,
+    pub sandbox: SandboxMode,
+    pub builtin: bool,
+    pub active: bool,
+}
+
+/// Why a card does not move, and what lifts it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Freeze {
+    pub by: String,
+    pub reason: String,
+    #[schema(value_type = i64)]
+    pub since: Timestamp,
+    #[schema(value_type = Vec<i64>)]
+    pub until_cards: Vec<CardId>,
+    #[schema(value_type = Option<i64>)]
+    pub until_request: Option<RequestId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct NewFreeze {
+    pub reason: String,
+    #[schema(value_type = Vec<i64>)]
+    pub until_cards: Vec<CardId>,
+    #[schema(value_type = Option<i64>)]
+    pub until_request: Option<RequestId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Card {
+    #[schema(value_type = i64)]
+    pub id: CardId,
+    #[schema(value_type = i64)]
+    pub project_id: ProjectId,
+    #[schema(value_type = Option<i64>)]
+    pub parent_id: Option<CardId>,
+    pub title: String,
+    pub description: String,
+    pub status: Status,
+    pub position: f64,
+    pub priority: Priority,
+    pub assignee: Option<String>,
+    pub reviewer: Option<String>,
+    pub review_state: Option<ReviewState>,
+    pub reviewed_by: Option<String>,
+    pub reviewed_harness: Option<String>,
+    pub approved_sha: Option<String>,
+    pub validated_by: Option<String>,
+    #[schema(value_type = Option<i64>)]
+    pub validated_at: Option<Timestamp>,
+    pub validated_sha: Option<String>,
+    pub delegated: bool,
+    pub returned_cause: Option<EndCause>,
+    pub frozen: Option<Freeze>,
+    pub proposal: Option<Proposal>,
+    pub entry_seq: i64,
+    #[schema(value_type = i64)]
+    pub entered_at: Timestamp,
+    pub rework_rounds: u32,
+    pub merged_sha: Option<String>,
+    #[schema(value_type = Option<i64>)]
+    pub merged_at: Option<Timestamp>,
+    pub created_by: String,
+    #[schema(value_type = i64)]
+    pub created_at: Timestamp,
+    #[schema(value_type = i64)]
+    pub updated_at: Timestamp,
+    #[schema(value_type = Option<i64>)]
+    pub archived_at: Option<Timestamp>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct NewCard {
+    pub project: String,
+    pub title: String,
+    pub description: String,
+    pub status: Option<Status>,
+    pub priority: Option<Priority>,
+    pub assignee: Option<String>,
+    pub reviewer: Option<String>,
+    #[schema(value_type = Option<i64>)]
+    pub parent_id: Option<CardId>,
+    pub proposal: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct CardPatch {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub priority: Option<Priority>,
+    /// `Some("")` clears it.
+    pub assignee: Option<String>,
+    /// `Some("")` clears it.
+    pub reviewer: Option<String>,
+    /// `Some(0)` clears it.
+    #[schema(value_type = Option<i64>)]
+    pub parent_id: Option<CardId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Comment {
+    #[schema(value_type = i64)]
+    pub id: CommentId,
+    #[schema(value_type = i64)]
+    pub card_id: CardId,
+    pub author: String,
+    #[schema(value_type = Option<i64>)]
+    pub run_id: Option<RunId>,
+    pub body: String,
+    #[schema(value_type = i64)]
+    pub created_at: Timestamp,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct RequestAnswer {
+    pub options: Vec<usize>,
+    pub text: Option<String>,
+}
+
+/// What somebody waits for from the user.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Request {
+    #[schema(value_type = i64)]
+    pub id: RequestId,
+    #[schema(value_type = i64)]
+    pub card_id: CardId,
+    pub kind: RequestKind,
+    pub text: String,
+    pub options: Vec<String>,
+    pub asked_by: String,
+    #[schema(value_type = Option<i64>)]
+    pub run_id: Option<RunId>,
+    #[schema(value_type = i64)]
+    pub asked_at: Timestamp,
+    pub answer: Option<RequestAnswer>,
+    pub answered_by: Option<String>,
+    #[schema(value_type = Option<i64>)]
+    pub answered_at: Option<Timestamp>,
+    #[schema(value_type = Option<i64>)]
+    pub withdrawn_at: Option<Timestamp>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct NewRequest {
+    pub kind: RequestKind,
+    pub text: String,
+    pub options: Vec<String>,
+    pub freeze: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, ToSchema)]
+pub struct Usage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub cache_write_tokens: u64,
+    pub cost_usd: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Run {
+    #[schema(value_type = i64)]
+    pub id: RunId,
+    #[schema(value_type = i64)]
+    pub card_id: CardId,
+    pub kind: RunKind,
+    pub role: Option<String>,
+    pub instance: Option<u32>,
+    pub harness: Option<String>,
+    pub entry_seq: i64,
+    pub session: Option<String>,
+    #[schema(value_type = Option<i64>)]
+    pub resumed_from: Option<RunId>,
+    pub sandboxed: bool,
+    pub trial: bool,
+    #[schema(value_type = i64)]
+    pub started_at: Timestamp,
+    #[schema(value_type = Option<i64>)]
+    pub ended_at: Option<Timestamp>,
+    pub outcome: Option<Outcome>,
+    pub cause: Option<EndCause>,
+    pub note: Option<String>,
+    #[schema(value_type = Option<i64>)]
+    pub reset_at: Option<Timestamp>,
+    pub head_sha: Option<String>,
+    pub usage: Usage,
+}
+
+/// One line of the journal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Event {
+    #[schema(value_type = i64)]
+    pub id: EventId,
+    #[schema(value_type = i64)]
+    pub at: Timestamp,
+    pub actor: String,
+    #[schema(value_type = Option<i64>)]
+    pub run_id: Option<RunId>,
+    pub kind: String,
+    #[schema(value_type = Option<i64>)]
+    pub project_id: Option<ProjectId>,
+    #[schema(value_type = Option<i64>)]
+    pub card_id: Option<CardId>,
+    #[schema(value_type = Object)]
+    pub data: serde_json::Value,
+}
+
+/// What the board does, changeable at run time (plan §5, §6.2).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Settings {
+    pub delegation: bool,
+    pub cross_harness: CrossHarness,
+    pub max_runs: u32,
+    pub paused: bool,
+    pub run_max_secs: u64,
+    pub verify_max_secs: u64,
+    pub keep_days: u32,
+    pub lead_project: Option<String>,
+}
+
+/// The values of a board nobody has configured.
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            delegation: true,
+            cross_harness: CrossHarness::Prefer,
+            max_runs: 3,
+            paused: false,
+            run_max_secs: 10_800,
+            verify_max_secs: 3_600,
+            keep_days: 30,
+            lead_project: None,
+        }
+    }
+}
+
+impl Settings {
+    pub const KEYS: &'static [&'static str] = &[
+        "delegation",
+        "review.cross_harness",
+        "dispatcher.max_runs",
+        "dispatcher.paused",
+        "run.max_secs",
+        "merge.verify_max_secs",
+        "runs.keep_days",
+        "lead.project",
+    ];
+
+    /// The settings from the rows of the table; a key without a row keeps its default.
+    pub fn from_pairs(pairs: &[(String, String)]) -> Result<Settings, Error> {
+        let mut settings = Settings::default();
+        for (key, value) in pairs {
+            settings.apply(key, value)?;
+        }
+        Ok(settings)
+    }
+
+    pub fn check_value(key: &str, value: &str) -> Result<(), Error> {
+        Settings::default().apply(key, value)
+    }
+
+    fn apply(&mut self, key: &str, value: &str) -> Result<(), Error> {
+        match key {
+            "delegation" => self.delegation = switch(key, value)?,
+            "review.cross_harness" => {
+                self.cross_harness = match value {
+                    "off" => CrossHarness::Off,
+                    "prefer" => CrossHarness::Prefer,
+                    "require" => CrossHarness::Require,
+                    _ => return Err(bad_value(key, value, "`off`, `prefer` or `require`")),
+                }
+            }
+            "dispatcher.max_runs" => self.max_runs = count(key, value)?,
+            "dispatcher.paused" => self.paused = switch(key, value)?,
+            "run.max_secs" => self.run_max_secs = count(key, value)?,
+            "merge.verify_max_secs" => self.verify_max_secs = count(key, value)?,
+            "runs.keep_days" => self.keep_days = count(key, value)?,
+            // Empty: the first project.
+            "lead.project" => {
+                self.lead_project = (!value.is_empty()).then(|| value.to_owned());
+            }
+            _ => {
+                return Err(Error::Invalid(format!(
+                    "unknown setting `{key}`: use one of {}",
+                    Settings::KEYS.join(", ")
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn bad_value(key: &str, value: &str, expected: &str) -> Error {
+    Error::Invalid(format!("`{value}` is not a value of `{key}`: give {expected}"))
+}
+
+fn switch(key: &str, value: &str) -> Result<bool, Error> {
+    match value {
+        "on" => Ok(true),
+        "off" => Ok(false),
+        _ => Err(bad_value(key, value, "`on` or `off`")),
+    }
+}
+
+fn count<T: std::str::FromStr + PartialOrd + From<u8>>(key: &str, value: &str) -> Result<T, Error> {
+    value
+        .parse::<T>()
+        .ok()
+        .filter(|n| *n >= T::from(1))
+        .ok_or_else(|| bad_value(key, value, "a whole number, at least 1"))
+}
