@@ -1,1 +1,240 @@
+//! The commands (plan §13.3), one module for each family, and what they share.
+//!
+//! The sentences a command prints for a human are written in these modules; the reasons of the
+//! dispatcher and of a run's end come from `wzdr_core::text`.
 
+pub mod board;
+pub mod card;
+pub mod deliver;
+pub mod harness;
+pub mod lead;
+pub mod project;
+pub mod request;
+pub mod role;
+pub mod run;
+pub mod setting;
+pub mod status;
+
+use std::io::Read as _;
+
+use clap::Subcommand;
+use serde_json::Value;
+use time::OffsetDateTime;
+
+use crate::client::{CliError, Client, Out};
+use crate::{fake, serve};
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Run the server of the board
+    Serve(serve::ServeArgs),
+    /// Stop the server
+    Stop,
+    /// The server's health and what the dispatcher sees
+    Status,
+    /// Check the sandbox, git and the harnesses of this machine
+    Doctor,
+    /// Print the user's token
+    Token,
+    /// Register the repository of the current folder as a project
+    Init(project::InitArgs),
+    /// The projects
+    #[command(subcommand)]
+    Project(project::ProjectCommand),
+    /// The cards, column by column
+    Board(board::BoardArgs),
+    /// One card: read it, write it, act on it
+    #[command(subcommand)]
+    Card(card::CardCommand),
+    /// Why a card moves or does not
+    Why {
+        /// The card's number
+        id: i64,
+    },
+    /// The runs, newest first
+    Runs(run::RunsArgs),
+    /// One run: read it, stop it, write to it
+    #[command(subcommand)]
+    Run(run::RunCommand),
+    /// What somebody waits for from the user
+    #[command(subcommand)]
+    Request(request::RequestCommand),
+    /// The roles agents play
+    #[command(subcommand)]
+    Role(role::RoleCommand),
+    /// What the board does
+    #[command(subcommand)]
+    Setting(setting::SettingCommand),
+    /// The harnesses that run agents
+    #[command(subcommand)]
+    Harness(harness::HarnessCommand),
+    /// Wait until the lead has something to know
+    Wait(lead::WaitArgs),
+    /// What the lead has not been told yet
+    Inbox(lead::InboxArgs),
+    /// What the lead's harness calls
+    #[command(subcommand)]
+    Lead(lead::LeadCommand),
+    /// Hand a file over as a deliverable of a card
+    Deliver(deliver::DeliverArgs),
+    /// The agent of the fake harness (plan §10.5)
+    #[command(hide = true)]
+    FakeAgent {
+        #[arg(long)]
+        resume: Option<String>,
+    },
+}
+
+/// What every command works with.
+pub struct Context {
+    pub url: Option<String>,
+    pub out: Out,
+}
+
+impl Context {
+    pub fn client(&self) -> Result<Client, CliError> {
+        Client::from_env(self.url.as_deref())
+    }
+
+    /// `GET path`, printed.
+    fn get(&self, path: &str, human: &dyn Fn(&Value) -> String) -> Result<(), CliError> {
+        let body = self.client()?.get_raw(path)?;
+        self.out.body(&body, human)
+    }
+
+    /// `method path` with `body`, and the answer printed.
+    fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: &Value,
+        human: &dyn Fn(&Value) -> String,
+    ) -> Result<(), CliError> {
+        let answer = self.client()?.send_raw(method, path, body)?;
+        self.out.body(&answer, human)
+    }
+}
+
+pub fn run(context: &Context, command: Command) -> Result<(), CliError> {
+    match command {
+        Command::Serve(args) => serve::run(&args),
+        Command::Stop => serve::stop(),
+        Command::Status => status::status(context),
+        Command::Doctor => status::doctor(context),
+        Command::Token => status::token(context),
+        Command::Init(args) => project::init(context, &args),
+        Command::Project(command) => project::run(context, command),
+        Command::Board(args) => board::board(context, &args),
+        Command::Card(command) => card::run(context, command),
+        Command::Why { id } => card::why(context, id),
+        Command::Runs(args) => run::list(context, &args),
+        Command::Run(command) => run::run(context, command),
+        Command::Request(command) => request::run(context, command),
+        Command::Role(command) => role::run(context, command),
+        Command::Setting(command) => setting::run(context, command),
+        Command::Harness(command) => harness::run(context, command),
+        Command::Wait(args) => lead::wait(context, &args),
+        Command::Inbox(args) => lead::inbox(context, &args),
+        Command::Lead(command) => {
+            lead::run(context, command);
+            Ok(())
+        }
+        Command::Deliver(args) => deliver::deliver(&context.client()?, &context.out, &args),
+        Command::FakeAgent { resume } => fake::run(context, resume.as_deref()),
+    }
+}
+
+/// `text`, or all of stdin when it is `-`.
+fn text_or_stdin(text: &str) -> Result<String, CliError> {
+    if text != "-" {
+        return Ok(text.to_owned());
+    }
+    let mut read = String::new();
+    std::io::stdin()
+        .read_to_string(&mut read)
+        .map_err(|e| CliError::Usage(format!("cannot read standard input: {e}")))?;
+    Ok(read)
+}
+
+/// A name as one segment of a path, or one value of a query.
+fn encoded(text: &str) -> String {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_.".contains(&b);
+    // `.` and `..` would be read as folders.
+    if !text.is_empty() && !matches!(text, "." | "..") && text.bytes().all(plain) {
+        return text.to_owned();
+    }
+    text.bytes().map(|b| format!("%{b:02X}")).collect()
+}
+
+/// A field of an answer as it is written for a human: nothing for `null`.
+fn field(value: &Value, name: &str) -> String {
+    plain(&value[name])
+}
+
+fn plain(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// `name: value` for each field that holds something.
+fn fields(value: &Value, names: &[&str]) -> String {
+    let lines: Vec<String> = names
+        .iter()
+        .filter(|name| !value[**name].is_null())
+        .map(|name| match name.ends_with("_at") {
+            true => format!("{name}: {}", instant(&value[*name])),
+            false => format!("{name}: {}", field(value, name)),
+        })
+        .collect();
+    lines.join("\n")
+}
+
+/// One line for each element of a list, or `none` when it is empty.
+fn each(value: &Value, none: &str, line: impl Fn(&Value) -> String) -> String {
+    let lines: Vec<String> = value.as_array().into_iter().flatten().map(line).collect();
+    if lines.is_empty() { none.to_owned() } else { lines.join("\n") }
+}
+
+/// Milliseconds on the wire, UTC for a reader.
+fn instant(value: &Value) -> String {
+    let at = value.as_i64().and_then(|ms| OffsetDateTime::from_unix_timestamp(ms / 1000).ok());
+    match at {
+        Some(t) => format!(
+            "{:04}-{:02}-{:02} {:02}:{:02}:{:02} UTC",
+            t.year(),
+            u8::from(t.month()),
+            t.day(),
+            t.hour(),
+            t.minute(),
+            t.second()
+        ),
+        None => plain(value),
+    }
+}
+
+/// The line of a card in a list.
+fn card_line(card: &Value) -> String {
+    let mut line = format!(
+        "#{} [{}] {} ({})",
+        field(card, "id"),
+        field(card, "status"),
+        field(card, "title"),
+        field(card, "priority")
+    );
+    for (name, label) in [("assignee", "for"), ("reviewer", "review"), ("review_state", "verdict")]
+    {
+        if !card[name].is_null() {
+            line.push_str(&format!(" · {label} {}", field(card, name)));
+        }
+    }
+    if card["proposal"] == "open" {
+        line.push_str(" · proposal");
+    }
+    if !card["frozen"].is_null() {
+        line.push_str(" · frozen");
+    }
+    line
+}

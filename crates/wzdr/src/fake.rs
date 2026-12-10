@@ -1,1 +1,239 @@
+//! `wzdr fake-agent` (plan §10.5): the agent of the tests. It does what its card's description says,
+//! with the run's token, and prints the lines the fake harness reads.
+//!
+//! The script is one action a line after a line `fake:`, until a blank line. One script serves both
+//! duties of a card: a work run skips `review`, a review run skips `commit` and `move`.
 
+use std::io::{BufRead as _, Write as _};
+use std::path::Path;
+use std::process::Command;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde_json::{Value, json};
+use wzdr_harness::fake::FAKE_EVENT_PREFIX;
+
+use crate::client::{CliError, Client};
+use crate::cmd::Context;
+
+#[derive(Debug, PartialEq)]
+enum Action {
+    Commit { file: String, text: String },
+    Comment(String),
+    Move(String),
+    Review { verdict: String, text: String },
+    Ask(String),
+    Sleep(u64),
+    Turn,
+    Exit(i32),
+    AuthFail,
+    Limit(i64),
+}
+
+fn action(line: &str) -> Option<Action> {
+    let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+    let rest = rest.trim();
+    let (first, others) = rest.split_once(' ').unwrap_or((rest, ""));
+    let named = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+    Some(match word {
+        "commit" => Action::Commit { file: named(first)?, text: named(others.trim())? },
+        "comment" => Action::Comment(named(rest)?),
+        "move" => Action::Move(named(rest)?),
+        "review" => Action::Review { verdict: named(first)?, text: others.trim().to_owned() },
+        "ask" => Action::Ask(named(rest)?),
+        "sleep" => Action::Sleep(rest.parse().ok()?),
+        "turn" if rest.is_empty() => Action::Turn,
+        "exit" => Action::Exit(rest.parse().ok()?),
+        "auth-fail" if rest.is_empty() => Action::AuthFail,
+        "limit" => Action::Limit(rest.parse().ok()?),
+        _ => return None,
+    })
+}
+
+/// The actions of a description; a line that is none is returned as it is.
+fn script(description: &str) -> Vec<Result<Action, String>> {
+    let mut lines = description.lines().map(str::trim);
+    if !lines.any(|line| line == "fake:") {
+        return Vec::new();
+    }
+    lines
+        .take_while(|line| !line.is_empty())
+        .map(|line| action(line).ok_or_else(|| line.to_owned()))
+        .collect()
+}
+
+fn say(event: &Value) {
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{FAKE_EVENT_PREFIX}{event}");
+    let _ = out.flush();
+}
+
+fn activity(summary: &str) {
+    say(&json!({"event": "activity", "summary": summary}));
+}
+
+fn turn_ended() {
+    say(&json!({"event": "turn_ended", "ok": true}));
+}
+
+fn now_ms() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+}
+
+/// The agent's own `git`, in its worktree: the part a model's shell plays.
+fn git(args: &[&str]) -> Result<(), String> {
+    let out = Command::new("git").args(args).output().map_err(|e| e.to_string())?;
+    match out.status.success() {
+        true => Ok(()),
+        false => Err(String::from_utf8_lossy(&out.stderr).trim().to_owned()),
+    }
+}
+
+fn commit(file: &str, text: &str) -> Result<(), String> {
+    if let Some(folder) = Path::new(file).parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    // Appended, so that a script played again still has something to commit.
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+        .and_then(|mut held| writeln!(held, "{text}"))
+        .map_err(|e| e.to_string())?;
+    git(&["add", "--", file])?;
+    git(&["commit", "-qm", text])
+}
+
+/// How the script goes on after an action.
+enum Next {
+    On,
+    /// The process ends here, with this code.
+    Leave(i32),
+}
+
+fn perform(action: &Action, client: &Client, card: i64, review: bool) -> Result<Next, String> {
+    let post = |what: &str, body: Value| -> Result<Next, String> {
+        let path = format!("/api/cards/{card}/{what}");
+        client.send("POST", &path, &body).map_err(|e| e.to_string())?;
+        Ok(Next::On)
+    };
+    match action {
+        Action::Commit { .. } | Action::Move(_) if review => Ok(Next::On),
+        Action::Review { .. } if !review => Ok(Next::On),
+        Action::Commit { file, text } => commit(file, text).map(|()| Next::On),
+        Action::Comment(text) => post("comments", json!({"body": text})),
+        Action::Move(column) => post("move", json!({"to": column})),
+        Action::Review { verdict, text } => {
+            let comment = Some(text).filter(|t| !t.is_empty());
+            post("review", json!({"verdict": verdict, "comment": comment}))
+        }
+        // Frozen on the question, as an agent's skill has it.
+        Action::Ask(text) => {
+            post("requests", json!({"kind": "validation", "text": text, "freeze": true}))
+        }
+        Action::Sleep(ms) => {
+            std::thread::sleep(Duration::from_millis(*ms));
+            Ok(Next::On)
+        }
+        Action::Turn => {
+            turn_ended();
+            Ok(Next::On)
+        }
+        Action::Exit(code) => Ok(Next::Leave(*code)),
+        Action::AuthFail => {
+            say(&json!({"event": "error", "kind": "auth", "detail": "the script says so"}));
+            Ok(Next::Leave(1))
+        }
+        Action::Limit(secs) => {
+            let reset_at = now_ms().saturating_add(secs.saturating_mul(1000));
+            say(&json!({
+                "event": "error", "kind": "limit", "detail": "the script says so",
+                "reset_at": reset_at,
+            }));
+            Ok(Next::Leave(1))
+        }
+    }
+}
+
+/// Reads the input to its end, saying each message; `true` in `done` once the script is over, when
+/// a message gets a turn of its own.
+fn listen(done: Arc<Mutex<bool>>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            let message = serde_json::from_str::<Value>(&line).unwrap_or_default();
+            let text = message["text"].as_str().unwrap_or(&line);
+            let done = done.lock().unwrap_or_else(PoisonError::into_inner);
+            activity(&format!("message: {text}"));
+            if *done {
+                turn_ended();
+            }
+        }
+    })
+}
+
+pub fn run(context: &Context, resume: Option<&str>) -> Result<(), CliError> {
+    let variable = |name: &str| std::env::var(name).unwrap_or_default();
+    let card: i64 = variable("WZDR_CARD")
+        .parse()
+        .map_err(|_| CliError::Usage("`fake-agent` is started by a run: no `WZDR_CARD`".into()))?;
+    let review = variable("WZDR_KIND") == "review";
+    let session = resume.map_or_else(|| format!("fake-{}", variable("WZDR_RUN")), str::to_owned);
+    say(&json!({"event": "started", "session": session}));
+
+    let done = Arc::new(Mutex::new(false));
+    let heard = listen(done.clone());
+
+    let client = context.client()?;
+    let description = client.get(&format!("/api/cards/{card}"))?["description"].clone();
+    let mut turned = false;
+    for step in script(description.as_str().unwrap_or_default()) {
+        let outcome = match &step {
+            Ok(action) => {
+                activity(&format!("{action:?}"));
+                turned = *action == Action::Turn;
+                perform(action, &client, card, review)
+            }
+            Err(line) => Err(format!("`{line}` is no action")),
+        };
+        match outcome {
+            Ok(Next::On) => {}
+            Ok(Next::Leave(0)) => return Ok(()),
+            // The exit asked for, which is not one of the command line's.
+            Ok(Next::Leave(code)) => std::process::exit(code),
+            // A refusal is heard and the script goes on, as a model would.
+            Err(reason) => activity(&format!("refused: {reason}")),
+        }
+    }
+    {
+        let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
+        *done = true;
+        if !turned {
+            turn_ended();
+        }
+    }
+    let _ = heard.join();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_script_is_the_lines_after_fake_until_a_blank_one() {
+        let description = "Do this.\n\nfake:\n  commit a.txt hello world\n  review changes not \
+                           yet\n  turn\n  dance\n\ncomment never read\n";
+        assert_eq!(
+            script(description),
+            [
+                Ok(Action::Commit { file: "a.txt".into(), text: "hello world".into() }),
+                Ok(Action::Review { verdict: "changes".into(), text: "not yet".into() }),
+                Ok(Action::Turn),
+                Err("dance".to_owned()),
+            ]
+        );
+        assert!(script("commit a.txt hello").is_empty());
+    }
+}

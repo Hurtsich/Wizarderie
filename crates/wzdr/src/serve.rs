@@ -1,1 +1,449 @@
+//! `wzdr serve` and `wzdr stop`: the store, the engine and the server wired together, one process
+//! for one home.
+//!
+//! The process holds `<home>/serve.lock` for its whole life: that, and not the pid of `server.json`,
+//! says whether a server runs. A file left by a server that was killed names a pid that is nobody's,
+//! or somebody else's, and is never signalled.
 
+use std::fs::{self, File, OpenOptions};
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use clap::Args;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tokio::signal::unix::{SignalKind, signal};
+use wzdr_core::config::Config;
+use wzdr_core::error::Error;
+use wzdr_core::model::Timestamp;
+use wzdr_engine::{Engine, EngineConfig};
+use wzdr_server::{AppState, LeadWatch};
+use wzdr_store::Store;
+
+use crate::client::CliError;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The longest wait between two ticks of the dispatcher (plan §5).
+const TICK_MS: u64 = 30_000;
+/// What a detached server is given to answer its health check.
+const START_WAIT: Duration = Duration::from_secs(10);
+/// What a server is given to end its runs and leave.
+const STOP_WAIT: Duration = Duration::from_secs(60);
+const POLL: Duration = Duration::from_millis(50);
+
+#[derive(Args)]
+pub struct ServeArgs {
+    /// Port on 127.0.0.1 (default: the one of `config.toml`; 0: any free one)
+    #[arg(long)]
+    pub port: Option<u16>,
+    /// Leave the terminal and return once the server answers
+    #[arg(long)]
+    pub detach: bool,
+}
+
+/// What `<home>/server.json` says of the server that runs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct ServerInfo {
+    pub pid: u32,
+    pub port: u16,
+    pub started_at: Timestamp,
+    pub version: String,
+}
+
+/// `WZDR_HOME`, else the platform's data folder.
+pub fn home() -> PathBuf {
+    let set = std::env::var_os("WZDR_HOME").filter(|value| !value.is_empty());
+    let home = match set {
+        Some(path) => PathBuf::from(path),
+        None => dirs::data_dir().unwrap_or_else(|| PathBuf::from(".local/share")).join("wzdr"),
+    };
+    std::path::absolute(&home).unwrap_or(home)
+}
+
+pub(crate) fn server_info() -> Option<ServerInfo> {
+    let text = fs::read(home().join("server.json")).ok()?;
+    serde_json::from_slice(&text).ok()
+}
+
+/// What the machine refused: said, with the path, as a refusal.
+fn io(what: &str, path: &Path, error: std::io::Error) -> CliError {
+    CliError::refused(format!("cannot {what} {}: {error}", path.display()))
+}
+
+fn failed(error: Error) -> CliError {
+    CliError::Refused {
+        status: error.status(),
+        code: error.code().to_owned(),
+        message: error.message().to_owned(),
+    }
+}
+
+fn now() -> Timestamp {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    Timestamp::try_from(since.as_millis()).unwrap_or(Timestamp::MAX)
+}
+
+fn make_home(home: &Path) -> Result<(), CliError> {
+    // The tokens and the board are the user's alone.
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(home)
+        .map_err(|e| io("create", home, e))
+}
+
+/// A file only its owner reads, replaced whole.
+fn write_private(path: &Path, text: &str) -> Result<(), CliError> {
+    let mut staged = path.as_os_str().to_owned();
+    staged.push(".tmp");
+    let staged = PathBuf::from(staged);
+    let _ = fs::remove_file(&staged);
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&staged)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .and_then(|()| fs::rename(&staged, path))
+        .map_err(|e| io("write", path, e))
+}
+
+/// The lock of the home, when nobody holds it: a server is alive exactly while it is held.
+fn lock(home: &Path) -> Result<Option<File>, CliError> {
+    let path = home.join("serve.lock");
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(&path)
+        .map_err(|e| io("open", &path, e))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(e)) => Err(io("lock", &path, e)),
+    }
+}
+
+fn already_running() -> CliError {
+    CliError::refused(match server_info() {
+        Some(info) => format!(
+            "a server is already running (pid {}, port {}): stop it with `wzdr stop`",
+            info.pid, info.port
+        ),
+        None => "a server is already starting on this home".to_owned(),
+    })
+}
+
+type Parse = fn(&str) -> Result<(Config, Option<u32>), Error>;
+
+/// `config.toml`, made at the first start. A file of an older shape is kept beside the migrated one
+/// (plan §6.5).
+fn load_config(home: &Path, parse: Parse) -> Result<Config, CliError> {
+    let path = home.join("config.toml");
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let config = Config::initial();
+            write_private(&path, &config.to_toml())?;
+            return Ok(config);
+        }
+        Err(e) => return Err(io("read", &path, e)),
+    };
+    let (config, migrated) = parse(&text).map_err(failed)?;
+    if let Some(from) = migrated {
+        write_private(&home.join(format!("config.toml.v{from}.bak")), &text)?;
+        write_private(&path, &config.to_toml())?;
+    }
+    Ok(config)
+}
+
+/// The configuration as it is, for a command that runs without a server: nothing is written.
+pub(crate) fn read_config() -> Result<Config, CliError> {
+    let path = home().join("config.toml");
+    match fs::read_to_string(&path) {
+        Ok(text) => Config::parse(&text).map(|(config, _)| config).map_err(failed),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::initial()),
+        Err(e) => Err(io("read", &path, e)),
+    }
+}
+
+pub fn run(args: &ServeArgs) -> Result<(), CliError> {
+    let home = home();
+    make_home(&home)?;
+    if args.detach {
+        return detach(&home, args.port);
+    }
+    let Some(held) = lock(&home)? else { return Err(already_running()) };
+    tracing_subscriber::fmt().with_writer(std::io::stderr).with_ansi(false).init();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| CliError::refused(format!("cannot start the runtime: {e}")))?;
+    let served = runtime.block_on(serve(&home, args.port));
+    // The lock goes last: until here the server is alive.
+    drop(runtime);
+    drop(held);
+    served
+}
+
+async fn serve(home: &Path, port: Option<u16>) -> Result<(), CliError> {
+    let config = load_config(home, Config::parse)?;
+    // Listening for the signals before anybody can learn the pid: none is lost.
+    let heard = |kind| {
+        signal(kind).map_err(|e| CliError::refused(format!("cannot listen to signals: {e}")))
+    };
+    let mut terminate = heard(SignalKind::terminate())?;
+    let mut interrupt = heard(SignalKind::interrupt())?;
+    let mut hangup = heard(SignalKind::hangup())?;
+
+    let wanted = port.unwrap_or(config.server.port);
+    let listener = wzdr_server::bind(wanted).await.map_err(|e| busy(wanted, &e))?;
+    let port = listener.local_addr().map_err(|e| busy(wanted, &Error::Internal(e.to_string())))?;
+    let port = port.port();
+
+    let started_at = now();
+    let store = Store::open(&home.join("wzdr.db"), &home.join("backups"), started_at);
+    let store = Arc::new(store.map_err(failed)?);
+    if let Some((user, lead)) = store.ensure_tokens(started_at).map_err(failed)? {
+        write_private(&home.join("token"), &format!("{user}\n"))?;
+        write_private(&home.join("lead.token"), &format!("{lead}\n"))?;
+    }
+
+    // Written before the engine starts: the port the agents are given is read from it.
+    let info = ServerInfo { pid: std::process::id(), port, started_at, version: VERSION.into() };
+    let server_json = home.join("server.json");
+    let text = serde_json::to_string(&info).map_err(|e| CliError::refused(e.to_string()))?;
+    write_private(&server_json, &text)?;
+
+    let schema = store.schema_version().map_err(failed)?;
+    let started = json!({"version": VERSION, "schema": schema});
+    let engine = store.note_system("server.started", started, started_at).and_then(|()| {
+        let engine = EngineConfig {
+            home: home.to_owned(),
+            config,
+            fake_harness: fake_harness(),
+            tick_ms: TICK_MS,
+            version: VERSION,
+        };
+        Engine::start(store.clone(), engine)
+    });
+    let engine = match engine {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = fs::remove_file(&server_json);
+            return Err(failed(error));
+        }
+    };
+
+    let state = AppState {
+        store,
+        engine: engine.clone(),
+        watch: Arc::new(LeadWatch::new()),
+        started_at,
+        port,
+        version: VERSION,
+    };
+    tracing::info!("serving on http://127.0.0.1:{port}");
+    let stopping = engine.clone();
+    let shutdown = Box::pin(async move {
+        tokio::select! {
+            _ = terminate.recv() => {}
+            _ = interrupt.recv() => {}
+            _ = hangup.recv() => {}
+        }
+        // The runs end first: their agents still reach the board while they do.
+        stopping.shutdown().await;
+    });
+    let served = wzdr_server::serve(state, listener, shutdown).await;
+    // A server that failed on its own leaves no run behind either.
+    engine.shutdown().await;
+    let _ = fs::remove_file(&server_json);
+    served.map_err(failed)
+}
+
+/// `WZDR_FAKE_HARNESS=1` registers the harness of the tests (plan §10.5).
+pub(crate) fn fake_harness() -> bool {
+    std::env::var("WZDR_FAKE_HARNESS").is_ok_and(|value| value == "1")
+}
+
+fn busy(port: u16, error: &Error) -> CliError {
+    let named = server_info()
+        .map(|info| format!(" (server.json names pid {} on port {})", info.pid, info.port))
+        .unwrap_or_default();
+    CliError::refused(format!("port {port} cannot be used{named}: {}", error.message()))
+}
+
+/// The same command without `--detach`, away from this terminal, and the wait for its first answer.
+fn detach(home: &Path, port: Option<u16>) -> Result<(), CliError> {
+    match lock(home)? {
+        Some(free) => drop(free),
+        None => return Err(already_running()),
+    }
+    let exe = std::env::current_exe()
+        .map_err(|e| CliError::refused(format!("the running program has no path: {e}")))?;
+    let log_path = home.join("server.log");
+    let log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(&log_path)
+        .map_err(|e| io("open", &log_path, e))?;
+    let from = log.metadata().map(|m| m.len()).unwrap_or_default();
+    let errors = log.try_clone().map_err(|e| io("open", &log_path, e))?;
+
+    let mut command = new_session(&exe);
+    command.arg("serve");
+    if let Some(port) = port {
+        command.arg("--port").arg(port.to_string());
+    }
+    command.env("WZDR_HOME", home).current_dir(home);
+    command.stdin(Stdio::null()).stdout(log).stderr(errors);
+    let mut child = command.spawn().map_err(|e| io("start", &exe, e))?;
+
+    let deadline = Instant::now() + START_WAIT;
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| io("wait for", &exe, e))? {
+            return Err(CliError::refused(format!(
+                "the server ended at its start ({status}): {}",
+                since(&log_path, from)
+            )));
+        }
+        if let Some(info) = server_info().filter(|info| info.pid == child.id())
+            && healthy(info.port)
+        {
+            let _ = writeln!(
+                std::io::stdout(),
+                "The server answers on http://127.0.0.1:{} (pid {}).",
+                info.port,
+                info.pid
+            );
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(CliError::Unreachable(format!(
+                "the server did not answer within {} s: {}",
+                START_WAIT.as_secs(),
+                since(&log_path, from)
+            )));
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+/// The program in a session of its own where the machine has `setsid`, else in a process group of
+/// its own: either way what ends this terminal does not reach it.
+fn new_session(exe: &Path) -> Command {
+    let setsid = std::env::var_os("PATH").and_then(|path| {
+        std::env::split_paths(&path).map(|dir| dir.join("setsid")).find(|file| file.is_file())
+    });
+    match setsid {
+        // Not the leader of a group, `setsid` makes the session and becomes the program: same pid.
+        Some(setsid) => {
+            let mut command = Command::new(setsid);
+            command.arg(exe);
+            command
+        }
+        None => {
+            let mut command = Command::new(exe);
+            command.process_group(0);
+            command
+        }
+    }
+}
+
+/// What the log gained since `from`, its last lines on one.
+fn since(log: &Path, from: u64) -> String {
+    let text = fs::read(log).unwrap_or_default();
+    let from = usize::try_from(from).unwrap_or(usize::MAX).min(text.len());
+    let text = String::from_utf8_lossy(&text[from..]);
+    let mut lines: Vec<&str> = text.lines().rev().take(5).collect();
+    lines.reverse();
+    if lines.is_empty() { format!("see {}", log.display()) } else { lines.join(" / ") }
+}
+
+/// Whether `/api/health`, the one route without a token, answers there.
+fn healthy(port: u16) -> bool {
+    let agent = ureq::config::Config::builder()
+        .proxy(None)
+        .timeout_global(Some(Duration::from_secs(1)))
+        .build()
+        .new_agent();
+    agent.get(format!("http://127.0.0.1:{port}/api/health")).call().is_ok()
+}
+
+pub fn stop() -> Result<(), CliError> {
+    let home = home();
+    let nobody = || CliError::Unreachable("no server is running".into());
+    if !home.is_dir() {
+        return Err(nobody());
+    }
+    if let Some(free) = lock(&home)? {
+        // What a killed server left behind.
+        let _ = fs::remove_file(home.join("server.json"));
+        drop(free);
+        return Err(nobody());
+    }
+    let info = server_info().ok_or_else(|| {
+        CliError::refused("a server is starting and has not named itself yet: try again")
+    })?;
+    // `kill` the program: sending a signal ourselves takes `unsafe`.
+    let sent = Command::new("kill").arg(info.pid.to_string()).status();
+    if !sent.as_ref().is_ok_and(std::process::ExitStatus::success) {
+        return Err(CliError::refused(format!("cannot signal the server, pid {}", info.pid)));
+    }
+    let deadline = Instant::now() + STOP_WAIT;
+    while lock(&home)?.is_none() {
+        if Instant::now() >= deadline {
+            return Err(CliError::Timeout);
+        }
+        std::thread::sleep(POLL);
+    }
+    let _ = writeln!(std::io::stdout(), "The server (pid {}) is stopped.", info.pid);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use wzdr_core::config::CONFIG_VERSION;
+
+    use super::*;
+
+    /// No version older than the first exists: the test makes one up, `config_version = 0`.
+    fn parse_from_zero(text: &str) -> Result<(Config, Option<u32>), Error> {
+        let current = format!("config_version = {CONFIG_VERSION}");
+        let (config, _) = Config::parse(&text.replace("config_version = 0", &current))?;
+        Ok((config, text.contains("config_version = 0").then_some(0)))
+    }
+
+    #[test]
+    fn t4_an_older_config_is_migrated_and_kept() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("config.toml");
+        let old = "config_version = 0\n\n[server]\nport = 4242\n";
+        fs::write(&path, old).unwrap();
+
+        let config = load_config(home.path(), parse_from_zero).unwrap();
+
+        assert_eq!(config.server.port, 4242);
+        let kept = home.path().join("config.toml.v0.bak");
+        assert_eq!(fs::read_to_string(&kept).unwrap(), old);
+        assert_eq!(fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o600);
+        let written = fs::read_to_string(&path).unwrap();
+        assert_eq!(Config::parse(&written).unwrap(), (config, None));
+
+        // Of the current version: nothing more is written.
+        fs::remove_file(&kept).unwrap();
+        load_config(home.path(), parse_from_zero).unwrap();
+        assert!(!kept.exists());
+    }
+}

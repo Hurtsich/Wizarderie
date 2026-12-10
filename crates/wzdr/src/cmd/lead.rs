@@ -1,0 +1,113 @@
+//! The lead's watch (plan §11.3): `wzdr wait`, `wzdr inbox` and the stop hook.
+
+use std::io::Read as _;
+use std::time::Duration;
+
+use clap::{Args, Subcommand};
+use serde_json::{Value, json};
+
+use super::{Context, field};
+use crate::client::{CliError, Client};
+use crate::serve;
+
+/// What the server holds a `wait` that names no time (plan §5), and its ceiling.
+const WAIT_SECS: u64 = 1_800;
+const MAX_WAIT_SECS: u64 = 3_600;
+/// The hook runs while the lead is stopping: it gives up rather than holding it.
+const HOOK_PATIENCE: Duration = Duration::from_secs(10);
+const START_WATCH: &str = "Start the watch: run `wzdr wait` in the background.";
+
+#[derive(Args)]
+pub struct WaitArgs {
+    /// Give up after this many seconds (default: 1800, at most 3600)
+    #[arg(long, value_name = "SECONDS")]
+    timeout: Option<u64>,
+}
+
+#[derive(Args)]
+pub struct InboxArgs {
+    /// Mark what is printed as told
+    #[arg(long)]
+    ack: bool,
+}
+
+#[derive(Subcommand)]
+pub enum LeadCommand {
+    /// The hooks of the lead's harness
+    #[command(subcommand)]
+    Hook(HookCommand),
+}
+
+#[derive(Subcommand)]
+pub enum HookCommand {
+    /// Run when the lead is about to end its turn: reads the hook's JSON on standard input
+    Stop,
+}
+
+fn ack(client: &Client, inbox: &Value) -> Result<(), CliError> {
+    client.send("POST", "/api/lead/inbox/ack", &json!({"cursor": inbox["cursor"]}))?;
+    Ok(())
+}
+
+fn pending(inbox: &Value) -> bool {
+    inbox["notices"].as_array().is_some_and(|notices| !notices.is_empty())
+}
+
+pub fn wait(context: &Context, args: &WaitArgs) -> Result<(), CliError> {
+    let client = context.client()?;
+    let secs = args.timeout.unwrap_or(WAIT_SECS).min(MAX_WAIT_SECS);
+    let path = format!("/api/lead/wait?timeout={secs}");
+    let body = client.get_until_raw(&path, secs)?.ok_or(CliError::Timeout)?;
+    // Printed before it is acknowledged: what could not be said is told again.
+    context.out.body(&body, &|inbox| field(inbox, "digest"))?;
+    let inbox = serde_json::from_str(&body)
+        .map_err(|e| CliError::Unreachable(format!("the server's answer is not JSON: {e}")))?;
+    ack(&client, &inbox)
+}
+
+pub fn inbox(context: &Context, args: &InboxArgs) -> Result<(), CliError> {
+    let client = context.client()?;
+    let body = client.get_raw("/api/lead/inbox")?;
+    context.out.body(&body, &|inbox| match pending(inbox) {
+        true => field(inbox, "digest"),
+        false => "Nothing is waiting for you.".to_owned(),
+    })?;
+    if args.ack {
+        ack(&client, &client.get("/api/lead/inbox")?)?;
+    }
+    Ok(())
+}
+
+/// A hook never fails: whatever goes wrong, the session stops and nothing is printed.
+pub fn run(context: &Context, command: LeadCommand) {
+    let LeadCommand::Hook(HookCommand::Stop) = command;
+    if let Some(reason) = stop_hook(context) {
+        context.out.line(&json!({"decision": "block", "reason": reason}).to_string());
+    }
+}
+
+/// Why the lead is not to stop yet, if anything.
+fn stop_hook(context: &Context) -> Option<String> {
+    let mut input = String::new();
+    std::io::stdin().read_to_string(&mut input).ok()?;
+    let input: Value = serde_json::from_str(&input).ok()?;
+    let client = context.client().ok()?;
+    let call = |path: &str, body: Option<&Value>| client.within(path, body, HOOK_PATIENCE).ok();
+
+    if let Some(session) = input["session_id"].as_str() {
+        let harness = serve::read_config().ok().map(|config| config.lead.harness)?;
+        // What lets the application resume the session; its loss holds nothing back.
+        call("/api/lead/session", Some(&json!({"harness": harness, "session": session})));
+    }
+    // The harness is already going on because of this hook: blocking again would loop.
+    if input["stop_hook_active"] == true {
+        return None;
+    }
+    let inbox = call("/api/lead/inbox", None)?;
+    if pending(&inbox) {
+        call("/api/lead/inbox/ack", Some(&json!({"cursor": inbox["cursor"]})))?;
+        return Some(field(&inbox, "digest"));
+    }
+    let status = call("/api/dispatcher", None)?;
+    (status["lead"]["armed"] == false).then(|| START_WATCH.to_owned())
+}
