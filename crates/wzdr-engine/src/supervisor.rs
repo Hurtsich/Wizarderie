@@ -745,6 +745,19 @@ impl Session<'_> {
             SessionEnd::UsageLimit { reset_at, detail } => {
                 Ending { cause: EndCause::HarnessLimit, note: Some(detail), reset_at }
             }
+            SessionEnd::Blocked { tool, reason } => {
+                // The board first, as for a completed session: a card handed over in spite of the
+                // refusal was delivered.
+                let kind = self.claimed.run.kind;
+                if let Some(cause) = handed_over(self.ctx, self.claimed, self.prepared.since)? {
+                    Ending::of(cause)
+                } else if recalled(&self.ctx.store.card(self.claimed.card.id)?, kind) {
+                    Ending::of(EndCause::Recalled)
+                } else {
+                    let note = format!("permission refused: {tool} — {reason}");
+                    Ending::because(EndCause::Blocked, note)
+                }
+            }
             SessionEnd::ApiError { detail } | SessionEnd::Crashed { detail } => {
                 // A session that dies while its recalled card gives it a grace was recalled: the
                 // death says nothing of the harness.

@@ -483,10 +483,41 @@ fn t17_a_success_with_a_refused_permission_is_a_failed_turn_that_names_the_tools
     let (events, state) = replay("refused.jsonl");
 
     assert!(events.contains(&SessionEvent::TurnEnded { ok: false }));
+    assert_eq!(ClaudeCode.end(&state, CLEAN_EXIT), blocked("Edit, Bash", NOBODY));
+}
+
+/// The stream of M14's `manual` control (`docs/plans/i1/measures.md`): a line for each refusal, then a
+/// turn that ends `success` and lists them.
+#[test]
+fn t24_the_measured_refusal_blocks_the_session_with_its_words() {
+    let (events, state) = replay("refused-m14.jsonl");
+
+    assert!(events.contains(&SessionEvent::TurnEnded { ok: false }));
     assert_eq!(
         ClaudeCode.end(&state, CLEAN_EXIT),
-        SessionEnd::ApiError { detail: "permission refused: Edit, Bash".to_owned() }
+        blocked(
+            "Edit, Bash",
+            "Claude requested permissions to write to <scratch>/m14/hello.txt, but you haven't \
+             granted it yet."
+        )
     );
+}
+
+#[test]
+fn t25_the_providers_troubles_come_before_a_refusal_and_a_failed_turn_after_it() {
+    let (_, mut state) = replay("refused.jsonl");
+    state.last_error = Some(SessionError::Api("overloaded".to_owned()));
+    assert_eq!(ClaudeCode.end(&state, CLEAN_EXIT), blocked("Edit, Bash", NOBODY));
+    let killed = ExitInfo { code: None, signal: Some(9) };
+    state.last_error = None;
+    assert_eq!(ClaudeCode.end(&state, killed), blocked("Edit, Bash", NOBODY));
+
+    state.last_error = Some(SessionError::Auth("no".to_owned()));
+    let end = ClaudeCode.end(&state, CLEAN_EXIT);
+    assert!(matches!(end, SessionEnd::AuthFailed { .. }), "{end:?}");
+    state.last_error = Some(SessionError::Limit("spent".to_owned()));
+    let end = ClaudeCode.end(&state, CLEAN_EXIT);
+    assert!(matches!(end, SessionEnd::UsageLimit { .. }), "{end:?}");
 }
 
 #[test]
@@ -494,10 +525,13 @@ fn t18_a_later_clean_turn_does_not_undo_a_refusal() {
     let (events, state) = replay("refused-then-clean.jsonl");
 
     assert_eq!(events.last(), Some(&SessionEvent::TurnEnded { ok: true }));
-    assert_eq!(
-        ClaudeCode.end(&state, CLEAN_EXIT),
-        SessionEnd::ApiError { detail: "permission refused: Edit, Bash".to_owned() }
-    );
+    assert_eq!(ClaudeCode.end(&state, CLEAN_EXIT), blocked("Edit, Bash", NOBODY));
+}
+
+const NOBODY: &str = "nobody was there to grant the permission";
+
+fn blocked(tool: &str, reason: &str) -> SessionEnd {
+    SessionEnd::Blocked { tool: tool.to_owned(), reason: reason.to_owned() }
 }
 
 #[test]

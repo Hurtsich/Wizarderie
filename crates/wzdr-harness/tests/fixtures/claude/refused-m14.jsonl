@@ -1,0 +1,10 @@
+{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","cwd":"/work","model":"claude-haiku","permissionMode":"default"}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"hello.txt"}}]}}
+{"type":"system","subtype":"permission_denied","tool_name":"Edit","message":"Claude requested permissions to write to <scratch>/m14/hello.txt, but you haven't granted it yet."}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"refused"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"git add hello.txt && git commit -m \"Finalise hello\""}}]}}
+{"type":"system","subtype":"permission_denied","tool_name":"Bash","decision_reason_type":"subcommandResults","message":"This Bash command contains multiple operations. The following parts require approval: git add hello.txt, git commit -m 'Finalise hello…'"}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":"refused"}]}}
+{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"I could not."}]}}
+{"type":"result","subtype":"success","is_error":false,"terminal_reason":"completed","num_turns":3,"total_cost_usd":0.00329272,"permission_denials":[{"tool_name":"Edit","tool_use_id":"t1","tool_input":{"file_path":"hello.txt"}},{"tool_name":"Bash","tool_use_id":"t2","tool_input":{"command":"git add hello.txt && git commit -m \"Finalise hello\""}}]}

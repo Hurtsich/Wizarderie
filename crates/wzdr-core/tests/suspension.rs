@@ -46,7 +46,7 @@ fn held_at(mut recent: Vec<RunBrief>, resumed_at: Option<i64>, now: i64) -> Opti
     suspension(&h, NOW + now * SEC)
 }
 
-use EndCause::{ByHuman, Delivered, HarnessAuth, HarnessError, HarnessLimit};
+use EndCause::{Blocked, ByHuman, Delivered, HarnessAuth, HarnessError, HarnessLimit};
 
 fn errors(n: i64) -> Vec<RunBrief> {
     (1..=n).map(|i| run(i, HarnessError, 10 * i, 10 * i + 5)).collect()
@@ -61,6 +61,9 @@ fn t10_what_suspends_and_what_lifts() {
     assert_eq!(held(errors(2), None), None);
     assert_eq!(held(errors(3), None).unwrap().losses, 3);
     assert_eq!(held(Vec::new(), None), None);
+    // A refused permission is the card's trouble: any number of them suspends nothing.
+    let refused = (1..=5).map(|i| run(i, Blocked, 10 * i, 10 * i + 5)).collect();
+    assert_eq!(held(refused, None), None);
 
     let lost = || run(1, HarnessLimit, 0, 10);
     // Started after the loss: lifts it. Started before: proves nothing.

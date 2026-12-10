@@ -8,8 +8,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use support::{Rig, send, wait};
-use wzdr_core::model::{Actor, EndCause, NewFreeze, Outcome, Run, RunKind, Status};
+use wzdr_core::dispatch::plan;
+use wzdr_core::lead::{digest, notices};
+use wzdr_core::model::{Actor, EndCause, NewFreeze, Outcome, Run, RunKind, Settings, Status};
 use wzdr_core::ports::EnginePort;
+use wzdr_core::snapshot::Why;
 
 /// One run of a fresh board whose script is `script`.
 async fn failed(script: &str) -> Run {
@@ -122,6 +125,7 @@ async fn a_crash_during_the_grace_of_a_recall_ends_the_run_recalled() {
             r#"say '{"event":"error","kind":"api","detail":"overloaded"}'; exit 1"#,
             EndCause::Recalled,
         ),
+        (r#"say '{"event":"blocked","tool":"Bash"}'; exit 1"#, EndCause::Recalled),
         // What a provider says of the login or the quota holds for every card: it is kept.
         (r#"say '{"event":"error","kind":"auth","detail":"no"}'; exit 1"#, EndCause::HarnessAuth),
         (
@@ -248,4 +252,47 @@ async fn t8_every_end_leaves_the_same_things_behind() {
         assert_eq!(rig.load(card).status, status, "{cause:?}");
         engine.shutdown().await;
     }
+}
+
+const REFUSED: &str = r#"say '{"event":"blocked","tool":"Bash","reason":"it was not granted"}'"#;
+
+/// Not one of the numbered: a refused permission is the card's trouble. Nothing is tried again, and
+/// the lead's digest names the tool.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_permission_ends_the_run_blocked_and_is_not_retried() {
+    let rig = Rig::new();
+    let card = rig.card();
+    rig.harness.then(card, format!("started; {REFUSED}; turn; hold"));
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    let run = rig.ended(run.id).await;
+
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Failed), Some(EndCause::Blocked)));
+    assert_eq!(run.note.as_deref(), Some("permission refused: Bash — it was not granted"));
+    assert!(!rig.kinds(card).contains(&"run.nudged".to_owned()));
+    // A machine's failure would be waiting for its retry here.
+    let why = plan(&engine.snapshot().unwrap()).why;
+    assert_eq!(why[&card], Why::AlreadyRan { run: run.id, cause: EndCause::Blocked });
+    let events = rig.store.events_after(0, usize::MAX).unwrap();
+    let told = digest(&notices(&events, &[rig.load(card)], &why, &Settings::default()));
+    assert!(told.contains(&format!("card {card}: run {} blocked", run.id)), "{told}");
+    assert!(told.contains("permission refused: Bash"), "{told}");
+    engine.shutdown().await;
+}
+
+/// Not one of the numbered: the board is judged first, also when the process leaves by itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_card_handed_over_in_spite_of_a_refusal_is_delivered() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let up = rig.work(card).join("up");
+    let script = format!("started; {REFUSED}; echo up > {}; read -r go; exit 0", up.display());
+    rig.harness.then(card, script);
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    rig.read(&up).await;
+    rig.deliver(&run);
+    send(&engine, run.id, "go").await;
+    assert_eq!(rig.ended(run.id).await.cause, Some(EndCause::Delivered));
+    engine.shutdown().await;
 }

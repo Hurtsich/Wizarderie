@@ -30,6 +30,8 @@ const LOGIN_FILE: &str = ".credentials.json";
 const LOGIN_HINT: &str = "run `wzdr harness login claude-code`";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const SUMMARY_CHARS: usize = 120;
+/// Said of a refusal the stream gave no words for.
+const NOBODY_TO_ASK: &str = "nobody was there to grant the permission";
 
 /// Reading, writing, searching and the shell: every role's built-in tools.
 const TOOLS: &str = "Bash,Read,Edit,Write,Glob,Grep";
@@ -349,6 +351,13 @@ impl Harness for ClaudeCode {
                 state.session = Some(session.to_owned());
                 vec![SessionEvent::Started { session: session.to_owned() }]
             }
+            // The words of the first refusal of the process; the `result` line only names the tools.
+            Some("system") if line["subtype"] == "permission_denied" => {
+                if state.scratch["why"].is_null() {
+                    state.scratch["why"] = line["message"].clone();
+                }
+                Vec::new()
+            }
             Some("assistant") => assistant(&line, state),
             Some("rate_limit_event") => rate_limit(&line, state),
             Some("result") => result(&line, state),
@@ -357,18 +366,19 @@ impl Harness for ClaudeCode {
     }
 
     fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd {
-        // A `success` with a refusal is not one: the reason names the tool.
-        let refused =
-            state.scratch["refused"].as_str().map(|tools| format!("permission refused: {tools}"));
         match &state.last_error {
+            // The provider's, which holds for every card: they come before this card's refusal.
             Some(SessionError::Auth(detail)) => SessionEnd::AuthFailed { detail: detail.clone() },
             Some(SessionError::Limit(detail)) => {
                 SessionEnd::UsageLimit { reset_at: state.limit_reset_at, detail: detail.clone() }
             }
-            Some(SessionError::Api(detail)) => {
-                SessionEnd::ApiError { detail: refused.unwrap_or_else(|| detail.clone()) }
-            }
-            None if let Some(detail) = refused => SessionEnd::ApiError { detail },
+            // A `success` with a refusal is not one, and a failure after a refusal is read as its
+            // consequence.
+            _ if let Some(tool) = state.scratch["refused"].as_str() => SessionEnd::Blocked {
+                tool: tool.to_owned(),
+                reason: state.scratch["why"].as_str().unwrap_or(NOBODY_TO_ASK).to_owned(),
+            },
+            Some(SessionError::Api(detail)) => SessionEnd::ApiError { detail: detail.clone() },
             None if exit.signal.is_none() && exit.code == Some(0) && state.turns > 0 => {
                 SessionEnd::Completed
             }

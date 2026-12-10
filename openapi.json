@@ -3420,6 +3420,7 @@
           "main_moved",
           "internal",
           "no_delivery",
+          "blocked",
           "rebase_conflict",
           "verify_failed",
           "dirty_worktree",

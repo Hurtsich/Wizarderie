@@ -82,8 +82,16 @@ impl Harness for FakeHarness {
             RawEvent::Activity { summary } => vec![SessionEvent::Activity { summary }],
             RawEvent::TurnEnded { ok } => {
                 state.turns = state.turns.saturating_add(1);
-                state.scratch = serde_json::json!({ "last_turn_ok": ok });
+                // As the real adapter: a turn refused a tool did not go through. A key is set, not
+                // the whole scratch, which keeps the refusal.
+                let ok = ok && state.scratch.get("refused").is_none();
+                state.scratch["last_turn_ok"] = ok.into();
                 vec![SessionEvent::TurnEnded { ok }]
+            }
+            RawEvent::Blocked { tool, reason } => {
+                state.scratch["refused"] = tool.into();
+                state.scratch["why"] = reason.into();
+                Vec::new()
             }
             RawEvent::Usage {
                 input_tokens,
@@ -127,15 +135,27 @@ impl Harness for FakeHarness {
     }
 
     fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd {
-        if let Some(error) = &state.last_error {
-            return match error {
-                SessionError::Auth(detail) => SessionEnd::AuthFailed { detail: detail.clone() },
-                SessionError::Limit(detail) => SessionEnd::UsageLimit {
+        let said = |key: &str| state.scratch.get(key).and_then(serde_json::Value::as_str);
+        match &state.last_error {
+            Some(SessionError::Auth(detail)) => {
+                return SessionEnd::AuthFailed { detail: detail.clone() };
+            }
+            Some(SessionError::Limit(detail)) => {
+                return SessionEnd::UsageLimit {
                     reset_at: state.limit_reset_at,
                     detail: detail.clone(),
-                },
-                SessionError::Api(detail) => SessionEnd::ApiError { detail: detail.clone() },
-            };
+                };
+            }
+            _ if let Some(tool) = said("refused") => {
+                return SessionEnd::Blocked {
+                    tool: tool.to_owned(),
+                    reason: said("why").unwrap_or_default().to_owned(),
+                };
+            }
+            Some(SessionError::Api(detail)) => {
+                return SessionEnd::ApiError { detail: detail.clone() };
+            }
+            None => {}
         }
         if exit.signal.is_none() && exit.code == Some(0) && state.turns > 0 {
             let last_ok = state
@@ -193,6 +213,11 @@ enum RawEvent {
     TurnEnded {
         #[serde(default = "default_true")]
         ok: bool,
+    },
+    Blocked {
+        tool: String,
+        #[serde(default)]
+        reason: String,
     },
     Usage {
         #[serde(default)]

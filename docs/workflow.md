@@ -140,7 +140,7 @@ alone, never the card.
 | `succeeded` | `ok` | `delivered` (the card reached `review`, or a verdict was given), `asked` (the agent asked a request and stopped), `merged`, `nothing_to_merge` |
 | `failed` | `harness_wide` | `harness_auth`, `harness_limit` |
 | `failed` | `machine` | `harness_error`, `sandbox_unavailable`, `workspace`, `launch`, `timeout`, `main_moved`, `internal` |
-| `failed` | `agent` | `no_delivery` (the session ended, the card neither moved nor asks), `rebase_conflict`, `verify_failed`, `dirty_worktree`, `sha_mismatch` |
+| `failed` | `agent` | `no_delivery` (the session ended, the card neither moved nor asks), `blocked` (a tool the session needed was refused; the run's note names it), `rebase_conflict`, `verify_failed`, `dirty_worktree`, `sha_mismatch` |
 | `stopped` | `operator` | `by_human` (a stop asked for), `recalled` (the card left the state the run was for) |
 | `stopped` | `machine` | `server_shutdown` |
 

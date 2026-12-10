@@ -245,3 +245,21 @@ fn t23_a_validation_without_a_sandbox() {
     assert_eq!(kinds(&validated("user")), vec![NoticeKind::SandboxUnavailable]);
     assert_eq!(validated("lead"), []);
 }
+
+#[test]
+fn a_blocked_run_is_told_with_its_note_on_one_cut_line() {
+    let blocked = |note: &str| {
+        let mut e = ended(7, 3, "work", EndCause::Blocked);
+        e.data["note"] = json!(note);
+        let got = told(&[e], &[], &[(1, spent(3, EndCause::Blocked))]);
+        assert_eq!(kinds(&got), [NoticeKind::RunFailed]);
+        got[0].text.clone()
+    };
+    let text = blocked("permission refused: Edit, Bash — write to\nhello.txt");
+    assert!(
+        text.starts_with("run 3 blocked (permission refused: Edit, Bash — write to hello.txt)")
+    );
+    let long = blocked(&format!("permission refused: Bash — {}", "x".repeat(500)));
+    assert!(long.contains("permission refused: Bash") && long.contains('…'), "{long}");
+    assert!(long.chars().count() < 300, "{long}");
+}

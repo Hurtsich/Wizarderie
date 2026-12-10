@@ -133,10 +133,25 @@ pub struct ExitInfo {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionEnd {
     Completed,
-    AuthFailed { detail: String },
-    UsageLimit { reset_at: Option<Timestamp>, detail: String },
-    ApiError { detail: String },
-    Crashed { detail: String },
+    AuthFailed {
+        detail: String,
+    },
+    UsageLimit {
+        reset_at: Option<Timestamp>,
+        detail: String,
+    },
+    ApiError {
+        detail: String,
+    },
+    /// A tool the session needed was refused, with nobody there to grant it: the agent's or the
+    /// card's trouble, not the machine's. `tool` names every refused one.
+    Blocked {
+        tool: String,
+        reason: String,
+    },
+    Crashed {
+        detail: String,
+    },
 }
 
 /// Inputs for starting or resuming the lead's interactive session.

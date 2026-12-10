@@ -5,10 +5,9 @@
 - **Account skills** are off: `syncClaudeAiSkills: false` and `--disable-slash-commands`.
 - **Shared automatic memory** is off: `autoMemoryEnabled: false`. An agent's memory is its card.
 - **Commit trailer** is off: `includeCoAuthoredBy: false` and empty `attribution`.
-- **Refused permission.** A `success` turn with `permission_denials` is a failed turn that names the tools; the
-  process ends as `ApiError`, even if a later turn of it goes through. A « blocked » end of its own needs the
-  core and the engine: a later card. The engine judges a run on the board first (§10.2, step 4): a card
-  delivered despite a refusal still ends delivered.
+- **Refused permission.** A `success` turn with `permission_denials` is a failed turn; the session ends
+  blocked, even if a later turn of it goes through ([its own end](2026-12-11-blocked-end.md)). The engine
+  judges a run on the board first (§10.2, step 4): a card delivered despite a refusal still ends delivered.
 - **`allowed_warning`** is not a limit: only a status that does not start with `allowed` makes an erroring turn
   a usage limit. The plan says « other than `allowed` »; a warning is a limit coming near, not one reached.
 

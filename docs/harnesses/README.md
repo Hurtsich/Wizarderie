@@ -68,17 +68,18 @@ Important conventions on `ParseState`:
 - `usage`: `SessionEvent::Usage` values are **cumulative per process**, so `state.usage` is replaced, never summed.
 - `rate_limit` / `error`: record `state.limit_reset_at` (when rate-limited) and `state.last_error` so `end` can classify the exit accurately.
 
-In `FakeHarness`: reads lines prefixed by `FAKE_EVENT_PREFIX` (`"wzdr-fake "`) followed by a JSON object with `"event"` in `"started"`, `"activity"`, `"turn_ended"`, `"usage"`, `"rate_limit"`, or `"error"`. Lines without the prefix yield `Vec::new()`.
+In `FakeHarness`: reads lines prefixed by `FAKE_EVENT_PREFIX` (`"wzdr-fake "`) followed by a JSON object with `"event"` in `"started"`, `"activity"`, `"turn_ended"`, `"usage"`, `"rate_limit"`, `"error"`, or `"blocked"` (`tool`, `reason`: a refused permission, after which the turns end `ok: false`). Lines without the prefix yield `Vec::new()`.
 
 ### 9. `fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd`
 
-Classifies the end of the process into `Completed`, `AuthFailed`, `UsageLimit`, `ApiError`, or `Crashed` from `state` and `exit` (`code`, `signal`).
+Classifies the end of the process into `Completed`, `AuthFailed`, `UsageLimit`, `Blocked`, `ApiError`, or `Crashed` from `state` and `exit` (`code`, `signal`). `Blocked { tool, reason }` says a tool the session needed was refused: the agent's or the card's trouble, never retried as the machine's, where `AuthFailed` and `UsageLimit`, the provider's, come first.
 
 In `FakeHarness`:
 
-1. If `state.last_error` is set, maps `SessionError::Auth` → `AuthFailed`, `Limit` → `UsageLimit { reset_at: state.limit_reset_at, .. }`, `Api` → `ApiError`.
-2. Else if `exit.signal.is_none() && exit.code == Some(0) && state.turns > 0`, returns `Completed` (or `ApiError` if the last turn ended with `ok: false`).
-3. Otherwise returns `Crashed` with the exit code or signal detail.
+1. If `state.last_error` is set, maps `SessionError::Auth` → `AuthFailed`, `Limit` → `UsageLimit { reset_at: state.limit_reset_at, .. }`.
+2. Else if a `blocked` line was read, `Blocked`; else an `Api` error → `ApiError`.
+3. Else if `exit.signal.is_none() && exit.code == Some(0) && state.turns > 0`, returns `Completed` (or `ApiError` if the last turn ended with `ok: false`).
+4. Otherwise returns `Crashed` with the exit code or signal detail.
 
 ### 10. `fn lead(&self, lead: &LeadContext, host: &HostEnv) -> Result<LeadSpec, HarnessError>`
 

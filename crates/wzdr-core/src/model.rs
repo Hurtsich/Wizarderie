@@ -121,6 +121,7 @@ pub enum EndCause {
     Internal,
     // failed, agent
     NoDelivery,
+    Blocked,
     RebaseConflict,
     VerifyFailed,
     DirtyWorktree,
@@ -138,8 +139,8 @@ impl EndCause {
         match self {
             Delivered | Asked | Merged | NothingToMerge => Outcome::Succeeded,
             HarnessAuth | HarnessLimit | HarnessError | SandboxUnavailable | Workspace | Launch
-            | Timeout | MainMoved | Internal | NoDelivery | RebaseConflict | VerifyFailed
-            | DirtyWorktree | ShaMismatch => Outcome::Failed,
+            | Timeout | MainMoved | Internal | NoDelivery | Blocked | RebaseConflict
+            | VerifyFailed | DirtyWorktree | ShaMismatch => Outcome::Failed,
             ByHuman | Recalled | ServerShutdown => Outcome::Stopped,
         }
     }
@@ -151,7 +152,7 @@ impl EndCause {
             HarnessAuth | HarnessLimit => CauseClass::HarnessWide,
             HarnessError | SandboxUnavailable | Workspace | Launch | Timeout | MainMoved
             | Internal | ServerShutdown => CauseClass::Machine,
-            NoDelivery | RebaseConflict | VerifyFailed | DirtyWorktree | ShaMismatch => {
+            NoDelivery | Blocked | RebaseConflict | VerifyFailed | DirtyWorktree | ShaMismatch => {
                 CauseClass::Agent
             }
             ByHuman | Recalled => CauseClass::Operator,

@@ -43,7 +43,11 @@ pub fn notices(
                 match cause.class() {
                     // A merge's own defect returns the card, which says it.
                     CauseClass::Agent if !merge => {
-                        told.add(event, NoticeKind::RunFailed, run, say::run_failed(run, cause));
+                        let text = match event.data["note"].as_str() {
+                            Some(note) if cause == EndCause::Blocked => say::run_blocked(run, note),
+                            _ => say::run_failed(run, cause),
+                        };
+                        told.add(event, NoticeKind::RunFailed, run, text);
                     }
                     CauseClass::Machine if cause.outcome() == Outcome::Failed => {
                         // Told only once the retry is spent, on the run that spent it.

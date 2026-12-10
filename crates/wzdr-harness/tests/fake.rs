@@ -189,6 +189,17 @@ fn t02_end_classifications() {
         SessionEnd::ApiError { detail: "rate 500".to_owned() }
     );
 
+    // A refused tool -> Blocked, even through a later turn, and before an API error.
+    let mut refused = ParseState::new();
+    let mut said = |event: &str| fake.parse(&format!("{FAKE_EVENT_PREFIX}{event}"), &mut refused);
+    said(r#"{"event":"blocked","tool":"Bash","reason":"not granted"}"#);
+    let turn = said(r#"{"event":"turn_ended"}"#);
+    assert_eq!(turn, vec![SessionEvent::TurnEnded { ok: false }]);
+    said(r#"{"event":"turn_ended"}"#);
+    said(r#"{"event":"error","kind":"api","detail":"rate 500"}"#);
+    let blocked = SessionEnd::Blocked { tool: "Bash".to_owned(), reason: "not granted".to_owned() };
+    assert_eq!(fake.end(&refused, ExitInfo { code: Some(0), signal: None }), blocked);
+
     // Exit by signal with nothing parsed -> Crashed
     let empty = ParseState::new();
     assert!(matches!(

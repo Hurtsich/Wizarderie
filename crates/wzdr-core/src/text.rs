@@ -39,6 +39,7 @@ causes! {
     MainMoved => "the main branch kept moving",
     Internal => "the tool itself failed",
     NoDelivery => "the session ended without delivering or asking anything",
+    Blocked => "a tool it needed was refused",
     RebaseConflict => "the branch conflicts with the main branch",
     VerifyFailed => "the project's check failed",
     DirtyWorktree => "the worktree has uncommitted changes",
@@ -199,6 +200,22 @@ pub(crate) mod notice {
         format!("run{run} failed ({}): relaunch the card once the cause is gone", phrase(cause))
     }
 
+    /// The note names the tools first, so that the cut leaves them.
+    pub(crate) fn run_blocked(run: Option<RunId>, note: &str) -> String {
+        let run = run.map(|id| format!(" {id}")).unwrap_or_default();
+        format!("run{run} blocked ({}): relaunch the card once the cause is gone", quote(note))
+    }
+
+    /// Words from outside the board, on one line and cut.
+    fn quote(text: &str) -> String {
+        let mut quote = flat(text);
+        if let Some((end, _)) = quote.char_indices().nth(QUOTE) {
+            quote.truncate(end);
+            quote.push('…');
+        }
+        quote
+    }
+
     pub(crate) fn rework_cap() -> String {
         "sent back a third time: nothing starts until someone looks at it and relaunches it".into()
     }
@@ -219,11 +236,7 @@ pub(crate) mod notice {
     }
 
     pub(crate) fn request_asked(who: &str, request: Option<i64>, text: &str) -> String {
-        let mut quote = flat(text);
-        if let Some((end, _)) = quote.char_indices().nth(QUOTE) {
-            quote.truncate(end);
-            quote.push('…');
-        }
+        let quote = quote(text);
         let request = request.map(|id| format!(" (request {id})")).unwrap_or_default();
         format!("{who} asks the user{request}: {quote}")
     }

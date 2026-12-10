@@ -740,6 +740,7 @@ fn t11_causes() {
         (MainMoved, Failed, Machine),
         (Internal, Failed, Machine),
         (NoDelivery, Failed, Agent),
+        (Blocked, Failed, Agent),
         (RebaseConflict, Failed, Agent),
         (VerifyFailed, Failed, Agent),
         (DirtyWorktree, Failed, Agent),
