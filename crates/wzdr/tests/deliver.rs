@@ -52,6 +52,8 @@ fn t9_an_agent_s_token_is_refused_for_another_card() {
     let rig = Rig::with_project();
     let mine = card(&rig, &["mine", "--assignee", "worker"]);
     let other = card(&rig, &["another's"]);
+    // No harness is on this rig's `PATH`: the dispatcher claims nothing, the test does.
+    rig.run(&["card", "move", &mine.to_string(), "todo"]).ok();
     let store = Store::open(&rig.home.join("wzdr.db"), &rig.home.join("backups"), 1).unwrap();
     let launch = Launch {
         card: mine,
