@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router';
 import { ApiError } from './api/client';
-import { useWhoami } from './api/hooks';
+import { queryKeys, useWhoami } from './api/hooks';
 import type { Actor } from './api/types';
 import { t } from './i18n';
 import { Board } from './pages/Board';
@@ -24,6 +24,7 @@ function formatActor(actor: Actor): string {
 }
 
 function AppShell() {
+  const qc = useQueryClient();
   const [tokenReady, setTokenReady] = useState(false);
   const [hasToken, setHasToken] = useState(false);
   const [tokenInput, setTokenInput] = useState('');
@@ -61,7 +62,7 @@ function AppShell() {
     setTokenRejected(false);
     setHasToken(true);
     setTokenInput('');
-    void whoami.refetch();
+    void qc.resetQueries({ queryKey: queryKeys.whoami });
   };
 
   const handleSwitchToken = () => {
