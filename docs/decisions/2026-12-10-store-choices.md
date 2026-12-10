@@ -17,8 +17,8 @@
 - **A card returned by the merge queue** loses its verdict as well as its validation, as every card that
   leaves `done` does; the plan's §9.4 only names the validation.
 - **`CardFilter::archived`** lists the archived cards instead of the live ones.
-- **Reopening a merged card forgets the merge** (`merged_sha`, `merged_at`), against the plan's §7.2, which
-  keeps it: kept, the second merge is refused as « already merged », and a freeze on the card lifts before it.
+- **Reopening a merged card forgets the merge** (`merged_sha`, `merged_at`), as the plan's §7.2 now says (it
+  first kept them): kept, the second merge is refused as « already merged », and a freeze on the card lifts before it.
   The journal holds the history (`card.merged`, then `card.reopened`). A freeze reads the state of the cards it
   waits for, not past events: one that still waits for another trigger waits for this card's next merge too.
 - **A card reopened while its merge ran is not marked merged.** The user may reopen at any time; marking it
