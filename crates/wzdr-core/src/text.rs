@@ -181,6 +181,11 @@ impl Why {
     }
 }
 
+/// Why a harness the board knows nothing of cannot be used.
+pub(crate) fn no_adapter() -> String {
+    "no adapter has this name".into()
+}
+
 /// The texts of the lead's digest (§11.3). The card is named by the digest's line.
 pub(crate) mod notice {
     use super::{flat, instant, phrase};

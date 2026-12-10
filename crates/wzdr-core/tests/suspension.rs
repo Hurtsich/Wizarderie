@@ -28,7 +28,12 @@ fn run(id: i64, cause: EndCause, start: i64, end: i64) -> RunBrief {
 }
 
 /// `recent` as the store gives it: newest first.
-fn held(mut recent: Vec<RunBrief>, resumed_at: Option<i64>) -> Option<Suspension> {
+fn held(recent: Vec<RunBrief>, resumed_at: Option<i64>) -> Option<Suspension> {
+    held_at(recent, resumed_at, 100_000)
+}
+
+/// The same, asked `now` seconds after `NOW`.
+fn held_at(mut recent: Vec<RunBrief>, resumed_at: Option<i64>, now: i64) -> Option<Suspension> {
     recent.sort_by_key(|r| std::cmp::Reverse(r.ended_at));
     let h = HarnessState {
         id: "claude".into(),
@@ -38,7 +43,7 @@ fn held(mut recent: Vec<RunBrief>, resumed_at: Option<i64>) -> Option<Suspension
         recent,
         resumed_at: resumed_at.map(|s| NOW + s * SEC),
     };
-    suspension(&h, NOW + 100_000 * SEC)
+    suspension(&h, NOW + now * SEC)
 }
 
 use EndCause::{ByHuman, Delivered, HarnessAuth, HarnessError, HarnessLimit};
@@ -81,10 +86,16 @@ fn t11_the_instant_of_the_next_trial() {
     assert_eq!(trial(auth(3)), NOW + (3 + 2_400) * SEC);
     assert_eq!(trial(auth(4)), NOW + (4 + 3_600) * SEC);
     assert_eq!(trial(auth(40)), NOW + (40 + 3_600) * SEC);
+    // Three errors are three losses: the back-off has already doubled twice.
+    assert_eq!(trial(errors(3)), NOW + (35 + 2_400) * SEC);
 
     let mut limit = run(1, HarnessLimit, 0, 10);
     limit.reset_at = Some(NOW + 7_000 * SEC);
-    assert_eq!(trial(vec![limit.clone()]), NOW + 7_060 * SEC);
+    // The same instant before the reset, within its margin and long after: it does not move.
+    for now in [20, 7_001, 7_060, 100_000] {
+        let s = held_at(vec![limit.clone()], None, now).unwrap();
+        assert_eq!(s.next_trial_at, NOW + 7_060 * SEC, "asked at {now} s");
+    }
     // A reset already past when the provider gave it is not believed.
     limit.reset_at = Some(NOW);
     assert_eq!(trial(vec![limit]), NOW + 610 * SEC);

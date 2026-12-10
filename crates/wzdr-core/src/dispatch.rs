@@ -10,6 +10,7 @@ use crate::model::{
 };
 use crate::rules::{MAX_REWORK, independent};
 use crate::snapshot::{CardFacts, HarnessState, Launch, Plan, RunBrief, Snapshot, Suspension, Why};
+use crate::text;
 
 /// Launches of a card again after a failure of the machine, in one entry.
 pub const MACHINE_RETRIES: u32 = 1;
@@ -342,7 +343,7 @@ fn harness_unavailable(s: &Snapshot, c: &Candidate) -> Option<Why> {
     let detail = match harness_of(s, id) {
         Some(h) if h.available => return None,
         Some(h) => h.detail.clone(),
-        None => "no adapter has this name".into(),
+        None => text::no_adapter(),
     };
     Some(Why::HarnessUnavailable { harness: id.clone(), detail })
 }
