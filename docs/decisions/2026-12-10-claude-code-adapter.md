@@ -30,5 +30,12 @@ An empty `CLAUDE_CONFIG_DIR` and `HOME`, a cleared environment, no login: no mod
 
 The `agents` of the line stay listed in every case; no tool is left to start one.
 
+This ran on the host, outside any sandbox, in a folder under the user's home: the 30 skills and the listed
+agents of the first lines are not what a sandboxed agent would get; read only what each flag changes.
+
+`-p` ignores without a word a settings file that fails validation (`claude --help`). « No memory folder » on the
+adapter's lines shows the `--settings` object was accepted; a wrong key added later could drop all four settings
+silently, so C17's run checks them.
+
 Not shown without a login: the account's synced skills, a call under `auto`, the commit trailer. That is C17's
 real run.

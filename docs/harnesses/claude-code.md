@@ -51,9 +51,10 @@ A line is proved by the measure it cites; « assumption » means no run has show
 | Rate limit | `rate_limit_event.rate_limit_info`: `status`, `resetsAt` in epoch seconds | M4 (the shape, status `allowed`) |
 | Limit reached | a status that does not start with `allowed`, then an erroring `result` → `UsageLimit` with the reset instant. `allowed_warning` is not a limit. Any other erroring `result` → `ApiError` | **assumption (U3)**: a limit cannot be provoked; record the first real one here |
 | Permission mode | `bypassPermissions` in a sandbox; without one, `auto` | M12; M14 |
+| Credentials | never your own `~/.claude`: mode `config_dir` (default) or `token_file`, see « Logging in » | `config_dir`: M12, M13. `token_file`: the command exists (M7), **not run** |
 | Needs in the sandbox | the resolved binary read-only at `/opt/claude/claude`; the state folder read-write at its own path; `CLAUDE_CONFIG_DIR`; the network | M7, M12, M15 |
 | Two sessions on one state folder | supported | M13; the refresh of an expired login by two sessions at once is not measured (U10) |
-| Lead | `claude --settings <home>/lead/claude-settings.json --append-system-prompt <lead prompt> [--resume <session>]`, on the host; the settings hold one `Stop` hook | M5 (the hook); an interactive session woken by its background command is U4 |
+| Lead | `claude --settings <home>/lead/claude-settings.json --append-system-prompt <lead prompt> [--resume <session>]`, on the host, with `WZDR_URL` and `WZDR_TOKEN` (the lead's) in its environment; the settings hold one `Stop` hook | M5 (the hook); an interactive session woken by its background command is U4 |
 
 ## What an agent's session is allowed
 

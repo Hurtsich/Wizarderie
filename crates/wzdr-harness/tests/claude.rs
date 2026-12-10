@@ -450,15 +450,30 @@ fn t15_each_role_gets_its_allow_list_and_never_an_agent_or_scheduling_tool() {
     }
 }
 
-#[test]
-fn t16_a_run_gets_no_account_skill_no_shared_memory_and_no_commit_trailer() {
+fn run_settings() -> (Vec<String>, Value) {
     let m = machine();
     let args = launch(&run("worker"), &m.host).args;
-    let settings: Value = serde_json::from_str(value_of(&args, "--settings")).unwrap();
+    let settings = serde_json::from_str(value_of(&args, "--settings")).unwrap();
+    (args, settings)
+}
+
+#[test]
+fn t16_a_run_gets_no_skill_of_the_account() {
+    let (args, settings) = run_settings();
 
     assert!(args.iter().any(|a| a == "--disable-slash-commands"));
     assert_eq!(settings["syncClaudeAiSkills"], false);
-    assert_eq!(settings["autoMemoryEnabled"], false);
+}
+
+#[test]
+fn t22_a_run_gets_no_shared_memory() {
+    assert_eq!(run_settings().1["autoMemoryEnabled"], false);
+}
+
+#[test]
+fn t23_a_run_adds_no_commit_trailer() {
+    let (_, settings) = run_settings();
+
     assert_eq!(settings["includeCoAuthoredBy"], false);
     assert_eq!(settings["attribution"], json!({ "commit": "", "pr": "" }));
 }
