@@ -24,6 +24,9 @@
 and `git commit` in its own worktree, where it plays the part of a model's shell. Neither is a git operation
 of the host on a repository.
 
+**A harness started by the binary.** `wzdr harness login` starts the adapter's login program in the
+foreground, as §13.3 asks, though GC2 names only `wzdr-engine` and `wzdr-app` as starters of a harness.
+
 **The commands.**
 
 - `--json` prints a route's body as received. Where a command is not one route — `status` (`health` and
@@ -42,3 +45,5 @@ of the host on a repository.
   during a turn is heard and starts none.
 - `ask` asks a `validation` and freezes the card.
 - An action the server refuses is said and the script goes on.
+- A resumed session (`--resume`) plays the whole script again from its first line: a comment is posted a
+  second time and a commit appends a second line. A scenario that restarts the server has to expect it.

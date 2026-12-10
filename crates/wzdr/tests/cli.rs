@@ -72,13 +72,14 @@ fn t6_json_prints_the_body_and_a_human_gets_lines() {
 
 #[test]
 fn t7_each_command_is_the_request_of_its_route() {
-    let rig = Rig::with_project();
+    let rig = Rig::new();
     let proxy = Recorder::new(&rig);
     let (user, lead) = (rig.token(), rig.lead_token());
 
     /// The command, the token, its request, and the event of a mutation it makes.
     type Row<'a> = (&'a [&'a str], &'a str, &'a str, Option<&'a str>);
     let rows: &[Row] = &[
+        (&["init"], &user, "POST /api/projects", Some("project.created")),
         (&["status"], &user, "GET /api/dispatcher", None),
         (&["status"], &user, "GET /api/health", None),
         (&["project", "list"], &user, "GET /api/projects", None),

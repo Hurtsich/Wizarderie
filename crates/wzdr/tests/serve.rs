@@ -18,7 +18,10 @@ fn t1_serve_listens_on_the_loopback_and_stops_cleanly() {
     let port = info["port"].as_u64().unwrap();
 
     // Another address of the loopback is free on that port: the server holds 127.0.0.1 alone.
-    TcpListener::bind(("127.0.0.2", u16::try_from(port).unwrap())).unwrap();
+    // Linux answers on the whole of 127/8; elsewhere the second address is not there to try.
+    if cfg!(target_os = "linux") {
+        TcpListener::bind(("127.0.0.2", u16::try_from(port).unwrap())).unwrap();
+    }
 
     let status = rig.run(&["--json", "status"]).json();
     assert_eq!(status["health"]["version"], env!("CARGO_PKG_VERSION"));
