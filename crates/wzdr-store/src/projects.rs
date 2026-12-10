@@ -67,7 +67,13 @@ impl Store {
                         now
                     ],
                 )
-                .map_err(db)?;
+                .map_err(|e| match db(e) {
+                    Error::Conflict(_) => Error::Conflict(format!(
+                        "a project already has the slug `{}` or that repository: use another one",
+                        new.slug
+                    )),
+                    other => other,
+                })?;
             let project = load(&tx.db, &new.slug)?;
             let data = json!({"slug": project.slug, "name": project.name});
             record(tx, actor, None, "project.created", Some(project.id), None, data, now)?;

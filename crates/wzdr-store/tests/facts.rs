@@ -111,6 +111,8 @@ fn t5_one_mutation_one_event() {
     writes(s, &["project.created"], || s.create_project(&USER, &p, 1));
     refused(s, || s.create_project(&LEAD, &project("other"), 1));
     refused(s, || s.create_project(&USER, &p, 1));
+    let twice = s.create_project(&USER, &p, 1);
+    assert!(matches!(twice, Err(Error::Conflict(m)) if m.contains("`demo`")));
     refused(s, || s.create_project(&USER, &project("../up"), 1));
     let patch = ProjectPatch { name: Some("New".into()), main_branch: None, verify_cmd: None };
     writes(s, &["project.updated"], || s.update_project(&USER, "demo", &patch, 1));
