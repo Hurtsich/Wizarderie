@@ -82,7 +82,12 @@ fn board() -> Store {
 }
 
 #[test]
-fn t8_an_approval_records_what_was_read_and_who_read_it() {
+fn t8_a_verdict_records_who_and_what_and_changes_are_all_or_nothing() {
+    approval_records_what_was_read_and_who_read_it();
+    changes_count_a_round_with_their_comment();
+}
+
+fn approval_records_what_was_read_and_who_read_it() {
     let store = board();
     let (id, _, qc) = under_review(&store);
     let card = store.review_card(&qc, id, Verdict::Approve, Some("fine"), Some("abc"), 6).unwrap();
@@ -94,8 +99,7 @@ fn t8_an_approval_records_what_was_read_and_who_read_it() {
     assert_eq!(store.comments(id).unwrap()[0].body, "fine");
 }
 
-#[test]
-fn t8_changes_count_a_round_and_their_comment_is_in_the_same_transaction() {
+fn changes_count_a_round_with_their_comment() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("wzdr.db");
     let store = Store::open(&path, &home.path().join("backups"), 1).unwrap();

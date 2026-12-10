@@ -21,7 +21,7 @@ fn named(section: &str, prefix: &str) -> BTreeSet<String> {
 }
 
 #[test]
-fn t19_the_page_names_every_table() {
+fn t19_the_page_names_every_table_and_every_kind_of_event() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("wzdr.db");
     Store::open(&path, &home.path().join("backups"), 1).unwrap();
@@ -33,10 +33,7 @@ fn t19_the_page_names_every_table() {
         statement.query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
 
     assert_eq!(named("Tables", "### `"), tables);
-}
 
-#[test]
-fn t19_the_page_names_every_kind_of_event() {
     let kinds: BTreeSet<String> = EVENT_KINDS.iter().map(ToString::to_string).collect();
     assert_eq!(named("Events", "| `"), kinds);
 }

@@ -134,10 +134,8 @@ mod tests {
         conn.execute("UPDATE schema_migrations SET version = 2", []).unwrap();
         let refusal = message(run(&mut conn, &[kernel(), SECOND], None, 5));
         assert!(refusal.contains("lacks migration 1"), "{refusal}");
-    }
 
-    #[test]
-    fn t3_a_list_with_a_gap_or_a_double_is_refused() {
+        // A list that is itself wrong, on a database nobody has touched.
         let mut conn = Connection::open_in_memory().unwrap();
         let gap = Migration { version: 3, ..SECOND };
         assert!(message(run(&mut conn, &[kernel(), gap], None, 1)).contains("missing or doubled"));

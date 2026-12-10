@@ -114,7 +114,7 @@ fn t11_a_claim_makes_the_run_moves_the_card_and_issues_its_token() {
 }
 
 #[test]
-fn t11_a_role_without_a_sandbox_is_claimed_and_journaled_as_such() {
+fn a_role_without_a_sandbox_is_claimed_and_journaled_as_such() {
     let store = board();
     let role = Role { sandbox: SandboxMode::Off, ..store.roles().unwrap().pop().unwrap() };
     assert_eq!(role.name, "worker");
