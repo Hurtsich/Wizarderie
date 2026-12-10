@@ -1,0 +1,154 @@
+//! Journal query and live SSE stream (plan §13.2).
+
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::HeaderMap;
+use axum::response::IntoResponse;
+use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use serde::Deserialize;
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
+use utoipa::IntoParams;
+use wzdr_core::error::Error;
+use wzdr_core::model::{Event, EventId};
+use wzdr_store::Store;
+
+use crate::reply::{ApiQuery, ReplyError};
+use crate::state::ServerState;
+
+const DEFAULT_EVENTS_LIMIT: usize = 200;
+const MAX_EVENTS_LIMIT: usize = 1000;
+const STREAM_BATCH: usize = 500;
+const SSE_KEEPALIVE_SECS: u64 = 15;
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub(crate) struct EventsQuery {
+    #[param(value_type = Option<i64>)]
+    after: Option<EventId>,
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub(crate) struct StreamQuery {
+    #[param(value_type = Option<i64>)]
+    after: Option<EventId>,
+}
+
+/// Read journal events after `after`, ascending.
+#[utoipa::path(
+    get,
+    path = "/api/events",
+    params(EventsQuery),
+    responses(
+        (status = 200, description = "Events after cursor", body = Vec<Event>),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn list(
+    State(state): State<ServerState>,
+    ApiQuery(query): ApiQuery<EventsQuery>,
+) -> Result<Json<Vec<Event>>, ReplyError> {
+    let after = query.after.unwrap_or(0);
+    let limit = query.limit.unwrap_or(DEFAULT_EVENTS_LIMIT).clamp(1, MAX_EVENTS_LIMIT);
+    let events = state.store(move |s| s.events_after(after, limit)).await?;
+    Ok(Json(events))
+}
+
+/// Live SSE stream of journal events after `after`, with a 15 s keep-alive comment.
+#[utoipa::path(
+    get,
+    path = "/api/stream",
+    params(StreamQuery),
+    responses(
+        (status = 200, description = "Server-Sent Events journal stream", content_type = "text/event-stream"),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn stream(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
+    ApiQuery(query): ApiQuery<StreamQuery>,
+) -> impl IntoResponse {
+    let last_event_id = headers
+        .get("last-event-id")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<EventId>().ok());
+    let after = query.after.or(last_event_id).unwrap_or(0);
+
+    // Subscribe to live broadcasts before reading the journal so no committed event falls in between.
+    let mut broadcast_rx = state.broadcast.subscribe();
+    let store = Arc::clone(&state.app.store);
+    let (tx, rx) = mpsc::channel::<Result<SseEvent, Infallible>>(128);
+
+    tokio::spawn(async move {
+        let mut last_id = after;
+        if !replay_after(&store, &tx, &mut last_id).await {
+            return;
+        }
+        loop {
+            match broadcast_rx.recv().await {
+                Ok(event) => {
+                    if event.id <= last_id {
+                        continue;
+                    }
+                    last_id = event.id;
+                    if !send_event(&tx, &event).await {
+                        break;
+                    }
+                }
+                Err(RecvError::Lagged(_)) => {
+                    if !replay_after(&store, &tx, &mut last_id).await {
+                        break;
+                    }
+                }
+                Err(RecvError::Closed) => break,
+            }
+        }
+    });
+
+    Sse::new(ReceiverStream::new(rx))
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(SSE_KEEPALIVE_SECS)))
+}
+
+async fn replay_after(
+    store: &Arc<Store>,
+    tx: &mpsc::Sender<Result<SseEvent, Infallible>>,
+    last_id: &mut EventId,
+) -> bool {
+    loop {
+        let store_clone = Arc::clone(store);
+        let cursor = *last_id;
+        let batch =
+            tokio::task::spawn_blocking(move || store_clone.events_after(cursor, STREAM_BATCH))
+                .await
+                .unwrap_or_else(|e| Err(Error::Internal(format!("blocking task failed: {e}"))));
+        let Ok(events) = batch else {
+            return false;
+        };
+        let count = events.len();
+        for event in events {
+            if event.id <= *last_id {
+                continue;
+            }
+            *last_id = event.id;
+            if !send_event(tx, &event).await {
+                return false;
+            }
+        }
+        if count < STREAM_BATCH {
+            return true;
+        }
+    }
+}
+
+async fn send_event(tx: &mpsc::Sender<Result<SseEvent, Infallible>>, event: &Event) -> bool {
+    let Ok(sse) = SseEvent::default().id(event.id.to_string()).json_data(event) else {
+        return true;
+    };
+    tx.send(Ok(sse)).await.is_ok()
+}

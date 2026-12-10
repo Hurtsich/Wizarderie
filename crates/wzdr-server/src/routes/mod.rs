@@ -1,1 +1,114 @@
+//! All HTTP routes under `/api`, collected via `utoipa-axum` so the router and OpenAPI cannot drift.
 
+pub mod cards;
+pub mod deliveries;
+pub mod dispatcher;
+pub mod events;
+pub mod health;
+pub mod lead;
+pub mod projects;
+pub mod requests;
+pub mod roles;
+pub mod runs;
+pub mod settings;
+
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+use crate::state::ServerState;
+
+/// Every `(method, path)` served by `/api` (plan §13.2, including the two C16 delivery stubs).
+pub const ROUTES: &[(&str, &str)] = &[
+    ("GET", "/api/health"),
+    ("GET", "/api/whoami"),
+    ("GET", "/api/events"),
+    ("GET", "/api/stream"),
+    ("GET", "/api/projects"),
+    ("POST", "/api/projects"),
+    ("GET", "/api/projects/{slug}"),
+    ("PATCH", "/api/projects/{slug}"),
+    ("GET", "/api/roles"),
+    ("PUT", "/api/roles/{name}"),
+    ("GET", "/api/settings"),
+    ("PUT", "/api/settings/{key}"),
+    ("GET", "/api/cards"),
+    ("POST", "/api/cards"),
+    ("GET", "/api/cards/{id}"),
+    ("PATCH", "/api/cards/{id}"),
+    ("POST", "/api/cards/{id}/move"),
+    ("POST", "/api/cards/{id}/take"),
+    ("POST", "/api/cards/{id}/review"),
+    ("POST", "/api/cards/{id}/freeze"),
+    ("POST", "/api/cards/{id}/unfreeze"),
+    ("POST", "/api/cards/{id}/relaunch"),
+    ("POST", "/api/cards/{id}/archive"),
+    ("POST", "/api/cards/{id}/proposal"),
+    ("GET", "/api/cards/{id}/comments"),
+    ("POST", "/api/cards/{id}/comments"),
+    ("GET", "/api/cards/{id}/why"),
+    ("GET", "/api/cards/{id}/runs"),
+    ("GET", "/api/cards/{id}/requests"),
+    ("POST", "/api/cards/{id}/requests"),
+    ("GET", "/api/requests"),
+    ("POST", "/api/requests/{id}/answer"),
+    ("POST", "/api/requests/{id}/withdraw"),
+    ("GET", "/api/runs"),
+    ("GET", "/api/runs/{id}"),
+    ("GET", "/api/runs/{id}/log"),
+    ("POST", "/api/runs/{id}/stop"),
+    ("POST", "/api/runs/{id}/messages"),
+    ("GET", "/api/dispatcher"),
+    ("POST", "/api/harnesses/{id}/resume"),
+    ("GET", "/api/lead/inbox"),
+    ("POST", "/api/lead/inbox/ack"),
+    ("GET", "/api/lead/wait"),
+    ("POST", "/api/lead/session"),
+    ("GET", "/api/lead/spec"),
+    ("POST", "/api/cards/{id}/deliveries"),
+    ("GET", "/api/deliverables"),
+];
+
+pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
+    OpenApiRouter::new()
+        .routes(routes!(health::health))
+        .routes(routes!(health::whoami))
+        .routes(routes!(events::list))
+        .routes(routes!(events::stream))
+        .routes(routes!(projects::list, projects::create))
+        .routes(routes!(projects::get, projects::update))
+        .routes(routes!(roles::list))
+        .routes(routes!(roles::save))
+        .routes(routes!(settings::get))
+        .routes(routes!(settings::set))
+        .routes(routes!(cards::list, cards::create))
+        .routes(routes!(cards::get, cards::update))
+        .routes(routes!(cards::move_card))
+        .routes(routes!(cards::take))
+        .routes(routes!(cards::review))
+        .routes(routes!(cards::freeze))
+        .routes(routes!(cards::unfreeze))
+        .routes(routes!(cards::relaunch))
+        .routes(routes!(cards::archive))
+        .routes(routes!(cards::proposal))
+        .routes(routes!(cards::comments, cards::post_comment))
+        .routes(routes!(cards::why))
+        .routes(routes!(cards::runs))
+        .routes(routes!(cards::requests, cards::ask))
+        .routes(routes!(requests::list))
+        .routes(routes!(requests::answer))
+        .routes(routes!(requests::withdraw))
+        .routes(routes!(runs::list))
+        .routes(routes!(runs::get))
+        .routes(routes!(runs::log))
+        .routes(routes!(runs::stop))
+        .routes(routes!(runs::message))
+        .routes(routes!(dispatcher::status))
+        .routes(routes!(dispatcher::resume_harness))
+        .routes(routes!(lead::inbox))
+        .routes(routes!(lead::ack))
+        .routes(routes!(lead::wait))
+        .routes(routes!(lead::session))
+        .routes(routes!(lead::spec))
+        .routes(routes!(deliveries::deliver))
+        .routes(routes!(deliveries::list))
+}
