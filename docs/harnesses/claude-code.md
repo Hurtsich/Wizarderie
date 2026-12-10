@@ -1,0 +1,68 @@
+# The Claude Code adapter
+
+`crates/wzdr-harness/src/claude.rs`, harness id `claude-code`. The shape every adapter follows is in
+[README.md](README.md); the design is §10.4 of the plan of I1. Measures (`M…`) are in
+[`measures.md`](../plans/i1/measures.md), run with Claude Code 2.1.341.
+
+## Logging in
+
+The agents never use your own `~/.claude`: the tool has its own state folder,
+`<home>/harness/claude-code`, handed to the program as `CLAUDE_CONFIG_DIR`. `<home>` is `WZDR_HOME`.
+
+**Mode `config_dir`** (the default). Log in once, for the tool:
+
+    wzdr harness login claude-code
+
+This runs `claude auth login` with `CLAUDE_CONFIG_DIR` set to the state folder (M12 ran a session on such a
+login).
+
+**Mode `token_file`.** Make a long-lived token with `claude setup-token` (it needs a subscription), keep it in
+`<home>/harness/claude-code/token`, readable by you alone (`chmod 600`), and set in `<home>/config.toml`:
+
+    [harness.claude-code]
+    auth = "token_file"
+
+The token reaches a session as `CLAUDE_CODE_OAUTH_TOKEN` in its environment only, never in its arguments.
+A session of this mode has not been run: the command exists in 2.1.341 (M7), nothing more is measured.
+
+**The credential is inside the agent's sandbox** in both modes — the harness runs there — and the agent's
+shell can read it. A dedicated login is what makes it revocable without touching yours. The token file sits in
+the state folder, which the sandbox mounts read-write.
+
+The harness is shown unavailable, with « run `wzdr harness login claude-code` », until the state folder holds
+the login (`.credentials.json`) or, in mode `token_file`, a token.
+
+The program is the one set in `[harness.claude-code] program` (a path or a name), else `claude` on the `PATH`.
+
+## What the adapter does
+
+A line is proved by the measure it cites; « assumption » means no run has shown it.
+
+| | | Proof |
+|---|---|---|
+| Fresh session | `claude -p --input-format stream-json --output-format stream-json --verbose --session-id <uuid v4> --permission-mode bypassPermissions --strict-mcp-config --append-system-prompt <role prompt> [--model <m>] [--effort <e>] --tools <list> --allowedTools <list> --disable-slash-commands --settings <json>`, the first message on stdin | M4, M12. The last four flags: accepted by 2.1.341 without a login (the decision's measure), no logged-in session run with this exact line |
+| Resumed | `--resume <session>` in place of `--session-id` | M6 |
+| Message | one line on stdin: `{"type":"user","message":{"role":"user","content":<text>}}` | M4.1 |
+| Start | the first `system`/`init` line names the session; it comes again at each turn | M4 |
+| Activity | each `tool_use` of an `assistant` line: the tool's name and its description, 120 characters | M4 |
+| Turn end | a `result` line. One with `num_turns: 0` is ignored | M4.2, M6 |
+| Not logged in | an `assistant` line with `error: "authentication_failed"` → `AuthFailed` | M4.4 |
+| Usage | the last `result`'s `usage` and `total_cost_usd`, cumulative for the process | M4.3 |
+| Rate limit | `rate_limit_event.rate_limit_info`: `status`, `resetsAt` in epoch seconds | M4 (the shape, status `allowed`) |
+| Limit reached | a status that does not start with `allowed`, then an erroring `result` → `UsageLimit` with the reset instant. `allowed_warning` is not a limit. Any other erroring `result` → `ApiError` | **assumption (U3)**: a limit cannot be provoked; record the first real one here |
+| Permission mode | `bypassPermissions` in a sandbox; without one, `auto` | M12; M14 |
+| Needs in the sandbox | the resolved binary read-only at `/opt/claude/claude`; the state folder read-write at its own path; `CLAUDE_CONFIG_DIR`; the network | M7, M12, M15 |
+| Two sessions on one state folder | supported | M13; the refresh of an expired login by two sessions at once is not measured (U10) |
+| Lead | `claude --settings <home>/lead/claude-settings.json --append-system-prompt <lead prompt> [--resume <session>]`, on the host; the settings hold one `Stop` hook | M5 (the hook); an interactive session woken by its background command is U4 |
+
+## What an agent's session is allowed
+
+The account behind a dedicated login brings its own tools, synced skills and memory (M12). A run narrows them.
+
+| Choice | How | Proof |
+|---|---|---|
+| Built-in tools: `Bash`, `Read`, `Edit`, `Write`, `Glob`, `Grep`; the `researcher` role adds `WebSearch` and `WebFetch`. No scheduling, remote or agent tool | `--tools` restricts what exists; `--allowedTools`, same list, lets them run without a prompt under `auto` | measured on the `init` line ([decision](../decisions/2026-12-10-claude-code-adapter.md)); a call under `auto`: **assumption** (C17's run) |
+| No skill of the account | `syncClaudeAiSkills: false`, `--disable-slash-commands` | 0 skill on the `init` line (same measure); that the account's skills are not synced is **assumption** |
+| No memory shared between the agents of a project | `autoMemoryEnabled: false` | no memory folder on the `init` line (same measure) |
+| No `Co-Authored-By` trailer | `includeCoAuthoredBy: false`, empty `attribution` | M14 saw the trailer; that the setting removes it is **assumption** |
+| A refused permission is not a success | a `result` with `permission_denials` is a failed turn; the process then ends as `ApiError` naming the tools, even after a later clean turn | M14 (`success` with the denials listed) |
