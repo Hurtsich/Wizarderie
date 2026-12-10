@@ -17,8 +17,8 @@ and `lead::notices` have to answer.
   run lifts every loss that ended before it started, whatever order the runs ended in.
 - **`awaiting_answer`** replaces `already_ran` when the entry's last run ended `asked` and the request is
   still open. A request alone does not hold a card: freezing does.
-- **A `done` card whose branch was not seen** (`branch_ahead` unset) asks for its merge, whose first step
-  records `nothing_to_merge`. One seen with nothing ahead asks for none (test 15 of C7).
+- **Every `done` card not yet merged asks for its merge**, a branch with nothing ahead included: the first
+  step records `nothing_to_merge` (see `2026-12-10-merge-queue.md`, which changed this).
 - **`harness_suspended`** needs a harness's name, which `run.ended` does not carry: it is read from the reason
   of a held card, else from the batch's `run.started`. A `harness_error` gives the notice only when a card is
   held for it.

@@ -54,7 +54,8 @@ how to read it.
 | `prompt` · `skills` | the first message of a session; the skills installed under `<home>/skills` |
 | `recover` | at start, the runs a stop left open; each day, a backup (14 kept) and the old run folders |
 | `port` | what the server asks (`EnginePort`): snapshot, status, stop, message, log, the lead's launch |
-| `merge` · `deliver` | the merge queue and the deliverables, stubs for now |
+| `merge` | the merge queue (below) |
+| `deliver` | the deliverables, a stub for now |
 
 **A start** detects the sandbox and tries it, installs the skills, gives the built-in roles their prompt,
 closes the runs left open (`server.recovered`), then starts the loop. **The loop** ticks on every event of
@@ -95,3 +96,34 @@ Git is asked about a project at its first tick, then about the `done` cards that
 The environment is rebuilt: `PATH` (the command line first), `HOME=/home/agent`, `LANG`, `TERM`,
 `[sandbox.env]`, the adapter's, git's, and `WZDR_URL`, `WZDR_TOKEN`, `WZDR_CARD`, `WZDR_RUN`, `WZDR_ROLE`,
 `WZDR_KIND`, `WZDR_CONTEXT`.
+
+## The merge queue
+
+`merge` (and `merge/steps`) runs a claimed run of kind `merge`: a validated card, one at a time per project.
+Its git and store calls block, so a merge has a thread of its own, which waits there for the two sandboxed
+commands. The eight steps are those of the plan (§9.4):
+
+1. nothing ahead of the main branch: `nothing_to_merge`, `merged_sha` empty, the card cleaned;
+2. the author's worktree is made again if it is gone and its links are put back, then `git status` runs there,
+   **in a sandbox** with no network and only the admin folder writable among the git paths;
+3. the branch's tip is the validated commit;
+4. a rebase in `<home>/merge/card-<id>`, a worktree of the engine's own;
+5. the project's `verify_cmd`, `sh -c`, sandboxed: that worktree read-write, the repository and the cards'
+   stores read-only, no git path writable, no harness credential, network on, ceiling
+   `merge.verify_max_secs`, output in the run's `log.jsonl`. No git runs in that folder afterwards;
+6. the objects are packed into the repository's own store;
+7. the main branch is fast-forwarded. Just before, a stop asked for and a card no longer validated at that
+   commit end the run without it. A main branch that moved sends the merge back to step 4,
+   `MAIN_MOVED_RETRIES` times;
+8. `card.merged`, then the merge's worktree, the author's, the branch, the store and the alternates line go.
+   Nothing fails the run any more.
+
+However it ends, the merge's worktree is discarded **before** the card is returned: it has the folder name of
+the author's, and can hold the admin folder that the author's worktree is to have.
+
+**`finish_interrupted`** runs at start and at the end of every merge. For each project it looks at the cards
+that have a store, an alternates line, a folder under `.worktrees/` or under `<home>/merge/`. A card with an
+open run is left alone, and so is one that is neither merged nor archived, but for a merge's worktree. A
+merged card is cleaned. An archived one keeps its branch, its objects imported; its worktree goes only when it
+is already gone or when `git status`, in a sandbox, finds it clean.
+

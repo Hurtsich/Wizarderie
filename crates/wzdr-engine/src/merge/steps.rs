@@ -1,0 +1,299 @@
+//! The eight steps of a merge, in order, each ending the run with the cause of its row.
+//!
+//! Git runs on the host only at the repository's root and in a worktree the engine has just made.
+//! Whether the author's worktree is clean is asked in a sandbox, and once the project's check has run
+//! in the merge's worktree no git runs there again (plan §9.2).
+
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+
+use tokio::runtime::Handle;
+use wzdr_core::error::Error;
+use wzdr_core::model::{Card, CauseClass, EndCause, Project, RunId, Status, Usage};
+use wzdr_git::{FfOutcome, GitMounts, RebaseOutcome, Repo};
+use wzdr_sandbox::Backend;
+use wzdr_store::{Claimed, RunEnding};
+
+use super::{MAIN_MOVED_RETRIES, finish_interrupted, merge_dir};
+use crate::ctx::{Ctx, lock};
+use crate::spec::{SpecInput, sandbox_spec};
+use crate::supervisor::{capture_sandboxed, clean_run_dir, run_sandboxed};
+
+/// What git is given to say whether a worktree is clean.
+const STATUS_SECS: u64 = 600;
+/// The end of the check's output that goes back to the author.
+const TAIL_LINES: usize = 40;
+/// A return's note is a comment: its end must not be what the length limit cuts.
+const TAIL_BYTES: u64 = 16_000;
+
+/// A merge that stops short of its end.
+struct Failure {
+    cause: EndCause,
+    note: String,
+}
+
+impl Failure {
+    fn new(cause: EndCause) -> Failure {
+        Failure { cause, note: cause.sentence().to_owned() }
+    }
+
+    fn with(cause: EndCause, detail: impl std::fmt::Display) -> Failure {
+        Failure { cause, note: format!("{}:\n{detail}", cause.sentence()) }
+    }
+}
+
+fn internal(error: impl std::fmt::Display) -> Failure {
+    Failure::with(EndCause::Internal, error)
+}
+
+fn workspace(error: impl std::fmt::Display) -> Failure {
+    Failure::with(EndCause::Workspace, error)
+}
+
+/// Merges the card of a claimed run, and ends the run.
+pub(super) fn merge(ctx: &Ctx, claimed: &Claimed, handle: &Handle) {
+    let (run, card) = (claimed.run.id, claimed.card.id);
+    let repo = ctx.project(claimed.card.project_id).and_then(|project| {
+        let repo = ctx.repo(&project)?;
+        Ok((project, repo))
+    });
+    let mut head_sha = None;
+    let result = match &repo {
+        Ok((project, repo)) => attempt(ctx, claimed, handle, project, repo, &mut head_sha),
+        Err(error) => Err(workspace(error)),
+    };
+    // Whatever happened, the merge's worktree goes, and before the card does: the author's worktree,
+    // made again, wants the name its admin folder may hold.
+    if let Ok((_, repo)) = &repo
+        && let Err(error) = repo.discard(&merge_dir(ctx, card))
+    {
+        tracing::warn!(run, "the merge's worktree stays: {error}");
+    }
+    let (cause, note) = match result {
+        Ok(cause) => (cause, None),
+        Err(failure) => (failure.cause, Some(failure.note)),
+    };
+    if cause.class() == CauseClass::Agent {
+        let note = note.as_deref().unwrap_or_default();
+        if let Err(error) = ctx.store.return_card(run, card, cause, note, ctx.now()) {
+            tracing::warn!(run, "the card is not returned: {error}");
+        }
+    }
+    if let Err(error) = finish_interrupted(ctx) {
+        tracing::warn!(run, "the clean-up: {error}");
+    }
+    clean_run_dir(&ctx.run_dir(run));
+    let ending = RunEnding { cause, note, reset_at: None, head_sha, usage: Usage::default() };
+    if let Err(error) = ctx.store.end_run(run, &ending, ctx.now()) {
+        tracing::error!(run, "the run's end is not recorded: {error}");
+    }
+}
+
+fn attempt(
+    ctx: &Ctx,
+    claimed: &Claimed,
+    handle: &Handle,
+    project: &Project,
+    repo: &Repo,
+    head_sha: &mut Option<String>,
+) -> Result<EndCause, Failure> {
+    let (run, card) = (claimed.run.id, &claimed.card);
+    let ws = repo.workspace(card.id, &ctx.objects_root());
+    let merge_at = merge_dir(ctx, card.id);
+    // One that a crash left may hold the name the author's admin folder is to have.
+    repo.discard(&merge_at).map_err(workspace)?;
+
+    // 1. Nothing to merge.
+    *head_sha = repo.tip(card.id).map_err(workspace)?;
+    if repo.ahead(card.id).map_err(workspace)?.unwrap_or(0) == 0 {
+        let marked = ctx.store.mark_merged(run, card.id, "", &[], ctx.now()).map_err(internal)?;
+        clean_up(repo, &ws, &marked);
+        return Ok(EndCause::NothingToMerge);
+    }
+    if let Backend::Unavailable { detail } = &ctx.backend {
+        return Err(Failure::with(EndCause::SandboxUnavailable, detail));
+    }
+
+    // 2. The author's worktree is clean. Made again if it is gone, and the links an agent can rewrite
+    // put back: git then looks at the card's work.
+    repo.prepare(&ws).map_err(workspace)?;
+    let clean = handle.block_on(clean(ctx, repo, project, card, run));
+    if !clean.map_err(workspace)? {
+        return Err(Failure::new(EndCause::DirtyWorktree));
+    }
+
+    // 3. The branch is the one that was validated.
+    if *head_sha != card.validated_sha {
+        let said = |sha: &Option<String>| sha.clone().unwrap_or_default();
+        let detail = format!("{} -> {}", said(&card.validated_sha), said(head_sha));
+        return Err(Failure::with(EndCause::ShaMismatch, detail));
+    }
+    let validated = card.validated_sha.clone().unwrap_or_default();
+
+    let mut retries = 0;
+    let (tip, files) = loop {
+        // 4. The rebase, in a worktree of the engine's own.
+        let expected = repo.main_sha().map_err(workspace)?;
+        let tree = repo.detach(&merge_at, &validated).map_err(workspace)?;
+        let tip = match repo.rebase(&tree).map_err(workspace)? {
+            RebaseOutcome::Rebased { tip } => tip,
+            RebaseOutcome::Conflict { files } => {
+                return Err(Failure::with(EndCause::RebaseConflict, files.join("\n")));
+            }
+        };
+        // 5. The project's check. From here on, no git runs in that folder.
+        if let Some(command) = &project.verify_cmd {
+            check(ctx, handle, project, card, run, repo, command)?;
+        }
+        // 6. The objects, into the repository's own store.
+        repo.import(&tip).map_err(internal)?;
+        still_wanted(ctx, run, card)?;
+        // 7. The main branch.
+        match repo.fast_forward(&tip, &expected).map_err(workspace)? {
+            FfOutcome::Advanced { sha } => {
+                let files = repo.changed_files(&expected, &sha).unwrap_or_else(|error| {
+                    tracing::warn!(run, "the merged files are not listed: {error}");
+                    Vec::new()
+                });
+                break (sha, files);
+            }
+            FfOutcome::MainDirty { files } => {
+                return Err(Failure::with(EndCause::Workspace, files.join("\n")));
+            }
+            FfOutcome::MainMoved if retries < MAIN_MOVED_RETRIES => retries += 1,
+            FfOutcome::MainMoved => return Err(Failure::new(EndCause::MainMoved)),
+        }
+    };
+
+    // 8. The main branch holds the card: nothing fails the run any more.
+    if let Err(error) = repo.discard(&merge_at) {
+        tracing::warn!(run, "the merge's worktree stays: {error}");
+    }
+    match ctx.store.mark_merged(run, card.id, &tip, &files, ctx.now()) {
+        Ok(marked) => clean_up(repo, &ws, &marked),
+        Err(error) => tracing::error!(run, "the merge is not recorded: {error}"),
+    }
+    Ok(EndCause::Merged)
+}
+
+/// A card reopened while it was merging is not marked, and keeps its worktree and branch.
+fn clean_up(repo: &Repo, ws: &wzdr_git::Workspace, card: &Card) {
+    if card.merged_sha.is_some()
+        && let Err(error) = repo.cleanup(ws, true)
+    {
+        tracing::warn!(card = card.id, "the clean-up is left for later: {error}");
+    }
+}
+
+fn stop_cause(ctx: &Ctx, run: RunId) -> EndCause {
+    let told = lock(&ctx.live).get(&run).and_then(|live| live.stop_cause.get().copied());
+    told.unwrap_or(EndCause::ServerShutdown)
+}
+
+/// The last look before the main branch moves: nobody told the run to stop, and the card is still
+/// the one that was validated.
+fn still_wanted(ctx: &Ctx, run: RunId, claimed: &Card) -> Result<(), Failure> {
+    if lock(&ctx.live).get(&run).is_some_and(|live| *live.stop.borrow()) {
+        return Err(Failure::new(stop_cause(ctx, run)));
+    }
+    let card = ctx.store.card(claimed.id).map_err(internal)?;
+    if card.status != Status::Done || card.validated_sha != claimed.validated_sha {
+        return Err(Failure::new(EndCause::Recalled));
+    }
+    Ok(())
+}
+
+/// Whether the card's worktree has nothing uncommitted, asked of git in a sandbox.
+pub(super) async fn clean(
+    ctx: &Ctx,
+    repo: &Repo,
+    project: &Project,
+    card: &Card,
+    run: RunId,
+) -> Result<bool, Error> {
+    let ws = repo.workspace(card.id, &ctx.objects_root());
+    let mut git = repo.work_mounts(&ws, "merge");
+    // `status` refreshes the index: its admin folder is all it writes.
+    git.read_write = vec![ws.admin.clone()];
+    let input = SpecInput {
+        project,
+        card,
+        run,
+        workdir: &ws.path,
+        git: &git,
+        network: false,
+        needs: None,
+        env: &[],
+    };
+    let spec = sandbox_spec(ctx, &input)?;
+    let args = repo.status_args();
+    let (exit, said) = capture_sandboxed(ctx, &spec, Path::new("git"), &args, STATUS_SECS).await?;
+    if exit.code != Some(0) {
+        return Err(Error::Internal(format!("git status in the sandbox ended with {exit:?}")));
+    }
+    Ok(said.trim().is_empty())
+}
+
+/// Runs the project's check command on the rebased branch, sandboxed: the merge's worktree is all it
+/// can write of the repository, and it holds no git path that can be written.
+fn check(
+    ctx: &Ctx,
+    handle: &Handle,
+    project: &Project,
+    card: &Card,
+    run: RunId,
+    repo: &Repo,
+    command: &str,
+) -> Result<(), Failure> {
+    // The cards' stores: a rebase that rewrote nothing leaves the commits only there.
+    let git = GitMounts {
+        read_only: vec![repo.root().to_owned(), ctx.objects_root()],
+        read_write: Vec::new(),
+        env: Vec::new(),
+    };
+    let input = SpecInput {
+        project,
+        card,
+        run,
+        workdir: &merge_dir(ctx, card.id),
+        git: &git,
+        network: true,
+        needs: None,
+        env: &[],
+    };
+    let spec = sandbox_spec(ctx, &input).map_err(workspace)?;
+    let max = ctx.store.settings().map_err(internal)?.verify_max_secs;
+    let log = ctx.run_dir(run).join("log.jsonl");
+    // A second attempt appends to the same log: its output starts here.
+    let from = fs::metadata(&log).map(|meta| meta.len()).unwrap_or(0);
+    let args = ["-c".to_owned(), command.to_owned()];
+    let stop = ctx.stop_signal(run);
+    let ran = run_sandboxed(ctx, Some(&spec), Path::new("sh"), &args, &log, max, stop);
+    let finished = handle.block_on(ran).map_err(internal)?;
+    if finished.stopped {
+        return Err(Failure::new(stop_cause(ctx, run)));
+    }
+    if finished.timed_out {
+        return Err(Failure::new(EndCause::Timeout));
+    }
+    if finished.exit.code != Some(0) {
+        return Err(Failure::with(EndCause::VerifyFailed, tail(&log, from)));
+    }
+    Ok(())
+}
+
+/// The last lines of what was written in `log` since `from`.
+fn tail(log: &Path, from: u64) -> String {
+    let read = || -> std::io::Result<Vec<u8>> {
+        let mut file = File::open(log)?;
+        let end = file.metadata()?.len();
+        file.seek(SeekFrom::Start(from.max(end.saturating_sub(TAIL_BYTES))))?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        Ok(bytes)
+    };
+    let text = String::from_utf8_lossy(&read().unwrap_or_default()).into_owned();
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n")
+}

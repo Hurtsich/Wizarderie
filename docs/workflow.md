@@ -158,6 +158,29 @@ What each end leaves behind, and what happens next:
 
 The fast-forward of the main branch is the only atomic point of a merge.
 
+### A merge that fails
+
+A cause that is the branch's returns the card to its author: back to `in_progress`, validation and review
+cleared, one more rework round, a comment with the cause (the files of a conflict, the last 40 lines of the
+check's output). A cause that is the machine's leaves the card `done` and the merge is tried again by itself.
+Neither moves the main branch.
+
+| Cause | Why | The card | The merge |
+|---|---|---|---|
+| `dirty_worktree` | the author's worktree has uncommitted changes | returned | after the card is validated again |
+| `sha_mismatch` | the branch is not at the validated commit | returned | after the card is validated again |
+| `rebase_conflict` | the branch conflicts with the main branch | returned | after the card is validated again |
+| `verify_failed` | the project's check command failed | returned | after the card is validated again |
+| `timeout` | the check passed `merge.verify_max_secs` | stays `done` | tried once more |
+| `main_moved` | the main branch moved twice during the check | stays `done` | tried once more |
+| `workspace` | the repository cannot be used as it is: an uncommitted change of yours in a file the card touches, a `git status` that fails | stays `done` | tried once more |
+| `sandbox_unavailable` | the machine has no sandbox | stays `done` | waits until there is one |
+| `internal` | anything else of the tool's | stays `done` | tried once more |
+| `server_shutdown` | the server stopped | stays `done` | replayed from the first step at the next start |
+| `by_human` · `recalled` | a stop asked for; the card reopened during the check | stays where it is | nothing until a relaunch or a new entry |
+
+A machine's cause that comes back at the second try holds the card: `already_ran`, until a relaunch.
+
 ## Why a card starts, or does not
 
 Every card has exactly one reason.

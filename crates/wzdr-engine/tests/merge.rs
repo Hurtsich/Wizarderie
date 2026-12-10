@@ -1,0 +1,772 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! The merge queue (plan §9.4, §9.5): cards are committed and validated through the store, and the
+//! check command is a shell line. A merge passes through the sandbox, so every test but those that
+//! call the queue on a board without one needs bubblewrap.
+
+mod support;
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+
+use support::{Rig, git, sandbox, wait};
+use wzdr_core::dispatch::plan;
+use wzdr_core::model::{
+    Actor, CardId, EndCause, NewCard, NewFreeze, NewProject, Outcome, ProjectPatch, Run, RunKind,
+    SandboxMode, Status, Usage,
+};
+use wzdr_core::ports::EnginePort;
+use wzdr_core::snapshot::{Launch, Why};
+use wzdr_engine::{Ctx, merge};
+use wzdr_git::{Repo, Workspace};
+use wzdr_harness::{HarnessSet, HostEnv};
+use wzdr_sandbox::{Backend, detect};
+use wzdr_store::{Claimed, RunEnding};
+
+// ---- a board with work to merge ----------------------------------------------------------------
+
+fn repo(rig: &Rig) -> Repo {
+    Repo::open(&rig.repo, "main").unwrap()
+}
+
+fn workspace(rig: &Rig, card: CardId) -> Workspace {
+    repo(rig).workspace(card, &rig.home.join("objects"))
+}
+
+/// A card nothing launches on, with its branch, store and worktree.
+fn prepared(rig: &Rig) -> CardId {
+    let card = rig.card_in(Status::Backlog, "user");
+    let repo = repo(rig);
+    repo.ensure_excluded().unwrap();
+    repo.prepare(&workspace(rig, card)).unwrap();
+    card
+}
+
+/// A commit in the card's worktree, made the way its agent makes it.
+fn commit(rig: &Rig, card: CardId, file: &str, content: &str) -> String {
+    let ws = workspace(rig, card);
+    fs::write(ws.path.join(file), content).unwrap();
+    let env = repo(rig).work_mounts(&ws, "worker").env;
+    for args in [&["add", "-f", file][..], &["commit", "-qm", file]] {
+        let out = Command::new("git").arg("-C").arg(&ws.path).envs(env.clone()).args(args).output();
+        let out = out.unwrap();
+        assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    repo(rig).tip(card).unwrap().unwrap()
+}
+
+fn validate(rig: &Rig, card: CardId) {
+    let tip = repo(rig).tip(card).unwrap();
+    rig.store.move_card(&Actor::Human, card, Status::Done, None, tip.as_deref(), 6).unwrap();
+}
+
+/// A validated card with one commit that adds `file`.
+fn validated(rig: &Rig, file: &str) -> CardId {
+    let card = prepared(rig);
+    commit(rig, card, file, "work\n");
+    validate(rig, card);
+    card
+}
+
+fn verify(rig: &Rig, command: &str) {
+    let patch =
+        ProjectPatch { name: None, main_branch: None, verify_cmd: Some(command.to_owned()) };
+    rig.store.update_project(&Actor::Human, "demo", &patch, 7).unwrap();
+}
+
+fn main_sha(rig: &Rig) -> String {
+    git(&rig.repo, &["rev-parse", "main"])
+}
+
+/// A commit of the user on the main branch.
+fn commit_main(rig: &Rig, file: &str, content: &str) {
+    fs::write(rig.repo.join(file), content).unwrap();
+    git(&rig.repo, &["add", file]);
+    git(&rig.repo, &["commit", "-qm", file]);
+}
+
+/// Nothing of the card is left in the repository nor in the tool's home.
+fn assert_cleaned(rig: &Rig, card: CardId) {
+    let ws = workspace(rig, card);
+    assert!(!ws.path.exists(), "the worktree stays");
+    assert!(!ws.objects.exists(), "the store stays");
+    assert_eq!(repo(rig).tip(card).unwrap(), None, "the branch stays");
+    assert!(!alternates(rig).contains(&ws.objects.display().to_string()));
+    assert!(!rig.home.join(format!("merge/card-{card}")).exists());
+}
+
+fn alternates(rig: &Rig) -> String {
+    fs::read_to_string(rig.repo.join(".git/objects/info/alternates")).unwrap_or_default()
+}
+
+/// Panics when an object the repository needs is missing.
+fn fsck(rig: &Rig) {
+    git(&rig.repo, &["fsck", "--connectivity-only"]);
+}
+
+fn event(rig: &Rig, card: CardId, kind: &str) -> Option<serde_json::Value> {
+    let events = rig.store.events_after(0, usize::MAX).unwrap();
+    events.into_iter().find(|e| e.card_id == Some(card) && e.kind == kind).map(|e| e.data)
+}
+
+/// The card's first run, once over.
+async fn first_end(rig: &Rig, card: CardId) -> Run {
+    let run = rig.run(card, 0).await;
+    rig.ended(run.id).await
+}
+
+/// One start of the engine, until the card's first run is over.
+async fn merged_once(rig: &Rig, card: CardId) -> Run {
+    let engine = rig.start();
+    let run = first_end(rig, card).await;
+    engine.shutdown().await;
+    run
+}
+
+fn end(run: &Run) -> (Option<Outcome>, Option<EndCause>) {
+    (run.outcome, run.cause)
+}
+
+fn note(run: &Run) -> &str {
+    run.note.as_deref().unwrap_or_default()
+}
+
+/// The card is back with its author for `cause`.
+fn assert_returned(rig: &Rig, card: CardId, cause: EndCause) {
+    let held = rig.load(card);
+    assert_eq!(held.status, Status::InProgress);
+    assert_eq!((held.returned_cause, held.rework_rounds), (Some(cause), 1));
+    assert_eq!((held.validated_sha, held.merged_sha), (None, None));
+    let said = rig.store.comments(card).unwrap();
+    assert!(said.iter().any(|c| c.author == "system" && c.body.contains(cause.sentence())));
+}
+
+/// The card still waits for its merge: nothing was sent back.
+fn assert_kept(rig: &Rig, card: CardId) {
+    let held = rig.load(card);
+    assert_eq!((held.status, held.returned_cause, held.merged_sha), (Status::Done, None, None));
+}
+
+// ---- the queue called by hand ------------------------------------------------------------------
+
+fn context(rig: &Rig, backend: Backend) -> Arc<Ctx> {
+    let host = HostEnv {
+        home: rig.home.clone(),
+        self_exe: std::env::current_exe().unwrap(),
+        path: Vec::new(),
+        program_override: None,
+        auth_mode: None,
+    };
+    let harnesses = HarnessSet::standard(false);
+    let home = rig.home.clone();
+    Arc::new(Ctx::new(rig.store.clone(), harnesses, home, Rig::config(), backend, host))
+}
+
+fn claim(rig: &Rig, card: CardId) -> Claimed {
+    let launch = Launch {
+        card,
+        kind: RunKind::Merge,
+        role: None,
+        instance: None,
+        harness: None,
+        entry_seq: rig.load(card).entry_seq,
+        resumed_from: None,
+        session: None,
+        sandboxed: true,
+        trial: false,
+    };
+    rig.store.claim_run(&launch, 8).unwrap()
+}
+
+fn ending(cause: EndCause) -> RunEnding {
+    RunEnding { cause, note: None, reset_at: None, head_sha: None, usage: Usage::default() }
+}
+
+// ---- the numbered tests ------------------------------------------------------------------------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t1_a_validated_card_is_merged_and_cleaned() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(end(&run), (Some(Outcome::Succeeded), Some(EndCause::Merged)), "{}", note(&run));
+    assert_eq!(git(&rig.repo, &["show", "main:feature.txt"]), "work");
+    assert_eq!(rig.load(card).merged_sha.as_deref(), Some(main_sha(&rig).as_str()));
+    let merged = event(&rig, card, "card.merged").unwrap();
+    assert_eq!(merged["files"], serde_json::json!(["feature.txt"]));
+    assert_cleaned(&rig, card);
+    fsck(&rig);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t2_nothing_ahead_is_nothing_to_merge() {
+    let rig = Rig::with(SandboxMode::Off);
+    let card = prepared(&rig);
+    validate(&rig, card);
+    let claimed = claim(&rig, card);
+    let id = claimed.run.id;
+    merge::run(context(&rig, detect()), claimed).await;
+
+    let run = rig.store.run(id).unwrap();
+    assert_eq!(end(&run), (Some(Outcome::Succeeded), Some(EndCause::NothingToMerge)));
+    assert_eq!(rig.load(card).merged_sha.as_deref(), Some(""));
+    assert_cleaned(&rig, card);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t3_an_uncommitted_file_returns_the_card() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    fs::write(workspace(&rig, card).path.join("forgotten.txt"), "not committed\n").unwrap();
+    let before = main_sha(&rig);
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::DirtyWorktree)), "{}", note(&run));
+    assert_returned(&rig, card, EndCause::DirtyWorktree);
+    assert_eq!(main_sha(&rig), before);
+    assert!(workspace(&rig, card).path.join("forgotten.txt").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t4_a_branch_that_moved_after_validation_returns_the_card() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    commit(&rig, card, "later.txt", "after the validation\n");
+    let before = main_sha(&rig);
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::ShaMismatch)), "{}", note(&run));
+    assert_returned(&rig, card, EndCause::ShaMismatch);
+    assert_eq!(main_sha(&rig), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t5_a_conflict_names_the_file_and_leaves_the_worktree_clean() {
+    let rig = Rig::new();
+    let card = prepared(&rig);
+    commit(&rig, card, "README.md", "the card's\n");
+    validate(&rig, card);
+    commit_main(&rig, "README.md", "the user's\n");
+    let before = main_sha(&rig);
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(
+        end(&run),
+        (Some(Outcome::Failed), Some(EndCause::RebaseConflict)),
+        "{}",
+        note(&run)
+    );
+    assert!(note(&run).contains("README.md"));
+    assert_returned(&rig, card, EndCause::RebaseConflict);
+    assert_eq!(git(&workspace(&rig, card).path, &["status", "--porcelain"]), "");
+    assert_eq!(main_sha(&rig), before);
+    assert!(!rig.home.join(format!("merge/card-{card}")).exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t6_a_failed_check_returns_the_card_with_the_tail_of_its_output() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    verify(&rig, "seq 1 100; echo the-last-words >&2; false");
+    let before = main_sha(&rig);
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::VerifyFailed)), "{}", note(&run));
+    assert_returned(&rig, card, EndCause::VerifyFailed);
+    let said = rig.store.comments(card).unwrap().pop().unwrap().body;
+    assert!(said.contains("the-last-words"), "{said}");
+    // Forty lines: 39 numbers and the last words.
+    assert!(said.contains("\n62\n") && !said.contains("\n61\n"), "{said}");
+    assert_eq!(main_sha(&rig), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t7_a_check_past_its_ceiling_is_the_machine_s_failure() {
+    let rig = Rig::new();
+    rig.setting("merge.verify_max_secs", "1");
+    let card = validated(&rig, "feature.txt");
+    verify(&rig, "sleep 5");
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::Timeout)), "{}", note(&run));
+    assert_kept(&rig, card);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t8_the_check_sees_neither_the_user_s_home_nor_a_writable_repository() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    let secret = rig.root.join("secret");
+    fs::write(&secret, "not for the branch\n").unwrap();
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    let private = fs::read_dir(&home).unwrap().flatten().map(|e| e.path()).find(|p| p.is_file());
+    let private = private.unwrap_or_else(|| secret.clone());
+    // Each line must hold for the check to pass. The last two say that it ran where it should.
+    verify(
+        &rig,
+        &format!(
+            "set -e\n! touch {repo}/escaped\n! touch {repo}/.git/escaped\n! cat '{secret}'\n\
+             ! cat '{private}'\ntouch built\ngit log --oneline -1",
+            repo = rig.repo.display(),
+            secret = secret.display(),
+            private = private.display(),
+        ),
+    );
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(end(&run), (Some(Outcome::Succeeded), Some(EndCause::Merged)), "{}", note(&run));
+    assert!(!rig.repo.join("escaped").exists() && !rig.repo.join(".git/escaped").exists());
+}
+
+/// A check that says it is there, then waits to be let go: once for each time the merge runs it.
+fn held_check(work: &Path) -> String {
+    format!(
+        "n=$(ls {w} | grep -c '^up-'); touch {w}/up-$n; while [ ! -e {w}/go-$n ]; do sleep 0.05; done",
+        w = work.display()
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t9_a_main_branch_that_moves_is_checked_again_once() {
+    for moves in [1, 2] {
+        let rig = Rig::new();
+        let card = validated(&rig, "feature.txt");
+        let work = rig.work(card);
+        verify(&rig, &held_check(&work));
+        let engine = rig.start();
+        for attempt in 0..2 {
+            let up = work.join(format!("up-{attempt}"));
+            wait("the check", || up.exists().then_some(())).await;
+            if attempt < moves {
+                commit_main(&rig, &format!("other-{attempt}.txt"), "meanwhile\n");
+            }
+            fs::write(work.join(format!("go-{attempt}")), "").unwrap();
+        }
+        let run = first_end(&rig, card).await;
+        if moves == 1 {
+            assert_eq!(run.cause, Some(EndCause::Merged), "{}", note(&run));
+            assert_eq!(git(&rig.repo, &["show", "main:feature.txt"]), "work");
+            assert_eq!(git(&rig.repo, &["show", "main:other-0.txt"]), "meanwhile");
+        } else {
+            assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::MainMoved)));
+            assert_kept(&rig, card);
+        }
+        engine.shutdown().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t10_an_uncommitted_change_of_the_user_holds_the_merge() {
+    let rig = Rig::new();
+    let card = prepared(&rig);
+    commit(&rig, card, "README.md", "the card's\n");
+    validate(&rig, card);
+    fs::write(rig.repo.join("README.md"), "the user is writing\n").unwrap();
+    let before = main_sha(&rig);
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::Workspace)), "{}", note(&run));
+    assert!(note(&run).contains("README.md"));
+    assert_kept(&rig, card);
+    assert_eq!(main_sha(&rig), before);
+    assert_eq!(fs::read_to_string(rig.repo.join("README.md")).unwrap(), "the user is writing\n");
+}
+
+/// A card frozen until `card` is merged.
+fn waiting_for(rig: &Rig, card: CardId) -> CardId {
+    let waiting = rig.card_in(Status::Backlog, "user");
+    let freeze = NewFreeze {
+        reason: "after the other".into(),
+        until_cards: vec![card],
+        until_request: None,
+    };
+    rig.store.freeze_card(&Actor::Human, waiting, &freeze, 7).unwrap();
+    waiting
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t11_a_merge_thaws_what_waited_for_it() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    let waiting = waiting_for(&rig, card);
+    merged_once(&rig, card).await;
+
+    assert_eq!(rig.load(waiting).frozen, None);
+    assert_eq!(event(&rig, waiting, "card.unfrozen").unwrap()["auto"], true);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t12_one_merge_at_a_time_per_project() {
+    let rig = Rig::new();
+    let first = validated(&rig, "first.txt");
+    let second = validated(&rig, "second.txt");
+    let release = rig.repo.join("release");
+    verify(&rig, &format!("while [ ! -e {} ]; do sleep 0.05; done", release.display()));
+    let engine = rig.start();
+
+    rig.run(first, 0).await;
+    let why = plan(&engine.snapshot().unwrap()).why;
+    assert_eq!(why[&second], Why::MergeQueued { behind: first });
+    assert!(rig.store.runs(Some(second), false).unwrap().is_empty());
+    fs::write(&release, "").unwrap();
+    let (one, two) = (first_end(&rig, first).await, first_end(&rig, second).await);
+    engine.shutdown().await;
+
+    assert_eq!((one.cause, two.cause), (Some(EndCause::Merged), Some(EndCause::Merged)));
+    let first_sha = rig.load(first).merged_sha.unwrap();
+    assert_eq!(git(&rig.repo, &["rev-parse", "main^"]), first_sha);
+    assert_eq!(rig.load(second).merged_sha.unwrap(), main_sha(&rig));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t13_what_a_crash_left_after_the_fast_forward_is_finished() {
+    let rig = Rig::with(SandboxMode::Off);
+    let card = validated(&rig, "feature.txt");
+    // A card at work: it has a store too, and is left alone.
+    let live = prepared(&rig);
+    commit(&rig, live, "wip.txt", "not finished\n");
+    // The merge's steps up to the clean-up, which the crash skips.
+    let claimed = claim(&rig, card);
+    let tip = repo(&rig).tip(card).unwrap().unwrap();
+    let before = main_sha(&rig);
+    repo(&rig).import(&tip).unwrap();
+    repo(&rig).fast_forward(&tip, &before).unwrap();
+    rig.store.mark_merged(claimed.run.id, card, &tip, &[], 9).unwrap();
+    let left = rig.home.join(format!("merge/card-{card}"));
+    repo(&rig).detach(&left, &tip).unwrap();
+    let ctx = context(&rig, detect());
+    // A run still open keeps its card.
+    assert_eq!(merge::finish_interrupted(&ctx).unwrap(), Vec::<CardId>::new());
+    assert!(left.exists() && workspace(&rig, card).path.exists());
+    rig.store.end_run(claimed.run.id, &ending(EndCause::ServerShutdown), 10).unwrap();
+
+    assert_eq!(merge::finish_interrupted(&ctx).unwrap(), vec![card]);
+    assert_cleaned(&rig, card);
+    let ws = workspace(&rig, live);
+    assert!(ws.path.join("wip.txt").exists() && ws.objects.exists());
+    assert!(alternates(&rig).contains(&ws.objects.display().to_string()));
+    fsck(&rig);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t14_a_stop_during_the_check_is_replayed_at_the_next_start() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    let up = rig.work(card).join("up");
+    verify(&rig, &format!("echo up > {}; sleep 600", up.display()));
+    let before = main_sha(&rig);
+    let engine = rig.start();
+    rig.read(&up).await;
+    engine.shutdown().await;
+
+    let run = rig.run(card, 0).await;
+    assert_eq!(end(&run), (Some(Outcome::Stopped), Some(EndCause::ServerShutdown)));
+    assert_eq!(main_sha(&rig), before);
+    assert_kept(&rig, card);
+    assert!(!rig.home.join(format!("merge/card-{card}")).exists());
+
+    verify(&rig, "true");
+    let engine = rig.start();
+    let run = rig.run(card, 1).await;
+    let run = rig.ended(run.id).await;
+    engine.shutdown().await;
+    assert_eq!(run.cause, Some(EndCause::Merged), "{}", note(&run));
+    assert_cleaned(&rig, card);
+}
+
+/// A program git would run as a file monitor; it leaves `marker`.
+fn marker_script(rig: &Rig) -> (PathBuf, PathBuf) {
+    let (script, marker) = (rig.root.join("monitor.sh"), rig.root.join("marker"));
+    fs::write(&script, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    (script, marker)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t15_a_hostile_worktree_runs_nothing_on_the_host() {
+    for form in ["a repository for its link", "commondir rewritten"] {
+        let rig = Rig::new();
+        let card = validated(&rig, "feature.txt");
+        let ws = workspace(&rig, card);
+        let (script, marker) = marker_script(&rig);
+        let planted = match form {
+            "commondir rewritten" => rig.root.join("planted"),
+            _ => {
+                fs::remove_file(ws.path.join(".git")).unwrap();
+                ws.path.clone()
+            }
+        };
+        fs::create_dir_all(&planted).unwrap();
+        git(&planted, &["init", "-q"]);
+        git(&planted, &["config", "core.fsmonitor", &script.display().to_string()]);
+        if form == "commondir rewritten" {
+            let common = format!("{}\n", planted.join(".git").display());
+            fs::write(ws.admin.join("commondir"), common).unwrap();
+        }
+        let run = merged_once(&rig, card).await;
+
+        assert!(!marker.exists(), "{form}: the program ran on the host");
+        assert_eq!(run.cause, Some(EndCause::Merged), "{form}: {}", note(&run));
+        assert_cleaned(&rig, card);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t16_a_check_that_rewrites_the_merge_s_link_runs_nothing_on_the_host() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    let (script, marker) = marker_script(&rig);
+    verify(
+        &rig,
+        &format!("rm .git && git init -q . && git config core.fsmonitor '{}'", script.display()),
+    );
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(run.cause, Some(EndCause::Merged), "{}", note(&run));
+    assert!(!marker.exists(), "the program ran on the host");
+    assert_cleaned(&rig, card);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t17_the_returned_card_resumes_its_author_with_the_cause() {
+    let rig = Rig::new();
+    verify(&rig, "false");
+    let card = rig.card();
+    let kitchen = rig.work(card);
+    rig.harness.then(
+        card,
+        format!(
+            "started s-author; echo work > f; git add f; git commit -qm f; echo up > {0}/done; \
+             while [ ! -e {0}/go ]; do sleep 0.05; done; turn; hold",
+            kitchen.display()
+        ),
+    );
+    rig.harness.then(card, "started; hold");
+    let engine = rig.start();
+    let work = rig.run(card, 0).await;
+    rig.read(&kitchen.join("done")).await;
+    rig.deliver(&work);
+    fs::write(kitchen.join("go"), "").unwrap();
+    rig.ended(work.id).await;
+    validate(&rig, card);
+    let queued = rig.run(card, 1).await;
+    let queued = rig.ended(queued.id).await;
+    assert_eq!(queued.cause, Some(EndCause::VerifyFailed), "{}", note(&queued));
+
+    let again = rig.run(card, 2).await;
+    assert_eq!(again.kind, RunKind::Work);
+    let launch = wait("the second launch", || rig.harness.launched(again.id).pop()).await;
+    engine.shutdown().await;
+    assert_eq!(launch.resume.as_deref(), Some("s-author"));
+    let said = EndCause::VerifyFailed.sentence();
+    assert!(launch.first_message.contains(said), "{}", launch.first_message);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t18_a_machine_with_no_sandbox_merges_nothing() {
+    let rig = Rig::with(SandboxMode::Off);
+    let card = validated(&rig, "feature.txt");
+    let marker = rig.root.join("marker");
+    verify(&rig, &format!("touch {}", marker.display()));
+    let before = main_sha(&rig);
+    let claimed = claim(&rig, card);
+    let id = claimed.run.id;
+    let none = Backend::Unavailable { detail: "no program".into() };
+    merge::run(context(&rig, none), claimed).await;
+
+    let run = rig.store.run(id).unwrap();
+    assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::SandboxUnavailable)));
+    assert_kept(&rig, card);
+    assert!(!marker.exists(), "the check ran unconfined");
+    assert_eq!(main_sha(&rig), before);
+    assert!(workspace(&rig, card).path.exists());
+}
+
+// ---- not numbered ------------------------------------------------------------------------------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_card_with_nothing_ahead_thaws_what_waited_for_it() {
+    let rig = Rig::new();
+    let card = prepared(&rig);
+    let waiting = waiting_for(&rig, card);
+    validate(&rig, card);
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(run.cause, Some(EndCause::NothingToMerge), "{}", note(&run));
+    assert_eq!(rig.load(waiting).frozen, None);
+    assert_eq!(event(&rig, waiting, "card.unfrozen").unwrap()["auto"], true);
+    assert_cleaned(&rig, card);
+}
+
+/// The merge's own worktree has the folder name of the author's: left behind while the author's is
+/// missing, it takes its admin folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_worktree_left_behind_does_not_keep_the_author_s_place() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    let ws = workspace(&rig, card);
+    let repo = repo(&rig);
+    let tip = repo.tip(card).unwrap().unwrap();
+    repo.discard(&ws.path).unwrap();
+    let left = repo.detach(&rig.home.join(format!("merge/card-{card}")), &tip).unwrap();
+    assert_eq!(left.admin, ws.admin, "the premise: the name is taken");
+    verify(&rig, "false");
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(run.cause, Some(EndCause::VerifyFailed), "{}", note(&run));
+    // The returned card's next work run starts with this: the failed merge left the name free.
+    repo.discard(&ws.path).unwrap();
+    repo.prepare(&ws).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_status_that_fails_is_not_a_clean_worktree() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    fs::write(workspace(&rig, card).admin.join("index"), "not an index").unwrap();
+    let before = main_sha(&rig);
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::Workspace)), "{}", note(&run));
+    assert_kept(&rig, card);
+    assert_eq!(main_sha(&rig), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_output_keeps_its_end_in_the_card_s_comment() {
+    let rig = Rig::new();
+    let card = validated(&rig, "feature.txt");
+    verify(
+        &rig,
+        "for i in $(seq 1 100); do printf '%01000d\\n' $i; done; echo the-last-words; false",
+    );
+    merged_once(&rig, card).await;
+
+    let said = rig.store.comments(card).unwrap().pop().unwrap().body;
+    assert!(said.ends_with("the-last-words"), "{} characters", said.len());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_card_reopened_during_the_check_is_not_merged() {
+    // Reopened for good, or validated again at a later commit.
+    for again in [false, true] {
+        let rig = Rig::new();
+        let card = validated(&rig, "feature.txt");
+        let work = rig.work(card);
+        verify(&rig, &held_check(&work));
+        let before = main_sha(&rig);
+        let engine = rig.start();
+        wait("the check", || work.join("up-0").exists().then_some(())).await;
+        rig.store.move_card(&Actor::Human, card, Status::Backlog, None, None, 8).unwrap();
+        if again {
+            commit(&rig, card, "later.txt", "more\n");
+            validate(&rig, card);
+        }
+        fs::write(work.join("go-0"), "").unwrap();
+        let run = first_end(&rig, card).await;
+
+        assert_eq!(end(&run), (Some(Outcome::Stopped), Some(EndCause::Recalled)), "{}", note(&run));
+        assert_eq!(main_sha(&rig), before);
+        assert!(workspace(&rig, card).path.join("feature.txt").exists());
+        engine.shutdown().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_card_of_another_project_is_cleaned_in_its_own_repository() {
+    let rig = Rig::with(SandboxMode::Off);
+    let other = rig.root.join("other");
+    fs::create_dir_all(&other).unwrap();
+    git(&other, &["init", "-q", "-b", "main"]);
+    git(&other, &["config", "user.name", "Test"]);
+    git(&other, &["config", "user.email", "test@wzdr.invalid"]);
+    git(&other, &["commit", "-qm", "start", "--allow-empty"]);
+    let project = NewProject {
+        slug: "other".into(),
+        name: "Other".into(),
+        repo: other.display().to_string(),
+        main_branch: Some("main".into()),
+        verify_cmd: None,
+    };
+    rig.store.create_project(&Actor::Human, &project, 5).unwrap();
+    let new = NewCard {
+        project: "other".into(),
+        title: "t".into(),
+        description: "elsewhere".into(),
+        status: Some(Status::Done),
+        priority: None,
+        assignee: None,
+        reviewer: None,
+        parent_id: None,
+        proposal: false,
+    };
+    let backlog = NewCard { status: Some(Status::Backlog), ..new };
+    let card = rig.store.create_card(&Actor::Human, &backlog, 5).unwrap().id;
+    let elsewhere = Repo::open(&other, "main").unwrap();
+    let ws = elsewhere.workspace(card, &rig.home.join("objects"));
+    elsewhere.prepare(&ws).unwrap();
+    rig.store.move_card(&Actor::Human, card, Status::Done, None, None, 6).unwrap();
+    let claimed = claim(&rig, card);
+    rig.store.mark_merged(claimed.run.id, card, "", &[], 9).unwrap();
+    rig.store.end_run(claimed.run.id, &ending(EndCause::NothingToMerge), 10).unwrap();
+
+    let finished = merge::finish_interrupted(&context(&rig, detect())).unwrap();
+
+    assert_eq!(finished, vec![card], "once, by its own project");
+    assert!(!ws.path.exists() && !ws.objects.exists());
+    assert_eq!(elsewhere.tip(card).unwrap(), None);
+}
+
+/// A card that had a work run, then was archived without being merged.
+fn archived(rig: &Rig, file: &str) -> CardId {
+    let card = rig.card_in(Status::Todo, "user");
+    let launch = Launch {
+        card,
+        kind: RunKind::Work,
+        role: Some("worker".into()),
+        instance: Some(1),
+        harness: Some("script".into()),
+        entry_seq: rig.load(card).entry_seq,
+        resumed_from: None,
+        session: None,
+        sandboxed: true,
+        trial: false,
+    };
+    let claimed = rig.store.claim_run(&launch, 8).unwrap();
+    let repo = repo(rig);
+    repo.ensure_excluded().unwrap();
+    repo.prepare(&workspace(rig, card)).unwrap();
+    commit(rig, card, file, "work\n");
+    rig.store.end_run(claimed.run.id, &ending(EndCause::ByHuman), 9).unwrap();
+    rig.store.archive_card(&Actor::Human, card, 10).unwrap();
+    card
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archived_card_is_cleaned_only_when_its_worktree_is_clean() {
+    if !sandbox() {
+        return;
+    }
+    let rig = Rig::new();
+    let clean = archived(&rig, "clean.txt");
+    let dirty = archived(&rig, "dirty.txt");
+    let kept = workspace(&rig, dirty);
+    fs::write(kept.path.join("uncommitted"), "mine\n").unwrap();
+    let tip = repo(&rig).tip(clean).unwrap().unwrap();
+    let gone = archived(&rig, "gone.txt");
+    fs::remove_dir_all(workspace(&rig, gone).path).unwrap();
+
+    let finished = merge::finish_interrupted(&context(&rig, detect())).unwrap();
+
+    assert_eq!(finished, vec![clean, gone]);
+    assert!(!workspace(&rig, gone).objects.exists());
+    let ws = workspace(&rig, clean);
+    assert!(!ws.path.exists() && !ws.objects.exists());
+    // The branch is the user's to decide on, and the repository holds all of it.
+    assert_eq!(repo(&rig).tip(clean).unwrap(), Some(tip));
+    assert!(kept.path.join("uncommitted").exists() && kept.objects.exists());
+    fsck(&rig);
+}
