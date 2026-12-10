@@ -165,12 +165,21 @@ fn every_other_path_must_be_absolute_and_plain() {
         let mut spec = work_spec(&root);
         set(&mut spec, relative.clone());
         let sentence = spec_refusal(&spec, &root);
-        assert!(sentence.contains(what) && sentence.contains("somewhere"), "{sentence}");
+        let expected = format!("{what} must be absolute and without `..`: somewhere");
+        assert_eq!(sentence, expected);
     }
 
     let mut spec = work_spec(&root);
     spec.mounts[2].guest = root.join("repo/../elsewhere");
     assert!(spec_refusal(&spec, &root).contains("without `..`"));
+
+    #[cfg(unix)]
+    for bytes in [&b"/not/\xff/text"[..], &b"/a/nul\0/inside"[..]] {
+        use std::os::unix::ffi::OsStrExt as _;
+        let mut spec = work_spec(&root);
+        spec.chdir = PathBuf::from(std::ffi::OsStr::from_bytes(bytes));
+        assert!(spec_refusal(&spec, &root).contains("a path is not text"), "{bytes:?}");
+    }
 }
 
 #[test]
@@ -267,6 +276,26 @@ fn a_path_already_visible_is_a_link() {
     let args = work_args(&spec, &root).unwrap();
     assert!(holds(&args, "--ro-bind") && !holds(&args, "--symlink"), "{args:?}");
 
+    // `/usr` shows at its own path, but something else was put over `/usr/bin` since: a bind
+    let mut spec = work_spec(&root);
+    let over = Mount {
+        host: root.join("repo"),
+        guest: PathBuf::from("/usr/bin"),
+        access: Access::ReadOnly,
+    };
+    spec.mounts.splice(1..1, [over, alias.clone()]);
+    let args = work_args(&spec, &root).unwrap();
+    assert!(holds(&args, "--ro-bind") && !holds(&args, "--symlink"), "{args:?}");
+
+    // a folder inside one that shows at its own path, itself at its own path: a bind, not a link
+    // to itself
+    let mut spec = work_spec(&root);
+    spec.mounts.insert(1, mount("/usr/bin", Access::ReadOnly));
+    let args = work_args(&spec, &root).unwrap();
+    let inner = ["--ro-bind".to_owned(), "/usr/bin".to_owned(), "/usr/bin".to_owned()];
+    assert!(args.windows(3).any(|three| three == inner), "{args:?}");
+    assert!(!args.contains(&"--symlink".to_owned()), "{args:?}");
+
     // read-write is never a link
     let mut spec = work_spec(&root);
     spec.mounts.insert(1, Mount { access: Access::ReadWrite, ..alias });
@@ -286,7 +315,7 @@ fn no_backend_wraps_nothing() {
     assert_eq!(backend_name(&bwrap()), "bubblewrap");
 }
 
-/// Not a test of its own: what the child process of test 8 runs.
+/// Not a test of its own: what [`detect_in_a_child`] runs.
 #[test]
 fn helper_detect() {
     if std::env::var_os(CHILD).is_none() {
@@ -300,23 +329,75 @@ fn helper_detect() {
     say(&format!("backend={}\ndetail={detail}", backend_name(&backend)));
 }
 
-#[test]
-fn t8_empty_path_detects_nothing_and_names_the_program() {
-    // `detect` reads the process's `PATH`: in a process of its own, so that no other test sees it.
+/// What `detect` finds with this `PATH`, from this folder. `detect` reads the process's `PATH`:
+/// a process of its own, so that no other test sees the change.
+fn detect_in_a_child(path: &str, folder: &Path) -> (String, String) {
     let output = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "helper_detect", "--nocapture"])
-        .env("PATH", "")
+        .env("PATH", path)
         .env(CHILD, "1")
+        .current_dir(folder)
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     let line = |key: &str| {
-        stderr.lines().find_map(|line| line.strip_prefix(key)).unwrap_or_else(|| panic!("{stderr}"))
+        let found = stderr.lines().find_map(|line| line.strip_prefix(key));
+        found.unwrap_or_else(|| panic!("{stderr}")).to_owned()
     };
-    assert_eq!(line("backend="), "none");
+    (line("backend="), line("detail="))
+}
+
+/// A program of the host, by its name: the tests borrow `true` and `false`.
+#[cfg(unix)]
+fn host_program(name: &str) -> PathBuf {
+    let found =
+        ["/usr/bin", "/bin"].iter().map(|dir| Path::new(dir).join(name)).find(|p| p.is_file());
+    found.unwrap_or_else(|| panic!("no `{name}` on this host"))
+}
+
+#[cfg(unix)]
+#[test]
+fn t8_empty_path_detects_nothing_and_names_the_program() {
+    // A sandbox program in the current folder is never taken, whatever `PATH` says of it.
+    let (_dir, root) = temp_root();
+    for name in ["bwrap", "sandbox-exec"] {
+        std::os::unix::fs::symlink(host_program("true"), root.join(name)).unwrap();
+    }
     let program = if cfg!(target_os = "macos") { "sandbox-exec" } else { "Install bubblewrap" };
-    assert!(line("detail=").contains(program), "{stderr}");
+    for path in ["", ".", ":"] {
+        let (backend, detail) = detect_in_a_child(path, &root);
+        assert_eq!(backend, "none", "PATH={path:?}: {detail}");
+        assert!(detail.contains(program), "PATH={path:?}: {detail}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_program_that_does_not_answer_is_not_a_sandbox() {
+    let (_dir, root) = temp_root();
+    std::os::unix::fs::symlink(host_program("false"), root.join("bwrap")).unwrap();
+    let (backend, detail) = detect_in_a_child(root.to_str().unwrap(), &root);
+    assert_eq!(backend, "none");
+    assert!(detail.contains("does not answer `--version`"), "{detail}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_starts_no_sandbox_fails_the_self_test() {
+    let unavailable = |program: PathBuf| match self_test(&Backend::Bubblewrap {
+        program,
+        version: String::new(),
+    }) {
+        Err(SandboxError::Unavailable(sentence)) => sentence,
+        other => panic!("expected no sandbox, got {other:?}"),
+    };
+    let sentence = unavailable(host_program("false"));
+    assert!(
+        sentence.contains("cannot start a sandbox") && sentence.contains("namespaces"),
+        "{sentence}"
+    );
+    assert!(unavailable(PathBuf::from("/nowhere/bwrap")).contains("does not start"));
 }
 
 #[cfg(target_os = "linux")]
@@ -336,7 +417,8 @@ mod live {
     fn sandbox() -> Option<Backend> {
         let backend = detect();
         let problem = match &backend {
-            Backend::Unavailable { detail } => Some(format!("no sandbox program ({detail})")),
+            // the sentence opens on « no sandbox program »
+            Backend::Unavailable { detail } => Some(detail.clone()),
             found => self_test(found)
                 .err()
                 .map(|error| format!("the sandbox program does not run here ({error})")),
