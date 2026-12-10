@@ -4,6 +4,7 @@
 mod support;
 
 use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::Path;
 use std::process::{Child, Command};
 
 use support::{Rig, wait};
@@ -42,12 +43,37 @@ async fn t15_a_shutdown_stops_the_runs_and_the_next_start_resumes_them() {
     engine.shutdown().await;
 }
 
-/// A process of its own group, and what the run's folder says of it.
-fn left_behind() -> (Child, String) {
-    let child = Command::new("sleep").arg("600").process_group(0).spawn().unwrap();
-    let stat = std::fs::read_to_string(format!("/proc/{}/stat", child.id())).unwrap();
-    let started = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19).unwrap().to_owned();
-    (child, started)
+/// A process group of its own, killed when the test lets go of it, whatever the test says.
+struct Left(Child);
+
+impl Drop for Left {
+    fn drop(&mut self) {
+        // A group already reaped has no id left to signal.
+        if matches!(self.0.try_wait(), Ok(None)) {
+            let group = format!("-{}", self.0.id());
+            let _ = Command::new("kill").args(["-KILL", "--", &group]).status();
+            let _ = self.0.wait();
+        }
+    }
+}
+
+/// The fields of `/proc/<pid>/stat` after the program's name: the state first.
+fn stat(pid: u32) -> Option<Vec<String>> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    Some(stat.rsplit_once(')')?.1.split_whitespace().map(str::to_owned).collect())
+}
+
+/// A leader and its child in a group of their own: the leader, the child's id, and what the run's
+/// folder says of the leader.
+async fn left_behind(file: &Path) -> (Left, u32, String) {
+    let script = format!("sleep 600 & echo $! > '{}'; wait", file.display());
+    let leader = Left(Command::new("sh").args(["-c", &script]).process_group(0).spawn().unwrap());
+    let child = wait("the child of the group", || {
+        std::fs::read_to_string(file).ok()?.strip_suffix('\n')?.parse().ok()
+    })
+    .await;
+    let started = stat(leader.0.id()).unwrap().swap_remove(19);
+    (leader, child, started)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -75,17 +101,23 @@ async fn t16_a_run_found_open_has_its_process_killed_and_is_closed() {
         std::fs::write(dir.join("pid"), format!("{pid} {started}\n")).unwrap();
     };
     let (killed, spared) = (claim(rig.card(), 1), claim(rig.card(), 2));
-    let (mut survivor, started) = left_behind();
-    record(killed.id, survivor.id(), &started);
+    let (mut survivor, child, started) = left_behind(&rig.root.join("survivor")).await;
+    record(killed.id, survivor.0.id(), &started);
     // The id is another process's now: it started at another time.
-    let (mut stranger, _) = left_behind();
-    record(spared.id, stranger.id(), "1");
+    let (mut stranger, _, _) = left_behind(&rig.root.join("stranger")).await;
+    record(spared.id, stranger.0.id(), "1");
 
     let engine = rig.start();
-    assert_eq!(survivor.wait().unwrap().signal(), Some(libc::SIGKILL));
-    assert_eq!(stranger.try_wait().unwrap(), None, "a process that is not the run's was killed");
-    stranger.kill().unwrap();
-    stranger.wait().unwrap();
+    let status = wait("the process of the open run to be killed at start", || {
+        survivor.0.try_wait().unwrap()
+    })
+    .await;
+    assert_eq!(status.signal(), Some(libc::SIGKILL));
+    wait("the child of that process to be killed with its group", || {
+        stat(child).is_none_or(|fields| fields[0] == "Z").then_some(())
+    })
+    .await;
+    assert_eq!(stranger.0.try_wait().unwrap(), None, "a process that is not the run's was killed");
     for run in [killed.id, spared.id] {
         let run = rig.store.run(run).unwrap();
         assert_eq!(run.cause, Some(EndCause::ServerShutdown));

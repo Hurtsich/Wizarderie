@@ -111,6 +111,40 @@ async fn t6_a_run_stopped_by_hand_or_recalled() {
     engine.shutdown().await;
 }
 
+/// Not one of the numbered: a harness that dies while a recalled run is given its grace. The grace is
+/// long, so that only the death can end the run here.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_crash_during_the_grace_of_a_recall_ends_the_run_recalled() {
+    // What the harness does once told, and what the run ends as.
+    let deaths = [
+        ("exit 7", EndCause::Recalled),
+        (
+            r#"say '{"event":"error","kind":"api","detail":"overloaded"}'; exit 1"#,
+            EndCause::Recalled,
+        ),
+        // What a provider says of the login or the quota holds for every card: it is kept.
+        (r#"say '{"event":"error","kind":"auth","detail":"no"}'; exit 1"#, EndCause::HarnessAuth),
+        (
+            r#"say '{"event":"error","kind":"limit","detail":"spent"}'; exit 1"#,
+            EndCause::HarnessLimit,
+        ),
+    ];
+    for (death, cause) in deaths {
+        let rig = Rig::new();
+        let card = rig.card_in(Status::Review, "qc");
+        let up = rig.work(card).join("up");
+        rig.harness
+            .then(card, format!("started; echo up > {}; read -r told; {death}", up.display()));
+        let engine = rig.start();
+        engine.set_recall_grace_ms(60_000);
+        let run = rig.run(card, 0).await;
+        rig.read(&up).await;
+        rig.store.move_card(&Actor::Human, card, Status::Backlog, None, None, 6).unwrap();
+        assert_eq!(rig.ended(run.id).await.cause, Some(cause), "{death}");
+        engine.shutdown().await;
+    }
+}
+
 /// Not one of the numbered: a freeze reaches the running session and does not end it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_freeze_is_told_to_the_running_session() {

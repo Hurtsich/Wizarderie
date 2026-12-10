@@ -368,7 +368,14 @@ pub(crate) async fn run(ctx: Arc<Ctx>, claimed: Claimed) {
             Ending::because(EndCause::Internal, format!("the supervisor stopped: {error}"))
         }
     };
-    finish(&ctx, &claimed, &held, ending);
+    // Git and the removal of the run's folders block: not on a thread that serves the others. The
+    // caller still waits, so the run stays live until its end is recorded.
+    let id = claimed.run.id;
+    if let Err(error) =
+        tokio::task::spawn_blocking(move || finish(&ctx, &claimed, &held, ending)).await
+    {
+        tracing::error!(run = id, "the end of the run stopped: {error}");
+    }
 }
 
 async fn supervise(
@@ -739,7 +746,16 @@ impl Session<'_> {
                 Ending { cause: EndCause::HarnessLimit, note: Some(detail), reset_at }
             }
             SessionEnd::ApiError { detail } | SessionEnd::Crashed { detail } => {
-                Ending::because(EndCause::HarnessError, detail)
+                // A session that dies while its recalled card gives it a grace was recalled: the
+                // death says nothing of the harness.
+                let kind = self.claimed.run.kind;
+                if recalled(&self.ctx.store.card(self.claimed.card.id)?, kind)
+                    && handed_over(self.ctx, self.claimed, self.prepared.since)?.is_none()
+                {
+                    Ending::of(EndCause::Recalled)
+                } else {
+                    Ending::because(EndCause::HarnessError, detail)
+                }
             }
         };
         Ok(Next::End(ending))
