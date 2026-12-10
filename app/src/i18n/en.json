@@ -154,6 +154,13 @@
   "lead.title": "Lead terminal",
   "lead.desktopOnly": "The integrated lead terminal runs inside the desktop application. Open the desktop shell to launch and attach to the lead session.",
   "lead.backToBoard": "Back to board",
+  "lead.starting": "Starting lead session...",
+  "lead.resumed": "Reattached to running lead session.",
+  "lead.ended": "Lead session ended.",
+  "lead.restart": "Start again",
+  "lead.stop": "Stop session",
+  "lead.error": "Lead terminal error: {message}",
+  "lead.terminalLabel": "Lead terminal",
   "toast.dismiss": "Dismiss",
   "why.loading": "Checking dispatcher state..."
 }

@@ -171,3 +171,16 @@ The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP r
   an `Origin` header is present and is not one of `http://127.0.0.1:<port>`, `http://localhost:<port>`,
   `tauri://localhost`, or `http://tauri.localhost`. This blocks cross-origin requests from browser tabs and
   DNS rebinding.
+
+## The lead
+
+The lead's terminal lives inside the desktop shell (`wzdr-app` + `wzdr-pty`), never on a network socket or
+local WebSocket: PTY bytes and keystrokes travel exclusively over Tauri IPC (`lead_start` channel,
+`lead_write`, `lead_resize`, `lead_stop`).
+
+- **Capabilities.** `app/src-tauri/capabilities/default.json` grants the `main` window only the five
+  application commands (`server_info`, `lead_start`, `lead_write`, `lead_resize`, `lead_stop`), with no
+  filesystem, shell, or HTTP plugin permissions.
+- **CSP and token delivery.** The user token from `<home>/token` is passed to the page over IPC by
+  `server_info`; `app/src-tauri/tauri.conf.json` restricts `connect-src` to `'self'`, Tauri IPC, and
+  `http://127.0.0.1:*`.

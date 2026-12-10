@@ -11,10 +11,16 @@ publish.workspace = true
 tauri-build.workspace = true
 
 [dependencies]
+dirs.workspace = true
 wzdr-pty.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri.workspace = true
+tokio.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

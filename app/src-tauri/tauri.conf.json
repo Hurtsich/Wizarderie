@@ -3,12 +3,14 @@
   "productName": "wzdr",
   "identifier": "dev.wzdr.app",
   "build": {
-    "frontendDist": "../dist"
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev"
   },
   "app": {
-    "windows": [{ "title": "wzdr", "width": 1280, "height": 800 }],
+    "windows": [{ "label": "main", "title": "wzdr", "width": 1280, "height": 800 }],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*"
     }
   },
   "bundle": {

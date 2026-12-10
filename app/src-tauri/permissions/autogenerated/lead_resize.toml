@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-lead-resize"
+description = "Enables the lead_resize command without any pre-configured scope."
+commands.allow = ["lead_resize"]
+
+[[permission]]
+identifier = "deny-lead-resize"
+description = "Denies the lead_resize command without any pre-configured scope."
+commands.deny = ["lead_resize"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-lead-write"
+description = "Enables the lead_write command without any pre-configured scope."
+commands.allow = ["lead_write"]
+
+[[permission]]
+identifier = "deny-lead-write"
+description = "Denies the lead_write command without any pre-configured scope."
+commands.deny = ["lead_write"]

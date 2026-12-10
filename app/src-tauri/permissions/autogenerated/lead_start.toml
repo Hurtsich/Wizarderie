@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-lead-start"
+description = "Enables the lead_start command without any pre-configured scope."
+commands.allow = ["lead_start"]
+
+[[permission]]
+identifier = "deny-lead-start"
+description = "Denies the lead_start command without any pre-configured scope."
+commands.deny = ["lead_start"]

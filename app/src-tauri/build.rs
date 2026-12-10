@@ -1,3 +1,13 @@
 fn main() {
-    tauri_build::build();
+    let attributes =
+        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
+            "server_info",
+            "lead_start",
+            "lead_write",
+            "lead_resize",
+            "lead_stop",
+        ]));
+    if let Err(err) = tauri_build::try_build(attributes) {
+        panic!("failed to run tauri-build: {err}");
+    }
 }

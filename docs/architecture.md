@@ -131,3 +131,16 @@ open run is left alone, and so is one that is neither merged nor archived, but f
 merged card is cleaned. An archived one keeps its branch, its objects imported; its worktree goes only when it
 is already gone or when `git status`, in a sandbox, finds it clean.
 
+## The desktop shell
+
+`wzdr-app` (`app/src-tauri`) is a thin Tauri 2 shell around the same React page that `wzdr serve` serves
+to a browser (`app/dist`). Only two things belong to the shell:
+
+- **Server discovery (`server_info`)** — reads `<home>/server.json` and checks `GET /api/health`. If no
+  server answers, it spawns `wzdr serve --detach` (serialized so concurrent calls start it once) and waits
+  for health, then returns `{ url, token }` with the user token read from `<home>/token`.
+- **The lead's terminal (`lead_start`, `lead_write`, `lead_resize`, `lead_stop`)** — owns at most one
+  `wzdr-pty` session (`PtySession`). A cold `lead_start` fetches `GET /api/lead/spec` and spawns the
+  configured harness in a PTY; a subsequent `lead_start` while the process is alive re-attaches to it,
+  returning the 256 KiB scroll-back and routing new output to the new IPC channel. Closing the window
+  closes the PTY (`SIGHUP`) while leaving `wzdr serve` running.

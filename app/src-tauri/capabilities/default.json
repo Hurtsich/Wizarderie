@@ -1,7 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window. No plugin, no file system, no shell.",
+  "description": "The main window: five application commands only, no plugins.",
   "windows": ["main"],
-  "permissions": []
+  "permissions": [
+    "allow-server-info",
+    "allow-lead-start",
+    "allow-lead-write",
+    "allow-lead-resize",
+    "allow-lead-stop"
+  ]
 }
