@@ -84,7 +84,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deliver a file from a card's work folder or worktree (not built yet; C16). */
+        /** Deliver a file from a card's work folder or worktree. */
         post: operations["deliver"];
         delete?: never;
         options?: never;
@@ -270,7 +270,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List deliverables (not built yet; C16). */
+        /** List the deliverables of a project: the current files, or every one with `all=1`. */
         get: operations["list"];
         put?: never;
         post?: never;
@@ -841,6 +841,33 @@ export interface components {
          * @enum {string}
          */
         CrossHarness: "off" | "prefer" | "require";
+        Deliverable: {
+            /** Format: int64 */
+            card_id: number;
+            /** Format: int64 */
+            delivered_at: number;
+            delivered_by: string;
+            domain: string;
+            element: string;
+            file: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            project_id: number;
+            /** Format: int64 */
+            replaced_at?: number | null;
+            /** Format: int64 */
+            run_id?: number | null;
+            what?: string | null;
+        };
+        DeliveryBody: {
+            /** @description `<domain>/<element>`. */
+            element: string;
+            /** @description The full path of a file of the card's work folder or worktree. */
+            file: string;
+            /** @description What the file is. */
+            what?: string | null;
+        };
         DispatcherStatus: {
             harnesses: components["schemas"]["HarnessInfo"][];
             lead: components["schemas"]["LeadStatus"];
@@ -1731,10 +1758,59 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryBody"];
+            };
+        };
         responses: {
-            /** @description Not built yet */
-            500: {
+            /** @description Delivered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deliverable"];
+                };
+            };
+            /** @description Invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2415,15 +2491,47 @@ export interface operations {
     };
     list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The project's slug. */
+                project?: string;
+                /** @description `1`: the replaced files too. */
+                all?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Not built yet */
-            500: {
+            /** @description Deliverables */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deliverable"][];
+                };
+            };
+            /** @description Invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

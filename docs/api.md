@@ -70,8 +70,8 @@ unless noted), `—` none.
 | `GET /api/lead/wait` | L | `?timeout=<s>` | `{notices, digest, cursor}` or `204` (max 3 600 s) |
 | `POST /api/lead/session` | L | `{harness, session}` | `{present}` |
 | `GET /api/lead/spec` | U L | — | `LeadLaunch` |
-| `POST /api/cards/{id}/deliveries` | U L A | `{file, element, what?}` | not built yet (500 until C16) |
-| `GET /api/deliverables` | U L A | `?project=&all=` | not built yet (500 until C16) |
+| `POST /api/cards/{id}/deliveries` | U L A | `{file, element, what?}` | `Deliverable` (201) — `file`: a full path in the card's `work/` folder or its worktree; `element`: `<domain>/<element>` (`A`: for its own card). See [Deliverables](deliverables.md) |
+| `GET /api/deliverables` | U L A | `?project=&all=` | `[Deliverable]` of the project (`project` required): the current files; `all=1` adds the replaced ones |
 
 ## Embedded web UI
 
