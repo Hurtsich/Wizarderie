@@ -1,0 +1,539 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! The bubblewrap side: the argument list (tests 1, 3, 4 and the refusals), then a real sandbox
+//! (tests 5 to 7, Linux) and the detection (test 8).
+//!
+//! A test that needs the sandbox fails when the machine has none that runs. Under
+//! `WZDR_ALLOW_NO_SANDBOX=1` it prints why it is skipped instead — on the real standard error, so
+//! that the line shows without `--nocapture`.
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use wzdr_sandbox::{
+    Access, Backend, Mount, SandboxError, SandboxSpec, backend_name, detect, self_test, wrap,
+};
+
+/// What stands for the temporary root in the golden file.
+const ROOT: &str = "<root>";
+/// Set for the child process of test 8.
+const CHILD: &str = "WZDR_SANDBOX_TEST_CHILD";
+
+/// A temporary folder under the build folder, its path resolved.
+fn temp_root() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix("sandbox-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    (dir, root)
+}
+
+/// A line on the real standard error: the test harness captures `eprintln!`, not this.
+fn say(line: &str) {
+    std::io::stderr().write_all(format!("{line}\n").as_bytes()).unwrap();
+}
+
+fn bwrap() -> Backend {
+    Backend::Bubblewrap { program: PathBuf::from("/usr/bin/bwrap"), version: "0.11.0".to_owned() }
+}
+
+fn mount(host: impl Into<PathBuf>, access: Access) -> Mount {
+    let host = host.into();
+    Mount { guest: host.clone(), host, access }
+}
+
+fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect()
+}
+
+// fixed-spec:begin — `tests/bwrap.rs` and `tests/seatbelt.rs` hold the same lines; the second compares them.
+/// The specification of a work run, as the engine builds it, on folders made under `root`.
+fn work_spec(root: &Path) -> SandboxSpec {
+    let at = |rest: &str| root.join(rest);
+    for folder in [
+        "repo/.worktrees/card-7",
+        "repo/.git/worktrees/card-7",
+        "repo/.git/refs/heads/card",
+        "repo/.git/logs/refs/heads/card",
+        "home/objects/card-7",
+        "home/runs/3/context",
+        "home/runs/3/tmp",
+    ] {
+        std::fs::create_dir_all(at(folder)).unwrap();
+    }
+    std::fs::write(at("repo/.env"), "KEY=value\n").unwrap();
+    SandboxSpec {
+        mounts: vec![
+            mount("/usr", Access::ReadOnly),
+            mount("/etc", Access::ReadOnly),
+            mount(at("repo"), Access::ReadOnly),
+            mount(at("repo/.worktrees/card-7"), Access::ReadWrite),
+            mount(at("home/objects/card-7"), Access::ReadWrite),
+            mount(at("repo/.git/worktrees/card-7"), Access::ReadWrite),
+            mount(at("repo/.git/refs/heads/card"), Access::ReadWrite),
+            mount(at("repo/.git/logs/refs/heads/card"), Access::ReadWrite),
+            mount(at("home/runs/3/context"), Access::ReadOnly),
+        ],
+        masks: vec![at("repo/.env")],
+        tmp: at("home/runs/3/tmp"),
+        home: PathBuf::from("/home/agent"),
+        env: pairs(&[
+            ("PATH", "/usr/bin:/bin"),
+            ("HOME", "/home/agent"),
+            ("LANG", "C.UTF-8"),
+            ("WZDR_CARD", "7"),
+        ]),
+        network: true,
+        chdir: at("repo/.worktrees/card-7"),
+    }
+}
+// fixed-spec:end
+
+fn work_args(spec: &SandboxSpec, root: &Path) -> Result<Vec<String>, SandboxError> {
+    let program_args = ["--session".to_owned(), "one two".to_owned()];
+    let wrapped = wrap(
+        &bwrap(),
+        spec,
+        Path::new("/opt/harness/agent"),
+        &program_args,
+        &root.join("scratch"),
+    )?;
+    assert_eq!(wrapped.program, Path::new("/usr/bin/bwrap"));
+    assert!(wrapped.files.is_empty(), "bubblewrap needs no file: {:?}", wrapped.files);
+    Ok(wrapped.args)
+}
+
+fn spec_refusal(spec: &SandboxSpec, root: &Path) -> String {
+    match work_args(spec, root) {
+        Err(SandboxError::Spec(sentence)) => sentence,
+        other => panic!("expected a refusal of the specification, got {other:?}"),
+    }
+}
+
+#[test]
+fn t1_golden_bubblewrap_arguments() {
+    let (_dir, root) = temp_root();
+    let spec = work_spec(&root);
+    let args = work_args(&spec, &root).unwrap();
+    assert_eq!(args, work_args(&spec, &root).unwrap(), "the same input, another output");
+
+    let got: Vec<String> =
+        args.iter().map(|arg| arg.replace(root.to_str().unwrap(), ROOT)).collect();
+    let golden = include_str!("golden/bwrap-work.txt");
+    let want: Vec<&str> = golden.lines().collect();
+    assert_eq!(got, want, "one argument a line, got:\n{}", got.join("\n"));
+}
+
+#[test]
+fn t3_no_network_shares_none() {
+    let (_dir, root) = temp_root();
+    let mut spec = work_spec(&root);
+    let shared = "--share-net".to_owned();
+    assert!(work_args(&spec, &root).unwrap().contains(&shared));
+
+    spec.network = false;
+    let args = work_args(&spec, &root).unwrap();
+    assert!(!args.contains(&shared), "{args:?}");
+    assert_eq!(args[0], "--unshare-all");
+}
+
+#[test]
+fn t4_relative_mount_path_is_refused() {
+    let (_dir, root) = temp_root();
+    let mut spec = work_spec(&root);
+    spec.mounts[2].host = PathBuf::from("repo");
+    assert!(spec_refusal(&spec, &root).contains("a mount's host path must be absolute"));
+
+    let mut spec = work_spec(&root);
+    spec.mounts[2].guest = PathBuf::from("repo");
+    assert!(spec_refusal(&spec, &root).contains("a mount's guest path must be absolute"));
+}
+
+#[test]
+fn every_other_path_must_be_absolute_and_plain() {
+    let (_dir, root) = temp_root();
+    let relative = PathBuf::from("somewhere");
+    type Set = fn(&mut SandboxSpec, PathBuf);
+    let cases: [(&str, Set); 4] = [
+        ("a masked file", |spec, path| spec.masks[0] = path),
+        ("the temporary folder", |spec, path| spec.tmp = path),
+        ("the home", |spec, path| spec.home = path),
+        ("the working directory", |spec, path| spec.chdir = path),
+    ];
+    for (what, set) in cases {
+        let mut spec = work_spec(&root);
+        set(&mut spec, relative.clone());
+        let sentence = spec_refusal(&spec, &root);
+        assert!(sentence.contains(what) && sentence.contains("somewhere"), "{sentence}");
+    }
+
+    let mut spec = work_spec(&root);
+    spec.mounts[2].guest = root.join("repo/../elsewhere");
+    assert!(spec_refusal(&spec, &root).contains("without `..`"));
+}
+
+#[test]
+fn a_host_path_that_does_not_exist_is_refused() {
+    let (_dir, root) = temp_root();
+    let mut spec = work_spec(&root);
+    spec.mounts[2].host = root.join("nothing-here");
+    let sentence = spec_refusal(&spec, &root);
+    assert!(sentence.contains("does not exist") && sentence.contains("nothing-here"), "{sentence}");
+
+    let mut spec = work_spec(&root);
+    spec.tmp = root.join("repo/.env");
+    assert!(spec_refusal(&spec, &root).contains("the temporary folder is not a folder"));
+}
+
+#[test]
+fn a_mount_that_would_cover_an_earlier_one_is_refused() {
+    let (_dir, root) = temp_root();
+    let card = "repo/.worktrees/card-7";
+    std::fs::create_dir_all(root.join(card).join("vendor")).unwrap();
+
+    // read-only inside read-write: the read-write parent, applied after it, would undo it
+    let mut spec = work_spec(&root);
+    spec.mounts.push(mount(root.join(card).join("vendor"), Access::ReadOnly));
+    let sentence = spec_refusal(&spec, &root);
+    assert!(sentence.contains("would cover") && sentence.contains("vendor"), "{sentence}");
+    // the same folder read-write is a child after its parent: accepted
+    spec.mounts.last_mut().unwrap().access = Access::ReadWrite;
+    work_args(&spec, &root).unwrap();
+
+    // a parent listed after its child
+    let mut spec = work_spec(&root);
+    spec.mounts.insert(2, mount(root.join("repo/.git"), Access::ReadOnly));
+    assert!(spec_refusal(&spec, &root).contains("would cover"));
+
+    // the same guest path twice
+    let mut spec = work_spec(&root);
+    spec.mounts.push(mount(root.join("repo"), Access::ReadOnly));
+    assert!(spec_refusal(&spec, &root).contains("would cover"));
+
+    // over what the sandbox itself puts in place: the home, /tmp, /proc, /dev
+    for guest in ["/home", "/home/agent", "/tmp", "/proc", "/dev", "/"] {
+        let mut spec = work_spec(&root);
+        spec.mounts.push(Mount {
+            host: root.join("repo"),
+            guest: PathBuf::from(guest),
+            access: Access::ReadOnly,
+        });
+        assert!(spec_refusal(&spec, &root).contains("would cover"), "a mount at {guest}");
+    }
+}
+
+#[test]
+fn a_name_that_is_no_variable_is_refused() {
+    let (_dir, root) = temp_root();
+    for (name, value) in [("", "x"), ("A=B", "x"), ("A\0", "x"), ("A", "x\0")] {
+        let mut spec = work_spec(&root);
+        spec.env.push((name.to_owned(), value.to_owned()));
+        assert!(
+            spec_refusal(&spec, &root).contains("not an environment variable"),
+            "{name:?}={value:?}"
+        );
+    }
+}
+
+#[test]
+fn a_path_already_visible_is_a_link() {
+    let (_dir, root) = temp_root();
+    let alias = Mount {
+        host: PathBuf::from("/usr/bin"),
+        guest: PathBuf::from("/bin"),
+        access: Access::ReadOnly,
+    };
+    let triple = |option: &str| [option.to_owned(), "/usr/bin".to_owned(), "/bin".to_owned()];
+    let holds =
+        |args: &[String], option: &str| args.windows(3).any(|three| three == triple(option));
+
+    // `/usr` shows at its own path: `/usr/bin` is already there, `/bin` links to it
+    let mut spec = work_spec(&root);
+    spec.mounts.insert(1, alias.clone());
+    let args = work_args(&spec, &root).unwrap();
+    assert!(holds(&args, "--symlink") && !holds(&args, "--ro-bind"), "{args:?}");
+
+    // nothing shows `/usr/bin` before it: a bind
+    let mut spec = work_spec(&root);
+    spec.mounts[0] = alias.clone();
+    let args = work_args(&spec, &root).unwrap();
+    assert!(holds(&args, "--ro-bind") && !holds(&args, "--symlink"), "{args:?}");
+
+    // `/usr` shows something else than the host's: a bind
+    let mut spec = work_spec(&root);
+    spec.mounts[0].host = root.join("repo");
+    spec.mounts.insert(1, alias.clone());
+    let args = work_args(&spec, &root).unwrap();
+    assert!(holds(&args, "--ro-bind") && !holds(&args, "--symlink"), "{args:?}");
+
+    // read-write is never a link
+    let mut spec = work_spec(&root);
+    spec.mounts.insert(1, Mount { access: Access::ReadWrite, ..alias });
+    let args = work_args(&spec, &root).unwrap();
+    let bound = ["--bind".to_owned(), "/usr/bin".to_owned(), "/bin".to_owned()];
+    assert!(args.windows(3).any(|three| three == bound) && !holds(&args, "--symlink"), "{args:?}");
+}
+
+#[test]
+fn no_backend_wraps_nothing() {
+    let (_dir, root) = temp_root();
+    let none = Backend::Unavailable { detail: "nothing here".to_owned() };
+    let wrapped = wrap(&none, &work_spec(&root), Path::new("true"), &[], &root);
+    assert_eq!(wrapped, Err(SandboxError::Unavailable("nothing here".to_owned())));
+    assert_eq!(self_test(&none), Err(SandboxError::Unavailable("nothing here".to_owned())));
+    assert_eq!(backend_name(&none), "none");
+    assert_eq!(backend_name(&bwrap()), "bubblewrap");
+}
+
+/// Not a test of its own: what the child process of test 8 runs.
+#[test]
+fn helper_detect() {
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    let backend = detect();
+    let detail = match &backend {
+        Backend::Unavailable { detail } => detail.clone(),
+        _ => String::new(),
+    };
+    say(&format!("backend={}\ndetail={detail}", backend_name(&backend)));
+}
+
+#[test]
+fn t8_empty_path_detects_nothing_and_names_the_program() {
+    // `detect` reads the process's `PATH`: in a process of its own, so that no other test sees it.
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "helper_detect", "--nocapture"])
+        .env("PATH", "")
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let line = |key: &str| {
+        stderr.lines().find_map(|line| line.strip_prefix(key)).unwrap_or_else(|| panic!("{stderr}"))
+    };
+    assert_eq!(line("backend="), "none");
+    let program = if cfg!(target_os = "macos") { "sandbox-exec" } else { "Install bubblewrap" };
+    assert!(line("detail=").contains(program), "{stderr}");
+}
+
+#[cfg(target_os = "linux")]
+mod live {
+    use std::collections::BTreeMap;
+    use std::io::{BufRead as _, BufReader, Read as _};
+    use std::process::Stdio;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use wzdr_sandbox::system_mounts;
+
+    use super::*;
+
+    /// The machine's sandbox, proven to run. Without one: a failure — or, under
+    /// `WZDR_ALLOW_NO_SANDBOX=1`, `None` after a line that says why.
+    fn sandbox() -> Option<Backend> {
+        let backend = detect();
+        let problem = match &backend {
+            Backend::Unavailable { detail } => Some(format!("no sandbox program ({detail})")),
+            found => self_test(found)
+                .err()
+                .map(|error| format!("the sandbox program does not run here ({error})")),
+        };
+        let Some(problem) = problem else { return Some(backend) };
+        if std::env::var("WZDR_ALLOW_NO_SANDBOX").as_deref() == Ok("1") {
+            say(&format!("skipped: {problem}"));
+            return None;
+        }
+        panic!("{problem} — WZDR_ALLOW_NO_SANDBOX=1 skips the tests that need one");
+    }
+
+    /// The host's system, a read-only folder with a read-write one inside, a folder left out.
+    fn live_spec(root: &Path) -> SandboxSpec {
+        for folder in ["seen/open", "hidden", "tmp"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        std::fs::write(root.join("seen/.env"), "KEY=value\n").unwrap();
+        std::fs::write(root.join("hidden/secret"), "secret\n").unwrap();
+        let mut mounts = system_mounts();
+        mounts.push(mount(root.join("seen"), Access::ReadOnly));
+        mounts.push(mount(root.join("seen/open"), Access::ReadWrite));
+        SandboxSpec {
+            mounts,
+            masks: vec![root.join("seen/.env")],
+            tmp: root.join("tmp"),
+            home: PathBuf::from("/home/agent"),
+            env: pairs(&[("PATH", "/usr/bin:/bin"), ("HOME", "/home/agent"), ("WZDR_CARD", "7")]),
+            network: true,
+            chdir: root.join("seen/open"),
+        }
+    }
+
+    fn run(backend: &Backend, spec: &SandboxSpec, program: &str, args: &[&str]) -> String {
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        let wrapped = wrap(backend, spec, Path::new(program), &args, &spec.tmp).unwrap();
+        let output = Command::new(&wrapped.program)
+            .args(&wrapped.args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{program} in the sandbox: {} {stderr}", output.status);
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn names(folder: &Path) -> Vec<String> {
+        let entries = std::fs::read_dir(folder).unwrap();
+        entries.map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect()
+    }
+
+    #[test]
+    fn t5_self_test_passes() {
+        let Some(backend) = sandbox() else { return };
+        assert_eq!(self_test(&backend), Ok(()));
+        assert_eq!(backend_name(&backend), "bubblewrap");
+    }
+
+    #[test]
+    fn t6_a_wrapped_program_sees_what_the_specification_says() {
+        let Some(backend) = sandbox() else { return };
+        let (_dir, root) = temp_root();
+        let spec = live_spec(&root);
+        let seen = root.join("seen");
+        let open = seen.join("open");
+        let user_home = std::env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_dir());
+
+        let script = r#"
+            echo @home; ls -A "$1" 2>/dev/null
+            echo @agent; ls -A /home/agent
+            echo @root; ls -A "$4"
+            echo @write
+            (echo x > "$2/new") 2>/dev/null && echo read-only:written || echo read-only:refused
+            (echo x > "$3/new") 2>/dev/null && echo read-write:written || echo read-write:refused
+            (echo x > /tmp/new) 2>/dev/null && echo tmp:written || echo tmp:refused
+            echo @mask; cat "$2/.env"
+            echo @pids; for p in /proc/[0-9]*; do echo "${p#/proc/}"; done
+            echo @resolver; cat /etc/resolv.conf > /dev/null 2>&1 && echo readable || echo unreadable
+        "#;
+        let user_home_text =
+            user_home.as_ref().map_or("/nonexistent", |home| home.to_str().unwrap());
+        let out = run(
+            &backend,
+            &spec,
+            "sh",
+            &[
+                "-c",
+                script,
+                "sh",
+                user_home_text,
+                seen.to_str().unwrap(),
+                open.to_str().unwrap(),
+                root.to_str().unwrap(),
+            ],
+        );
+        let mut sections: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        let mut current = "";
+        for line in out.lines() {
+            match line.strip_prefix('@') {
+                Some(name) => current = name,
+                None => sections.entry(current).or_default().push(line),
+            }
+            sections.entry(current).or_default();
+        }
+        let section = |name: &str| sections.get(name).unwrap_or_else(|| panic!("{out}")).clone();
+
+        // The user's home: nothing of it but the one branch that leads to a mounted folder.
+        if let Some(home) = &user_home {
+            let branch = root.strip_prefix(home).ok().and_then(|rest| rest.components().next());
+            let branch = branch.map(|part| part.as_os_str().to_string_lossy().into_owned());
+            let inside = section("home");
+            let leaked: Vec<&&str> =
+                inside.iter().filter(|name| Some(**name) != branch.as_deref()).collect();
+            assert!(leaked.is_empty(), "the user's home shows {leaked:?}");
+            let hidden = names(home).iter().filter(|name| Some(*name) != branch.as_ref()).count();
+            if hidden == 0 {
+                say("note: the home of this run holds nothing to hide");
+            }
+        }
+        // A folder beside a mounted one is not there: its parent appears, with that one branch.
+        assert!(names(&root).contains(&"hidden".to_owned()));
+        assert_eq!(section("root"), ["seen"]);
+        assert_eq!(section("agent"), [""; 0], "the sandbox's home is empty");
+
+        assert_eq!(section("write"), ["read-only:refused", "read-write:written", "tmp:written"]);
+        assert!(!seen.join("new").exists());
+        assert_eq!(std::fs::read_to_string(open.join("new")).unwrap(), "x\n");
+        assert_eq!(std::fs::read_to_string(root.join("tmp/new")).unwrap(), "x\n");
+
+        assert_eq!(std::fs::read_to_string(seen.join(".env")).unwrap(), "KEY=value\n");
+        assert_eq!(section("mask"), [""; 0], "a masked file reads empty");
+
+        // Its own processes only: a namespace that starts at 1, and far fewer than the host's.
+        let pids: Vec<u32> = section("pids").iter().map(|pid| pid.parse().unwrap()).collect();
+        let host =
+            names(Path::new("/proc")).iter().filter(|name| name.parse::<u32>().is_ok()).count();
+        assert!(pids.contains(&1) && pids.iter().all(|pid| *pid < 10), "{pids:?}");
+        assert!(pids.len() < host, "{} processes inside, {host} on the host", pids.len());
+
+        // Offline, so no name is asked of a server: the resolver's file is there to be read.
+        if std::fs::read("/etc/resolv.conf").is_ok() {
+            assert_eq!(section("resolver"), ["readable"]);
+        }
+
+        // The environment: the specification's variables, and the PWD bubblewrap sets itself.
+        let mut printed: Vec<String> =
+            run(&backend, &spec, "env", &[]).lines().map(String::from).collect();
+        let mut expected: Vec<String> =
+            spec.env.iter().map(|(name, value)| format!("{name}={value}")).collect();
+        expected.push(format!("PWD={}", open.display()));
+        printed.sort();
+        expected.sort();
+        assert_eq!(printed, expected);
+    }
+
+    #[test]
+    fn t7_killing_the_parent_kills_the_tree() {
+        let Some(backend) = sandbox() else { return };
+        let (_dir, root) = temp_root();
+        let spec = live_spec(&root);
+        let inner = ["-c".to_owned(), "sleep 30 & echo started; wait".to_owned()];
+        let wrapped = wrap(&backend, &spec, Path::new("sh"), &inner, &spec.tmp).unwrap();
+
+        // The sandbox's parent is a shell that starts it and waits — killing the test itself
+        // would prove nothing. Every process of the tree holds the pipe: its end is their death.
+        let mut parent = Command::new("sh")
+            .args(["-c", r#""$@" & wait"#, "sh"])
+            .arg(&wrapped.program)
+            .args(&wrapped.args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = parent.stdout.take().unwrap();
+        let (line_tx, line_rx) = mpsc::channel();
+        let (end_tx, end_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            line_tx.send(line).unwrap();
+            let mut rest = String::new();
+            reader.read_to_string(&mut rest).unwrap();
+            end_tx.send(()).unwrap();
+        });
+
+        let started = line_rx.recv_timeout(Duration::from_secs(20)).expect("the sandbox started");
+        assert_eq!(started.trim(), "started");
+        assert!(
+            end_rx.recv_timeout(Duration::from_millis(300)).is_err(),
+            "the tree ended before its parent was killed"
+        );
+
+        parent.kill().unwrap();
+        parent.wait().unwrap();
+        end_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the sleep outlived the sandbox's parent");
+    }
+}

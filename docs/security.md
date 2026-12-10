@@ -1,3 +1,125 @@
 # Security
 
-Filled by the card that builds it.
+A headless agent runs in a sandbox. The sandbox is there for two things: an agent's mistake cannot damage
+what is not its card's — the repository, the user's files — and an agent cannot read the user's secrets.
+It is **not** a defence against a determined hostile program that has network access; « What is left open »
+below says why. The lead is not sandboxed: it runs on the host, like any interactive session of its harness.
+
+## What an agent sees
+
+The sandbox starts from nothing and is given paths one by one. Inside, every path is the host's own path:
+nothing is renamed, except the temporary folder, the home, and the two programs under `/opt`.
+
+| Path | Access | Note |
+|---|---|---|
+| `/usr`, `/etc`, and `/bin` `/sbin` `/lib` `/lib64` as the host has them | read | the system, so that programs run |
+| `/proc`, `/dev` | fresh | the sandbox's own processes and devices, not the host's |
+| the home folder | **absent** | an empty folder at `/home/agent`, which is `HOME`; it lives in memory and is gone with the run |
+| the repository | read | each `.env*` file at its root reads empty |
+| the card's worktree | read-write for a work run | a review run gets a worktree of its own, thrown away after it, and cannot write the author's |
+| the card's object store, its branch and its worktree's entry in `.git` | read-write for a work run | what a commit on the card's branch needs, and no more |
+| the run's context folder | read | the prompt and the skills |
+| the run's temporary folder | read-write, as `/tmp` | removed when the run ends |
+| the card's work folder | read-write | |
+| the project's deliverables | read | |
+| `/opt/wzdr/bin/wzdr` | read | the command line, first in `PATH` |
+| what the harness declares | as declared | its program and its state folder |
+| what the configuration adds (`[[sandbox.mount]]`, `[sandbox.env]`) | as declared | toolchains and caches |
+
+Everything else of the machine is absent. A folder above a mounted path exists, empty but for the branch
+that leads to that path: an agent can learn the name of the user's home folder, not what is in it.
+
+The environment is cleared and rebuilt: `PATH`, `HOME`, `LANG`, `TERM`, the tool's own `WZDR_*` variables,
+git's, the harness's, and `[sandbox.env]`. Nothing of the server's environment is inherited.
+
+Toolchains usually live in the home folder, which the sandbox hides: the configuration names what to let
+in. A credentials file of a toolchain is never one of them.
+
+### What is left open
+
+Said plainly, so that nobody finds out by accident:
+
+- **The network is all or nothing.** A role's network is `host` or `none`. With `host` the agent reaches the
+  internet **and every service that listens on the host's loopback** — that is how it reaches the board, and
+  it holds for a development database or any other local server the user runs. With `none` it has no network
+  at all, the board included: usable only with a harness that needs none. There is no allow-list of hosts yet.
+- **A socket in a mounted folder is reachable, whatever the network.** A Unix socket is a file: `none` does
+  not close it. Never mount a folder that holds one (a container engine's socket, an agent of the desktop).
+  The tool itself mounts the resolver's file alone for that reason (« Linux » below).
+- **The harness's credential is inside the sandbox.** The harness runs there, so its login is there, and the
+  agent's shell can read it. What the sandbox keeps out is everything else of the user: the home folder, the
+  other credentials, the user's own configuration and history of that harness. The tool uses a login made
+  for it, never the user's own: it can be revoked without touching the user's.
+- **The folder of the card branches is shared.** An agent commits on its card's branch, and the folder that
+  holds that branch holds the other cards' branches: an agent can move or delete *another card's* branch. It
+  cannot make that reach the main branch — a merge takes only the commit that was validated — and it cannot
+  remove an object of the repository. A deleted branch is restored from its reflog
+  (`git branch card/<id> <sha>`); its commits are still in that card's object store.
+- **An agent with the network can send out what it can read**: the repository, its worktree, the harness's
+  credential. The sandbox bounds what a mistake can touch; it does not make a hostile program harmless.
+
+## Linux
+
+The sandbox is [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`), which needs no privilege:
+it relies on unprivileged user namespaces. The tool looks for `bwrap` in `PATH` — never in the current
+folder — and then proves that it runs by starting `true` in a minimal sandbox: some distributions install
+the program and forbid the namespaces. With no sandbox that runs, a role that asks for one starts nothing,
+and the reason says what is missing; there is no silent fallback.
+
+The command, built by `wzdr-sandbox` from a specification:
+
+    bwrap --unshare-all [--share-net] --die-with-parent --new-session --clearenv --setenv … \
+      --proc /proc --dev /dev --tmpfs /home/agent --bind <run tmp> /tmp \
+      <read-only mounts, the system first> <read-write mounts> <masked files> \
+      --chdir <worktree> -- <program> <arguments>
+
+| Part | What it gives |
+|---|---|
+| `--unshare-all` | namespaces of its own: mounts, processes, users, IPC, host name, and the network unless `--share-net` follows |
+| `--die-with-parent`, the process namespace | the whole tree of a run dies with the process that started it — nothing an agent launched outlives its run |
+| `--new-session` | no terminal to push keystrokes into |
+| `--clearenv`, `--setenv` | the environment is the specification's, plus `PWD`, which bubblewrap sets to the working directory |
+| `--tmpfs /home/agent` | the empty home |
+| `--ro-bind`, `--bind` | a read-only mount, a read-write one |
+| `--symlink` | a path already visible, shown at a second place (below) |
+| `--ro-bind /dev/null <file>` | a file that reads empty |
+
+Three rules of the builder are worth knowing when a mount is added:
+
+- **Order.** Read-only mounts are applied before read-write ones, each group in the order given: a
+  read-write folder inside a read-only one works (the worktree inside the repository). A mount that would
+  cover one applied before it is refused, with the two paths: the same place twice, a parent listed after
+  its child, a read-only folder inside a read-write one, anything over `/proc`, `/dev`, `/tmp` or the home.
+- **One view of a file.** A read-only mount whose host path already shows at that same path in the sandbox
+  becomes a link to it instead of a second mount. That is how `/bin` is the link to `/usr/bin` it is on
+  most hosts — and why a masked file cannot be read around through a second view of its folder.
+- **Paths are checked first.** A relative path, a path with `..`, a host path that does not exist: refused
+  before anything starts.
+
+The system's part is read from the host: `/usr` and `/etc`; `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`,
+`/libx32` as links or as folders, whichever the host has; and, when `/etc/resolv.conf` is a link that
+leads out of `/etc` (systemd-resolved keeps it under `/run`), **the file it leads to, alone**. Its folder
+also holds the resolver's socket: with the folder mounted, a sandbox without network still had names
+resolved by the host — measured, and a way out for data. The price: a resolver's file replaced while a run
+lasts is seen by the next run only. A host that keeps its system elsewhere (`/nix`, `/gnu`) names it in
+`[[sandbox.mount]]`.
+
+## macOS
+
+**Experimental, not verified.** The profile below is generated and compared with a reference file; no Mac
+ran it while this was written.
+
+The sandbox is seatbelt: `sandbox-exec -f <profile>`, the same specification written as a profile —
+`(deny default)`, a read rule for each read-only path, a read and write rule for each read-write path, the
+temporary folder and the home, a denial for each masked file, `(allow network*)` or `(deny network*)`.
+
+macOS has no mount namespace, and four things follow:
+
+- **A path is where the host has it.** A mount at another path than its own is refused; the command line
+  and the harness's program are used where they are installed.
+- **What must be absent is denied, not hidden**, and only its content. Any path's metadata — that it
+  exists, its size, its dates — can be read: reaching a file takes the right to look at each folder above it.
+- **The temporary folder is named by `TMPDIR`**, and the home is a real folder made for the run.
+- **`sandbox-exec` neither clears the environment nor changes directory.** The wrapped command does both
+  itself: a shell moves to the working directory, then `env -i` starts the program with the specification's
+  variables and nothing else.
