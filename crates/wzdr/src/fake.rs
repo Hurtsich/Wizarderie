@@ -3,11 +3,14 @@
 //!
 //! The script is one action a line after a line `fake:`, until a blank line. One script serves both
 //! duties of a card: a work run skips `review`, a review run skips `commit` and `move`.
+//!
+//! As with a harness, nothing happens between two turns: `turn` ends one and the script goes on at
+//! the next message. A message received during a turn is heard and starts none.
 
 use std::io::{BufRead as _, Write as _};
 use std::path::Path;
 use std::process::Command;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
@@ -136,10 +139,8 @@ fn perform(action: &Action, client: &Client, card: i64, review: bool) -> Result<
             std::thread::sleep(Duration::from_millis(*ms));
             Ok(Next::On)
         }
-        Action::Turn => {
-            turn_ended();
-            Ok(Next::On)
-        }
+        // Played by the script, which holds the input.
+        Action::Turn => Ok(Next::On),
         Action::Exit(code) => Ok(Next::Leave(*code)),
         Action::AuthFail => {
             say(&json!({"event": "error", "kind": "auth", "detail": "the script says so"}));
@@ -156,21 +157,27 @@ fn perform(action: &Action, client: &Client, card: i64, review: bool) -> Result<
     }
 }
 
-/// Reads the input to its end, saying each message; `true` in `done` once the script is over, when
-/// a message gets a turn of its own.
-fn listen(done: Arc<Mutex<bool>>) -> std::thread::JoinHandle<()> {
+/// Reads the input to its end, saying each message and passing the word that one came.
+fn listen() -> Receiver<()> {
+    let (heard, messages) = mpsc::channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
             let Ok(line) = line else { break };
             let message = serde_json::from_str::<Value>(&line).unwrap_or_default();
             let text = message["text"].as_str().unwrap_or(&line);
-            let done = done.lock().unwrap_or_else(PoisonError::into_inner);
             activity(&format!("message: {text}"));
-            if *done {
-                turn_ended();
+            if heard.send(()).is_err() {
+                break;
             }
         }
-    })
+    });
+    messages
+}
+
+/// Ends the turn. What was heard while it ran starts no other.
+fn end_turn(messages: &Receiver<()>) {
+    while messages.try_recv().is_ok() {}
+    turn_ended();
 }
 
 pub fn run(context: &Context, resume: Option<&str>) -> Result<(), CliError> {
@@ -182,17 +189,21 @@ pub fn run(context: &Context, resume: Option<&str>) -> Result<(), CliError> {
     let session = resume.map_or_else(|| format!("fake-{}", variable("WZDR_RUN")), str::to_owned);
     say(&json!({"event": "started", "session": session}));
 
-    let done = Arc::new(Mutex::new(false));
-    let heard = listen(done.clone());
+    let messages = listen();
 
     let client = context.client()?;
     let description = client.get(&format!("/api/cards/{card}"))?["description"].clone();
-    let mut turned = false;
     for step in script(description.as_str().unwrap_or_default()) {
         let outcome = match &step {
             Ok(action) => {
                 activity(&format!("{action:?}"));
-                turned = *action == Action::Turn;
+                if *action == Action::Turn {
+                    end_turn(&messages);
+                    // The input closed: nobody will start another turn.
+                    if messages.recv().is_err() {
+                        return Ok(());
+                    }
+                }
                 perform(action, &client, card, review)
             }
             Err(line) => Err(format!("`{line}` is no action")),
@@ -206,14 +217,11 @@ pub fn run(context: &Context, resume: Option<&str>) -> Result<(), CliError> {
             Err(reason) => activity(&format!("refused: {reason}")),
         }
     }
-    {
-        let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
-        *done = true;
-        if !turned {
-            turn_ended();
-        }
+    end_turn(&messages);
+    // Each further message is answered by a turn of its own.
+    while messages.recv().is_ok() {
+        turn_ended();
     }
-    let _ = heard.join();
     Ok(())
 }
 

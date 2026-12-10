@@ -85,3 +85,15 @@ fn t12_a_message_and_a_reminder_each_reach_the_fake_agent() {
     let log = rig.run(&["run", "log", &run]).ok();
     assert!(log.contains("message: are you there?"), "{log}");
 }
+
+#[test]
+fn t12_the_script_goes_on_at_the_reminder() {
+    let Some(rig) = rig() else { return };
+    let id = card(&rig, "turn\ncommit a.txt after the reminder\nmove review");
+    let run = ended(&rig, id);
+    assert_eq!(run["cause"], "delivered", "{run}");
+    let log = rig.run(&["run", "log", &run["id"].to_string()]).ok();
+    // Told once, and the work done after it.
+    let reminder = log.find("message: ").unwrap_or_else(|| panic!("{log}"));
+    assert!(reminder < log.find("Commit").unwrap(), "{log}");
+}
