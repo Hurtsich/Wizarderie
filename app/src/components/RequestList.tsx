@@ -107,16 +107,22 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
                     {req.options.map((label, idx) => {
                       const checked = (selectedOptions[req.id] ?? []).includes(idx);
                       return (
-                        <label key={idx} className="flex cursor-pointer items-center gap-2">
+                        <label key={idx} className="flex cursor-pointer items-start gap-2">
                           <input
                             type={req.kind === 'decision' ? 'radio' : 'checkbox'}
                             name={`req-${req.id}`}
                             checked={checked}
+                            className="mt-1 shrink-0"
                             onChange={() =>
                               toggleOption(req.id, idx, req.kind === 'decision')
                             }
                           />
-                          <span style={{ color: 'var(--wz-text)' }}>{label}</span>
+                          <span
+                            className="min-w-0 flex-1"
+                            style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}
+                          >
+                            {label}
+                          </span>
                         </label>
                       );
                     })}
@@ -162,6 +168,7 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
                       style={{
                         color: chosen ? 'var(--wz-success)' : 'var(--wz-text-muted)',
                         fontWeight: chosen ? 600 : 400,
+                        overflowWrap: 'anywhere',
                       }}
                     >
                       {label}

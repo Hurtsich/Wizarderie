@@ -100,4 +100,34 @@ describe('SSE stream client', () => {
     expect(why1State?.isInvalidated).toBe(true);
     expect(invalidateSpy).toHaveBeenCalled();
   });
+
+  it('t04c_invalidate_for_event_refreshes_card_comments_on_review_and_return', async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(queryKeys.cardComments(1), []);
+    qc.setQueryData(queryKeys.cardRequests(1), []);
+
+    invalidateForEvent(qc, {
+      id: 100,
+      at: 3100,
+      actor: 'reviewer',
+      kind: 'card.reviewed',
+      card_id: 1,
+      data: {},
+    });
+
+    expect(qc.getQueryState(queryKeys.cardComments(1))?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(queryKeys.cardRequests(1))?.isInvalidated).toBe(true);
+
+    qc.setQueryData(queryKeys.cardComments(2), []);
+    invalidateForEvent(qc, {
+      id: 101,
+      at: 3200,
+      actor: 'dispatcher',
+      kind: 'card.returned',
+      card_id: 2,
+      data: {},
+    });
+
+    expect(qc.getQueryState(queryKeys.cardComments(2))?.isInvalidated).toBe(true);
+  });
 });

@@ -391,12 +391,7 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
     invalidateOpenCardsAndWhy();
     if (cardId !== null) {
-      if (kind === 'card.commented') {
-        void qc.invalidateQueries({ queryKey: queryKeys.cardComments(cardId) });
-      }
-      if (kind === 'card.unfrozen') {
-        void qc.invalidateQueries({ queryKey: queryKeys.cardRequests(cardId) });
-      }
+      void qc.invalidateQueries({ queryKey: queryKeys.card(cardId) });
     }
     return;
   }
