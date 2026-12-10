@@ -173,9 +173,9 @@ fn command_for(
         fs::write(path, content)
             .map_err(|e| Error::Internal(format!("cannot write {}: {e}", path.display())))?;
     }
-    let mut command = Command::new(&wrapped.program);
-    command.args(&wrapped.args).env_clear();
-    Ok(command)
+    wrapped
+        .command()
+        .map_err(|e| Error::Internal(format!("cannot prepare the sandbox’s command: {e}")))
 }
 
 fn open_log(path: &Path) -> Result<File, Error> {
