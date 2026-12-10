@@ -27,6 +27,12 @@ use wzdr_store::{Claimed, RunEnding};
 
 // ---- a board with work to merge ----------------------------------------------------------------
 
+/// A rig whose merges can run. `None`, with the reason printed, on a machine with no sandbox when
+/// the tests are allowed to skip: a merge has no role whose `sandbox = off` would let it through.
+fn bwrap_rig() -> Option<Rig> {
+    sandbox().then(Rig::new)
+}
+
 fn repo(rig: &Rig) -> Repo {
     Repo::open(&rig.repo, "main").unwrap()
 }
@@ -188,7 +194,7 @@ fn ending(cause: EndCause) -> RunEnding {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t1_a_validated_card_is_merged_and_cleaned() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     let run = merged_once(&rig, card).await;
 
@@ -218,7 +224,7 @@ async fn t2_nothing_ahead_is_nothing_to_merge() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t3_an_uncommitted_file_returns_the_card() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     fs::write(workspace(&rig, card).path.join("forgotten.txt"), "not committed\n").unwrap();
     let before = main_sha(&rig);
@@ -232,7 +238,7 @@ async fn t3_an_uncommitted_file_returns_the_card() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t4_a_branch_that_moved_after_validation_returns_the_card() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     commit(&rig, card, "later.txt", "after the validation\n");
     let before = main_sha(&rig);
@@ -245,7 +251,7 @@ async fn t4_a_branch_that_moved_after_validation_returns_the_card() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t5_a_conflict_names_the_file_and_leaves_the_worktree_clean() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = prepared(&rig);
     commit(&rig, card, "README.md", "the card's\n");
     validate(&rig, card);
@@ -268,7 +274,7 @@ async fn t5_a_conflict_names_the_file_and_leaves_the_worktree_clean() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t6_a_failed_check_returns_the_card_with_the_tail_of_its_output() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     verify(&rig, "seq 1 100; echo the-last-words >&2; false");
     let before = main_sha(&rig);
@@ -285,7 +291,7 @@ async fn t6_a_failed_check_returns_the_card_with_the_tail_of_its_output() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t7_a_check_past_its_ceiling_is_the_machine_s_failure() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     rig.setting("merge.verify_max_secs", "1");
     let card = validated(&rig, "feature.txt");
     verify(&rig, "sleep 5");
@@ -297,7 +303,7 @@ async fn t7_a_check_past_its_ceiling_is_the_machine_s_failure() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t8_the_check_sees_neither_the_user_s_home_nor_a_writable_repository() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     let secret = rig.root.join("secret");
     fs::write(&secret, "not for the branch\n").unwrap();
@@ -332,7 +338,7 @@ fn held_check(work: &Path) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn t9_a_main_branch_that_moves_is_checked_again_once() {
     for moves in [1, 2] {
-        let rig = Rig::new();
+        let Some(rig) = bwrap_rig() else { return };
         let card = validated(&rig, "feature.txt");
         let work = rig.work(card);
         verify(&rig, &held_check(&work));
@@ -360,7 +366,7 @@ async fn t9_a_main_branch_that_moves_is_checked_again_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t10_an_uncommitted_change_of_the_user_holds_the_merge() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = prepared(&rig);
     commit(&rig, card, "README.md", "the card's\n");
     validate(&rig, card);
@@ -389,7 +395,7 @@ fn waiting_for(rig: &Rig, card: CardId) -> CardId {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t11_a_merge_thaws_what_waited_for_it() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     let waiting = waiting_for(&rig, card);
     merged_once(&rig, card).await;
@@ -400,7 +406,7 @@ async fn t11_a_merge_thaws_what_waited_for_it() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t12_one_merge_at_a_time_per_project() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let first = validated(&rig, "first.txt");
     let second = validated(&rig, "second.txt");
     let release = rig.repo.join("release");
@@ -453,7 +459,7 @@ async fn t13_what_a_crash_left_after_the_fast_forward_is_finished() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t14_a_stop_during_the_check_is_replayed_at_the_next_start() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     let up = rig.work(card).join("up");
     verify(&rig, &format!("echo up > {}; sleep 600", up.display()));
@@ -488,7 +494,7 @@ fn marker_script(rig: &Rig) -> (PathBuf, PathBuf) {
 #[tokio::test(flavor = "multi_thread")]
 async fn t15_a_hostile_worktree_runs_nothing_on_the_host() {
     for form in ["a repository for its link", "commondir rewritten"] {
-        let rig = Rig::new();
+        let Some(rig) = bwrap_rig() else { return };
         let card = validated(&rig, "feature.txt");
         let ws = workspace(&rig, card);
         let (script, marker) = marker_script(&rig);
@@ -516,7 +522,7 @@ async fn t15_a_hostile_worktree_runs_nothing_on_the_host() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t16_a_check_that_rewrites_the_merge_s_link_runs_nothing_on_the_host() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     let (script, marker) = marker_script(&rig);
     verify(
@@ -532,7 +538,7 @@ async fn t16_a_check_that_rewrites_the_merge_s_link_runs_nothing_on_the_host() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t17_the_returned_card_resumes_its_author_with_the_cause() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     verify(&rig, "false");
     let card = rig.card();
     let kitchen = rig.work(card);
@@ -589,7 +595,7 @@ async fn t18_a_machine_with_no_sandbox_merges_nothing() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_card_with_nothing_ahead_thaws_what_waited_for_it() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = prepared(&rig);
     let waiting = waiting_for(&rig, card);
     validate(&rig, card);
@@ -605,7 +611,7 @@ async fn a_card_with_nothing_ahead_thaws_what_waited_for_it() {
 /// missing, it takes its admin folder.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_merge_worktree_left_behind_does_not_keep_the_author_s_place() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     let ws = workspace(&rig, card);
     let repo = repo(&rig);
@@ -628,7 +634,7 @@ async fn a_merge_worktree_left_behind_does_not_keep_the_author_s_place() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_status_that_fails_is_not_a_clean_worktree() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     fs::write(workspace(&rig, card).admin.join("index"), "not an index").unwrap();
     let before = main_sha(&rig);
@@ -641,7 +647,7 @@ async fn a_status_that_fails_is_not_a_clean_worktree() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_long_output_keeps_its_end_in_the_card_s_comment() {
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     verify(
         &rig,
@@ -657,7 +663,7 @@ async fn a_long_output_keeps_its_end_in_the_card_s_comment() {
 async fn a_card_reopened_during_the_check_is_not_merged() {
     // Reopened for good, or validated again at a later commit.
     for again in [false, true] {
-        let rig = Rig::new();
+        let Some(rig) = bwrap_rig() else { return };
         let card = validated(&rig, "feature.txt");
         let work = rig.work(card);
         verify(&rig, &held_check(&work));
@@ -751,10 +757,7 @@ fn archived(rig: &Rig, file: &str) -> CardId {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_archived_card_is_cleaned_only_when_its_worktree_is_clean() {
-    if !sandbox() {
-        return;
-    }
-    let rig = Rig::new();
+    let Some(rig) = bwrap_rig() else { return };
     let clean = archived(&rig, "clean.txt");
     let dirty = archived(&rig, "dirty.txt");
     let kept = workspace(&rig, dirty);
