@@ -282,3 +282,44 @@ fn the_replay_of_a_merge_s_last_step_changes_nothing() {
     assert_eq!(store.mark_merged(claimed.run.id, id, "abc", &[], 6).unwrap(), first);
     assert_eq!(store.last_event_id().unwrap(), before);
 }
+
+#[test]
+fn a_merged_card_that_was_reopened_is_merged_a_second_time() {
+    let store = board();
+    let id = card(&store, Status::Review);
+    store.move_card(&USER, id, Status::Done, None, Some("abc"), 3).unwrap();
+    let first = merge(&store, id).run.id;
+    store.mark_merged(first, id, "abc", &[], 5).unwrap();
+    store.end_run(first, &ending(EndCause::Merged), 5).unwrap();
+
+    let reopened = store.move_card(&USER, id, Status::Todo, None, None, 6).unwrap();
+    assert_eq!((reopened.merged_sha, reopened.merged_at), (None, None));
+
+    store.move_card(&USER, id, Status::Done, None, Some("def"), 7).unwrap();
+    let second = merge(&store, id).run.id;
+    let before = store.last_event_id().unwrap();
+    let merged = store.mark_merged(second, id, "def", &[], 8).unwrap();
+    assert_eq!((merged.merged_sha.as_deref(), merged.merged_at), (Some("def"), Some(8)));
+    assert_eq!(kinds_since(&store, before), ["card.merged"]);
+}
+
+#[test]
+fn a_card_reopened_while_it_was_merging_is_not_marked_merged() {
+    let store = board();
+    let id = card(&store, Status::Review);
+    store.move_card(&USER, id, Status::Done, None, Some("abc"), 3).unwrap();
+    let first = merge(&store, id).run.id;
+    store.move_card(&USER, id, Status::Todo, None, None, 5).unwrap();
+    // Validated again before the first merge is over: it merged the commit of before.
+    store.move_card(&USER, id, Status::Done, None, Some("def"), 5).unwrap();
+
+    let before = store.last_event_id().unwrap();
+    let card = store.mark_merged(first, id, "abc", &[], 6).unwrap();
+    assert_eq!((card.merged_sha, card.merged_at), (None, None));
+    assert_eq!(kinds_since(&store, before), ["card.merged"]);
+    store.mark_merged(first, id, "abc", &[], 7).unwrap();
+    assert_eq!(kinds_since(&store, before), ["card.merged"], "the replay changes nothing");
+
+    store.end_run(first, &ending(EndCause::Merged), 7).unwrap();
+    merge(&store, id);
+}

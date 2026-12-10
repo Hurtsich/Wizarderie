@@ -552,6 +552,9 @@ impl Store {
             if effect.reopens {
                 clear_validation(&mut card);
                 clear_review(&mut card);
+                // A reopened card is to be merged again. The journal keeps `card.merged`.
+                card.merged_sha = None;
+                card.merged_at = None;
             }
             if effect.validates {
                 card.validated_by = Some(actor.label());

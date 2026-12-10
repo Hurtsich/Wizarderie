@@ -69,7 +69,7 @@ Whatever the act:
 | into `todo` or `review` | the card gets a new entry: it asks for a run again |
 | into `review` | the verdict in force is cleared |
 | to `done` | the validation is recorded with the branch's tip, and the entry is new (the merge is a run). A frozen card is thawed (the user only). A run still active gives a warning |
-| out of `done` | the validation and the verdict are cleared; what was merged stays recorded |
+| out of `done` | the validation, the verdict and the merge (`merged_sha`, `merged_at`) are cleared: validated again, the card is merged again. The journal keeps `card.merged` |
 | to the card's own column | only its position changes |
 
 A « changes » verdict, a relaunch and the answer to the request a card is frozen on give a new entry too.
@@ -120,6 +120,9 @@ optionally what thaws it: a list of cards, a request, or both. Nothing is launch
 is told, not killed. It thaws by hand (user, lead, or the agent on its own card), or by itself once every
 card of the list is `done` and merged, and the request is answered or withdrawn. Freezing a card for
 something that already happened is refused (409). Freezing a frozen card replaces its reason and triggers.
+Reopening a merged card freezes nothing again: what its merge thawed stays thawed, and a freeze set after the
+reopening waits for the next merge. A card reopened while it was being merged is not marked merged by that
+run: `card.merged` is journaled, and what waits for the card waits for its next merge.
 
 ## Requests
 

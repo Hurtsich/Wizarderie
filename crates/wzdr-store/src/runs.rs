@@ -85,6 +85,22 @@ fn merging(conn: &Connection, run: RunId, card: CardId) -> Result<Card, Error> {
     cards::load(conn, card)
 }
 
+/// Whether the card's journal holds an event of `kind` written after `run` started.
+fn journaled_since_start(
+    conn: &Connection,
+    card: CardId,
+    run: RunId,
+    kind: &str,
+) -> Result<bool, Error> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM events WHERE card_id = ?1 AND kind = ?3 AND id >
+           (SELECT id FROM events WHERE card_id = ?1 AND run_id = ?2 AND kind = 'run.started'))",
+        params![card, run, kind],
+        |row| row.get(0),
+    )
+    .map_err(db)
+}
+
 /// What an agent run is made of; a merge has none of it.
 struct Agent {
     role: String,
@@ -284,8 +300,9 @@ impl Store {
         })
     }
 
-    /// `sha` is empty when there was nothing to merge. Told again with the same commit, it changes
-    /// nothing: the queue replays its last step after a stop.
+    /// `sha` is empty when there was nothing to merge. Told again by the same run, it changes nothing:
+    /// the queue replays its last step after a stop. A card reopened while the run was merging is
+    /// journaled and not marked: what it holds now is still to be merged.
     pub fn mark_merged(
         &self,
         run: RunId,
@@ -296,12 +313,14 @@ impl Store {
     ) -> Result<Card, Error> {
         self.mutate(|tx| {
             let mut card = merging(&tx.db, run, card)?;
-            if card.merged_at.is_some() && card.merged_sha.as_deref() == Some(sha) {
+            if journaled_since_start(&tx.db, card.id, run, "card.merged")? {
                 return Ok(card);
             }
-            card.merged_sha = Some(sha.to_owned());
-            card.merged_at = Some(now);
-            cards::save(&tx.db, &mut card, now)?;
+            if !journaled_since_start(&tx.db, card.id, run, "card.reopened")? {
+                card.merged_sha = Some(sha.to_owned());
+                card.merged_at = Some(now);
+                cards::save(&tx.db, &mut card, now)?;
+            }
             let data = json!({"sha": sha, "files": files});
             let (project, id) = (Some(card.project_id), Some(card.id));
             record(tx, &Actor::System, Some(run), "card.merged", project, id, data, now)?;

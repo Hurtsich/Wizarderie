@@ -46,7 +46,7 @@ empty prompt.
 | `proposal` | `open`, `accepted` or `dismissed`; NULL: not a proposal |
 | `entry_seq`, `entered_at` | one more each time the card asks for a run again |
 | `rework_rounds` | « changes » and returns since the last relaunch |
-| `merged_sha`, `merged_at` | the integration branch after the merge; empty when there was nothing to merge |
+| `merged_sha`, `merged_at` | the integration branch after the merge; empty when there was nothing to merge. NULL again once the card is reopened |
 | `created_by`, `created_at`, `updated_at`, `archived_at` | |
 
 A freeze with `until_cards` and/or `until_request` lifts inside the mutation that meets the last of them

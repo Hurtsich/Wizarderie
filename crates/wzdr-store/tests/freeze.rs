@@ -3,11 +3,11 @@
 
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, CardId, NewCard, NewFreeze, NewProject, NewRequest, RequestAnswer, RequestKind, RunKind,
-    Status,
+    Actor, CardId, EndCause, NewCard, NewFreeze, NewProject, NewRequest, RequestAnswer,
+    RequestKind, RunKind, Status, Usage,
 };
 use wzdr_core::snapshot::Launch;
-use wzdr_store::Store;
+use wzdr_store::{RunEnding, Store};
 
 const USER: Actor = Actor::Human;
 
@@ -62,6 +62,19 @@ fn merge(store: &Store, id: CardId) {
     };
     let claimed = store.claim_run(&launch, 4).unwrap();
     store.mark_merged(claimed.run.id, id, "abc", &["a.txt".into()], 5).unwrap();
+}
+
+/// The queue closes its run: the card can be claimed for another merge.
+fn close_merge(store: &Store, id: CardId) {
+    let run = store.runs(Some(id), true).unwrap()[0].id;
+    let ending = RunEnding {
+        cause: EndCause::Merged,
+        note: None,
+        reset_at: None,
+        head_sha: None,
+        usage: Usage::default(),
+    };
+    store.end_run(run, &ending, 5).unwrap();
 }
 
 fn ask(store: &Store, id: CardId) -> i64 {
@@ -193,4 +206,28 @@ fn the_user_validating_a_frozen_card_thaws_it() {
     validate(&store, waiting);
     assert!(!frozen(&store, waiting));
     assert_eq!(last_kinds(&store, 2), ["card.validated", "card.unfrozen"]);
+}
+
+#[test]
+fn a_freeze_on_a_reopened_card_waits_for_its_second_merge() {
+    let store = board();
+    let (early, late, first, other) = (card(&store), card(&store), card(&store), card(&store));
+    store.freeze_card(&USER, early, &waiting_for(vec![first], None), 2).unwrap();
+    validate(&store, first);
+    merge(&store, first);
+    close_merge(&store, first);
+    assert!(!frozen(&store, early));
+
+    store.move_card(&USER, first, Status::Todo, None, None, 5).unwrap();
+    assert!(!frozen(&store, early), "a card that already left is not frozen again");
+    store.freeze_card(&USER, late, &waiting_for(vec![first], None), 5).unwrap();
+
+    validate(&store, first);
+    // Another merge makes the store look at every frozen card again.
+    validate(&store, other);
+    merge(&store, other);
+    assert!(frozen(&store, late), "validated again, not merged again");
+
+    merge(&store, first);
+    assert!(!frozen(&store, late));
 }
