@@ -1,0 +1,237 @@
+//! What the server asks of the engine (`wzdr_core::ports::EnginePort`).
+
+use std::fs;
+use std::io::{ErrorKind, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use wzdr_core::dispatch::suspension;
+use wzdr_core::error::Error;
+use wzdr_core::model::{CardId, EndCause, RunId, RunKind};
+use wzdr_core::ports::{
+    DeliverRequest, Deliverable, EnginePort, EngineStatus, HarnessInfo, LeadLaunch,
+};
+use wzdr_core::snapshot::Snapshot;
+use wzdr_harness::{LeadContext, Steer};
+use wzdr_sandbox::backend_name;
+
+use crate::ctx::{Ctx, create_dir, lock};
+use crate::{EngineHandle, deliver, dispatcher, skills};
+
+/// How long `message_run` waits for the session to take a message.
+const WRITE_WAIT: Duration = Duration::from_secs(5);
+
+/// The live run `run`, or the refusal that says why it is not one.
+fn over(ctx: &Ctx, run: RunId) -> Result<(), Error> {
+    let found = ctx.store.run(run)?;
+    if found.ended_at.is_some() || !lock(&ctx.live).contains_key(&run) {
+        return Err(Error::Conflict(format!("run {run} is over: nothing reaches it any more")));
+    }
+    Ok(())
+}
+
+impl EnginePort for EngineHandle {
+    fn poke(&self) {
+        self.ctx.poke();
+    }
+
+    fn snapshot(&self) -> Result<Snapshot, Error> {
+        dispatcher::snapshot(&self.ctx)
+    }
+
+    fn status(&self) -> EngineStatus {
+        let ctx = &self.ctx;
+        let facts = ctx.store.dispatch_facts().ok();
+        let harnesses = ctx
+            .harnesses
+            .ids()
+            .into_iter()
+            .filter_map(|id| {
+                let probe = ctx.probe(id)?;
+                let facts = facts.as_ref()?;
+                let state = wzdr_core::snapshot::HarnessState {
+                    id: id.to_owned(),
+                    available: probe.available,
+                    detail: probe.detail.clone(),
+                    needs_network: ctx.harnesses.get(id)?.capabilities().needs_network,
+                    recent: facts
+                        .recent_by_harness
+                        .iter()
+                        .find(|(name, _)| name == id)
+                        .map(|(_, runs)| runs.clone())
+                        .unwrap_or_default(),
+                    resumed_at: facts
+                        .resumed_at
+                        .iter()
+                        .find(|(name, _)| name == id)
+                        .map(|(_, at)| *at),
+                };
+                Some(HarnessInfo {
+                    id: id.to_owned(),
+                    available: probe.available,
+                    version: probe.version,
+                    detail: probe.detail,
+                    needs_network: state.needs_network,
+                    suspension: suspension(&state, ctx.now()),
+                })
+            })
+            .collect();
+        EngineStatus {
+            harnesses,
+            sandbox_backend: backend_name(&ctx.backend).to_owned(),
+            sandbox: ctx.sandbox_state(),
+            running: u32::try_from(lock(&ctx.live).len()).unwrap_or(u32::MAX),
+        }
+    }
+
+    fn branch_tip(&self, card: CardId) -> Result<Option<String>, Error> {
+        let card = self.ctx.store.card(card)?;
+        let project = self.ctx.project(card.project_id)?;
+        self.ctx.repo(&project)?.tip(card.id).map_err(crate::ctx::git_error)
+    }
+
+    fn reviewed_sha(&self, run: RunId) -> Result<Option<String>, Error> {
+        Ok(lock(&self.ctx.live).get(&run).and_then(|live| live.reviewed.clone()))
+    }
+
+    fn stop_run(&self, run: RunId) -> Result<(), Error> {
+        over(&self.ctx, run)?;
+        if let Some(live) = lock(&self.ctx.live).get(&run) {
+            live.stop(EndCause::ByHuman);
+        }
+        Ok(())
+    }
+
+    fn message_run(&self, run: RunId, text: &str) -> Result<bool, Error> {
+        let ctx = &self.ctx;
+        over(ctx, run)?;
+        let (slot, harness, kind) = match lock(&ctx.live).get(&run) {
+            Some(live) => (live.stdin.clone(), live.harness.clone(), live.kind),
+            None => return Ok(false),
+        };
+        // A merge has no session.
+        let Some(adapter) =
+            harness.filter(|_| kind != RunKind::Merge).and_then(|id| ctx.harnesses.get(&id))
+        else {
+            return Ok(false);
+        };
+        match adapter.capabilities().steer {
+            Steer::None => Ok(false),
+            Steer::InboxFile => {
+                let line = serde_json::json!({ "text": text }).to_string();
+                let inbox = ctx.run_dir(run).join("inbox");
+                let written = fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .mode(0o600)
+                    .open(&inbox)
+                    .and_then(|mut file| writeln!(file, "{line}"));
+                Ok(written.is_ok())
+            }
+            Steer::Stdin => {
+                let bytes = adapter.encode_message(text);
+                // The lock is released before the wait: the run must stay able to end.
+                let written = lock(&slot).as_ref().map(|stdin| stdin.send_acked(bytes));
+                Ok(written.is_some_and(|w| w.recv_timeout(WRITE_WAIT).unwrap_or(false)))
+            }
+        }
+    }
+
+    fn run_log(&self, run: RunId, tail: usize) -> Result<Vec<String>, Error> {
+        self.ctx.store.run(run)?;
+        let path = self.ctx.run_dir(run).join("log.jsonl");
+        let content = match fs::read(&path) {
+            Ok(content) => content,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(Error::Internal(format!("cannot read {}: {e}", path.display()))),
+        };
+        let lines: Vec<String> =
+            String::from_utf8_lossy(&content).lines().map(str::to_owned).collect();
+        let skipped = lines.len().saturating_sub(tail);
+        Ok(lines.into_iter().skip(skipped).collect())
+    }
+
+    fn lead_launch(&self) -> Result<LeadLaunch, Error> {
+        let ctx = &self.ctx;
+        let settings = ctx.store.settings()?;
+        let projects = ctx.store.projects()?;
+        let mut open = projects.iter().filter(|p| p.archived_at.is_none());
+        let project = match &settings.lead_project {
+            Some(slug) => open.find(|p| p.slug == *slug),
+            None => open.min_by_key(|p| p.id),
+        };
+        let project = project.ok_or_else(|| {
+            Error::Conflict(
+                "there is no project for the lead: register one with `wzdr init`".into(),
+            )
+        })?;
+        let id = &ctx.config.lead.harness;
+        let adapter = ctx.harnesses.get(id).ok_or_else(|| {
+            Error::Conflict(format!("there is no harness `{id}`: set `lead.harness`"))
+        })?;
+        let token_path = ctx.home.join("lead.token");
+        let token = fs::read_to_string(&token_path)
+            .map_err(|e| Error::Internal(format!("cannot read {}: {e}", token_path.display())))?;
+        let state = ctx.store.lead_state()?;
+        let lead = LeadContext {
+            home: ctx.home.clone(),
+            cwd: project.repo.clone().into(),
+            prompt: skills::lead_prompt().to_owned(),
+            resume: state.session.filter(|_| state.harness.as_ref() == Some(id)),
+            env: vec![
+                ("WZDR_URL".to_owned(), ctx.server_url()),
+                ("WZDR_TOKEN".to_owned(), token.trim().to_owned()),
+            ],
+            hook_command: format!("{} lead hook stop", quoted(&ctx.host.self_exe)),
+        };
+        let spec =
+            adapter.lead(&lead, &ctx.host_for(id)).map_err(|e| Error::Conflict(e.to_string()))?;
+        for (path, content) in &spec.files {
+            if let Some(parent) = path.parent() {
+                create_dir(parent)?;
+            }
+            fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(path)
+                .and_then(|mut file| file.write_all(content.as_bytes()))
+                .map_err(|e| Error::Internal(format!("cannot write {}: {e}", path.display())))?;
+        }
+        Ok(LeadLaunch {
+            program: spec.program.display().to_string(),
+            args: spec.args,
+            env: spec.env,
+            cwd: project.repo.clone(),
+            resumed: spec.resumed,
+        })
+    }
+
+    fn deliver(&self, request: &DeliverRequest) -> Result<Deliverable, Error> {
+        deliver::deliver(&self.ctx, request)
+    }
+}
+
+/// A path as one word of a shell line: the hook is a command line.
+fn quoted(path: &std::path::Path) -> String {
+    let text = path.display().to_string();
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+".contains(c);
+    if text.chars().all(plain) { text } else { format!("'{}'", text.replace('\'', r"'\''")) }
+}
+
+impl EngineHandle {
+    /// How long a run whose card left is given before it is stopped: for the tests, which cannot
+    /// wait `RECALL_GRACE_MS`.
+    #[doc(hidden)]
+    pub fn set_recall_grace_ms(&self, ms: u64) {
+        self.ctx.recall_grace_ms.store(ms, Ordering::Relaxed);
+    }
+
+    /// The claiming half of a tick, on launches of the caller's: for the test of a refused claim.
+    #[doc(hidden)]
+    pub fn claim_all(&self, launches: &[wzdr_core::snapshot::Launch]) {
+        dispatcher::launch_all(&self.ctx, &self.runtime, launches);
+    }
+}

@@ -1,0 +1,249 @@
+//! What every part of the engine works with: the store, the harnesses, the folders of the tool's
+//! home, and the runs that are live.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use tokio::sync::{Notify, watch};
+use wzdr_core::config::Config;
+use wzdr_core::error::Error;
+use wzdr_core::model::{Card, EndCause, Project, ProjectId, RunId, RunKind, Timestamp};
+use wzdr_core::snapshot::SandboxState;
+use wzdr_git::{GitError, Repo};
+use wzdr_harness::{HarnessSet, HostEnv, Probe};
+use wzdr_sandbox::{Backend, self_test};
+use wzdr_store::Store;
+
+use crate::RECALL_GRACE_MS;
+use crate::supervisor::Stdin;
+
+/// How long a probe of a harness, or a failed self-test of the sandbox, is believed.
+const PROBE_FOR: Duration = Duration::from_secs(60);
+/// The longest slug of a card's `work/` folder.
+const SLUG_MAX: usize = 40;
+
+pub struct Ctx {
+    pub store: Arc<Store>,
+    pub harnesses: HarnessSet,
+    pub home: PathBuf,
+    pub config: Config,
+    pub backend: Backend,
+    pub host: HostEnv,
+    pub(crate) live: Mutex<BTreeMap<RunId, Live>>,
+    /// Ask for a tick now.
+    pub(crate) poked: Notify,
+    /// A live run is gone.
+    pub(crate) ended: Notify,
+    pub(crate) recall_grace_ms: AtomicU64,
+    probes: Mutex<BTreeMap<String, (Instant, Probe)>>,
+    sandbox: Mutex<Option<(Instant, SandboxState)>>,
+    /// The projects whose repository was opened once.
+    pub(crate) ready: Mutex<BTreeSet<ProjectId>>,
+}
+
+/// A run this process supervises.
+pub(crate) struct Live {
+    pub kind: RunKind,
+    /// `None` for a merge.
+    pub harness: Option<String>,
+    /// The session's input, while it is open.
+    pub stdin: Arc<Mutex<Option<Stdin>>>,
+    /// Something happened to the card.
+    pub wake: Arc<Notify>,
+    pub stop: watch::Sender<bool>,
+    /// Why it was told to stop; the first reason stands.
+    pub stop_cause: Arc<OnceLock<EndCause>>,
+    pub card: i64,
+    /// The commit a review run reads.
+    pub reviewed: Option<String>,
+}
+
+impl Live {
+    pub(crate) fn new(card: i64, kind: RunKind, harness: Option<String>) -> Live {
+        Live {
+            kind,
+            harness,
+            stdin: Arc::default(),
+            wake: Arc::default(),
+            stop: watch::Sender::new(false),
+            stop_cause: Arc::default(),
+            card,
+            reviewed: None,
+        }
+    }
+
+    pub(crate) fn stop(&self, cause: EndCause) {
+        // The first reason stands: a run stopped by hand is not renamed by a shutdown.
+        let _ = self.stop_cause.set(cause);
+        self.stop.send_replace(true);
+    }
+}
+
+impl Ctx {
+    pub fn new(
+        store: Arc<Store>,
+        harnesses: HarnessSet,
+        home: PathBuf,
+        config: Config,
+        backend: Backend,
+        host: HostEnv,
+    ) -> Ctx {
+        Ctx {
+            store,
+            harnesses,
+            home,
+            config,
+            backend,
+            host,
+            live: Mutex::default(),
+            poked: Notify::new(),
+            ended: Notify::new(),
+            recall_grace_ms: AtomicU64::new(RECALL_GRACE_MS),
+            probes: Mutex::default(),
+            sandbox: Mutex::default(),
+            ready: Mutex::default(),
+        }
+    }
+
+    pub fn now(&self) -> Timestamp {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        Timestamp::try_from(since.as_millis()).unwrap_or(Timestamp::MAX)
+    }
+
+    pub fn run_dir(&self, run: RunId) -> PathBuf {
+        self.home.join("runs").join(run.to_string())
+    }
+
+    pub fn objects_root(&self) -> PathBuf {
+        self.home.join("objects")
+    }
+
+    /// `<home>/projects/<slug>`.
+    pub fn project_dir(&self, slug: &str) -> PathBuf {
+        self.home.join("projects").join(slug)
+    }
+
+    /// The card's kitchen, `work/<id>-<slug>`: made once, and never renamed with the card.
+    pub fn work_dir(&self, project: &Project, card: &Card) -> Result<PathBuf, Error> {
+        let root = self.project_dir(&project.slug).join("work");
+        create_dir(&root)?;
+        let prefix = format!("{}-", card.id);
+        let entries = std::fs::read_dir(&root)
+            .map_err(|e| Error::Internal(format!("cannot read {}: {e}", root.display())))?;
+        let found = entries.flatten().find(|entry| {
+            entry.file_name().to_string_lossy().starts_with(&prefix) && entry.path().is_dir()
+        });
+        if let Some(entry) = found {
+            return Ok(entry.path());
+        }
+        let dir = root.join(format!("{prefix}{}", slug(&card.title)));
+        create_dir(&dir)?;
+        Ok(dir)
+    }
+
+    pub fn repo(&self, project: &Project) -> Result<Repo, Error> {
+        Repo::open(std::path::Path::new(&project.repo), &project.main_branch).map_err(git_error)
+    }
+
+    pub fn poke(&self) {
+        self.poked.notify_one();
+    }
+
+    pub(crate) fn project(&self, id: ProjectId) -> Result<Project, Error> {
+        self.store
+            .projects()?
+            .into_iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| Error::NotFound(format!("there is no project {id}")))
+    }
+
+    /// The host as the adapter `harness` is to see it: with what the configuration says of it.
+    pub(crate) fn host_for(&self, harness: &str) -> HostEnv {
+        let mut host = self.host.clone();
+        if let Some(configured) = self.config.harness.get(harness) {
+            host.program_override.clone_from(&configured.program);
+            host.auth_mode.clone_from(&configured.auth);
+        }
+        host
+    }
+
+    /// Where the agents reach the board: the port of the running server, else the configured one.
+    pub(crate) fn server_url(&self) -> String {
+        let running = std::fs::read(self.home.join("server.json"))
+            .ok()
+            .and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok())
+            .and_then(|server| server.get("port")?.as_u64());
+        let port = running.unwrap_or_else(|| u64::from(self.config.server.port));
+        format!("http://127.0.0.1:{port}")
+    }
+
+    pub(crate) fn probe(&self, harness: &str) -> Option<Probe> {
+        let adapter = self.harnesses.get(harness)?;
+        let mut probes = lock(&self.probes);
+        if let Some((at, probe)) = probes.get(harness)
+            && at.elapsed() < PROBE_FOR
+        {
+            return Some(probe.clone());
+        }
+        let probe = adapter.probe(&self.host_for(harness));
+        probes.insert(harness.to_owned(), (Instant::now(), probe.clone()));
+        Some(probe)
+    }
+
+    /// Whether the sandbox runs here. A success holds; a failure is tried again after a while.
+    pub(crate) fn sandbox_state(&self) -> SandboxState {
+        let mut held = lock(&self.sandbox);
+        if let Some((at, state)) = held.as_ref()
+            && (state.ok || at.elapsed() < PROBE_FOR)
+        {
+            return state.clone();
+        }
+        let state = match self_test(&self.backend) {
+            Ok(()) => SandboxState { ok: true, detail: String::new() },
+            Err(error) => SandboxState { ok: false, detail: error.to_string() },
+        };
+        *held = Some((Instant::now(), state.clone()));
+        state
+    }
+
+    /// The signal a live run's commands watch; a run that is not live is never told to stop. For the
+    /// merge queue's `run_sandboxed`.
+    #[allow(dead_code)]
+    pub(crate) fn stop_signal(&self, run: RunId) -> watch::Receiver<bool> {
+        match lock(&self.live).get(&run) {
+            Some(live) => live.stop.subscribe(),
+            None => watch::channel(false).1,
+        }
+    }
+}
+
+/// A poisoned lock guards no broken state here: every value is replaced whole.
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) fn create_dir(path: &std::path::Path) -> Result<(), Error> {
+    std::fs::create_dir_all(path)
+        .map_err(|e| Error::Internal(format!("cannot create {}: {e}", path.display())))
+}
+
+pub(crate) fn git_error(error: GitError) -> Error {
+    Error::Internal(error.to_string())
+}
+
+/// The title as a folder's name: lower-case letters, digits and `-`.
+fn slug(title: &str) -> String {
+    let words: Vec<String> = title
+        .to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let mut slug = words.join("-");
+    slug.truncate(SLUG_MAX);
+    let slug = slug.trim_end_matches('-');
+    if slug.is_empty() { "card".to_owned() } else { slug.to_owned() }
+}
