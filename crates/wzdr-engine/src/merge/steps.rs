@@ -10,7 +10,7 @@ use std::path::Path;
 
 use tokio::runtime::Handle;
 use wzdr_core::error::Error;
-use wzdr_core::model::{Card, CauseClass, EndCause, Project, RunId, Status, Usage};
+use wzdr_core::model::{Card, CauseClass, EndCause, Project, RunId, Usage};
 use wzdr_git::{FfOutcome, GitMounts, RebaseOutcome, Repo};
 use wzdr_sandbox::Backend;
 use wzdr_store::{Claimed, RunEnding};
@@ -198,7 +198,8 @@ fn still_wanted(ctx: &Ctx, run: RunId, claimed: &Card) -> Result<(), Failure> {
         return Err(Failure::new(stop_cause(ctx, run)));
     }
     let card = ctx.store.card(claimed.id).map_err(internal)?;
-    if card.status != Status::Done || card.validated_sha != claimed.validated_sha {
+    // Reopening clears the validated commit.
+    if card.validated_sha != claimed.validated_sha {
         return Err(Failure::new(EndCause::Recalled));
     }
     Ok(())
