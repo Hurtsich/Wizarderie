@@ -1,4 +1,4 @@
-//! `wzdr deliver` against the running server (tests 9 and 10 of C16).
+//! `wzdr deliver` against the running server (tests 9 and 10 of C16, the whole stack).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod support;
@@ -6,6 +6,9 @@ mod support;
 use std::os::unix::fs::PermissionsExt;
 
 use support::{Rig, sandbox, wait};
+use wzdr_core::model::RunKind;
+use wzdr_core::snapshot::Launch;
+use wzdr_store::Store;
 
 fn card(rig: &Rig, args: &[&str]) -> i64 {
     let all = [&["--json", "card", "create"][..], args].concat();
@@ -43,15 +46,47 @@ fn a_file_is_delivered_from_where_the_command_stands_and_validated() {
     });
 }
 
+/// The token of a run claimed by hand: no sandbox is needed to be refused.
+#[test]
+fn t9_an_agent_s_token_is_refused_for_another_card() {
+    let rig = Rig::with_project();
+    let mine = card(&rig, &["mine", "--assignee", "worker"]);
+    let other = card(&rig, &["another's"]);
+    let store = Store::open(&rig.home.join("wzdr.db"), &rig.home.join("backups"), 1).unwrap();
+    let launch = Launch {
+        card: mine,
+        kind: RunKind::Work,
+        role: Some("worker".into()),
+        instance: Some(1),
+        harness: Some("claude-code".into()),
+        entry_seq: store.card(mine).unwrap().entry_seq,
+        resumed_from: None,
+        session: None,
+        sandboxed: true,
+        trial: false,
+    };
+    let token = store.claim_run(&launch, 1).unwrap().token;
+    let file = rig.repo.join(format!(".worktrees/card-{other}/a.txt"));
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "text").unwrap();
+
+    let id = other.to_string();
+    let args = ["deliver", &id, file.to_str().unwrap(), "--element", "docs/stolen"];
+    let refused = rig.run_as(&token, &args);
+
+    assert_eq!((refused.code, refused.out.as_str()), (1, ""), "{}", refused.err);
+    assert!(refused.err.contains("on its own card only"), "{}", refused.err);
+    assert!(!rig.home.join("projects/repo/deliverables/docs").exists(), "nothing written");
+}
+
 /// The run is the server's own, sandboxed by it; what the agent does in it is the hook of its commit.
 #[test]
-fn t9_t10_from_its_sandbox_an_agent_delivers_for_its_card_and_writes_nothing_itself() {
+fn t10_from_its_sandbox_an_agent_delivers_and_writes_nothing_itself() {
     if !sandbox() {
         return;
     }
     let rig = Rig::with_project();
     rig.run(&["role", "set", "worker", "--harness", "fake"]).ok();
-    let other = card(&rig, &["another's"]);
     let deliverables = rig.home.join("projects/repo/deliverables");
     let hook = rig.repo.join(".git/hooks/pre-commit");
     let script = format!(
@@ -62,7 +97,6 @@ fn t9_t10_from_its_sandbox_an_agent_delivers_for_its_card_and_writes_nothing_its
   work=$(echo "$WZDR_CONTEXT"/../../../projects/*/work/"$WZDR_CARD"-*)
   echo made > "$work/made.txt"
   wzdr deliver "$WZDR_CARD" "$work/made.txt" --element docs/made; echo "work $?"
-  wzdr deliver {other} hello.txt --element docs/stolen 2>&1; echo "other $?"
 }} > hook.log
 "#,
         folder = deliverables.display()
@@ -81,12 +115,9 @@ fn t9_t10_from_its_sandbox_an_agent_delivers_for_its_card_and_writes_nothing_its
     let delivered = format!("delivered hello.txt to deliverables/docs/hello/ for card #{id}");
     assert_eq!(lines.first(), Some(&"refused"), "{log}");
     assert_eq!(lines.get(1..3), Some(&[delivered.as_str(), "own 0"][..]), "{log}");
-    assert_eq!(lines.last(), Some(&"other 1"), "{log}");
-    assert!(log.contains("work 0"), "{log}");
-    assert!(log.contains("on its own card only"), "{log}");
+    assert_eq!(lines.last(), Some(&"work 0"), "{log}");
 
     assert!(!deliverables.join("direct.txt").exists());
-    assert!(!deliverables.join("docs/stolen").exists(), "nothing written");
     let held = std::fs::read_to_string(deliverables.join("docs/hello/hello.txt")).unwrap();
     assert_eq!(held, "hello\n");
     let listed = rig.get("/api/deliverables?project=repo&all=1");

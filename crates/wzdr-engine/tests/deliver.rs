@@ -330,7 +330,14 @@ fn t9_an_agent_delivers_for_its_own_card_alone() {
     let delivered = deliver::deliver(&bench.ctx, &request).unwrap();
     assert_eq!((delivered.delivered_by.as_str(), delivered.run_id), ("worker-1", Some(own.id)));
     for actor in [Actor::Human, Actor::Lead] {
-        deliver::deliver(&bench.ctx, &by(actor, None)).unwrap();
+        deliver::deliver(&bench.ctx, &by(actor.clone(), None)).unwrap();
+        // Any card, not only the one an agent works on.
+        let file = bench.rig.work(other).join("theirs.md");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "text").unwrap();
+        let request =
+            DeliverRequest { card: other, source: file.display().to_string(), ..by(actor, None) };
+        assert_eq!(deliver::deliver(&bench.ctx, &request).unwrap().card_id, other);
     }
 }
 
