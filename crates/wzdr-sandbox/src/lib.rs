@@ -29,11 +29,19 @@
 //!   empty one. Keep `scratch` out of what the sandbox can write.
 //! - **Bubblewrap sets `PWD`** to the working directory, after the environment was cleared: the
 //!   program sees the specification's variables and that one.
+//! - **Spawn [`Wrapped::command`], not the program and its arguments by hand.** A command line is
+//!   read by every user of the host (`ps`, `/proc/<pid>/cmdline`), an environment by its owner
+//!   alone — and the environment holds the run's token, the harness's. So no value of it is in
+//!   [`Wrapped::args`]: bubblewrap reads its `--setenv` from a descriptor that `command` opens,
+//!   `sandbox-exec` gets the variables as its own environment. Spawned by hand, bubblewrap stops
+//!   on a descriptor that is no number. What the *program* is given as arguments shows on its
+//!   command line like any other: never a secret there.
 
 mod bwrap;
 mod seatbelt;
 
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
 
 /// The guest path of the temporary folder.
 const GUEST_TMP: &str = "/tmp";
@@ -88,13 +96,51 @@ pub enum Backend {
     Unavailable { detail: String },
 }
 
-/// A program wrapped in its sandbox: what to spawn.
+/// Stands in [`Wrapped::args`] for the number of the descriptor the sandbox program reads
+/// [`Wrapped::hidden`] from: the number exists once [`Wrapped::command`] has opened it.
+pub const HIDDEN_FD: &str = "<fd>";
+
+/// A program wrapped in its sandbox: what to spawn — through [`Wrapped::command`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wrapped {
     pub program: PathBuf,
+    /// The command line, which every user of the host can read: no value of the environment is
+    /// in it. Bubblewrap's holds [`HIDDEN_FD`] where a descriptor's number goes.
     pub args: Vec<String>,
+    /// More arguments, which the sandbox program reads from a descriptor instead of its command
+    /// line: bubblewrap's `--setenv`, one for each variable. Empty for seatbelt.
+    pub hidden: Vec<String>,
+    /// The environment of the sandbox program's own process, whole: the specification's variables
+    /// for `sandbox-exec`, whose program inherits them; nothing for bubblewrap.
+    pub env: Vec<(String, String)>,
     /// Files to write before spawning: the seatbelt profile, the empty file of bubblewrap's masks.
     pub files: Vec<(PathBuf, String)>,
+}
+
+impl Wrapped {
+    /// The command to spawn, once [`Wrapped::files`] are written: the program, its arguments with
+    /// the descriptor's number in place, [`Wrapped::env`] for only environment.
+    ///
+    /// The descriptor is a file in memory that holds [`Wrapped::hidden`]. It belongs to the
+    /// command: it is closed when the command is dropped, and the spawned program alone inherits
+    /// it — bubblewrap closes it once read, before it starts the wrapped program.
+    pub fn command(&self) -> std::io::Result<Command> {
+        let mut command = Command::new(&self.program);
+        command.env_clear().envs(self.env.iter().map(|(name, value)| (name, value)));
+        if self.hidden.is_empty() {
+            command.args(&self.args);
+            return Ok(command);
+        }
+        let Some(slot) = self.args.iter().position(|arg| arg == HIDDEN_FD) else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "arguments to hand through a descriptor, and no place for its number",
+            ));
+        };
+        let number = bwrap::hand_over(&mut command, &self.hidden)?;
+        command.args(&self.args[..slot]).arg(number.to_string()).args(&self.args[slot + 1..]);
+        Ok(command)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

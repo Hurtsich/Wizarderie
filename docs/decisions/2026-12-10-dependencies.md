@@ -21,7 +21,7 @@ card's decision, and `Cargo.lock` and `app/package-lock.json` are committed.
 | `tracing`, `tracing-subscriber` | 0.1, 0.3 | the server's own log |
 | `clap` (`derive`, `env`) | 4.6 | the command line |
 | `ureq` (`json`) | 3.6 | the command line's HTTP client, blocking |
-| `libc` | 0.2 | process groups (`killpg`) |
+| `libc` | 0.2 | process groups (`killpg`); the descriptor a sandbox reads its environment from (`memfd_create`, `fcntl`) |
 | `dirs` | 7.0 | the data folder of each platform |
 | `time` (`formatting`) | 0.3 | dates printed for a human |
 | `portable-pty` | 0.9 | the lead's terminal |

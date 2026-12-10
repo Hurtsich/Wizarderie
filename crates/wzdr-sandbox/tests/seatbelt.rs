@@ -124,7 +124,8 @@ fn t2_golden_seatbelt_profile() {
     assert!(rule(&spec.tmp) && rule(&spec.home));
     assert!(!rule(&spec.masks[0]), "a masked file is denied, never allowed");
 
-    // The command: the profile's file, the working directory, nothing inherited, the program.
+    // The command: the profile's file, the working directory, the program — and no variable: a
+    // command line is read by the whole host.
     let wrapped = work_wrapped(&spec, &root).unwrap();
     assert_eq!(wrapped.program, Path::new("/usr/bin/sandbox-exec"));
     let got: Vec<String> =
@@ -136,18 +137,27 @@ fn t2_golden_seatbelt_profile() {
         "-c",
         r#"cd "$0" && exec "$@""#,
         "<root>/repo/.worktrees/card-7",
-        "/usr/bin/env",
-        "-i",
-        "PATH=/usr/bin:/bin",
-        "HOME=/home/agent",
-        "LANG=C.UTF-8",
-        "WZDR_CARD=7",
-        "TMPDIR=<root>/state/runs/3/tmp",
         "/opt/harness/agent",
         "--session",
         "one two",
     ];
     assert_eq!(got, want);
+
+    // The variables are the environment `sandbox-exec` is started with, and all of it: the
+    // specification's, then the temporary folder's name.
+    let mut env = spec.env.clone();
+    env.push(("TMPDIR".to_owned(), root.join("state/runs/3/tmp").to_str().unwrap().to_owned()));
+    assert_eq!(wrapped.env, env);
+    assert_eq!(wrapped.hidden, [""; 0]);
+    let command = wrapped.command().unwrap();
+    let text = |part: &std::ffi::OsStr| part.to_str().unwrap().to_owned();
+    assert_eq!(command.get_args().map(text).collect::<Vec<_>>(), wrapped.args);
+    let given: Vec<(String, Option<String>)> =
+        command.get_envs().map(|(name, value)| (text(name), value.map(text))).collect();
+    let mut all: Vec<(String, Option<String>)> =
+        env.into_iter().map(|(name, value)| (name, Some(value))).collect();
+    all.sort();
+    assert_eq!(given, all);
     assert_eq!(backend_name(&seatbelt()), "seatbelt");
 }
 

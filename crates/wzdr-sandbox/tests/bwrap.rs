@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use wzdr_sandbox::{
-    Access, Backend, Mount, SandboxError, SandboxSpec, Wrapped, backend_name, detect, self_test,
-    wrap,
+    Access, Backend, HIDDEN_FD, Mount, SandboxError, SandboxSpec, Wrapped, backend_name, detect,
+    self_test, wrap,
 };
 
 /// What stands for the temporary root in the golden file.
@@ -91,7 +91,7 @@ fn work_spec(root: &Path) -> SandboxSpec {
 }
 // fixed-spec:end
 
-fn work_args(spec: &SandboxSpec, root: &Path) -> Result<Vec<String>, SandboxError> {
+fn work_wrapped(spec: &SandboxSpec, root: &Path) -> Result<Wrapped, SandboxError> {
     let program_args = ["--session".to_owned(), "one two".to_owned()];
     let wrapped = wrap(
         &bwrap(),
@@ -104,7 +104,12 @@ fn work_args(spec: &SandboxSpec, root: &Path) -> Result<Vec<String>, SandboxErro
     // the one file bubblewrap needs: the empty file of the masks, when there is a mask
     let empty = (root.join("scratch/empty"), String::new());
     assert_eq!(wrapped.files, if spec.masks.is_empty() { vec![] } else { vec![empty] });
-    Ok(wrapped.args)
+    Ok(wrapped)
+}
+
+/// The command line: what every user of the host reads.
+fn work_args(spec: &SandboxSpec, root: &Path) -> Result<Vec<String>, SandboxError> {
+    work_wrapped(spec, root).map(|wrapped| wrapped.args)
 }
 
 fn spec_refusal(spec: &SandboxSpec, root: &Path) -> String {
@@ -126,6 +131,43 @@ fn t1_golden_bubblewrap_arguments() {
     let golden = include_str!("golden/bwrap-work.txt");
     let want: Vec<&str> = golden.lines().collect();
     assert_eq!(got, want, "one argument a line, got:\n{}", got.join("\n"));
+}
+
+#[test]
+fn the_environment_is_read_from_a_descriptor_not_from_the_command_line() {
+    const SECRET: &str = "0123456789abcdef-not-on-a-command-line";
+    let (_dir, root) = temp_root();
+    let mut spec = work_spec(&root);
+    spec.env.push(("WZDR_TOKEN".to_owned(), SECRET.to_owned()));
+    let wrapped = work_wrapped(&spec, &root).unwrap();
+
+    // every variable is an argument bubblewrap reads from the descriptor, in the order given…
+    let want: Vec<String> = spec
+        .env
+        .iter()
+        .flat_map(|(name, value)| ["--setenv".to_owned(), name.clone(), value.clone()])
+        .collect();
+    assert_eq!(wrapped.hidden, want);
+    assert_eq!(wrapped.hidden[wrapped.hidden.len() - 3..], ["--setenv", "WZDR_TOKEN", SECRET]);
+    // …named once, after the environment was cleared: set before, a variable would be cleared too
+    let args = &wrapped.args;
+    let at = |wanted: &str| args.iter().position(|arg| arg == wanted);
+    let slot = at(HIDDEN_FD).expect("a place for the descriptor's number");
+    assert_eq!(args[slot - 1], "--args");
+    assert_eq!(at("--clearenv"), Some(slot - 2), "{args:?}");
+    assert_eq!(args.iter().filter(|arg| *arg == "--args" || *arg == HIDDEN_FD).count(), 2);
+    // …and none is on the command line, where bubblewrap's own environment holds nothing
+    let shown: Vec<&String> =
+        args.iter().filter(|arg| arg.contains(SECRET) || *arg == "--setenv").collect();
+    assert!(shown.is_empty(), "{shown:?}");
+    assert_eq!(wrapped.env, []);
+
+    // no variable: no descriptor to read, the environment is cleared all the same
+    spec.env.clear();
+    let wrapped = work_wrapped(&spec, &root).unwrap();
+    assert_eq!(wrapped.hidden, [""; 0]);
+    assert!(!wrapped.args.iter().any(|arg| arg == "--args" || arg == HIDDEN_FD));
+    assert!(wrapped.args.contains(&"--clearenv".to_owned()));
 }
 
 #[test]
@@ -487,14 +529,15 @@ mod live {
     }
 
     fn run(backend: &Backend, spec: &SandboxSpec, program: &str, args: &[&str]) -> String {
-        let wrapped = ready(backend, spec, program, args);
-        let output = Command::new(&wrapped.program)
-            .args(&wrapped.args)
-            .stdin(Stdio::null())
-            .output()
-            .unwrap();
+        let mut command = ready(backend, spec, program, args).command().unwrap();
+        printed(&mut command)
+    }
+
+    /// What a command that succeeds prints.
+    fn printed(command: &mut Command) -> String {
+        let output = command.stdin(Stdio::null()).output().unwrap();
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{program} in the sandbox: {} {stderr}", output.status);
+        assert!(output.status.success(), "in the sandbox: {} {stderr}", output.status);
         String::from_utf8(output.stdout).unwrap()
     }
 
@@ -598,23 +641,108 @@ mod live {
             assert_eq!(section("resolver"), ["readable"]);
         }
 
-        // The environment: the specification's variables, and the PWD bubblewrap sets itself.
-        let mut printed: Vec<String> =
-            run(&backend, &spec, "env", &[]).lines().map(String::from).collect();
+        // The environment: the specification's variables, and the PWD bubblewrap sets itself —
+        // none of the test's own, an empty value and a value of several lines as they are. A
+        // command spawned a second time gives them again: the descriptor is read from its start.
+        let mut spec = spec;
+        spec.env.push(("EMPTY".to_owned(), String::new()));
+        spec.env.push(("LINES".to_owned(), "one\ntwo".to_owned()));
         let mut expected: Vec<String> =
             spec.env.iter().map(|(name, value)| format!("{name}={value}")).collect();
         expected.push(format!("PWD={}", open.display()));
-        printed.sort();
         expected.sort();
-        assert_eq!(printed, expected);
+        let mut command = ready(&backend, &spec, "env", &["-0"]).command().unwrap();
+        for spawn in ["first", "second"] {
+            let out = printed(&mut command);
+            let mut variables: Vec<&str> = out.split_terminator('\0').collect();
+            variables.sort();
+            assert_eq!(variables, expected, "the {spawn} spawn");
+        }
+    }
+
+    /// The command line of `pid` and of every process below it, as the host shows them to any
+    /// of its users: `/proc/<pid>/cmdline` is readable by all, `/proc/<pid>/environ` by its owner.
+    fn command_lines(pid: u32) -> Vec<String> {
+        let mut children: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for name in names(Path::new("/proc")) {
+            let Ok(process) = name.parse::<u32>() else { continue };
+            // gone since it was listed: not one of ours any more
+            let Ok(stat) = std::fs::read_to_string(format!("/proc/{process}/stat")) else {
+                continue;
+            };
+            // `<pid> (<name>) <state> <parent> …`, and a name may hold spaces and brackets
+            let after_name = stat.rsplit_once(')').map_or("", |(_, rest)| rest);
+            if let Some(Ok(parent)) = after_name.split_whitespace().nth(1).map(str::parse) {
+                children.entry(parent).or_default().push(process);
+            }
+        }
+        let mut lines = Vec::new();
+        let mut todo = vec![pid];
+        while let Some(process) = todo.pop() {
+            if let Ok(bytes) = std::fs::read(format!("/proc/{process}/cmdline")) {
+                lines.push(String::from_utf8_lossy(&bytes).replace('\0', " "));
+            }
+            todo.extend(children.get(&process).into_iter().flatten());
+        }
+        lines
+    }
+
+    #[test]
+    fn no_value_of_the_environment_shows_on_a_command_line() {
+        const SECRET: &str = "0123456789abcdef-not-on-a-command-line";
+        let Some(backend) = sandbox() else { return };
+        let (_dir, root) = temp_root();
+        let mut spec = live_spec(&root);
+        spec.env.push(("WZDR_TOKEN".to_owned(), SECRET.to_owned()));
+        let script = r#"echo "token=$WZDR_TOKEN"; sleep 30"#;
+        let wrapped = ready(&backend, &spec, "sh", &["-c", script]);
+
+        let mut command = wrapped.command().unwrap();
+        let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).spawn().unwrap();
+        let stdout = child.stdout.take().unwrap();
+        let (line_tx, line_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            BufReader::new(stdout).read_line(&mut line).unwrap();
+            line_tx.send(line).unwrap();
+        });
+        let printed = line_rx.recv_timeout(Duration::from_secs(20));
+        // the shell has printed and waits on its `sleep`: the whole tree is there to be read
+        let lines = command_lines(child.id());
+        child.kill().unwrap();
+        child.wait().unwrap();
+
+        // The premise: the program has the value, and the host's view of its tree was read —
+        // bubblewrap, the bubblewrap that stays as the sandbox's first process, the program.
+        assert_eq!(printed.expect("the sandbox started").trim(), format!("token={SECRET}"));
+        assert!(lines.len() >= 3, "{lines:#?}");
+        assert!(lines[0].contains("--clearenv") && lines.iter().any(|l| l.contains("sleep 30")));
+        // the descriptor is named by its number, which is none of the three standard ones
+        let named = lines[0].split(' ').skip_while(|arg| *arg != "--args").nth(1);
+        assert!(named.is_some_and(|fd| fd.parse::<u32>().is_ok_and(|fd| fd > 2)), "{}", lines[0]);
+
+        let shown: Vec<&String> = lines.iter().filter(|line| line.contains(SECRET)).collect();
+        assert!(shown.is_empty(), "any user of the host reads the value in: {shown:#?}");
+
+        // Spawned by hand — the program and its arguments, as before — nothing starts: no
+        // sandbox with an environment that would be empty, or the launcher's own.
+        let by_hand =
+            Command::new(&wrapped.program).args(&wrapped.args).stdin(Stdio::null()).output();
+        let by_hand = by_hand.unwrap();
+        assert!(!by_hand.status.success() && by_hand.stdout.is_empty(), "{by_hand:?}");
+        assert!(String::from_utf8_lossy(&by_hand.stderr).contains(HIDDEN_FD), "{by_hand:?}");
     }
 
     #[test]
     fn t7_killing_the_parent_kills_the_tree() {
         let Some(backend) = sandbox() else { return };
         let (_dir, root) = temp_root();
-        let spec = live_spec(&root);
+        // No variable: a descriptor made for the test's own child would not pass through the
+        // shell that stands between them. The shells find `sleep` on their default path.
+        let mut spec = live_spec(&root);
+        spec.env.clear();
         let wrapped = ready(&backend, &spec, "sh", &["-c", "sleep 30 & echo started; wait"]);
+        assert_eq!(wrapped.hidden, [""; 0]);
 
         // The sandbox's parent is a shell that starts it and waits — killing the test itself
         // would prove nothing. Every process of the tree holds the pipe: its end is their death.

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::{
-    Access, Backend, Checked, GUEST_TMP, Mount, SandboxError, SandboxSpec, Wrapped, find_in_path,
-    last_line, text,
+    Access, Backend, Checked, GUEST_TMP, HIDDEN_FD, Mount, SandboxError, SandboxSpec, Wrapped,
+    find_in_path, last_line, text,
 };
 
 const PROGRAM: &str = "bwrap";
@@ -47,7 +47,8 @@ pub(crate) fn detect() -> Backend {
 }
 
 pub(crate) fn self_test(program: &Path) -> Result<(), SandboxError> {
-    let mut args = head(false, &[("PATH".to_owned(), "/usr/bin:/bin".to_owned())], "/home/agent");
+    // A variable that is no secret, on a command line nothing else reads: no descriptor here.
+    let mut args = head(false, &["--setenv", "PATH", "/usr/bin:/bin"], "/home/agent");
     args.extend(strings(["--tmpfs", GUEST_TMP]));
     read_only(&mut args, &system_mounts().iter().collect::<Vec<_>>())
         .map_err(|error| SandboxError::Unavailable(error.to_string()))?;
@@ -76,7 +77,12 @@ pub(crate) fn wrap(
     program_args: &[String],
     scratch: &Path,
 ) -> Result<Wrapped, SandboxError> {
-    let mut args = head(spec.network, &spec.env, text(&spec.home)?);
+    // The environment's values stay off the command line, which the whole host reads: bubblewrap
+    // takes the `--setenv` from a descriptor, at the place it would have read them.
+    let hidden: Vec<String> =
+        spec.env.iter().flat_map(|(name, value)| strings(["--setenv", name, value])).collect();
+    let from_descriptor: &[&str] = if hidden.is_empty() { &[] } else { &["--args", HIDDEN_FD] };
+    let mut args = head(spec.network, from_descriptor, text(&spec.home)?);
     args.extend(strings(["--bind", text(&spec.tmp)?, GUEST_TMP]));
     read_only(&mut args, &checked.read_only)?;
     for mount in &checked.read_write {
@@ -91,21 +97,68 @@ pub(crate) fn wrap(
     args.extend(strings(["--chdir", text(&spec.chdir)?, "--", program]));
     args.extend(program_args.iter().cloned());
     let files = if spec.masks.is_empty() { Vec::new() } else { vec![(empty, String::new())] };
-    Ok(Wrapped { program: bwrap.to_path_buf(), args, files })
+    Ok(Wrapped { program: bwrap.to_path_buf(), args, hidden, env: Vec::new(), files })
 }
 
-/// Namespaces, the death with the parent, the environment, then `/proc`, `/dev` and the empty home.
-fn head(network: bool, env: &[(String, String)], home: &str) -> Vec<String> {
+/// Namespaces, the death with the parent, the environment — cleared, then set by `environment`,
+/// which bubblewrap applies in that order —, then `/proc`, `/dev` and the empty home.
+fn head(network: bool, environment: &[&str], home: &str) -> Vec<String> {
     let mut args = strings(["--unshare-all"]);
     if network {
         args.push("--share-net".to_owned());
     }
     args.extend(strings(["--die-with-parent", "--new-session", "--clearenv"]));
-    for (name, value) in env {
-        args.extend(strings(["--setenv", name, value]));
-    }
+    args.extend(environment.iter().map(|arg| (*arg).to_owned()));
     args.extend(strings(["--proc", "/proc", "--dev", "/dev", "--tmpfs", home]));
     args
+}
+
+/// Gives the program `command` spawns a descriptor that reads `arguments`, one after the other,
+/// each ended by a NUL — what bubblewrap's `--args <fd>` takes — and returns its number.
+///
+/// The arguments are written to a file that exists in memory only. The descriptor is closed in
+/// every other program this process starts; it is left open in this one alone, by a step that
+/// runs in the child between `fork` and `exec`.
+#[cfg(target_os = "linux")]
+pub(crate) fn hand_over(command: &mut Command, arguments: &[String]) -> std::io::Result<i32> {
+    use std::io::Write as _;
+    use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
+    use std::os::unix::process::CommandExt as _;
+
+    // SAFETY: the name is a NUL-terminated literal, read during the call only.
+    let made = unsafe { libc::memfd_create(c"wzdr-sandbox".as_ptr(), libc::MFD_CLOEXEC) };
+    if made < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: a descriptor the call above just opened, which nothing else owns.
+    let mut file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(made) });
+    let mut bytes = Vec::new();
+    for argument in arguments {
+        bytes.extend_from_slice(argument.as_bytes());
+        bytes.push(0);
+    }
+    file.write_all(&bytes)?;
+
+    let number = file.as_raw_fd();
+    // SAFETY: runs in the child between `fork` and `exec`, and makes two async-signal-safe calls
+    // (`lseek`, `fcntl`) on a descriptor the closure owns; nothing is allocated — an error is the
+    // number the system gave.
+    unsafe {
+        command.pre_exec(move || {
+            // Read from the start, whatever was read before: a command may be spawned twice.
+            let rewound = libc::lseek(file.as_raw_fd(), 0, libc::SEEK_SET);
+            if rewound < 0 || libc::fcntl(file.as_raw_fd(), libc::F_SETFD, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    Ok(number)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn hand_over(_command: &mut Command, _arguments: &[String]) -> std::io::Result<i32> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "bubblewrap runs on Linux only"))
 }
 
 /// A read-only mount is a bind — or a link, when its host path already shows at that very path

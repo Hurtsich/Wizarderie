@@ -8,8 +8,9 @@
 //!   takes the right to look at every folder above it, so the profile lets any path's metadata
 //!   (that it exists, its size, its dates) be read;
 //! - the temporary folder is named by `TMPDIR`, and the home must be a folder the caller made;
-//! - `sandbox-exec` neither clears the environment nor changes directory: the wrapped command does
-//!   both itself (`/bin/sh` for the directory, `/usr/bin/env -i` for the variables);
+//! - `sandbox-exec` neither clears the environment nor changes directory: a shell changes
+//!   directory, and the variables are the environment `sandbox-exec` itself is started with
+//!   ([`crate::Wrapped::env`]) — on its command line, the whole host would read their values;
 //! - seatbelt compares real paths: the caller gives them resolved (`/private/etc`, not `/etc`).
 
 use std::path::{Path, PathBuf};
@@ -89,19 +90,22 @@ pub(crate) fn wrap(
     let file = scratch.join(PROFILE);
 
     // sandbox-exec starts the program where it is and with the environment it has: a shell moves
-    // to the working directory, `env -i` leaves nothing but the specification's variables.
+    // to the working directory, and the environment it has is the specification's — given to its
+    // process, never written on its command line.
     let mut args = vec!["-f".to_owned(), text(&file)?.to_owned()];
     args.extend(["/bin/sh", "-c", r#"cd "$0" && exec "$@""#].map(str::to_owned));
     args.push(text(&spec.chdir)?.to_owned());
-    args.extend(["/usr/bin/env", "-i"].map(str::to_owned));
-    args.extend(spec.env.iter().map(|(name, value)| format!("{name}={value}")));
-    args.push(format!("TMPDIR={}", text(&spec.tmp)?));
     args.push(program.to_owned());
     args.extend(program_args.iter().cloned());
+
+    let mut env = spec.env.clone();
+    env.push(("TMPDIR".to_owned(), text(&spec.tmp)?.to_owned()));
 
     Ok(crate::Wrapped {
         program: sandbox_exec.to_path_buf(),
         args,
+        hidden: Vec::new(),
+        env,
         files: vec![(file, profile(spec, checked)?)],
     })
 }

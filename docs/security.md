@@ -30,7 +30,10 @@ Everything else of the machine is absent. A folder above a mounted path exists, 
 that leads to that path: an agent can learn the name of the user's home folder, not what is in it.
 
 The environment is cleared and rebuilt: `PATH`, `HOME`, `LANG`, `TERM`, the tool's own `WZDR_*` variables,
-git's, the harness's, and `[sandbox.env]`. Nothing of the server's environment is inherited.
+git's, the harness's, and `[sandbox.env]`. Nothing of the server's environment is inherited. No value of it
+is written on a command line: on the host, a command line is read by every user (`ps`,
+`/proc/<pid>/cmdline`), an environment by its owner alone — and this one holds the run's token, and the
+harness's when the harness takes it from a variable (« Linux » and « macOS » below say how it gets in).
 
 Toolchains usually live in the home folder, which the sandbox hides: the configuration names what to let
 in. A credentials file of a toolchain is never one of them.
@@ -57,6 +60,11 @@ Said plainly, so that nobody finds out by accident:
   (`git branch card/<id> <sha>`); its commits are still in that card's object store.
 - **An agent with the network can send out what it can read**: the repository, its worktree, the harness's
   credential. The sandbox bounds what a mistake can touch; it does not make a hostile program harmless.
+- **A run's processes show on the host**, to the host's other users too: their names and their command
+  lines — the sandbox's own with every path it mounts, the harness's with its arguments, the commands an
+  agent types. So a secret is never an argument: the tool passes none, and one that an adapter or the
+  configuration has to hand over goes in a variable. The environment of those processes is read by the
+  user who runs the tool, and by root — like the tool's own files.
 
 ## Linux
 
@@ -68,7 +76,7 @@ and the reason says what is missing; there is no silent fallback.
 
 The command, built by `wzdr-sandbox` from a specification:
 
-    bwrap --unshare-all [--share-net] --die-with-parent --new-session --clearenv --setenv … \
+    bwrap --unshare-all [--share-net] --die-with-parent --new-session --clearenv --args <fd> \
       --proc /proc --dev /dev --tmpfs /home/agent --bind <run tmp> /tmp \
       <read-only mounts, the system first> <read-write mounts> <masked files> \
       --chdir <worktree> -- <program> <arguments>
@@ -78,7 +86,7 @@ The command, built by `wzdr-sandbox` from a specification:
 | `--unshare-all` | namespaces of its own: mounts, processes, users, IPC, host name, and the network unless `--share-net` follows |
 | `--die-with-parent`, the process namespace | the whole tree of a run dies with what started it — nothing an agent launched outlives its run. « What started it » is a thread: a sandbox whose spawning thread ends is killed, the process still alive (measured) |
 | `--new-session` | no terminal to push keystrokes into |
-| `--clearenv`, `--setenv` | the environment is the specification's, plus `PWD`, which bubblewrap sets to the working directory |
+| `--clearenv`, `--args <fd>` | the environment is the specification's, plus `PWD`, which bubblewrap sets to the working directory. Its variables are not on the command line: bubblewrap reads one `--setenv` for each from the descriptor `<fd>` (below) |
 | `--tmpfs /home/agent` | the empty home |
 | `--ro-bind`, `--bind` | a read-only mount, a read-write one |
 | `--symlink` | a path already visible, shown at a second place (below) |
@@ -97,6 +105,16 @@ Three rules of the builder are worth knowing when a mount is added:
   files unmasked there.
 - **Paths are checked first.** A relative path, a path with `..`, a host path that does not exist: refused
   before anything starts.
+
+**The environment goes in through a descriptor.** Written as `--setenv <name> <value>` on the command
+line, each value — the run's token among them — was readable by any user of the host for as long as the run
+lasted (measured: `/proc/<pid>/cmdline` has mode 444, `/proc/<pid>/environ` 400). So the variables are
+written to a file that exists in memory only, and bubblewrap is given its descriptor by number: `--args
+<fd>`, placed after `--clearenv`. That descriptor is open in the one bubblewrap it was made for — closed in
+every other program the server starts — and bubblewrap closes it once read, before it starts the program
+(measured with 0.11.0). `wzdr-sandbox` builds the command itself (`Wrapped::command`); the bare argument
+list holds `<fd>` in place of the number, and bubblewrap refuses to start on it (« Invalid fd »): a
+launcher that skipped that step starts nothing, rather than a sandbox without its environment.
 
 The system's part is read from the host: `/usr` and `/etc`; `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`,
 `/libx32` as links or as folders, whichever the host has; and, when `/etc/resolv.conf` is a link that
@@ -122,9 +140,11 @@ macOS has no mount namespace, and four things follow:
 - **What must be absent is denied, not hidden**, and only its content. Any path's metadata — that it
   exists, its size, its dates — can be read: reaching a file takes the right to look at each folder above it.
 - **The temporary folder is named by `TMPDIR`**, and the home is a real folder made for the run.
-- **`sandbox-exec` neither clears the environment nor changes directory.** The wrapped command does both
-  itself: a shell moves to the working directory, then `env -i` starts the program with the specification's
-  variables and nothing else.
+- **`sandbox-exec` neither clears the environment nor changes directory.** A shell moves to the working
+  directory; the environment is the one `sandbox-exec` is started with — the specification's variables and
+  nothing else, set on its process, never written on its command line (as on Linux, and for the same
+  reason). Unverified, like the rest: macOS may drop the `DYLD_*` variables on the way, since
+  `sandbox-exec` and the shell are protected programs of the system.
 
 ## Tokens and origins
 
@@ -135,8 +155,9 @@ The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP r
   hex and stored only as its SHA-256 digest in `tokens`:
   - **user** (`<home>/token`, mode `0600`) resolves to `Actor::Human`;
   - **lead** (`<home>/lead.token`, mode `0600`) resolves to `Actor::Lead`;
-  - **run** (`WZDR_TOKEN` in the agent's environment) is issued when a run is claimed, resolves to
-    `Actor::Agent` for that run and card, and is revoked when the run ends.
+  - **run** (`WZDR_TOKEN` in the agent's environment — never on a command line, « What an agent sees ») is
+    issued when a run is claimed, resolves to `Actor::Agent` for that run and card, and is revoked when the
+    run ends.
   Because the sandbox hides the user's home folder, an agent cannot read `<home>/token` or `<home>/lead.token`.
   The lead runs on the host as the user's own interactive session, so separation between lead and user is a
   journaled rule rather than a filesystem boundary.
