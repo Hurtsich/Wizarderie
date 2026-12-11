@@ -2,9 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router';
 import { ApiError } from './api/client';
-import { queryKeys, useWhoami } from './api/hooks';
+import { queryKeys, useSetLanguage, useSettings, useWhoami } from './api/hooks';
 import type { Actor } from './api/types';
-import { t } from './i18n';
+import { followServer, LOCALES, setLocale, t, useLocale, type Locale } from './i18n';
 import { Board } from './pages/Board';
 import { Lead } from './pages/Lead';
 import { getShell } from './shell';
@@ -50,6 +50,23 @@ function AppShell() {
   }, []);
 
   const whoami = useWhoami(tokenReady && hasToken);
+
+  // Every text below is read from the catalogue at render: this is what redraws them all on a switch.
+  const locale = useLocale();
+  const settings = useSettings(Boolean(whoami.data));
+  const saveLanguage = useSetLanguage();
+  const isUser = whoami.data?.type === 'human';
+  const serverLanguage = settings.data ? (settings.data.ui_language ?? null) : undefined;
+
+  useEffect(() => {
+    if (serverLanguage !== undefined) followServer(serverLanguage, isUser);
+  }, [serverLanguage, isUser]);
+
+  const chooseLanguage = (next: Locale) => {
+    setLocale(next);
+    // Only the user may change a setting; for anyone else the choice stays in the browser.
+    if (isUser) saveLanguage.mutate(next);
+  };
 
   const isUnauthorized =
     whoami.error instanceof ApiError && whoami.error.status === 401;
@@ -178,7 +195,26 @@ function AppShell() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div role="group" aria-label={t('language.label')} className="flex items-center gap-1">
+            {LOCALES.map((option) => (
+              <button
+                key={option}
+                type="button"
+                lang={option}
+                aria-pressed={option === locale}
+                onClick={() => chooseLanguage(option)}
+                className="cursor-pointer px-2 py-0.5 font-medium"
+                style={{
+                  backgroundColor: option === locale ? 'var(--wz-accent-soft)' : 'transparent',
+                  color: option === locale ? 'var(--wz-accent)' : 'var(--wz-text-muted)',
+                  borderRadius: 'var(--wz-radius-sm)',
+                }}
+              >
+                {t(`language.${option}`)}
+              </button>
+            ))}
+          </div>
           <span
             className="px-2 py-0.5 font-medium"
             style={{

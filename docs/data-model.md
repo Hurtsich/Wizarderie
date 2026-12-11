@@ -81,7 +81,8 @@ Two unique indexes are the locks of the system: one active run for a card, one f
 
 `key`, `value`, `updated_by`, `updated_at`. Seeded: `delegation` = `on`, `review.cross_harness` = `prefer`,
 `dispatcher.max_runs` = `3`, `dispatcher.paused` = `off`, `run.max_secs` = `10800`,
-`merge.verify_max_secs` = `3600`, `runs.keep_days` = `30`; `lead.project` has no row until it is set.
+`merge.verify_max_secs` = `3600`, `runs.keep_days` = `30`; `lead.project` and `ui.language` have no row until
+they are set. `ui.language` is the language of the page, `en` or `fr`; empty or unset, the system's.
 
 A row `harness.resumed.<id>` is not a setting: it holds the instant a harness's suspension was lifted by hand.
 

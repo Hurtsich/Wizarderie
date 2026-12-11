@@ -56,5 +56,9 @@ export default defineConfig({
   testDir: 'e2e',
   reporter: 'list',
   forbidOnly: Boolean(process.env.CI),
-  use: executablePath ? { launchOptions: { executablePath } } : undefined,
+  // The page follows the browser's language: pinned, so that a French machine plays the same run.
+  use: {
+    locale: 'en-US',
+    ...(executablePath ? { launchOptions: { executablePath } } : {}),
+  },
 });

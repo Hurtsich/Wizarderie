@@ -1,13 +1,113 @@
+import { useSyncExternalStore } from 'react';
 import en from './en.json';
+import fr from './fr.json';
 
-const catalogue: Record<string, string> = en;
+export type Locale = 'en' | 'fr';
+
+export const LOCALES: readonly Locale[] = ['en', 'fr'];
+
+/** The browser's copy of the choice: the screen that asks for the token has no server to read. */
+const STORAGE_KEY = 'wzdr.locale';
+
+const catalogues: Record<Locale, Record<string, string>> = { en, fr };
+
+function isLocale(value: unknown): value is Locale {
+  return value === 'en' || value === 'fr';
+}
+
+function systemLocale(): Locale {
+  return navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+}
+
+function storedLocale(): Locale | null {
+  try {
+    const value = window.localStorage.getItem(STORAGE_KEY);
+    return isLocale(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function store(value: Locale | null): void {
+  try {
+    if (value) window.localStorage.setItem(STORAGE_KEY, value);
+    else window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // No storage: the choice lasts as long as the page.
+  }
+}
+
+let current: Locale = storedLocale() ?? systemLocale();
+const listeners = new Set<() => void>();
+document.documentElement.lang = current;
+
+function show(locale: Locale): void {
+  document.documentElement.lang = locale;
+  if (locale === current) return;
+  current = locale;
+  listeners.forEach((listener) => listener());
+}
+
+export function getLocale(): Locale {
+  return current;
+}
+
+/** The user picked a language. */
+export function setLocale(locale: Locale): void {
+  store(locale);
+  show(locale);
+}
+
+/**
+ * Applies the setting `ui.language` of the server (`null`: not set). It is the user's own: for them it wins,
+ * and unset means the system's language again. Anyone else keeps what they picked in this browser.
+ */
+export function followServer(value: string | null, isUser: boolean): void {
+  const server = isLocale(value) ? value : null;
+  if (isUser) {
+    store(server);
+    show(server ?? systemLocale());
+  } else {
+    show(storedLocale() ?? server ?? systemLocale());
+  }
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Re-renders the caller when the language changes. */
+export function useLocale(): Locale {
+  return useSyncExternalStore(subscribe, getLocale);
+}
 
 /** The text of `key`, its `{name}` places filled from `vars`; an unknown key is returned as it is. */
 export function t(key: string, vars?: Record<string, string | number>): string {
+  const catalogue = catalogues[current];
   if (!Object.hasOwn(catalogue, key)) return key;
   const text = catalogue[key];
   if (!vars) return text;
   return text.replace(/\{(\w+)\}/g, (place: string, name: string) =>
     Object.hasOwn(vars, name) ? String(vars[name]) : place,
   );
+}
+
+/** An actor as the board names it: the three reserved names are words, a role's instance is itself. */
+export function actorName(label: string): string {
+  switch (label) {
+    case 'user':
+      return t('auth.actorHuman');
+    case 'lead':
+      return t('auth.actorLead');
+    case 'system':
+      return t('auth.actorSystem');
+    default:
+      return label;
+  }
+}
+
+/** The locale dates are written in: the system's own variant when it speaks the chosen language. */
+export function dateLocale(): string {
+  return navigator.language.toLowerCase().startsWith(current) ? navigator.language : current;
 }

@@ -79,7 +79,11 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
 
     // Reading `settings()` alone would not see a missing row: it falls back on the default.
     let rows: u32 = conn.query_row("SELECT count(*) FROM settings", [], |r| r.get(0)).unwrap();
-    assert_eq!(rows as usize, Settings::KEYS.len() - 1, "every key but `lead.project`");
+    assert_eq!(
+        rows as usize,
+        Settings::KEYS.len() - 2,
+        "every key but `lead.project` and `ui.language`"
+    );
     assert_eq!(store.settings().unwrap(), Settings::default());
 
     let lead = store.lead_state().unwrap();

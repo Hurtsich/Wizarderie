@@ -8,7 +8,7 @@ use super::{Context, encoded, plain};
 use crate::client::CliError;
 
 /// The field of the API's answer that holds each key, in the order of [`Settings::KEYS`].
-const FIELDS: [&str; 8] = [
+const FIELDS: [&str; 9] = [
     "delegation",
     "cross_harness",
     "max_runs",
@@ -17,6 +17,7 @@ const FIELDS: [&str; 8] = [
     "verify_max_secs",
     "keep_days",
     "lead_project",
+    "ui_language",
 ];
 
 #[derive(Subcommand)]

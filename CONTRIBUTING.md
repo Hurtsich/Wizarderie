@@ -48,7 +48,9 @@ which suites they call for. The build folder is whatever `CARGO_TARGET_DIR` says
 - **The three ends of a run** — succeeded, failed, stopped — move the run alone, never the card. Commits and
   comments stay, the worktree is left as it is, the run's token is revoked, its sandbox and `tmp/` are gone.
 - **Language.** Code, comments, documentation, commits: English. Every string shown to a user goes through the
-  catalogue (`t()` in the front, `wzdr_core::text` for the reasons).
+  catalogue (`t()` in the front, `wzdr_core::text` for the reasons). The front has two, `en.json` and
+  `fr.json`: a new key goes in both, and a test compares them
+  ([decision](docs/decisions/2026-12-11-interface-languages.md)).
 - **Nothing of an installation.** The repository is public: no path of a machine, user name, token, host name
   or private project's name, anywhere. Tests use temporary folders.
 - **Nothing leaves the machine by itself.** No push, pull request or outside call without a gesture of the user.

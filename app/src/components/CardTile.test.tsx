@@ -104,7 +104,7 @@ describe('CardTile and WhyLine', () => {
     expect(container.querySelector('[data-badge="review-state"]')?.textContent).toBe('Approved');
     expect(container.querySelector('[data-badge="proposal"]')?.textContent).toBe('Proposal');
     expect(container.querySelector('[data-badge="merged"]')?.textContent).toBe('Merged');
-    expect(container.querySelector('[data-badge="returned"]')?.textContent).toContain('verify_failed');
+    expect(container.querySelector('[data-badge="returned"]')?.textContent).toContain("the project's check failed");
 
     const why: WhyResponse = {
       why: { code: 'frozen', by: 'lead', reason: 'Waiting on #5', until_cards: [5], until_request: null },

@@ -7,6 +7,7 @@ It aims to be sober and complete: it works for as many cases as possible, with f
 It is meant to be easy to extend, and to upgrade without breaking what you have.
 One binary, `wzdr`, is both the server (API, live stream, dispatcher, merge queue) and the command line.
 A desktop application (Tauri 2) shows the board and hosts the lead's terminal.
+The board speaks English and French.
 Linux and macOS. Everything runs locally: the server listens on `127.0.0.1` only.
 The first harness is Claude Code; others come through the same adapter.
 

@@ -24,7 +24,7 @@ import {
   useWithdrawRequest,
 } from '../api/hooks';
 import type { Actor, Priority, RequestKind, Role, Settings, Status } from '../api/types';
-import { t } from '../i18n';
+import { actorName, t } from '../i18n';
 import { formatShortTime } from './CardTile';
 import { RequestList } from './RequestList';
 import { RunList } from './RunList';
@@ -405,7 +405,7 @@ export function CardPanel({
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold">
                 {t('card.frozenSince', {
-                  by: card.frozen.by,
+                  by: actorName(card.frozen.by),
                   since: formatShortTime(card.frozen.since),
                 })}
               </span>
@@ -568,11 +568,11 @@ export function CardPanel({
             <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
               <div>
                 <dt style={{ color: 'var(--wz-text-muted)' }}>{t('panel.assigneeField')}</dt>
-                <dd className="font-medium">{card.assignee ?? t('card.unassigned')}</dd>
+                <dd className="font-medium">{card.assignee ? actorName(card.assignee) : t('card.unassigned')}</dd>
               </div>
               <div>
                 <dt style={{ color: 'var(--wz-text-muted)' }}>{t('panel.reviewerField')}</dt>
-                <dd className="font-medium">{card.reviewer ?? t('card.unassigned')}</dd>
+                <dd className="font-medium">{card.reviewer ? actorName(card.reviewer) : t('card.unassigned')}</dd>
               </div>
               <div>
                 <dt style={{ color: 'var(--wz-text-muted)' }}>{t('panel.status')}</dt>
@@ -1145,7 +1145,7 @@ export function CardPanel({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold" style={{ color: 'var(--wz-text)' }}>
-                      {comment.author}
+                      {actorName(comment.author)}
                     </span>
                     <span style={{ color: 'var(--wz-text-muted)' }}>
                       {formatShortTime(comment.created_at)}

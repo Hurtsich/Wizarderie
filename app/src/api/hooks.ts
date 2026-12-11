@@ -79,6 +79,17 @@ export function useSettings(enabled = true) {
   });
 }
 
+/** Keeps the user's language with the board's settings. */
+export function useSetLanguage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (value: string) => api<Settings>('PUT', '/api/settings/ui.language', { value }),
+    onSuccess: (settings) => {
+      qc.setQueryData(queryKeys.settings, settings);
+    },
+  });
+}
+
 export function useDispatcher(enabled = true) {
   return useQuery({
     queryKey: queryKeys.dispatcher,

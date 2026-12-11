@@ -482,6 +482,8 @@ pub struct Settings {
     pub verify_max_secs: u64,
     pub keep_days: u32,
     pub lead_project: Option<String>,
+    /// The language the user picked for the page, `en` or `fr`; none: the system's.
+    pub ui_language: Option<String>,
 }
 
 /// The values of a board nobody has configured.
@@ -496,6 +498,7 @@ impl Default for Settings {
             verify_max_secs: 3_600,
             keep_days: 30,
             lead_project: None,
+            ui_language: None,
         }
     }
 }
@@ -510,6 +513,7 @@ impl Settings {
         "merge.verify_max_secs",
         "runs.keep_days",
         "lead.project",
+        "ui.language",
     ];
 
     /// The settings from the rows of the table; a key without a row keeps its default.
@@ -544,6 +548,14 @@ impl Settings {
             // Empty: the first project.
             "lead.project" => {
                 self.lead_project = (!value.is_empty()).then(|| value.to_owned());
+            }
+            // Empty: the system's language.
+            "ui.language" => {
+                self.ui_language = match value {
+                    "" => None,
+                    "en" | "fr" => Some(value.to_owned()),
+                    _ => return Err(bad_value(key, value, "`en`, `fr` or nothing")),
+                }
             }
             _ => {
                 return Err(Error::Invalid(format!(

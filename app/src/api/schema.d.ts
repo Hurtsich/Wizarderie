@@ -1169,6 +1169,8 @@ export interface components {
             paused: boolean;
             /** Format: int64 */
             run_max_secs: number;
+            /** @description The language the user picked for the page, `en` or `fr`; none: the system's. */
+            ui_language?: string | null;
             /** Format: int64 */
             verify_max_secs: number;
         };

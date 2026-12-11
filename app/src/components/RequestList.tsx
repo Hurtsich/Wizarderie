@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Actor, AnswerRequestBody, Request } from '../api/types';
-import { t } from '../i18n';
+import { actorName, t } from '../i18n';
 import { formatShortTime } from './CardTile';
 
 interface RequestListProps {
@@ -87,7 +87,7 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
               </div>
               <span style={{ color: 'var(--wz-text-muted)' }}>
                 {t('request.askedBy', {
-                  who: req.asked_by,
+                  who: actorName(req.asked_by),
                   time: formatShortTime(req.asked_at),
                 })}
               </span>
@@ -182,7 +182,7 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
               <div className="flex flex-col gap-0.5" style={{ color: 'var(--wz-success)' }}>
                 <span>
                   {t('request.answeredBy', {
-                    who: req.answered_by ?? '',
+                    who: actorName(req.answered_by ?? ''),
                     time: formatShortTime(req.answered_at),
                   })}
                 </span>

@@ -4700,6 +4700,13 @@
             "format": "int64",
             "minimum": 0
           },
+          "ui_language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language the user picked for the page, `en` or `fr`; none: the system's."
+          },
           "verify_max_secs": {
             "type": "integer",
             "format": "int64",

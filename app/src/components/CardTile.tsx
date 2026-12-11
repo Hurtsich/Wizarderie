@@ -1,6 +1,6 @@
 import type { DragEvent } from 'react';
 import type { Card, Priority, Run } from '../api/types';
-import { t } from '../i18n';
+import { actorName, dateLocale, t } from '../i18n';
 
 interface CardTileProps {
   card: Card;
@@ -13,7 +13,7 @@ interface CardTileProps {
 export function formatShortTime(timestampMs: number): string {
   const date = new Date(timestampMs);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 function priorityColors(priority: Priority): { bg: string; fg: string } {
@@ -32,7 +32,7 @@ function priorityColors(priority: Priority): { bg: string; fg: string } {
 function runActorLabel(run: Run): string {
   if (run.role && run.instance != null) return `${run.role}-${run.instance}`;
   if (run.role) return run.role;
-  return run.kind;
+  return t(`run.kind.${run.kind}`);
 }
 
 export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }: CardTileProps) {
@@ -89,7 +89,7 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
               borderRadius: 'var(--wz-radius-sm)',
             }}
           >
-            {card.assignee}
+            {actorName(card.assignee)}
           </span>
         ) : null}
 
@@ -180,7 +180,7 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
               overflowWrap: 'anywhere',
             }}
           >
-            {t('card.returned', { cause: card.returned_cause })}
+            {t('card.returned', { cause: t(`cause.${card.returned_cause}`) })}
           </span>
         ) : null}
       </div>

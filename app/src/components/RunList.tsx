@@ -72,7 +72,7 @@ export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) 
           ? run.instance != null
             ? `${run.role}-${run.instance}`
             : run.role
-          : run.kind;
+          : t(`run.kind.${run.kind}`);
         const outcomeStyle =
           run.outcome === 'succeeded'
             ? { bg: 'var(--wz-success-soft)', fg: 'var(--wz-success)' }
@@ -127,7 +127,7 @@ export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) 
                 ) : null}
                 {run.cause ? (
                   <span style={{ color: 'var(--wz-text-muted)' }}>
-                    {t('run.cause', { cause: run.cause })}
+                    {t('run.cause', { cause: t(`cause.${run.cause}`) })}
                   </span>
                 ) : null}
               </div>

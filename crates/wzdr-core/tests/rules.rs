@@ -882,6 +882,7 @@ fn t13_settings() {
             verify_max_secs: 60 * 60,
             keep_days: 30,
             lead_project: None,
+            ui_language: None,
         }
     );
     // Each key changes what it names.
@@ -894,6 +895,7 @@ fn t13_settings() {
         ("merge.verify_max_secs", "4"),
         ("runs.keep_days", "5"),
         ("lead.project", "demo"),
+        ("ui.language", "fr"),
     ];
     assert_eq!(other.map(|(k, _)| k).as_slice(), Settings::KEYS);
     assert_eq!(
@@ -907,9 +909,13 @@ fn t13_settings() {
             verify_max_secs: 4,
             keep_days: 5,
             lead_project: Some("demo".into()),
+            ui_language: Some("fr".into()),
         }
     );
     assert_eq!(Settings::check_value("lead.project", ""), Ok(()));
+    for value in ["", "en", "fr"] {
+        assert_eq!(Settings::check_value("ui.language", value), Ok(()), "{value}");
+    }
     for (key, value) in [
         ("unknown", "on"),
         ("delegation", "true"),
@@ -917,6 +923,7 @@ fn t13_settings() {
         ("dispatcher.max_runs", "0"),
         ("run.max_secs", "-1"),
         ("runs.keep_days", "many"),
+        ("ui.language", "de"),
     ] {
         assert_eq!(status(Settings::check_value(key, value)), 400, "{key}={value}");
         assert_eq!(status(Settings::from_pairs(&pairs(&[(key, value)]))), 400, "{key}={value}");

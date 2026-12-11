@@ -102,6 +102,7 @@ describe('Board drag-and-drop error recovery', () => {
               verify_max_secs: 3600,
               keep_days: 30,
               lead_project: null,
+              ui_language: null,
             }),
             { status: 200 },
           );
