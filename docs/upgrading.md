@@ -31,7 +31,20 @@ The server refuses to start, with a sentence, in three cases. Nothing was change
 
 To go back to the version before an upgrade: stop the server, put the old binary back, and copy the
 `wzdr-before-…` file over `<home>/wzdr.db` (remove `wzdr.db-wal` and `wzdr.db-shm` beside it). What the board
-recorded since the upgrade is lost; the cards' commits are in git and stay.
+recorded since the upgrade is lost. A backup of the tool is a whole database; a copy of `wzdr.db` made by
+hand is not one, since the last changes may still be in `wzdr.db-wal`.
+
+**A restored board does not take git back with it.** The branches `card/<id>` and the worktrees of the cards
+made since the backup are still in your repository, and the board no longer knows them. Worse, the next card
+you create gets the number of one of them, and takes over its branch and its worktree, commits included
+(played: a card created after a restore came out with the lost card's commit under its own). So before you
+start the server again, for each card the backup does not know, merge its work yourself or delete it:
+
+    rm -rf <repo>/.worktrees/card-<id> <home>/objects/card-<id>
+    git -C <repo> worktree prune
+    git -C <repo> branch -D card/<id>
+
+and remove that card's line from `<repo>/.git/objects/info/alternates`.
 
 ## The configuration
 
