@@ -18,10 +18,16 @@ describe('whyText', () => {
   });
 
   it('writes the frozen card with what it waits for', () => {
-    const why: Why = { code: 'frozen', by: 'lead', reason: ' Waiting. ', until_cards: [5, 6], until_request: 3 };
-    expect(whyText(why, 'x')).toBe('Is frozen by lead (until cards 5, 6 and request 3): Waiting..');
+    const why: Why = { code: 'frozen', by: 'lead', reason: ' Waiting\n on the review. ', until_cards: [5, 6], until_request: 3 };
+    expect(whyText(why, 'x')).toBe('Is frozen by Lead (until cards 5, 6 and request 3): Waiting on the review.');
     setLocale('fr');
-    expect(whyText(why, 'x')).toBe('Est gelée par lead (jusqu’à les cartes 5, 6 et la demande 3) : Waiting..');
+    expect(whyText(why, 'x')).toBe('Est gelée par Lead (jusqu’aux cartes 5, 6 et à la demande 3) : Waiting on the review.');
+  });
+
+  it('says one card in the singular and names the reserved actors', () => {
+    const why: Why = { code: 'frozen', by: 'user', reason: 'Stop', until_cards: [5], until_request: null };
+    setLocale('fr');
+    expect(whyText(why, 'x')).toBe('Est gelée par Utilisateur (jusqu’à la carte 5) : Stop.');
   });
 
   it('falls back on the server sentence for a code it does not know', () => {

@@ -1,5 +1,5 @@
 import type { Why } from '../api/types';
-import { dateLocale, t } from '../i18n';
+import { actorName, dateLocale, t } from '../i18n';
 
 type Vars = Record<string, string | number>;
 
@@ -7,6 +7,11 @@ function instant(ms: number): string {
   const date = new Date(ms);
   if (Number.isNaN(date.getTime())) return String(ms);
   return date.toLocaleString(dateLocale(), { dateStyle: 'short', timeStyle: 'short' });
+}
+
+/** As the server writes a free text into a sentence: one line, no closing full stop. */
+function flat(text: string): string {
+  return text.split(/\s+/).filter(Boolean).join(' ').replace(/\.+$/, '');
 }
 
 function cause(code: string): string {
@@ -17,9 +22,9 @@ function untilOf(why: Extract<Why, { code: 'frozen' }>): string {
   const parts: string[] = [];
   const cards = why.until_cards;
   if (cards.length > 0) {
-    parts.push(t(cards.length === 1 ? 'why.frozen.card' : 'why.frozen.cards', { list: cards.join(', ') }));
+    parts.push(t(cards.length === 1 ? 'why.frozen.untilCard' : 'why.frozen.untilCards', { list: cards.join(', ') }));
   }
-  if (why.until_request != null) parts.push(t('why.frozen.request', { id: why.until_request }));
+  if (why.until_request != null) parts.push(t('why.frozen.untilRequest', { id: why.until_request }));
   return parts.length ? t('why.frozen.until', { what: parts.join(t('why.frozen.and')) }) : '';
 }
 
@@ -35,14 +40,14 @@ function parts(why: Why): [string, Vars] {
     case 'merged':
       return ['why.text.merged', { sha: why.sha }];
     case 'frozen':
-      return ['why.text.frozen', { by: why.by, reason: why.reason.trim(), until: untilOf(why) }];
+      return ['why.text.frozen', { by: actorName(why.by), reason: flat(why.reason), until: untilOf(why) }];
     case 'running':
-      return [`why.text.running.${why.kind}`, { who: why.who, since: instant(why.since), run: why.run }];
+      return [`why.text.running.${why.kind}`, { who: actorName(why.who), since: instant(why.since), run: why.run }];
     case 'awaiting_answer':
       return ['why.text.awaiting_answer', { request: why.request }];
     case 'assignee_acts':
     case 'reviewer_acts':
-      return [`why.text.${why.code}`, { who: why.who }];
+      return [`why.text.${why.code}`, { who: actorName(why.who) }];
     case 'role_unknown':
     case 'role_inactive':
       return [`why.text.${why.code}`, { role: why.role }];
@@ -86,7 +91,7 @@ function parts(why: Why): [string, Vars] {
     case 'awaiting_validation':
       return [
         `why.text.awaiting_validation.${why.delegation ? 'delegation' : 'user'}`,
-        { by: why.approved_by },
+        { by: actorName(why.approved_by) },
       ];
     case 'merge_queued':
       return [`why.text.${why.code}`, { behind: why.behind }];

@@ -19,15 +19,16 @@ The user asked for both languages from the first version, with English only in t
 
 ## What stays in English in I1
 
-Sentences written by the server: the reason a card waits (`why`), the message of a refused request, the
+Sentences written by the server: the message of a refused request, the
 detail of a harness or of the sandbox, the errors of the desktop shell, and everything the command line
 prints. What people and agents write (titles, comments, notes, requests) is never translated, nor are
 identifiers (role names, harness ids).
 
 ## Next
 
-- **The reason a card waits** first, in the front alone: `GET /api/cards/{id}/why` already returns the code
-  and its values (`why`) beside the sentence, so the page can write it from the catalogue.
+- **Done: the reason a card waits**, in the front alone: `GET /api/cards/{id}/why` returns the code and its
+  values (`why`) beside the sentence, so the page writes it from the catalogue (`whyText.ts`), the server's
+  English sentence staying as the fallback for a code the page does not know.
 - **Errors** return a code and an English message: the values in the message must travel as fields before the
   page can translate it.
 - **The command line** would then take a catalogue in `wzdr_core::text`, chosen by `ui.language`. Agents keep
