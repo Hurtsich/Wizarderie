@@ -231,7 +231,8 @@ Every card has exactly one reason.
 
 One pure function, `dispatch::plan` (`crates/wzdr-core/src/dispatch.rs`), decides at each tick which cards
 start, and gives every card its reason. The claim checks the rules again: the plan proposes, the claim
-disposes.
+disposes. A tick comes at every event of the board (half a second after the first of a burst), when the
+retry of a machine failure falls due, and every 30 s.
 
 ### When a card asks for a run
 
@@ -274,7 +275,8 @@ Derived from the harness's ended runs, never stored. A loss is a run ended `harn
 While held, one trial run at a time starts, 600 s after the last loss, the delay doubling at each further loss
 up to 3 600 s; or 60 s after the provider's reset instant, when that instant was still to come at the loss. The
 trial goes to a card that lost its last run to the outage, else to the first in order, among those no other
-gate holds. Merges are never held.
+gate holds. It starts at the first tick after its instant — the next event of the board, or up to 30 s
+later: nothing wakes the dispatcher at the instant itself. Merges are never held.
 
 ### Gates
 
