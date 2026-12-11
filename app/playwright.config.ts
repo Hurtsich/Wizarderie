@@ -1,17 +1,33 @@
 import { chromium, defineConfig } from '@playwright/test';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+
+function headlessShellBinary(revisionDir: string): string {
+  return path.join(
+    revisionDir,
+    'chrome-headless-shell-linux64',
+    'chrome-headless-shell',
+  );
+}
 
 function resolveChromiumExecutable(): string | undefined {
   if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
     return process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
   }
   const defaultPath = chromium.executablePath();
-  if (fs.existsSync(defaultPath)) {
+  const revDir = path.dirname(path.dirname(defaultPath));
+  const cacheDir = path.dirname(revDir);
+  const match = /^chromium-(.+)$/.exec(path.basename(revDir));
+  const pinnedHeadlessPath = match
+    ? headlessShellBinary(path.join(cacheDir, `chromium_headless_shell-${match[1]}`))
+    : undefined;
+
+  if (
+    (pinnedHeadlessPath && fs.existsSync(pinnedHeadlessPath)) ||
+    fs.existsSync(defaultPath)
+  ) {
     return undefined;
   }
-  const cacheDir = path.join(os.homedir(), '.cache', 'ms-playwright');
   if (!fs.existsSync(cacheDir)) {
     return undefined;
   }
@@ -21,16 +37,12 @@ function resolveChromiumExecutable(): string | undefined {
     .sort()
     .reverse();
   for (const entry of entries) {
-    const candidate = path.join(
-      cacheDir,
-      entry,
-      'chrome-headless-shell-linux64',
-      'chrome-headless-shell',
-    );
+    const candidate = headlessShellBinary(path.join(cacheDir, entry));
     if (fs.existsSync(candidate)) {
       const revision = entry.slice('chromium_headless_shell-'.length);
+      const missingTarget = pinnedHeadlessPath ?? defaultPath;
       console.error(
-        `[playwright] pinned browser missing (${defaultPath}); falling back to unpinned revision ${revision}`,
+        `[playwright] pinned browser missing (${missingTarget}); falling back to unpinned revision ${revision}`,
       );
       return candidate;
     }
