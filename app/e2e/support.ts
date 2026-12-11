@@ -57,16 +57,21 @@ export class Rig {
     rig.git(['add', 'README.md']);
     rig.git(['commit', '-qm', 'start']);
 
-    await rig.startServer();
+    try {
+      await rig.startServer();
 
-    if (options.withProject) {
-      rig.wzdr(['init']);
-    }
-    if (options.fakeHarness) {
-      rig.wzdr(['role', 'set', 'worker', '--harness', 'fake']);
-    }
-    if (options.verifyCmd !== undefined) {
-      rig.wzdr(['project', 'set', 'repo', '--verify', options.verifyCmd]);
+      if (options.withProject) {
+        rig.wzdr(['init']);
+      }
+      if (options.fakeHarness) {
+        rig.wzdr(['role', 'set', 'worker', '--harness', 'fake']);
+      }
+      if (options.verifyCmd !== undefined) {
+        rig.wzdr(['project', 'set', 'repo', '--verify', options.verifyCmd]);
+      }
+    } catch (err) {
+      await rig.stop().catch(() => {});
+      throw err;
     }
 
     return rig;

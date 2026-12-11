@@ -28,6 +28,10 @@ function resolveChromiumExecutable(): string | undefined {
       'chrome-headless-shell',
     );
     if (fs.existsSync(candidate)) {
+      const revision = entry.slice('chromium_headless_shell-'.length);
+      console.error(
+        `[playwright] pinned browser missing (${defaultPath}); falling back to unpinned revision ${revision}`,
+      );
       return candidate;
     }
   }
