@@ -1,0 +1,103 @@
+import type { Why } from '../api/types';
+import { dateLocale, t } from '../i18n';
+
+type Vars = Record<string, string | number>;
+
+function instant(ms: number): string {
+  const date = new Date(ms);
+  if (Number.isNaN(date.getTime())) return String(ms);
+  return date.toLocaleString(dateLocale(), { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function cause(code: string): string {
+  return t(`cause.${code}`);
+}
+
+function untilOf(why: Extract<Why, { code: 'frozen' }>): string {
+  const parts: string[] = [];
+  const cards = why.until_cards;
+  if (cards.length > 0) {
+    parts.push(t(cards.length === 1 ? 'why.frozen.card' : 'why.frozen.cards', { list: cards.join(', ') }));
+  }
+  if (why.until_request != null) parts.push(t('why.frozen.request', { id: why.until_request }));
+  return parts.length ? t('why.frozen.until', { what: parts.join(t('why.frozen.and')) }) : '';
+}
+
+/** The key of the sentence for this reason, and the values its places take. */
+function parts(why: Why): [string, Vars] {
+  switch (why.code) {
+    case 'will_launch': {
+      const what = t(`why.what.${why.kind}`);
+      return why.role && why.instance != null
+        ? ['why.text.will_launch.named', { what, who: `${why.role}-${why.instance}` }]
+        : ['why.text.will_launch', { what }];
+    }
+    case 'merged':
+      return ['why.text.merged', { sha: why.sha }];
+    case 'frozen':
+      return ['why.text.frozen', { by: why.by, reason: why.reason.trim(), until: untilOf(why) }];
+    case 'running':
+      return [`why.text.running.${why.kind}`, { who: why.who, since: instant(why.since), run: why.run }];
+    case 'awaiting_answer':
+      return ['why.text.awaiting_answer', { request: why.request }];
+    case 'assignee_acts':
+    case 'reviewer_acts':
+      return [`why.text.${why.code}`, { who: why.who }];
+    case 'role_unknown':
+    case 'role_inactive':
+      return [`why.text.${why.code}`, { role: why.role }];
+    case 'no_independent_reviewer':
+      return [`why.text.${why.code}`, { harness: why.author_harness }];
+    case 'harness_unavailable':
+      return [`why.text.${why.code}`, { harness: why.harness, detail: why.detail }];
+    case 'harness_suspended':
+      return [
+        `why.text.${why.code}`,
+        {
+          harness: why.harness,
+          since: instant(why.since),
+          cause: cause(why.cause),
+          next: instant(why.next_trial_at),
+        },
+      ];
+    case 'sandbox_unavailable':
+    case 'project_not_ready':
+      return [`why.text.${why.code}`, { detail: why.detail }];
+    case 'network_rule':
+      return [`why.text.${why.code}`, { role: why.role, harness: why.harness }];
+    case 'role_at_cap':
+      return [`why.text.${why.code}`, { role: why.role, cap: why.cap }];
+    case 'board_at_cap':
+      return [
+        `why.text.${why.code}`,
+        {
+          cap: why.cap,
+          cards: t(why.ahead.length === 1 ? 'why.frozen.card' : 'why.frozen.cards', {
+            list: why.ahead.join(', '),
+          }),
+        },
+      ];
+    case 'retry_scheduled':
+      return [`why.text.${why.code}`, { at: instant(why.at), cause: cause(why.after) }];
+    case 'already_ran':
+      return [`why.text.${why.code}`, { run: why.run, cause: cause(why.cause) }];
+    case 'rework_cap_reached':
+      return [`why.text.${why.code}`, { rounds: why.rounds }];
+    case 'awaiting_validation':
+      return [
+        `why.text.awaiting_validation.${why.delegation ? 'delegation' : 'user'}`,
+        { by: why.approved_by },
+      ];
+    case 'merge_queued':
+      return [`why.text.${why.code}`, { behind: why.behind }];
+    default:
+      return [`why.text.${why.code}`, {}];
+  }
+}
+
+/** The reason of a card in the language of the page; the server's English sentence when the page has no text for it. */
+export function whyText(why: Why, sentence: string): string {
+  const [key, vars] = parts(why);
+  const text = t(key, vars);
+  return text === key ? sentence : text;
+}

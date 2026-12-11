@@ -1,5 +1,6 @@
 import type { WhyResponse } from '../api/types';
-import { t } from '../i18n';
+import { t, useLocale } from '../i18n';
+import { whyText } from './whyText';
 
 interface WhyLineProps {
   why?: WhyResponse | null;
@@ -7,6 +8,7 @@ interface WhyLineProps {
 }
 
 export function WhyLine({ why, loading }: WhyLineProps) {
+  useLocale();
   if (loading && !why) {
     return (
       <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
@@ -35,7 +37,7 @@ export function WhyLine({ why, loading }: WhyLineProps) {
         border: '1px solid var(--wz-border)',
       }}
     >
-      {why.sentence}
+      {whyText(why.why, why.sentence)}
     </div>
   );
 }
