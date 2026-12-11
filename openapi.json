@@ -2881,7 +2881,7 @@
     },
     "/api/stream": {
       "get": {
-        "summary": "Live SSE stream of journal events after `after`, with a 15 s keep-alive comment.",
+        "summary": "Live SSE stream of journal events after `after`: comments trail each burst, then one every 15 s.",
         "operationId": "stream",
         "parameters": [
           {

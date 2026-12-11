@@ -19,6 +19,10 @@
 | `make e2e` | builds, then the suites `core` (Rust, `crates/wzdr/tests/e2e_*.rs`) and `ui` (Playwright, `app/e2e`); `TEST_ONLY=core` or `ui` plays one | `e2e: OK …`, `e2e: FAILED at build` or `e2e: FAILED <suite>…` |
 | `make check-app` | clippy and tests of `app/src-tauri`; **fails**, naming it, when a system library is missing | |
 
+On Linux, the `core` suite also opens the board in a real WebKitGTK view with no screen, when
+`python3-gi`, `gir1.2-webkit2-4.1` and `broadwayd` (`libgtk-3-bin`) are installed; without them that
+test is skipped and `make e2e` says so in a note.
+
 Each of the three writes its whole output to `.tmp/<name>.log`. `make types` regenerates `openapi.json` and
 `app/src/api/schema.d.ts`; `make fmt` formats; `make e2e-families` reads changed paths on its input and says
 which suites they call for. The build folder is whatever `CARGO_TARGET_DIR` says.

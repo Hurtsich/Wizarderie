@@ -16,7 +16,10 @@ and return errors as `{"error": {"status": <u16>, "code": "<code_name>", "messag
 `GET /api/stream` (with optional `?after=<id>`) replays all journal events with `id > after` in ascending `id` order,
 then streams newly committed events with SSE `id:` set to the event id and `data:` set to the
 serialized `Event` JSON. On reconnect, the `Last-Event-ID` header takes precedence over `?after=`.
-A keep-alive comment line is emitted every 15 seconds while idle.
+After the last event of a burst — the replay as well as a live event — the stream sends comment lines
+(`:`), each in a write of its own: 20 ms, 100 ms, 500 ms and 2.5 s after that event, then one every
+15 seconds while idle (the keep-alive). A client ignores them; a WebKit page needs them to receive
+the end of the event ([decision](decisions/2026-12-11-sse-trailing-comments.md)).
 
 ## Routes
 
@@ -28,7 +31,7 @@ unless noted), `—` none.
 | `GET /api/health` | — | — | `{version, schema, started_at}` |
 | `GET /api/whoami` | U L A | — | `Actor` |
 | `GET /api/events` | U L A | `?after=<id>&limit=<n>` | `[Event]`, ascending by id |
-| `GET /api/stream` | U L A | `?after=<id>` | SSE `Event` stream, 15 s keep-alive |
+| `GET /api/stream` | U L A | `?after=<id>` | SSE `Event` stream; comments trail each burst, then a 15 s keep-alive |
 | `GET /api/projects` | U L A | — | `[Project]` |
 | `POST /api/projects` | U | `NewProject` | `Project` (201) |
 | `GET /api/projects/{slug}` | U L A | — | `Project` |

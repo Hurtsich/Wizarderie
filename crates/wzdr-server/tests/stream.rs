@@ -1,11 +1,11 @@
 //! Test 9: SSE stream replays existing events, follows live ones without gaps/duplicates,
-//! skips seen events on reconnect with `after` / `Last-Event-ID`, sends a keep-alive within 16 s,
-//! and terminates cleanly on server shutdown.
+//! skips seen events on reconnect with `after` / `Last-Event-ID`, sends its trailing comments after
+//! the last event then a keep-alive every 15 s, and terminates cleanly on server shutdown.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod support;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use support::{FIXED_NOW, TestServer, create_project};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
@@ -122,18 +122,28 @@ async fn t09_stream_replay_live_after_and_keepalive() {
     let (l_id5, _) = next_event(&mut rx3, Duration::from_secs(3)).await;
     assert_eq!(l_id5, 5);
 
-    // Keep-alive comment arrives within 16 s while idle.
-    let got_keepalive = tokio::time::timeout(Duration::from_secs(16), async {
-        while let Some(line) = rx3.next_line().await.unwrap() {
-            if line.starts_with(':') {
-                return true;
-            }
+    // Comments trail the last event, each in a write of its own: a WebKit page holds the end of an
+    // event until the next bytes arrive. The first within a second, the four of them within four,
+    // then the keep-alive, 15 s after the last one.
+    let event = Instant::now();
+    let mut comments = Vec::new();
+    while comments.len() < 5 {
+        let line = tokio::time::timeout(Duration::from_secs(17), rx3.next_line())
+            .await
+            .expect("a comment within 17 s")
+            .unwrap()
+            .expect("the stream stays open");
+        if line.starts_with(':') {
+            comments.push(event.elapsed());
         }
-        false
-    })
-    .await
-    .unwrap_or(false);
-    assert!(got_keepalive, "expected an SSE keep-alive comment within 16 s");
+    }
+    assert!(comments[0] < Duration::from_secs(1), "first trailing comment at {:?}", comments[0]);
+    assert!(comments[3] < Duration::from_secs(4), "fourth trailing comment at {:?}", comments[3]);
+    let idle = comments[4] - comments[3];
+    assert!(
+        idle > Duration::from_secs(14) && idle < Duration::from_millis(16_500),
+        "keep-alive {idle:?} after the last trailing comment"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

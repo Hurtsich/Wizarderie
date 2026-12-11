@@ -680,7 +680,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Live SSE stream of journal events after `after`, with a 15 s keep-alive comment. */
+        /** Live SSE stream of journal events after `after`: comments trail each burst, then one every 15 s. */
         get: operations["stream"];
         put?: never;
         post?: never;

@@ -201,7 +201,7 @@ fn read_trimmed(path: &Path) -> String {
 }
 
 /// A line on the real standard error: the test harness captures `eprintln!`, not this.
-fn say(line: &str) {
+pub fn say(line: &str) {
     std::io::stderr().write_all(format!("{line}\n").as_bytes()).unwrap();
 }
 

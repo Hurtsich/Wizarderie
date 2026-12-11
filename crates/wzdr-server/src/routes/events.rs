@@ -2,13 +2,12 @@
 
 use std::convert::Infallible;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use axum::response::sse::{Event as SseEvent, Sse};
 use serde::Deserialize;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, watch};
@@ -20,11 +19,11 @@ use wzdr_store::Store;
 
 use crate::reply::{ApiQuery, ReplyError};
 use crate::state::{ServerState, wait_shutdown};
+use crate::stream::commented;
 
 const DEFAULT_EVENTS_LIMIT: usize = 200;
 const MAX_EVENTS_LIMIT: usize = 1000;
 const STREAM_BATCH: usize = 500;
-const SSE_KEEPALIVE_SECS: u64 = 15;
 
 #[derive(Debug, Deserialize, IntoParams)]
 pub(crate) struct EventsQuery {
@@ -59,7 +58,7 @@ pub(crate) async fn list(
     Ok(Json(events))
 }
 
-/// Live SSE stream of journal events after `after`, with a 15 s keep-alive comment.
+/// Live SSE stream of journal events after `after`: comments trail each burst, then one every 15 s.
 #[utoipa::path(
     get,
     path = "/api/stream",
@@ -120,8 +119,8 @@ pub(crate) async fn stream(
         }
     });
 
-    Sse::new(ReceiverStream::new(rx))
-        .keep_alive(KeepAlive::new().interval(Duration::from_secs(SSE_KEEPALIVE_SECS)))
+    // The comments are the stream's own: after the replay as after a live event (`stream::commented`).
+    Sse::new(commented(ReceiverStream::new(rx)))
 }
 
 async fn replay_or_shutdown(
