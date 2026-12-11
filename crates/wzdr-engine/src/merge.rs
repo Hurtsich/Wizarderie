@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::runtime::{Builder, Handle};
 use wzdr_core::error::Error;
-use wzdr_core::model::{Card, CardId, EndCause, Project, Usage};
+use wzdr_core::model::{Card, CardId, EndCause, Project, RunId, Usage};
 use wzdr_git::Repo;
 use wzdr_store::{Claimed, RunEnding};
 
@@ -47,8 +47,8 @@ pub async fn run(ctx: Arc<Ctx>, claimed: Claimed) {
 }
 
 /// Removes what is left of the cards that are merged or archived, and of the merges that are over
-/// (plan §9.5). A card with a run, and a card that is neither, is not touched. Returns the cards
-/// something was removed of.
+/// (plan §9.5). A card with a run, and a card that is neither, is not touched, and no worktree goes
+/// with work nobody committed. Returns the cards something was removed of.
 pub fn finish_interrupted(ctx: &Ctx) -> Result<Vec<CardId>, Error> {
     let _one = FINISHING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut finished = Vec::new();
@@ -109,13 +109,70 @@ fn finish_card(ctx: &Ctx, repo: &Repo, project: &Project, id: CardId) -> Result<
         removed = true;
     }
     let ws = repo.workspace(id, &ctx.objects_root());
-    let merged = card.merged_sha.is_some();
-    if !merged && (card.archived_at.is_none() || !may_leave(ctx, repo, project, &card)?) {
+    if card.merged_sha.is_some() {
+        let Some(run) = last_run(ctx, id)? else { return Ok(removed) };
+        let gone = remove_merged(ctx, repo, project, &card, run);
+        clean_run_dir(&ctx.run_dir(run));
+        return Ok(gone? || removed);
+    }
+    if card.archived_at.is_none() || !may_leave(ctx, repo, project, &card)? {
         return Ok(removed);
     }
-    // A merged card's branch goes; an archived one's stays, with its objects imported.
-    repo.cleanup(&ws, merged).map_err(git_error)?;
+    // An archived card's branch stays, with its objects imported.
+    repo.cleanup(&ws, false).map_err(git_error)?;
     Ok(true)
+}
+
+/// Removes a merged card's worktree, store and branch, unless something is there that the merge did
+/// not take, or that could not be looked at: then all of it stays, and the lead is told. `run` is
+/// the one whose sandbox looks. Returns whether it was removed.
+fn remove_merged(
+    ctx: &Ctx,
+    repo: &Repo,
+    project: &Project,
+    card: &Card,
+    run: RunId,
+) -> Result<bool, Error> {
+    match took_everything(ctx, repo, project, card, run) {
+        Ok(true) => {
+            let ws = repo.workspace(card.id, &ctx.objects_root());
+            repo.cleanup(&ws, true).map_err(git_error)?;
+            return Ok(true);
+        }
+        Ok(false) => {}
+        Err(error) => tracing::warn!(card = card.id, "the worktree cannot be looked at: {error}"),
+    }
+    ctx.store.keep_worktree(run, card.id, ctx.now())?;
+    Ok(false)
+}
+
+/// Whether removing a merged card's worktree and branch loses nothing: the branch has no commit the
+/// merge did not take, and git, run in a sandbox, finds the worktree clean.
+fn took_everything(
+    ctx: &Ctx,
+    repo: &Repo,
+    project: &Project,
+    card: &Card,
+    run: RunId,
+) -> Result<bool, Error> {
+    let tip = repo.tip(card.id).map_err(git_error)?;
+    if tip.is_some()
+        && tip != card.validated_sha
+        && repo.ahead(card.id).map_err(git_error)? != Some(0)
+    {
+        return Ok(false);
+    }
+    let ws = repo.workspace(card.id, &ctx.objects_root());
+    if !ws.path.exists() {
+        return Ok(true);
+    }
+    // The links an agent can rewrite are put back: git then looks at the card's work.
+    repo.prepare(&ws).map_err(git_error)?;
+    looks_clean(ctx, repo, project, card, run)
+}
+
+fn last_run(ctx: &Ctx, card: CardId) -> Result<Option<RunId>, Error> {
+    Ok(ctx.store.runs(Some(card), false)?.first().map(|run| run.id))
 }
 
 /// Whether an archived card's worktree holds nothing that would be lost with it: it is gone, or git,
@@ -125,13 +182,23 @@ fn may_leave(ctx: &Ctx, repo: &Repo, project: &Project, card: &Card) -> Result<b
     if !ws.path.exists() {
         return Ok(true);
     }
-    let Some(run) = ctx.store.runs(Some(card.id), false)?.first().map(|run| run.id) else {
+    let Some(run) = last_run(ctx, card.id)? else {
         return Ok(false);
     };
-    let clean =
-        on_a_runtime(|runtime| runtime.block_on(steps::clean(ctx, repo, project, card, run)));
+    let clean = looks_clean(ctx, repo, project, card, run);
     clean_run_dir(&ctx.run_dir(run));
-    clean?
+    clean
+}
+
+/// [`steps::clean`], for a caller that waits on no runtime of its own.
+fn looks_clean(
+    ctx: &Ctx,
+    repo: &Repo,
+    project: &Project,
+    card: &Card,
+    run: RunId,
+) -> Result<bool, Error> {
+    on_a_runtime(|runtime| runtime.block_on(steps::clean(ctx, repo, project, card, run)))?
 }
 
 /// Runs `work` on a thread of its own, with a runtime of its own: the caller may be on one already.

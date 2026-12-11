@@ -304,6 +304,25 @@ fn a_merged_card_that_was_reopened_is_merged_a_second_time() {
 }
 
 #[test]
+fn a_kept_worktree_is_said_once_for_each_merge() {
+    let store = board();
+    let id = card(&store, Status::Review);
+    for sha in ["abc", "def"] {
+        store.move_card(&USER, id, Status::Done, None, Some(sha), 3).unwrap();
+        let run = merge(&store, id).run.id;
+        store.mark_merged(run, id, sha, &[], 5).unwrap();
+        let before = store.last_event_id().unwrap();
+        store.keep_worktree(run, id, 6).unwrap();
+        store.keep_worktree(run, id, 7).unwrap();
+        assert_eq!(kinds_since(&store, before), ["card.worktree_kept"], "{sha}");
+        store.end_run(run, &ending(EndCause::Merged), 8).unwrap();
+        store.move_card(&USER, id, Status::Todo, None, None, 9).unwrap();
+    }
+    let said = store.comments(id).unwrap();
+    assert_eq!(said.iter().filter(|c| c.author == "system").count(), 2);
+}
+
+#[test]
 fn a_card_reopened_while_it_was_merging_is_not_marked_merged() {
     let store = board();
     let id = card(&store, Status::Review);

@@ -329,6 +329,38 @@ impl Store {
         })
     }
 
+    /// A merged card whose worktree holds something the merge did not take keeps it (plan §9.5):
+    /// said on the card and journaled for the lead, once for a merge.
+    pub fn keep_worktree(&self, run: RunId, card: CardId, now: Timestamp) -> Result<(), Error> {
+        self.mutate(|tx| {
+            let card = cards::load(&tx.db, card)?;
+            let said: bool = tx
+                .db
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM events WHERE card_id = ?1
+                       AND kind = 'card.worktree_kept' AND id > COALESCE((SELECT MAX(id) FROM events
+                       WHERE card_id = ?1 AND kind = 'card.merged'), 0))",
+                    [card.id],
+                    |row| row.get(0),
+                )
+                .map_err(db)?;
+            if said {
+                return Ok(());
+            }
+            let id = card.id;
+            let body = format!(
+                "The card is merged. Its worktree `.worktrees/card-{id}` and its branch are kept: \
+                 they hold work the merge did not take, or git could not say that they hold none. \
+                 Take out of them what you want to keep. Once nothing there is uncommitted and \
+                 `card/{id}` has no commit of its own, the next merge or start removes them."
+            );
+            comments::insert(&tx.db, id, &Actor::System.label(), Some(run), &body, now)?;
+            let kind = "card.worktree_kept";
+            let (project, data) = (Some(card.project_id), json!({"run": run}));
+            record(tx, &Actor::System, Some(run), kind, project, Some(id), data, now)
+        })
+    }
+
     /// The merge failed on the branch's account: the card goes back to its author (plan §9.4).
     pub fn return_card(
         &self,

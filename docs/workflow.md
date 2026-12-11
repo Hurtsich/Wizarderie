@@ -158,6 +158,17 @@ What each end leaves behind, and what happens next:
 
 The fast-forward of the main branch is the only atomic point of a merge.
 
+### What a merge removes
+
+After a merge, and at every start, the card's worktree, its store and its branch are removed. One rule comes
+first: **nothing is removed that was not seen committed and taken by the merge**. The worktree was clean when
+the merge started, but the project's check takes a while and somebody may write there meanwhile; so just
+before the removal `git status` is asked again, in a sandbox, and the branch must hold no commit but those
+that were merged. Otherwise the card stays merged, its worktree, branch and store stay, a comment on the card
+says so and the lead is told (once). The same holds for the clean-up that a start finishes. Once what is to
+be kept is taken out, nothing there is uncommitted and the branch has no commit of its own, the next merge or
+start removes them. Files that git ignores are not looked at.
+
 ### A merge that fails
 
 A cause that is the branch's returns the card to its author: back to `in_progress`, validation and review

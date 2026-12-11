@@ -216,6 +216,10 @@ pub(crate) mod notice {
         quote
     }
 
+    pub(crate) fn worktree_kept() -> String {
+        "merged, but its worktree is kept: it holds work the merge did not take".into()
+    }
+
     pub(crate) fn rework_cap() -> String {
         "sent back a third time: nothing starts until someone looks at it and relaunches it".into()
     }

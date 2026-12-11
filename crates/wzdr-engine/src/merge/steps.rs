@@ -15,7 +15,7 @@ use wzdr_git::{FfOutcome, GitMounts, RebaseOutcome, Repo};
 use wzdr_sandbox::Backend;
 use wzdr_store::{Claimed, RunEnding};
 
-use super::{MAIN_MOVED_RETRIES, finish_interrupted, merge_dir};
+use super::{MAIN_MOVED_RETRIES, finish_interrupted, merge_dir, remove_merged};
 use crate::ctx::{Ctx, lock};
 use crate::spec::{SpecInput, sandbox_spec};
 use crate::supervisor::{capture_sandboxed, clean_run_dir, run_sandboxed};
@@ -108,7 +108,7 @@ fn attempt(
     *head_sha = repo.tip(card.id).map_err(workspace)?;
     let empty = repo.ahead(card.id).map_err(workspace)?.unwrap_or(0) == 0;
     if empty && !ws.path.exists() {
-        return nothing_to_merge(ctx, run, card, repo, &ws);
+        return nothing_to_merge(ctx, run, card, project, repo);
     }
     if let Backend::Unavailable { detail } = &ctx.backend {
         return Err(Failure::with(EndCause::SandboxUnavailable, detail));
@@ -126,7 +126,7 @@ fn attempt(
         });
     }
     if empty {
-        return nothing_to_merge(ctx, run, card, repo, &ws);
+        return nothing_to_merge(ctx, run, card, project, repo);
     }
 
     // 3. The branch is the one that was validated.
@@ -177,7 +177,7 @@ fn attempt(
         tracing::warn!(run, "the merge's worktree stays: {error}");
     }
     match ctx.store.mark_merged(run, card.id, &tip, &files, ctx.now()) {
-        Ok(marked) => clean_up(repo, &ws, &marked),
+        Ok(marked) => clean_up(ctx, repo, project, &marked, run),
         Err(error) => tracing::error!(run, "the merge is not recorded: {error}"),
     }
     Ok(EndCause::Merged)
@@ -188,18 +188,19 @@ fn nothing_to_merge(
     ctx: &Ctx,
     run: RunId,
     card: &Card,
+    project: &Project,
     repo: &Repo,
-    ws: &wzdr_git::Workspace,
 ) -> Result<EndCause, Failure> {
     let marked = ctx.store.mark_merged(run, card.id, "", &[], ctx.now()).map_err(internal)?;
-    clean_up(repo, ws, &marked);
+    clean_up(ctx, repo, project, &marked, run);
     Ok(EndCause::NothingToMerge)
 }
 
-/// A card reopened while it was merging is not marked, and keeps its worktree and branch.
-fn clean_up(repo: &Repo, ws: &wzdr_git::Workspace, card: &Card) {
+/// A card reopened while it was merging is not marked, and keeps its worktree and branch. The
+/// worktree was clean at step 2; what appeared in it since is looked for again.
+fn clean_up(ctx: &Ctx, repo: &Repo, project: &Project, card: &Card, run: RunId) {
     if card.merged_sha.is_some()
-        && let Err(error) = repo.cleanup(ws, true)
+        && let Err(error) = remove_merged(ctx, repo, project, card, run)
     {
         tracing::warn!(card = card.id, "the clean-up is left for later: {error}");
     }

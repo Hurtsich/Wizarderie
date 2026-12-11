@@ -85,6 +85,9 @@ pub fn notices(
                 told.add(event, NoticeKind::MergeReturned, run, text);
                 told.rework_cap(event, card, reason);
             }
+            "card.worktree_kept" => {
+                told.add(event, NoticeKind::WorktreeKept, run, say::worktree_kept());
+            }
             "request.asked" => {
                 let text = say::request_asked(
                     &event.actor,

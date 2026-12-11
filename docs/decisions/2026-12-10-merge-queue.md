@@ -14,6 +14,15 @@
   ahead, files and all, which the run launched for such a card made certain. A worktree that is there is asked
   about first, in the sandbox: dirty, the card is returned as `dirty_worktree` and nothing is removed. So step 1
   needs the sandbox too, unless there is no worktree. Git's ignored files are not counted, as after any merge.
+- **The worktree is looked at again before it is removed** (the lead's rule: the tool never removes a file it
+  has not seen committed). Step 2 alone left the whole of the project's check for somebody to write there and
+  lose it at step 8, and the clean-up a start finishes looked at nothing. One function, `remove_merged`, now
+  serves step 8 and `finish_interrupted`: the branch holds no commit but the validated one and the sandboxed
+  `git status` is empty, else everything of the card stays. A commit counts as much as a file: the branch is
+  deleted with it. A status that cannot be asked keeps too. The merge stands; since a comment notifies nobody,
+  the lead is told by an event of its own, `card.worktree_kept`, once for a merge. Two prices: a clean-up
+  interrupted half-way through the worktree is now kept and told rather than finished; and what is written
+  between the look and the removal is still lost.
 - **Step 2 starts by repairing the author's worktree** (`Repo::prepare`), made again if it is gone. The links
   an agent can rewrite are put back, so the sandboxed `git status` reads the card's work and not a repository
   planted there. A status that fails is `workspace`, never « clean ».

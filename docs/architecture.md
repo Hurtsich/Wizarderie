@@ -119,7 +119,10 @@ commands. The eight steps are those of the plan (§9.4):
    commit end the run without it. A main branch that moved sends the merge back to step 4,
    `MAIN_MOVED_RETRIES` times;
 8. `card.merged`, then the merge's worktree, the author's, the branch, the store and the alternates line go.
-   Nothing fails the run any more.
+   The author's four go only if nothing appeared there since step 2: `git status` is asked again in the
+   sandbox, and the branch holds no commit but the validated one. Else they stay, and
+   `Store::keep_worktree` says so on the card and to the lead (`card.worktree_kept`). Nothing fails the run
+   any more.
 
 The merge's worktree has the folder name of the author's: one left by a crash, while the author's worktree is
 missing, holds the admin folder that the author's is to have, and `Repo::prepare` refuses. A merge therefore
@@ -128,8 +131,9 @@ discards it before anything else. However it ends, it discards its own **before*
 **`finish_interrupted`** runs at start and at the end of every merge. For each project it looks at the cards
 that have a store, an alternates line, a folder under `.worktrees/` or under `<home>/merge/`. A card with an
 open run is left alone, and so is one that is neither merged nor archived, but for a merge's worktree. A
-merged card is cleaned. An archived one keeps its branch, its objects imported; its worktree goes only when it
-is already gone or when `git status`, in a sandbox, finds it clean.
+merged card is cleaned under the same condition as at step 8, by the same function. An archived one keeps its
+branch, its objects imported; its worktree goes only when it is already gone or when `git status`, in a
+sandbox, finds it clean.
 
 ## The desktop shell
 

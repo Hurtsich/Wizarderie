@@ -440,7 +440,7 @@ async fn t12_one_merge_at_a_time_per_project() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t13_what_a_crash_left_after_the_fast_forward_is_finished() {
-    let rig = Rig::with(SandboxMode::Off);
+    let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
     // A card at work: it has a store too, and is left alone.
     let live = prepared(&rig);
@@ -466,6 +466,129 @@ async fn t13_what_a_crash_left_after_the_fast_forward_is_finished() {
     assert!(ws.path.join("wip.txt").exists() && ws.objects.exists());
     assert!(alternates(&rig).contains(&ws.objects.display().to_string()));
     fsck(&rig);
+}
+
+/// The card is merged, and everything of its worktree is still there, `late.txt` included. The lead
+/// is told once.
+fn assert_worktree_kept(rig: &Rig, card: CardId) {
+    let ws = workspace(rig, card);
+    assert!(rig.load(card).merged_sha.is_some());
+    assert_eq!(fs::read_to_string(ws.path.join("late.txt")).ok().as_deref(), Some("mine\n"));
+    assert!(ws.objects.exists(), "the store is gone");
+    assert!(repo(rig).tip(card).unwrap().is_some(), "the branch is gone");
+    assert!(alternates(rig).contains(&ws.objects.display().to_string()));
+    let events = rig.store.events_after(0, usize::MAX).unwrap();
+    let told = events.iter().filter(|e| e.kind == "card.worktree_kept").count();
+    assert_eq!(told, 1, "the lead is told once");
+    let said = rig.store.comments(card).unwrap();
+    assert!(said.iter().any(|c| c.author == "system" && c.body.contains(".worktrees/card-")));
+    fsck(rig);
+}
+
+/// What a crash right after step 7 leaves, with a file written in the author's worktree meanwhile.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_clean_up_of_a_start_keeps_a_worktree_that_holds_unseen_work() {
+    let Some(rig) = bwrap_rig() else { return };
+    let card = validated(&rig, "feature.txt");
+    let claimed = claim(&rig, card);
+    let tip = repo(&rig).tip(card).unwrap().unwrap();
+    let before = main_sha(&rig);
+    repo(&rig).import(&tip).unwrap();
+    repo(&rig).fast_forward(&tip, &before).unwrap();
+    rig.store.mark_merged(claimed.run.id, card, &tip, &[], 9).unwrap();
+    rig.store.end_run(claimed.run.id, &ending(EndCause::ServerShutdown), 10).unwrap();
+    let late = workspace(&rig, card).path.join("late.txt");
+    fs::write(&late, "mine\n").unwrap();
+    let ctx = context(&rig, detect());
+
+    for _ in 0..2 {
+        assert_eq!(merge::finish_interrupted(&ctx).unwrap(), Vec::<CardId>::new());
+        assert_worktree_kept(&rig, card);
+    }
+    // Moved out of the worktree: the next sweep removes it.
+    fs::remove_file(late).unwrap();
+    assert_eq!(merge::finish_interrupted(&ctx).unwrap(), vec![card]);
+    assert_cleaned(&rig, card);
+}
+
+/// A `.git` link rewritten to a repository where everything is committed: the look is at the card's
+/// own repository all the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_rewritten_before_the_clean_up_does_not_hide_a_file() {
+    let Some(rig) = bwrap_rig() else { return };
+    let card = validated(&rig, "feature.txt");
+    let claimed = claim(&rig, card);
+    let tip = repo(&rig).tip(card).unwrap().unwrap();
+    let before = main_sha(&rig);
+    repo(&rig).import(&tip).unwrap();
+    repo(&rig).fast_forward(&tip, &before).unwrap();
+    rig.store.mark_merged(claimed.run.id, card, &tip, &[], 9).unwrap();
+    rig.store.end_run(claimed.run.id, &ending(EndCause::ServerShutdown), 10).unwrap();
+    let ws = workspace(&rig, card);
+    fs::write(ws.path.join("late.txt"), "mine\n").unwrap();
+    fs::remove_file(ws.path.join(".git")).unwrap();
+    git(&ws.path, &["init", "-q"]);
+    // Its objects go to the card's store, where the sandboxed git looks for them.
+    let env = repo(&rig).work_mounts(&ws, "worker").env;
+    for args in [&["add", "-A"][..], &["commit", "-qm", "x"]] {
+        let out = Command::new("git").arg("-C").arg(&ws.path).envs(env.clone()).args(args).output();
+        assert!(out.unwrap().status.success(), "{args:?}");
+    }
+
+    merge::finish_interrupted(&context(&rig, detect())).unwrap();
+
+    assert_worktree_kept(&rig, card);
+}
+
+/// A branch holding nothing the main branch lacks loses nothing when it goes, wherever it was put
+/// back to; and a clean-up that stopped after the branch went is finished.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_branch_with_nothing_of_its_own_does_not_hold_the_clean_up() {
+    let Some(rig) = bwrap_rig() else { return };
+    let card = validated(&rig, "feature.txt");
+    git(&workspace(&rig, card).path, &["reset", "-q", "--hard", "main"]);
+    let run = merged_once(&rig, card).await;
+    assert_eq!(run.cause, Some(EndCause::NothingToMerge), "{}", note(&run));
+    assert_cleaned(&rig, card);
+
+    let card = validated(&rig, "other.txt");
+    let claimed = claim(&rig, card);
+    let tip = repo(&rig).tip(card).unwrap().unwrap();
+    rig.store.mark_merged(claimed.run.id, card, &tip, &[], 9).unwrap();
+    rig.store.end_run(claimed.run.id, &ending(EndCause::ServerShutdown), 10).unwrap();
+    repo(&rig).discard(&workspace(&rig, card).path).unwrap();
+    git(&rig.repo, &["update-ref", "-d", &format!("refs/heads/card/{card}")]);
+
+    assert_eq!(merge::finish_interrupted(&context(&rig, detect())).unwrap(), vec![card]);
+    assert_cleaned(&rig, card);
+}
+
+/// A file, or a commit, that somebody adds to the author's worktree while the project's check runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_appears_in_the_worktree_during_the_check_stays_after_the_merge() {
+    for committed in [false, true] {
+        let Some(rig) = bwrap_rig() else { return };
+        let card = validated(&rig, "feature.txt");
+        let work = rig.work(card);
+        verify(&rig, &held_check(&work));
+        let engine = rig.start();
+        wait("the check", || work.join("up-0").exists().then_some(())).await;
+        if committed {
+            commit(&rig, card, "late.txt", "mine\n");
+        } else {
+            fs::write(workspace(&rig, card).path.join("late.txt"), "mine\n").unwrap();
+        }
+        fs::write(work.join("go-0"), "").unwrap();
+        let run = first_end(&rig, card).await;
+        engine.shutdown().await;
+
+        assert_eq!(run.cause, Some(EndCause::Merged), "{committed}: {}", note(&run));
+        assert_eq!(git(&rig.repo, &["show", "main:feature.txt"]), "work");
+        assert_worktree_kept(&rig, card);
+        // The merge's run is over: the next sweep looks at the card, and keeps it too.
+        merge::finish_interrupted(&context(&rig, detect())).unwrap();
+        assert_worktree_kept(&rig, card);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -719,7 +842,7 @@ async fn a_card_reopened_during_the_check_is_not_merged() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_card_of_another_project_is_cleaned_in_its_own_repository() {
-    let rig = Rig::with(SandboxMode::Off);
+    let Some(rig) = bwrap_rig() else { return };
     let other = rig.root.join("other");
     fs::create_dir_all(&other).unwrap();
     git(&other, &["init", "-q", "-b", "main"]);

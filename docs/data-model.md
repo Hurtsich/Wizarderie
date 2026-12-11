@@ -115,7 +115,8 @@ A mutation writes one event, named for what was done: a validation is `card.vali
 `card.moved`, a verdict is `card.reviewed` even when it moves the card and carries a comment, a return by
 the merge queue is `card.returned`. What a mutation does to something else has its own event: a thaw
 (`card.unfrozen`), the freeze asked with a request (`card.frozen`), the card a claim puts in progress
-(`card.moved`), a run without a sandbox (`run.unsandboxed`). `take` writes `card.updated` for the assignee
+(`card.moved`), a run without a sandbox (`run.unsandboxed`), a merged card's worktree left in place
+(`card.worktree_kept`). `take` writes `card.updated` for the assignee
 and `card.moved` for the column.
 
 | Kind | Data |
@@ -138,6 +139,7 @@ and `card.moved` for the column.
 | `card.unfrozen` | `{auto, how}` — `how`: `hand`, `validated`, `cards`, `request`, `cards_and_request` |
 | `card.relaunched` | `{entry_seq}` |
 | `card.merged` | `{sha, files}` |
+| `card.worktree_kept` | `{run}` — once for a merge: see [Workflow](workflow.md), « What a merge removes » |
 | `card.archived` | `{}` |
 | `card.commented` | `{comment_id}` |
 | `proposal.accepted` | `{note}` |

@@ -1011,7 +1011,7 @@ export interface components {
             text: string;
         };
         /** @enum {string} */
-        NoticeKind: "run_failed" | "rework_cap" | "awaiting_validation" | "merge_returned" | "merge_stuck" | "request_asked" | "request_answered" | "proposal" | "no_reviewer" | "harness_suspended" | "sandbox_unavailable" | "run_unsandboxed" | "skill_kept";
+        NoticeKind: "run_failed" | "rework_cap" | "awaiting_validation" | "merge_returned" | "merge_stuck" | "worktree_kept" | "request_asked" | "request_answered" | "proposal" | "no_reviewer" | "harness_suspended" | "sandbox_unavailable" | "run_unsandboxed" | "skill_kept";
         OkResponse: {
             ok: boolean;
         };

@@ -13,6 +13,7 @@ pub enum NoticeKind {
     AwaitingValidation,
     MergeReturned,
     MergeStuck,
+    WorktreeKept,
     RequestAsked,
     RequestAnswered,
     Proposal,

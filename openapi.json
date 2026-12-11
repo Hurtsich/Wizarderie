@@ -4095,6 +4095,7 @@
           "awaiting_validation",
           "merge_returned",
           "merge_stuck",
+          "worktree_kept",
           "request_asked",
           "request_answered",
           "proposal",

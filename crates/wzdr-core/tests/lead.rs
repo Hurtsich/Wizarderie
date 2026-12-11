@@ -128,6 +128,10 @@ fn t19_one_case_for_each_row_of_the_table() {
     let returned = json!({"cause": "verify_failed", "run": 3});
     let got = one(event(7, "system", "card.returned", returned), &[], &[], MergeReturned);
     assert!(got.text.contains("check failed"), "{}", got.text);
+    let kept = event(7, "system", "card.worktree_kept", json!({"run": 3}));
+    let got = one(kept, &[], &[], WorktreeKept);
+    assert_eq!((got.card, got.run), (Some(1), Some(3)));
+
     // The merge's own defect is told by the return alone.
     assert_eq!(told(&[ended(7, 3, "merge", EndCause::VerifyFailed)], &[], &[]), []);
 
