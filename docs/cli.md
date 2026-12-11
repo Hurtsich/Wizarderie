@@ -16,6 +16,10 @@ Without `--url`, the client reads `WZDR_URL`, else the port in `<home>/server.js
 it reads the user's token in `<home>/token`. `<home>` is `WZDR_HOME`, else the platform's data folder
 (`~/.local/share/wzdr` on Linux). A text given as `-` is read from standard input.
 
+`WZDR_LANG=fr` asks the server to write its refusals in French (`Accept-Language`, `docs/api.md`); the command
+line's own sentences (no server, usage) and its output stay English, and so does everything an agent reads, since
+agents set nothing.
+
 | Exit code | |
 |---|---|
 | 0 | done |

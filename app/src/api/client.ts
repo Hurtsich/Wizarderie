@@ -1,3 +1,4 @@
+import { getLocale } from '../i18n';
 import { getShell } from '../shell';
 import type { ErrorBody } from './types';
 
@@ -22,6 +23,8 @@ export async function api<T>(
   const base = url.replace(/\/$/, '');
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    // The server writes its refusals in this language (the ones it knows; the others stay English).
+    'Accept-Language': getLocale(),
   };
   if (token) {
     headers.Authorization = `Bearer ${token}`;

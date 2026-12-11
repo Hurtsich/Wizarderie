@@ -44,6 +44,7 @@ fn router_with_shutdown(state: AppState, shutdown: watch::Sender<bool>) -> axum:
         .route("/api/{*rest}", any(api_not_found))
         .fallback(ui::serve_ui)
         .layer(middleware::from_fn_with_state(server_state.clone(), auth::require_auth_and_origin))
+        .layer(middleware::from_fn(reply::speak_the_language_asked))
         .with_state(server_state)
 }
 

@@ -3,6 +3,11 @@
 All routes live under `/api`, take and return JSON (`GET /api/stream` returns `text/event-stream`),
 and return errors as `{"error": {"status": <u16>, "code": "<code_name>", "message": "<sentence>"}}`.
 
+The `message` is English, unless the request carries `Accept-Language: fr` (the page sends its language, the
+command line sends `WZDR_LANG`): then the refusals the catalogue `wzdr_core::refusals` knows are written in
+French — every refusal of `rules.rs` and the most common ones of the door and of the lookups. A sentence it
+does not know stays English; `status` and `code` never change. Agents send no language and read English.
+
 ## Authentication and origins
 
 - Every route under `/api` except `GET /api/health` requires `Authorization: Bearer <token>` (401

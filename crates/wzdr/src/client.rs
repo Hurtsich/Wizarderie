@@ -160,6 +160,8 @@ impl Client {
     ) -> Result<(u16, String), CliError> {
         let url = format!("{}{path}", self.url);
         let bearer = format!("Bearer {}", self.token);
+        // Agents ask for no language and read English; a person sets `WZDR_LANG=fr`.
+        let language = std::env::var("WZDR_LANG").unwrap_or_else(|_| "en".into());
         // The server is on this machine: no proxy of the environment stands between.
         let agent = Config::builder()
             .http_status_as_error(false)
@@ -175,15 +177,31 @@ impl Client {
             other => CliError::Unreachable(format!("no server answers at {}: {other}", self.url)),
         };
         let sent = match (method, body) {
-            ("GET", _) => agent.get(&url).header("Authorization", &bearer).call(),
-            ("POST", Some(body)) => {
-                agent.post(&url).header("Authorization", &bearer).send_json(body)
-            }
-            ("POST", None) => agent.post(&url).header("Authorization", &bearer).send_empty(),
-            ("PUT", Some(body)) => agent.put(&url).header("Authorization", &bearer).send_json(body),
-            ("PATCH", Some(body)) => {
-                agent.patch(&url).header("Authorization", &bearer).send_json(body)
-            }
+            ("GET", _) => agent
+                .get(&url)
+                .header("Authorization", &bearer)
+                .header("Accept-Language", &language)
+                .call(),
+            ("POST", Some(body)) => agent
+                .post(&url)
+                .header("Authorization", &bearer)
+                .header("Accept-Language", &language)
+                .send_json(body),
+            ("POST", None) => agent
+                .post(&url)
+                .header("Authorization", &bearer)
+                .header("Accept-Language", &language)
+                .send_empty(),
+            ("PUT", Some(body)) => agent
+                .put(&url)
+                .header("Authorization", &bearer)
+                .header("Accept-Language", &language)
+                .send_json(body),
+            ("PATCH", Some(body)) => agent
+                .patch(&url)
+                .header("Authorization", &bearer)
+                .header("Accept-Language", &language)
+                .send_json(body),
             _ => return Err(CliError::Usage(format!("`{method}` is not a method of the API"))),
         };
         let mut response = sent.map_err(unreachable)?;

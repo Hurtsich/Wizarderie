@@ -1,0 +1,56 @@
+//! A refusal is written in the language the request asked for (`Accept-Language`), English by default.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod support;
+
+use serde_json::json;
+use support::TestServer;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t_a_refusal_speaks_the_language_asked() {
+    let srv = TestServer::start().await;
+    let u = srv.user_token.clone();
+    let created = srv.http(
+        "POST",
+        "/api/projects",
+        Some(&u),
+        Some(&json!({"slug": "demo", "name": "Demo", "repo": "/tmp/demo"}).to_string()),
+    );
+    assert_eq!(created.status, 201, "{}", created.body);
+    let card = srv.http(
+        "POST",
+        "/api/cards",
+        Some(&u),
+        Some(&json!({"project": "demo", "title": "T", "description": "d"}).to_string()),
+    );
+    let id = card.json()["id"].as_i64().unwrap();
+    let path = format!("/api/cards/{id}/comments");
+    let empty = json!({"body": " "}).to_string();
+
+    let english = srv.http("POST", &path, Some(&u), Some(&empty));
+    assert_eq!(english.status, 400, "{}", english.body);
+    assert_eq!(english.json()["error"]["message"], "a comment is not empty: write something");
+
+    let french =
+        srv.http_headers("POST", &path, Some(&u), &[("Accept-Language", "fr")], Some(&empty));
+    assert_eq!(french.status, 400);
+    assert_eq!(
+        french.json()["error"]["message"],
+        "un commentaire n'est pas vide : écrivez quelque chose"
+    );
+    assert_eq!(french.json()["error"]["code"], "invalid", "the code stays the machine's word");
+
+    // The door's own refusal, and a sentence no pattern knows (it stays as it was).
+    let door =
+        srv.http_headers("GET", "/api/cards", None, &[("Accept-Language", "fr-FR,fr;q=0.9")], None);
+    assert_eq!(door.status, 401);
+    assert_eq!(door.json()["error"]["message"], "jeton manquant");
+    let unknown =
+        srv.http_headers("POST", &path, Some(&u), &[("Accept-Language", "fr")], Some("{"));
+    assert_eq!(unknown.status, 400);
+    assert!(unknown.json()["error"]["message"].is_string());
+
+    // A good answer is not touched.
+    let ok = srv.http_headers("GET", &path, Some(&u), &[("Accept-Language", "fr")], None);
+    assert_eq!(ok.status, 200, "{}", ok.body);
+}
