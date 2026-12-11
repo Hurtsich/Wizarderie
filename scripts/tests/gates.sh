@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The tests of the gates themselves (tests 1 to 4 of card C0); `make check` runs them.
+# The tests of the gates themselves (tests 1 to 4 of card C0, and the desktop
+# shell's step of `check`); `make check` runs them.
 set -uo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -75,8 +76,69 @@ t04_a_home_path_is_refused() {
   done
 }
 
+# A folder of stubs to put first in PATH: `pkg-config` answers $1, `cargo` writes its arguments to the
+# file `cargo.args` beside it and answers $2.
+stubs() {
+  local dir=$scratch/$current
+  mkdir -p "$dir"
+  printf '#!/bin/sh\nexit %s\n' "$1" >"$dir/pkg-config"
+  printf '#!/bin/sh\necho "$*" >>"%s/cargo.args"\nexit %s\n' "$dir" "$2" >"$dir/cargo"
+  chmod +x "$dir/pkg-config" "$dir/cargo"
+  echo "$dir"
+}
+
+app_target() {
+  PATH=$1:$PATH make -s --no-print-directory -C "$repo" "$2" 2>&1
+}
+
+t05_without_the_libraries_the_shell_is_skipped_aloud() {
+  [[ $(uname -s) == Linux ]] || return 0
+  local dir out
+  dir=$(stubs 1 1)
+  out=$(app_target "$dir" check-app-if-possible) || fail "exit status is not 0: $out"
+  [[ $out == "::note check app: desktop shell NOT checked, missing system library: webkit2gtk-4.1"* ]] ||
+    fail "stdout: $out"
+  [[ ! -e $dir/cargo.args ]] || fail "cargo ran"
+  # With no pkg-config at all, that is what is named.
+  mkdir "$dir/only" && ln -s "$(command -v uname)" "$dir/only/uname"
+  out=$(PATH=$dir/only "$(command -v make)" -s --no-print-directory -C "$repo" check-app-if-possible 2>&1) ||
+    fail "without pkg-config, exit status is not 0: $out"
+  [[ $out == *"missing system library: pkg-config "* ]] || fail "without pkg-config: $out"
+}
+
+t06_with_the_libraries_a_broken_shell_is_red() {
+  local dir
+  dir=$(stubs 0 1)
+  app_target "$dir" check-app-if-possible >/dev/null && fail "a failing cargo is accepted"
+  [[ $(head -n 1 "$dir/cargo.args") == "clippy -p wzdr-app "* ]] || fail "cargo got: $(cat "$dir/cargo.args")"
+  printf '#!/bin/sh\necho "$*" >>"%s/cargo.args"\n' "$dir" >"$dir/cargo"
+  : >"$dir/cargo.args"
+  app_target "$dir" check-app-if-possible >/dev/null || fail "a passing cargo is refused"
+  [[ $(tail -n 1 "$dir/cargo.args") == "test -p wzdr-app" ]] || fail "cargo got: $(cat "$dir/cargo.args")"
+}
+
+t07_check_app_asked_for_by_name_never_skips() {
+  [[ $(uname -s) == Linux ]] || return 0
+  local dir out
+  dir=$(stubs 1 0)
+  out=$(app_target "$dir" check-app) && fail "exit status is 0: $out"
+  [[ $out == *"check-app: FAILED: missing system library: webkit2gtk-4.1"* ]] || fail "stdout: $out"
+}
+
+# `check` itself is run against a `logged.sh` that only lists the steps it is given.
+t08_check_plays_the_shell() {
+  local dir=$scratch/$current out
+  mkdir -p "$dir/scripts"
+  printf '#!/bin/sh\nfor step in "$@"; do echo "$step"; done\n' >"$dir/scripts/logged.sh"
+  chmod +x "$dir/scripts/logged.sh"
+  out=$(make -s --no-print-directory -C "$dir" -f "$repo/Makefile" check 2>&1) || fail "$out"
+  grep -qE '^app=.* check-app-if-possible$' <<<"$out" || fail "no app step in: $out"
+}
+
 for current in t01_a_failing_step_stops_the_gate t02_a_green_gate_says_the_commit_and_the_time \
-  t03_the_diff_names_its_e2e_suites t04_a_home_path_is_refused; do
+  t03_the_diff_names_its_e2e_suites t04_a_home_path_is_refused \
+  t05_without_the_libraries_the_shell_is_skipped_aloud t06_with_the_libraries_a_broken_shell_is_red \
+  t07_check_app_asked_for_by_name_never_skips t08_check_plays_the_shell; do
   ("$current") || exit 1
   echo "gates: $current ok"
 done

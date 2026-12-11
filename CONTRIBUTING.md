@@ -5,7 +5,8 @@
 - Rust through `rustup`: the toolchain is pinned by `rust-toolchain.toml` and installed on first use.
 - Node 24 or later and npm.
 - Python 3 (the check of the plan) and git.
-- For the desktop shell only, on Linux, Tauri 2's system libraries. Debian and Ubuntu:
+- For the desktop shell only, on Linux, Tauri 2's system libraries (without them `make check` skips the
+  shell and says so; the merge's machine has them). Debian and Ubuntu:
 
       sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
         libayatana-appindicator3-dev librsvg2-dev
@@ -14,10 +15,10 @@
 
 | Command | What it does | Last line |
 |---|---|---|
-| `make check` | `cargo fmt --check`, clippy, Rust tests and the tests of the gates, `npm ci` if needed, generated files, TypeScript, ESLint, Vitest, the check of the plan, `scripts/public-check.sh` | `check: OK <sha> in <n> s` or `check: FAILED at <step>` |
+| `make check` | `cargo fmt --check`, clippy, Rust tests and the tests of the gates, the desktop shell (`make check-app`, **skipped with a note** when Tauri's system libraries are missing), `npm ci` if needed, generated files, TypeScript, ESLint, Vitest, the check of the plan, `scripts/public-check.sh` | `check: OK <sha> in <n> s` or `check: FAILED at <step>` |
 | `make build` | the page into `app/dist`, then `cargo build --release -p wzdr` | `build: OK …` or `build: FAILED at <step>` |
 | `make e2e` | builds, then the suites `core` (Rust, `crates/wzdr/tests/e2e_*.rs`) and `ui` (Playwright, `app/e2e`); `TEST_ONLY=core` or `ui` plays one | `e2e: OK …`, `e2e: FAILED at build` or `e2e: FAILED <suite>…` |
-| `make check-app` | clippy and tests of `app/src-tauri`; **fails**, naming it, when a system library is missing | |
+| `make check-app` | clippy and tests of `app/src-tauri`; asked for by name it **fails**, naming it, when a system library is missing | |
 
 On Linux, the `core` suite also opens the board in a real WebKitGTK view with no screen, when
 `python3-gi`, `gir1.2-webkit2-4.1` and `broadwayd` (`libgtk-3-bin`) are installed; without them that

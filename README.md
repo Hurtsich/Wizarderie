@@ -33,7 +33,7 @@ The first harness is Claude Code; others come through the same adapter.
 
 ## Build and check
 
-    make check    # format, lints, tests, generated types, front
+    make check    # format, lints, tests, desktop shell, generated types, front
     make build    # the page, then the release binary
     make e2e      # end-to-end suites
 

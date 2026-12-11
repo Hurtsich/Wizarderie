@@ -1,23 +1,32 @@
 # The three gates are `check`, `build` and `e2e`: each writes .tmp/<name>.log and ends on one line that
 # says the result (scripts/logged.sh). CARGO_TARGET_DIR is whatever the environment says.
+# `check` also plays the desktop shell's (`check-app`), and skips it, saying so, where Tauri's system
+# libraries are missing.
 SHELL := /bin/bash
 
 # Libraries `wzdr-app` needs to compile on Linux (pkg-config names).
 TAURI_LIBS := webkit2gtk-4.1 javascriptcoregtk-4.1 gtk+-3.0 libsoup-3.0
 E2E_SUITES := core ui
+# Shell: sets $$missing to what this machine lacks to compile `wzdr-app`, empty when nothing (Linux only).
+find_missing = missing=""; if [[ $$(uname -s) == Linux ]]; then \
+	  if command -v pkg-config > /dev/null; then \
+	    for lib in $(TAURI_LIBS); do pkg-config --exists $$lib || missing="$$missing $$lib"; done; \
+	  else missing=" pkg-config"; fi; \
+	fi
 
 NPM_STAMP := app/node_modules/.package-lock.json
 # $(call types_into,<openapi.json>,<schema.d.ts>)
 types_into = cargo run -q -p wzdr-server --example openapi > $(1) && \
 	app/node_modules/.bin/openapi-typescript $(1) -o $(2)
 
-.PHONY: check build e2e e2e-families e2e-suites e2e-core e2e-ui check-app deps types types-check web fmt
+.PHONY: check build e2e e2e-families e2e-suites e2e-core e2e-ui check-app check-app-if-possible deps types types-check web fmt
 
-check: ## fmt, clippy, tests, front dependencies, generated types, front, plan, public
+check: ## fmt, clippy, tests, desktop shell (if its libraries are there), front dependencies, generated types, front, plan, public
 	@scripts/logged.sh check \
 	  fmt='cargo fmt --all --check' \
 	  clippy='cargo clippy --workspace --exclude wzdr-app --all-targets -- -D warnings' \
 	  test='cargo test --workspace --exclude wzdr-app && scripts/tests/gates.sh' \
+	  app='$(MAKE) --no-print-directory check-app-if-possible' \
 	  deps='$(MAKE) --no-print-directory deps' \
 	  types='$(MAKE) --no-print-directory types-check' \
 	  web='$(MAKE) --no-print-directory web' \
@@ -69,13 +78,19 @@ e2e-families: ## reads changed paths on stdin, prints none, core, ui or all
 	case $$core$$ui in 00) echo none ;; 10) echo core ;; 01) echo ui ;; *) echo all ;; esac
 
 check-app: ## the desktop shell; fails when Tauri's system libraries are missing
-	@if [[ $$(uname -s) == Linux ]]; then \
-	  command -v pkg-config > /dev/null || { echo "check-app: FAILED: pkg-config is not installed"; exit 1; }; \
-	  missing=""; for lib in $(TAURI_LIBS); do pkg-config --exists $$lib || missing="$$missing $$lib"; done; \
-	  [[ -z $$missing ]] || { echo "check-app: FAILED: missing system library:$$missing (see CONTRIBUTING.md)"; exit 1; }; \
-	fi
+	@$(find_missing); \
+	[[ -z $$missing ]] || { echo "check-app: FAILED: missing system library:$$missing (see CONTRIBUTING.md)"; exit 1; }
 	cargo clippy -p wzdr-app --all-targets -- -D warnings
 	cargo test -p wzdr-app
+
+# The step of `check`: a machine without the libraries still plays the rest of the gate.
+check-app-if-possible:
+	@$(find_missing); \
+	if [[ -n $$missing ]]; then \
+	  echo "::note check app: desktop shell NOT checked, missing system library:$$missing (see CONTRIBUTING.md)"; \
+	else \
+	  $(MAKE) --no-print-directory check-app; \
+	fi
 
 # Installs the front's dependencies when node_modules is older than the lock file.
 deps: $(NPM_STAMP)
