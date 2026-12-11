@@ -58,8 +58,13 @@ one every 15 s as before. A new event starts the series again.
 
 ## Consequences
 
-- On the board in WebKitGTK 2.52.6, ten created cards (five one at a time, five in a burst) are on the
-  page 3 to 107 ms after `wzdr card create` starts; they came with the keep-alive before.
+- On the board in WebKitGTK 2.52.6, a card created alone was on the page 15.0 s after
+  `wzdr card create` started (15 011, 15 018 and 15 017 ms, 3 of 3). With the comments it is there
+  after 24 to 35 ms, and after about 105 ms — the second comment — when the page is still drawing the
+  previous card (ten runs of ten cards, 100 of 100 under 110 ms).
+- Before, a card often seemed on time: any event makes the page read the cards again, so a card
+  created while the previous event was still held came on the page with that one. Only the last
+  event of a series waited for the keep-alive.
 - A client receives four more lines of three bytes after each burst. Chromium is unchanged otherwise:
   it ignores a comment line, as the page's own reader does (`app/src/api/stream.ts`).
 - **The fix is time-based, by nature.** A page busy for more than 2.5 s when an event arrives still
@@ -70,5 +75,5 @@ one every 15 s as before. A new event starts the series again.
   cover them all. When the shells ship a fixed WebKit, the series can shrink back to the keep-alive.
 - Test 9 pins the wire: a first comment within a second of the last event, four within four, then the
   keep-alive (`crates/wzdr-server/tests/stream.rs`); `t09c` pins the schedule itself; `t09d` opens the
-  board in a real WebKitGTK view where there is one and fails when a card takes 4 s to come
-  (`crates/wzdr/tests/e2e_webkit.rs`).
+  board in a real WebKitGTK view where there is one, waits for each card alone, and fails when one is
+  not on the page after 4 s (`crates/wzdr/tests/e2e_webkit.rs`).
