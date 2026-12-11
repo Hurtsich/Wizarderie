@@ -6,8 +6,9 @@ number and no port to share), opens `<url>` in a WebKit view on it, and prints o
 whose title `wk-<n>-<ms since epoch>` comes on the page: `seen <n> <ms between the title's time and
 its coming>`. `stream` is printed once the page's request to `/api/stream` has its response: from
 there on its stream is open. It ends after `<seconds>`, or as soon as its
-standard input closes. Exit code 3: WebKitGTK 4.1 for Python or `broadwayd` is not there, and the
-line printed says which.
+standard input closes. Exit code 3 and a line `missing …`: WebKitGTK 4.1 for Python or `broadwayd` is
+not installed. Exit code 4 and a line `failed …`: the display did not start (a socket's name is 107
+bytes at most: `$XDG_RUNTIME_DIR` has to be short).
 """
 import ctypes
 import os
@@ -72,7 +73,8 @@ def main() -> None:
         deadline = time.time() + 10
         while not os.path.exists(http):
             if time.time() > deadline:
-                missing("a broadwayd that starts")
+                print(f"failed to start broadwayd on {http}", flush=True)
+                sys.exit(4)
             time.sleep(0.02)
         os.environ["GDK_BACKEND"] = "broadway"
         os.environ["BROADWAY_DISPLAY"] = ":0"

@@ -14,7 +14,6 @@ mod support;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
-use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -35,16 +34,16 @@ fn create(rig: &Rig, index: u64) {
 #[ignore = "the release binary: `make e2e`"]
 fn t09d_a_created_card_is_on_a_webkit_page_within_seconds() {
     let rig = Rig::with_project();
-    let runtime = rig.root.join("runtime");
-    std::fs::create_dir(&runtime).unwrap();
-    std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
+    // The display's sockets: a private folder with a short name, whatever the build folder's is (the
+    // name of a socket is 107 bytes at most).
+    let runtime = tempfile::Builder::new().prefix("wzdr-").tempdir().unwrap();
     let mut view = Command::new("python3")
         .args([VIEW, &format!("{}/#token={}", rig.url(), rig.token()), "120"])
         .env_clear()
         .env("PATH", "/usr/local/bin:/usr/bin:/bin")
         .env("HOME", rig.root.join("user"))
         .env("LANG", "C.UTF-8")
-        .env("XDG_RUNTIME_DIR", &runtime)
+        .env("XDG_RUNTIME_DIR", runtime.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -65,6 +64,7 @@ fn t09d_a_created_card_is_on_a_webkit_page_within_seconds() {
                 view.wait().unwrap();
                 return;
             }
+            Some(failed) if failed.starts_with("failed ") => panic!("the WebKit view {failed}"),
             Some(version) if version.starts_with("webkit ") => webkit = version.to_owned(),
             Some(_) => {}
             None => panic!("the WebKit view did not open the stream"),
