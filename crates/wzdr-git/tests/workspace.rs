@@ -25,17 +25,23 @@ impl Fixture {
         let objects = dir.join("home").join("objects");
         fs::create_dir_all(&root).unwrap();
         fs::create_dir_all(dir.join("home")).unwrap();
+        fs::write(dir.join("home/.gitconfig"), "[user]\n\tuseConfigOnly = true\n").unwrap();
         let fixture = Fixture { _tmp: tmp, dir, root, objects };
         fixture.git(&fixture.root, &["init", "-q", "-b", "main"]);
+        fixture.identify(&fixture.root);
+        fixture.commit(&fixture.root, "a.txt", "one\n");
+        fixture
+    }
+
+    /// Names the committer: the fixture's `HOME` is empty, and git refuses to guess one.
+    fn identify(&self, dir: &Path) {
         for (key, value) in [
             ("user.name", "user"),
             ("user.email", "user@wzdr.invalid"),
             ("commit.gpgsign", "false"),
         ] {
-            fixture.git(&fixture.root, &["config", key, value]);
+            self.git(dir, &["config", key, value]);
         }
-        fixture.commit(&fixture.root, "a.txt", "one\n");
-        fixture
     }
 
     fn command(&self, dir: &Path) -> Command {
@@ -304,6 +310,7 @@ fn hostile(f: &Fixture) -> Hostile {
     let dir = f.dir.join("hostile");
     fs::create_dir(&dir).unwrap();
     f.git(&dir, &["init", "-q", "-b", "main"]);
+    f.identify(&dir);
     // It tracks a file of the same name: a filter only reads what the index holds.
     f.commit(&dir, "a.txt", "one\n");
     f.git(&dir, &["config", "core.fsmonitor", script.to_str().unwrap()]);
