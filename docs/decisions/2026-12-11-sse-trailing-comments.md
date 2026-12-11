@@ -61,7 +61,8 @@ one every 15 s as before. A new event starts the series again.
 - On the board in WebKitGTK 2.52.6, a card created alone was on the page 15.0 s after
   `wzdr card create` started (15 011, 15 018 and 15 017 ms, 3 of 3). With the comments it is there
   after 24 to 35 ms, and after about 105 ms — the second comment — when the page is still drawing the
-  previous card (ten runs of ten cards, 100 of 100 under 110 ms).
+  previous card: ten runs of ten cards at a load of 5 on 8 cores, 100 of 100 under 110 ms, and 117 ms
+  at most in the runs of the gate at a load of 13.
 - Before, a card often seemed on time: any event makes the page read the cards again, so a card
   created while the previous event was still held came on the page with that one. Only the last
   event of a series waited for the keep-alive.
