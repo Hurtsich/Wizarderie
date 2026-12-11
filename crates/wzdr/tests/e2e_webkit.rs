@@ -1,7 +1,12 @@
 //! Test 9d, played by `make e2e` on the release binary where WebKitGTK is: a card created while the
-//! board is open in a real WebKit view is on the page within seconds, one at a time and in a burst.
-//! WebKit 2.52 holds the end of an event until the next bytes of the stream arrive: without the
-//! comments that trail each event, a card comes with the keep-alive, 15 s later.
+//! board is open in a real WebKit view is on the page within seconds — the first event of the
+//! stream, cards one at a time, then a burst. WebKit 2.52 holds the end of an event until the next
+//! bytes of the stream arrive: without the comments that trail each event, a card created alone
+//! comes with the keep-alive, 15 s later.
+//!
+//! Each card is waited for before the next is created: any event makes the page read the cards
+//! again, so a card created while the previous one is still held would come with it and hide the
+//! delay.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![cfg(target_os = "linux")]
 
@@ -50,11 +55,11 @@ fn t09d_a_created_card_is_on_a_webkit_page_within_seconds() {
     std::thread::spawn(move || out.lines().map_while(Result::ok).all(|line| tx.send(line).is_ok()));
     let line = |within: u64| lines.recv_timeout(Duration::from_millis(within)).ok();
 
-    // The page, loaded: its stream is the only way a new card reaches it from here on.
+    // The page with its stream open: the only way a new card reaches it from here on.
     let mut webkit = String::new();
     loop {
         match line(60_000).as_deref() {
-            Some("ready") => break,
+            Some("stream") => break,
             Some(missing) if missing.starts_with("missing ") => {
                 say(&format!("::note e2e webkit: skipped, {missing}"));
                 view.wait().unwrap();
@@ -62,43 +67,45 @@ fn t09d_a_created_card_is_on_a_webkit_page_within_seconds() {
             }
             Some(version) if version.starts_with("webkit ") => webkit = version.to_owned(),
             Some(_) => {}
-            None => panic!("the WebKit view did not load the page"),
+            None => panic!("the WebKit view did not open the stream"),
         }
     }
-    create(&rig, 0);
     let mut seen = BTreeMap::new();
-    let read = |within: u64, seen: &mut BTreeMap<u64, u64>| {
-        let Some(text) = line(within) else { return false };
-        if let ["seen", index, delay] = text.split(' ').collect::<Vec<_>>()[..] {
-            seen.insert(index.parse().unwrap(), delay.parse().unwrap());
+    let mut on_the_page = |last: u64| {
+        let deadline = Instant::now() + Duration::from_millis(ON_THE_PAGE_WITHIN);
+        while !seen.contains_key(&last) {
+            let left = deadline.saturating_duration_since(Instant::now()).as_millis() as u64;
+            let text = line(left).unwrap_or_else(|| {
+                panic!(
+                    "card {last} is not on the page after {ON_THE_PAGE_WITHIN} ms; seen: {seen:?}"
+                )
+            });
+            if let ["seen", index, delay] = text.split(' ').collect::<Vec<_>>()[..] {
+                seen.insert(index.parse::<u64>().unwrap(), delay.parse::<u64>().unwrap());
+            }
         }
-        true
     };
-    while !seen.contains_key(&0) {
-        assert!(read(30_000, &mut seen), "the first card never came on the page");
-    }
 
-    // Five cards one at a time, then five in a burst.
-    for index in 1..=CARDS {
+    // Five cards one at a time — the first is the first event of the stream — then five in a burst.
+    for index in 1..=CARDS / 2 {
         create(&rig, index);
-        if index <= CARDS / 2 {
-            std::thread::sleep(Duration::from_millis(300));
-        }
+        on_the_page(index);
     }
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while seen.len() <= CARDS as usize && Instant::now() < deadline {
-        read(500, &mut seen);
+    for index in CARDS / 2 + 1..=CARDS {
+        create(&rig, index);
+    }
+    for index in CARDS / 2 + 1..=CARDS {
+        on_the_page(index);
     }
     drop(view.stdin.take());
     view.wait().unwrap();
 
-    seen.remove(&0);
     let delays: Vec<u64> = seen.values().copied().collect();
     say(&format!(
         "::note e2e webkit: {} cards on a {webkit} page after {delays:?} ms",
         delays.len()
     ));
-    assert_eq!(delays.len() as u64, CARDS, "cards that came on the page within 20 s: {seen:?}");
+    assert_eq!(delays.len() as u64, CARDS, "the cards that came on the page: {seen:?}");
     assert!(
         delays.iter().all(|delay| *delay < ON_THE_PAGE_WITHIN),
         "a card took {ON_THE_PAGE_WITHIN} ms or more to come on the page: {delays:?}"

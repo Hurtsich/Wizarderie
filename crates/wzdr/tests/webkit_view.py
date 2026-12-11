@@ -4,7 +4,8 @@
 Starts a `broadwayd` of its own in `$XDG_RUNTIME_DIR` (the caller gives a private one: no display
 number and no port to share), opens `<url>` in a WebKit view on it, and prints one line per card
 whose title `wk-<n>-<ms since epoch>` comes on the page: `seen <n> <ms between the title's time and
-its coming>`. `ready` is printed once the page has loaded. It ends after `<seconds>`, or as soon as its
+its coming>`. `stream` is printed once the page's request to `/api/stream` has its response: from
+there on its stream is open. It ends after `<seconds>`, or as soon as its
 standard input closes. Exit code 3: WebKitGTK 4.1 for Python or `broadwayd` is not there, and the
 line printed says which.
 """
@@ -29,7 +30,13 @@ OBSERVER = """
     }
   };
   new MutationObserver(scan).observe(document, {childList: true, subtree: true, characterData: true});
-  window.addEventListener('load', () => { scan(); post('ready'); });
+  // The page's own fetch, untouched: only the moment its stream opens is told.
+  const fetch = window.fetch;
+  window.fetch = async (...args) => {
+    const response = await fetch(...args);
+    if (String(args[0] instanceof Request ? args[0].url : args[0]).includes('/api/stream')) post('stream');
+    return response;
+  };
 })();
 """
 
