@@ -41,4 +41,10 @@ The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), an
 | [`plans/i1/measures.md`](plans/i1/measures.md) | what was run before the plan was written, and what could not be |
 | [`plans/i1/acceptance.md`](plans/i1/acceptance.md) | what was run on a real harness at its closing |
 | [`decisions/2026-12-11-open-points-of-i1.md`](decisions/2026-12-11-open-points-of-i1.md) | how its open points were settled |
-| [`plans/i2/carried.md`](plans/i2/carried.md) | what it leaves to the plan of the second |
+
+## The second increment
+
+| | |
+|---|---|
+| [`plans/I2.md`](plans/I2.md) | its plan: the human in the loop — the home page, requests with their page and form, gestures, mentions, day and night; §14 settles what the first increment left |
+| [`plans/i2/measures.md`](plans/i2/measures.md) | what was run before that plan was written |

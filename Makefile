@@ -30,7 +30,7 @@ check: ## fmt, clippy, tests, desktop shell (if its libraries are there), front 
 	  deps='$(MAKE) --no-print-directory deps' \
 	  types='$(MAKE) --no-print-directory types-check' \
 	  web='$(MAKE) --no-print-directory web' \
-	  plan='python3 docs/plans/i1/plancheck.py all' \
+	  plan='python3 docs/plans/i1/plancheck.py all && python3 docs/plans/i1/plancheck.py --plan I2 all' \
 	  public='scripts/public-check.sh'
 
 build: ## the page into app/dist, then the release binary
