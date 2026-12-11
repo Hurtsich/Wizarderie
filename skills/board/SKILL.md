@@ -19,7 +19,7 @@ Use `--json` when reading structured data (errors print JSON on stderr). Note: `
 
 ## Reading (all duties)
 
-- `wzdr --json board [--project <slug>]` — cards grouped by column
+- `wzdr --json board [--project <slug>]` — every card as one flat list, each with its `status` (without `--json`, the same cards printed by column)
 - `wzdr card show <id>` — card details, comments, and `why` (`--json` returns only the card object)
 - `wzdr --json card comments <id>` — card comments in JSON
 - `wzdr --json why <id>` — why a card is launched or held
