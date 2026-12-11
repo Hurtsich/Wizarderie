@@ -6,7 +6,7 @@ is not finished by I1 itself is carried, under a name, to `docs/plans/i2/carried
 
 | # | Question | Decision | State |
 |---|---|---|---|
-| P1 | The interface's language | **English and French from the first version**: two catalogues, one line to switch. The code, its identifiers and its documentation stay English. | the French catalogue is a card of its own after C17; carried as « french-catalogue » until it is merged |
+| P1 | The interface's language | **English and French from the first version**: two catalogues, one line to switch. The code, its identifiers and its documentation stay English. | the page speaks both, by a card of its own (`2026-12-11-interface-languages.md`); the sentences written by the server and the command line are carried as « french-sentences » |
 | P2 | The names of the deliverables model | **English**: `wzdr deliver`, `deliverables/<domain>/<element>/`, `work/<id>-<slug>/`, `README.md`, `versions/<date>/`. No French alias. | closed — it is what C16 built |
 | P3 | How the agents' harness is logged in | **A login dedicated to the tool by default** (`wzdr harness login claude-code`), a long-lived token (`token_file`) as the documented alternative. | closed — `docs/harnesses/claude-code.md` |
 | P4 | Tauri's system libraries on the build machine | Installed by the user (gesture G1). | closed |
@@ -32,8 +32,8 @@ Nothing of this repository has been pushed. Before the first push, in this order
 ## Why these answers
 
 - **P1** departs from the plan's recommendation (French in I2): the user wants both languages usable from
-  the first version. It costs one card, and it is cheap now because C14 already put every string of the page
-  behind a catalogue.
+  the first version. It cost one card, cheap because C14 had already put every string of the page behind a
+  catalogue. What that card left in English is what the server and the command line write.
 - **P5 and P9 go together.** Until a Mac has run the checklist, a Mac has no verified sandbox, and by P9 a
   machine with no sandbox merges nothing. The first result of the checklist decides whether
   `merge.sandbox = off` is needed at all.
