@@ -33,7 +33,7 @@ The server and the machine:
 | `wzdr serve [--port <n>] [--detach]` | run the server on 127.0.0.1; `--detach` returns once it answers and writes `<home>/server.log` |
 | `wzdr stop` | stop it: the runs end first; leaves `<home>/stopped`, so an open desktop window does not restart it (`wzdr serve` lifts it) |
 | `wzdr status` | health and dispatcher; with `--json`, one document `{health, dispatcher}` |
-| `wzdr doctor` | the sandbox and its self-test, git, each harness, the toolchains to mount; exit 1 when the sandbox does not run |
+| `wzdr doctor` | the sandbox and its self-test, git, each harness, the toolchains to mount (on macOS it says the support is experimental); exit 1 when the sandbox does not run |
 | `wzdr token` | print the user's token, for the page in a plain browser |
 | `wzdr harness list` | the harnesses and their state |
 | `wzdr harness resume <id>` | lift a suspension |

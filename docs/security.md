@@ -170,7 +170,7 @@ lasts is seen by the next run only. A host that keeps its system elsewhere (`/ni
 ## macOS
 
 **Experimental, not verified.** The profile below is generated and compared with a reference file; no Mac
-ran it while this was written.
+ran it while this was written. `wzdr doctor` says so on a Mac (`sandbox.experimental` in `--json`).
 
 The sandbox is seatbelt: `sandbox-exec -f <profile>`, the same specification written as a profile —
 `(deny default)`, a read rule for each read-only path, a read and write rule for each read-write path, the

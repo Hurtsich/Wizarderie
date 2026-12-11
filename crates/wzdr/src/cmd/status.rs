@@ -89,6 +89,7 @@ pub fn doctor(context: &Context) -> Result<(), CliError> {
             "backend": backend_name(&backend),
             "ok": tested.is_ok(),
             "detail": tested.as_ref().err().cloned().unwrap_or_default(),
+            "experimental": experimental(backend_name(&backend)).is_some(),
         },
         "git": git,
         "harnesses": probes,
@@ -96,6 +97,13 @@ pub fn doctor(context: &Context) -> Result<(), CliError> {
     });
     context.out.show(&document, &diagnosis);
     tested.map_err(CliError::refused)
+}
+
+/// What `doctor` says of a backend nobody has verified: the plan (§12.6, P5) ships macOS as experimental.
+fn experimental(backend: &str) -> Option<&'static str> {
+    (backend == "seatbelt").then_some(
+        "macOS support is experimental: the seatbelt profile has not been verified on a Mac",
+    )
 }
 
 /// The toolchains found under `home`, as the paths `config.toml` takes.
@@ -119,6 +127,10 @@ fn diagnosis(document: &Value) -> String {
         },
         each(&document["harnesses"], "no harness", harness::line),
     ];
+    if sandbox["experimental"] == true {
+        let backend = field(sandbox, "backend");
+        text.insert(1, experimental(&backend).unwrap_or_default().to_owned());
+    }
     let mounts: Vec<&str> =
         document["mounts"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     if !mounts.is_empty() {
@@ -137,4 +149,25 @@ pub fn token(context: &Context) -> Result<(), CliError> {
     })?;
     context.out.show(&json!({"token": token.trim()}), &|token| field(token, "token"));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn document(backend: &str) -> Value {
+        json!({
+            "sandbox": {"backend": backend, "ok": true, "detail": "",
+                        "experimental": experimental(backend).is_some()},
+            "git": "git version 2", "harnesses": [], "mounts": [],
+        })
+    }
+
+    #[test]
+    fn doctor_says_macos_is_experimental_and_linux_is_not() {
+        assert!(diagnosis(&document("seatbelt")).contains("experimental"));
+        assert!(!diagnosis(&document("bubblewrap")).contains("experimental"));
+        assert_eq!(document("seatbelt")["sandbox"]["experimental"], true);
+        assert_eq!(document("bubblewrap")["sandbox"]["experimental"], false);
+    }
 }
