@@ -126,3 +126,26 @@ async fn t02_server_info_treats_unresponsive_server_json_as_absent() {
     let starts = fs::read_to_string(home.join("starts.log")).unwrap();
     assert_eq!(starts.lines().count(), 1);
 }
+
+#[tokio::test]
+async fn t03_a_stopped_server_is_not_started_again_until_the_marker_is_lifted() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let bin = dir.path().join("bin");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&bin).unwrap();
+    let _guard = PidGuard { home: home.clone() };
+    let fake_wzdr = write_fake_wzdr(&bin, &home);
+
+    // What `wzdr stop` leaves, with no server answering.
+    fs::write(home.join("stopped"), "stopped\n").unwrap();
+    let mgr = ServerManager::with_home(home.clone(), Some(fake_wzdr));
+    let error = mgr.server_info().await.unwrap_err();
+    assert!(error.starts_with("server_stopped"), "{error}");
+    assert!(!home.join("starts.log").exists(), "the shell started a server that was stopped");
+
+    // The window opening lifts it: the next call starts the server.
+    mgr.clear_stop_marker();
+    mgr.server_info().await.unwrap();
+    assert_eq!(fs::read_to_string(home.join("starts.log")).unwrap().lines().count(), 1);
+}

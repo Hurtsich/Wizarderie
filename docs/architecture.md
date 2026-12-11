@@ -233,6 +233,9 @@ to a browser (`app/dist`). Only two things belong to the shell:
 - **Server discovery (`server_info`)** — reads `<home>/server.json` and checks `GET /api/health`. If no
   server answers, it spawns `wzdr serve --detach` (serialized so concurrent calls start it once) and waits
   for health, then returns `{ url, token }` with the user token read from `<home>/token`.
+  After a `wzdr stop` it does not spawn: `wzdr stop` leaves `<home>/stopped`, which `wzdr serve` and the
+  launch of the shell lift, and `server_info` answers `server_stopped: …` while it stands
+  (`docs/decisions/2026-12-11-stop-with-the-window-open.md`).
 - **The lead's terminal (`lead_start`, `lead_write`, `lead_resize`, `lead_stop`)** — owns at most one
   `wzdr-pty` session (`PtySession`). A cold `lead_start` fetches `GET /api/lead/spec` and spawns the
   configured harness in a PTY; a subsequent `lead_start` while the process is alive re-attaches to it,

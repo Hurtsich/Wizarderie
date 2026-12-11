@@ -35,6 +35,9 @@ const START_WAIT: Duration = Duration::from_secs(10);
 /// What a server is given to end its runs and leave.
 const STOP_WAIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(50);
+/// Written by `wzdr stop`, lifted by every start of a server: the desktop shell does not restart a server
+/// while it stands (decision `2026-12-11-stop-with-the-window-open`).
+pub(crate) const STOPPED_MARKER: &str = "stopped";
 
 #[derive(Args)]
 pub struct ServeArgs {
@@ -180,6 +183,8 @@ pub fn run(args: &ServeArgs) -> Result<(), CliError> {
         return detach(&home, args.port);
     }
     let Some(held) = lock(&home)? else { return Err(already_running()) };
+    // An explicit start: the stop that came before is over.
+    let _ = fs::remove_file(home.join(STOPPED_MARKER));
     tracing_subscriber::fmt().with_writer(std::io::stderr).with_ansi(false).init();
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -395,9 +400,13 @@ pub fn stop() -> Result<(), CliError> {
     let info = server_info().ok_or_else(|| {
         CliError::refused("a server is starting and has not named itself yet: try again")
     })?;
+    // Before the signal: the shell that sees the server go must already find the word that it is not to come back.
+    let marker = home.join(STOPPED_MARKER);
+    write_private(&marker, "stopped by `wzdr stop`\n")?;
     // `kill` the program: sending a signal ourselves takes `unsafe`.
     let sent = Command::new("kill").arg(info.pid.to_string()).status();
     if !sent.as_ref().is_ok_and(std::process::ExitStatus::success) {
+        let _ = fs::remove_file(&marker);
         return Err(CliError::refused(format!("cannot signal the server, pid {}", info.pid)));
     }
     let deadline = Instant::now() + STOP_WAIT;

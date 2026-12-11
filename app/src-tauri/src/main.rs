@@ -10,6 +10,7 @@ use tauri::Manager;
 
 fn main() -> tauri::Result<()> {
     let server_manager = server::ServerManager::new();
+    server_manager.clear_stop_marker();
     let lead_manager = Arc::new(lead::LeadManager::new());
 
     let app = tauri::Builder::default()

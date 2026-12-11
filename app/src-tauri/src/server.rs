@@ -13,6 +13,11 @@ const HEALTH_TIMEOUT: Duration = Duration::from_millis(500);
 const START_WAIT: Duration = Duration::from_secs(10);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
+/// Left in `<home>` by `wzdr stop`; `wzdr serve` and the launch of the shell lift it.
+const STOPPED_MARKER: &str = "stopped";
+/// What the page reads when the server was stopped on purpose.
+pub const STOPPED_MESSAGE: &str = "server_stopped: the server was stopped with `wzdr stop`; start it with `wzdr serve` and the window follows";
+
 /// Connection details returned to the frontend over Tauri IPC.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerInfo {
@@ -69,6 +74,11 @@ impl ServerManager {
         }
     }
 
+    /// The window opening is an explicit start: a stop from before it does not hold.
+    pub fn clear_stop_marker(&self) {
+        let _ = fs::remove_file(self.home().join(STOPPED_MARKER));
+    }
+
     fn home(&self) -> PathBuf {
         if let Some(home) = &self.home_override {
             return home.clone();
@@ -121,6 +131,10 @@ fn ensure_server(
     if let Some(url) = healthy_url_from_file(home) {
         let token = read_user_token(home)?;
         return Ok(ServerInfo { url, token });
+    }
+
+    if home.join(STOPPED_MARKER).exists() {
+        return Err(STOPPED_MESSAGE.to_owned());
     }
 
     let program = resolve_wzdr_binary(program_override, path_override);

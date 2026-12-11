@@ -37,6 +37,19 @@ fn t1_serve_listens_on_the_loopback_and_stops_cleanly() {
 }
 
 #[test]
+fn t1_stop_leaves_a_marker_that_the_next_serve_lifts() {
+    let mut rig = Rig::new();
+    rig.run(&["stop"]).ok();
+    wait("the server's end", || rig.server_mut().try_wait().unwrap());
+    assert!(rig.home.join("stopped").exists(), "stop left no marker for the desktop shell");
+
+    let started = rig.run(&["--json", "serve", "--port", "0", "--detach"]);
+    assert_eq!(started.code, 0, "{}", started.err);
+    assert!(!rig.home.join("stopped").exists(), "an explicit start did not lift the marker");
+    rig.run(&["stop"]).ok();
+}
+
+#[test]
 fn t1_a_busy_port_names_the_server_of_the_file() {
     let rig = Rig::bare();
     std::fs::create_dir_all(&rig.home).unwrap();
