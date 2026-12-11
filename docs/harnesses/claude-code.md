@@ -2,7 +2,8 @@
 
 `crates/wzdr-harness/src/claude.rs`, harness id `claude-code`. The shape every adapter follows is in
 [README.md](README.md); the design is §10.4 of the plan of I1. Measures (`M…`) are in
-[`measures.md`](../plans/i1/measures.md), run with Claude Code 2.1.341.
+[`measures.md`](../plans/i1/measures.md), run with Claude Code 2.1.341. « Acceptance » is the real run of the
+increment's closing, with 2.1.346: [`acceptance.md`](../plans/i1/acceptance.md).
 
 ## Logging in
 
@@ -40,7 +41,7 @@ A line is proved by the measure it cites; « assumption » means no run has show
 
 | | | Proof |
 |---|---|---|
-| Fresh session | `claude -p --input-format stream-json --output-format stream-json --verbose --session-id <uuid v4> --permission-mode bypassPermissions --strict-mcp-config --append-system-prompt <role prompt> [--model <m>] [--effort <e>] --tools <list> --allowedTools <list> --disable-slash-commands --settings <json>`, the first message on stdin | M4, M12. The last four flags: accepted by 2.1.341 without a login (the decision's measure), no logged-in session run with this exact line |
+| Fresh session | `claude -p --input-format stream-json --output-format stream-json --verbose --session-id <uuid v4> --permission-mode bypassPermissions --strict-mcp-config --append-system-prompt <role prompt> [--model <m>] [--effort <e>] --tools <list> --allowedTools <list> --disable-slash-commands --settings <json>`, the first message on stdin | M4, M12. The whole line, its last four flags included, ran logged in and sandboxed (acceptance, fact 1) |
 | Resumed | `--resume <session>` in place of `--session-id` | M6 |
 | Message | one line on stdin: `{"type":"user","message":{"role":"user","content":<text>}}` | M4.1 |
 | Start | the first `system`/`init` line names the session; it comes again at each turn | M4 |
@@ -53,8 +54,8 @@ A line is proved by the measure it cites; « assumption » means no run has show
 | Permission mode | `bypassPermissions` in a sandbox; without one, `auto` | M12; M14 |
 | Credentials | never your own `~/.claude`: mode `config_dir` (default) or `token_file`, see « Logging in » | `config_dir`: M12, M13. `token_file`: the command exists (M7), **not run** |
 | Needs in the sandbox | the resolved binary read-only at `/opt/claude/claude`; the state folder read-write at its own path; `CLAUDE_CONFIG_DIR`; the network | M7, M12, M15 |
-| Two sessions on one state folder | supported | M13; the refresh of an expired login by two sessions at once is not measured (U10) |
-| Lead | `claude --settings <home>/lead/claude-settings.json --append-system-prompt <lead prompt> [--resume <session>]`, on the host, with `WZDR_URL` and `WZDR_TOKEN` (the lead's) in its environment; the settings hold one `Stop` hook | M5 (the hook); an interactive session woken by its background command is U4 |
+| Two sessions on one state folder | supported | M13. One session alone refreshed an expired login from inside the sandbox (acceptance); two sessions refreshing at the same moment is not measured (U10) |
+| Lead | `claude --settings <home>/lead/claude-settings.json --append-system-prompt <lead prompt> [--resume <session>]`, on the host, with `WZDR_URL` and `WZDR_TOKEN` (the lead's) in its environment; the settings hold one `Stop` hook | M5 (the hook); an interactive session woken by its background command is U4, not made at the closing either (acceptance, « Left to make ») |
 
 ## What an agent's session is allowed
 
@@ -62,8 +63,8 @@ The account behind a dedicated login brings its own tools, synced skills and mem
 
 | Choice | How | Proof |
 |---|---|---|
-| Built-in tools: `Bash`, `Read`, `Edit`, `Write`, `Glob`, `Grep`; the `researcher` role adds `WebSearch` and `WebFetch`. No scheduling, remote or agent tool | `--tools` restricts what exists; `--allowedTools`, same list, lets them run without a prompt under `auto` | measured on the `init` line ([decision](../decisions/2026-12-10-claude-code-adapter.md)); a call under `auto`: **assumption** (C17's run) |
-| No skill of the account | `syncClaudeAiSkills: false`, `--disable-slash-commands` | 0 skill on the `init` line (same measure); that the account's skills are not synced is **assumption** |
-| No memory shared between the agents of a project | `autoMemoryEnabled: false` | no memory folder on the `init` line (same measure) |
-| No `Co-Authored-By` trailer | `includeCoAuthoredBy: false`, empty `attribution` | M14 saw the trailer; that the setting removes it is **assumption** |
+| Built-in tools: `Bash`, `Read`, `Edit`, `Write`, `Glob`, `Grep`; the `researcher` role adds `WebSearch` and `WebFetch`. No scheduling, remote or agent tool | `--tools` restricts what exists; `--allowedTools`, same list, lets them run without a prompt under `auto` | the `init` line of every session of the acceptance lists those six and no other. A call under `auto`: **assumption** — every session of the acceptance was sandboxed |
+| No skill of the account | `syncClaudeAiSkills: false`, `--disable-slash-commands` | 0 skill and 0 slash command on the `init` line, and no file written under the state folder's `skills/` or `synced/` by six processes (acceptance). The account's agents and built-in plugins are still listed; no tool starts an agent |
+| No memory shared between the agents of a project | `autoMemoryEnabled: false` | no folder for the repository under the state folder's `projects/` after six processes (acceptance); the sessions of M12 each left one |
+| No `Co-Authored-By` trailer | `includeCoAuthoredBy: false`, empty `attribution` | M14 saw the trailer on four commits of five; with the setting, none of the three commits of the acceptance carries it |
 | A refused permission is not a success | a `result` with `permission_denials` is a failed turn; the process then ends as `Blocked`, even after a later clean turn or a failed one (not after a refused login or a limit): `tool` names the refused tools, `reason` is the `message` of the first `system`/`permission_denied` line, else a fixed sentence ([decision](../decisions/2026-12-11-blocked-end.md)) | M14 (`success` with the denials listed, one `permission_denied` line a refusal) |

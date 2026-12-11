@@ -287,11 +287,14 @@ fn s1_the_whole_loop() {
 
     // Three runs, each in a sandbox.
     let runs = runs(&rig, card);
-    let told: Vec<_> =
-        runs.iter().map(|run| (&run["kind"], &run["cause"], &run["sandboxed"])).collect();
+    let told: Vec<_> = runs
+        .iter()
+        .map(|run| (run["kind"].as_str(), run["cause"].as_str(), run["sandboxed"].as_bool()))
+        .collect();
+    let all = |kind, cause| (Some(kind), Some(cause), Some(true));
     assert_eq!(
-        format!("{told:?}"),
-        r#"[(String("work"), String("delivered"), Bool(true)), (String("review"), String("delivered"), Bool(true)), (String("merge"), String("merged"), Bool(true))]"#
+        told,
+        [all("work", "delivered"), all("review", "delivered"), all("merge", "merged")]
     );
 
     // The journal tells the whole story, in order. When the session's id is noted depends on who
