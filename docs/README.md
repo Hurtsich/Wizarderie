@@ -1,5 +1,22 @@
 # Documentation
 
+## To use the tool
+
+| You want to know | Page |
+|---|---|
+| how to start, and the first card | [`../README.md`](../README.md) |
+| who may do what on a card, how a run ends, why a card starts or does not | [`workflow.md`](workflow.md) |
+| every command | [`cli.md`](cli.md) |
+| where a card's final files go, and `wzdr deliver` | [`deliverables.md`](deliverables.md) |
+| what an agent sees, and what the sandbox leaves open | [`security.md`](security.md) |
+| how Claude Code is logged in for the agents, and what a session is allowed | [`harnesses/claude-code.md`](harnesses/claude-code.md) |
+| what a new version does to your database, configuration and skills | [`upgrading.md`](upgrading.md) |
+| what is not verified on a Mac, and how to verify it | [`macos.md`](macos.md) |
+
+## To change it
+
+A change updates the page that owns what it changes, in the same commit.
+
 | Change | Page | Compared with the code by |
 |---|---|---|
 | a table, a column, an event kind | [`data-model.md`](data-model.md) | `crates/wzdr-store/tests/docs.rs` |
@@ -9,10 +26,19 @@
 | the sandbox's view, a token, a residual risk | [`security.md`](security.md) | review |
 | an adapter | `harnesses/<id>.md` | review |
 | a crate's boundary, a process | [`architecture.md`](architecture.md) | review |
+| the deliverables' layout or rules | [`deliverables.md`](deliverables.md) | review |
+| what an upgrade does | [`upgrading.md`](upgrading.md) | `crates/wzdr/tests/e2e_scenarios.rs` (scenario S9) |
 | a choice | `decisions/<date>-<slug>.md` | review |
 
-The tests of the third column come with the card that fills each page.
+The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), and what runs where in
+[`architecture.md`](architecture.md), [`api.md`](api.md) and [`data-model.md`](data-model.md).
 
-Elsewhere: the plan of the first increment is [`plans/I1.md`](plans/I1.md), what was measured before it is
-[`plans/i1/measures.md`](plans/i1/measures.md), and the rules for contributing are in
-[`../CONTRIBUTING.md`](../CONTRIBUTING.md).
+## The first increment
+
+| | |
+|---|---|
+| [`plans/I1.md`](plans/I1.md) | its plan: the design, the cards, the nine scenarios its closing replays (§18) |
+| [`plans/i1/measures.md`](plans/i1/measures.md) | what was run before the plan was written, and what could not be |
+| [`plans/i1/acceptance.md`](plans/i1/acceptance.md) | what was run on a real harness at its closing |
+| [`decisions/2026-12-11-open-points-of-i1.md`](decisions/2026-12-11-open-points-of-i1.md) | how its open points were settled |
+| [`plans/i2/carried.md`](plans/i2/carried.md) | what it leaves to the plan of the second |

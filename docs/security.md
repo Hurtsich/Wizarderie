@@ -47,6 +47,9 @@ Said plainly, so that nobody finds out by accident:
   internet **and every service that listens on the host's loopback** — that is how it reaches the board, and
   it holds for a development database or any other local server the user runs. With `none` it has no network
   at all, the board included: usable only with a harness that needs none. There is no allow-list of hosts yet.
+  This is accepted for the first increment, knowingly: it is the one place where the sandbox is weaker than
+  it reads. A third value — the harness's API, the board and a list of hosts, through a proxy — is planned
+  after it. Until then, do not run agents on a machine whose local services you would not show them.
 - **A socket in a mounted folder is reachable, whatever the network.** A Unix socket is a file: `none` does
   not close it. Never mount a folder that holds one (a container engine's socket, an agent of the desktop).
   The tool itself mounts the resolver's file alone for that reason (« Linux » below).
@@ -65,11 +68,46 @@ Said plainly, so that nobody finds out by accident:
   (`git branch card/<id> <sha>`); its commits are still in that card's object store.
 - **An agent with the network can send out what it can read**: the repository, its worktree, the harness's
   credential. The sandbox bounds what a mistake can touch; it does not make a hostile program harmless.
+- **A project's check command runs the branch's code.** The merge queue runs it in a sandbox — the merge's
+  own worktree to write in, the repository to read, no harness credential, no git path writable — but with
+  the network: it can send out what it reads, like an agent. The command itself is a setting of the board
+  that only you change; a branch cannot weaken its own gate.
+- **Your repository's git hooks run in the agent's sandbox** when the agent commits: the repository is
+  mounted with its `.git/hooks`. The tool's own git, on the host, runs no hook and no file monitor — a hook
+  of yours does not run when a card is merged.
+- **A run's log holds whatever the agent printed**, a secret it read included. It is the harness's stream as
+  it came, kept under `<home>/runs`, readable by you alone, served by the API to you and to the lead only,
+  and removed after `runs.keep_days` (30 by default). The tool itself writes no harness credential anywhere —
+  not in the database, an event, an error or a log line of its own.
 - **A run's processes show on the host**, to the host's other users too: their names and their command
   lines — the sandbox's own with every path it mounts, the harness's with its arguments, the commands an
   agent types. So a secret is never an argument: the tool passes none, and one that an adapter or the
   configuration has to hand over goes in a variable. The environment of those processes is read by the
   user who runs the tool, and by root — like the tool's own files.
+
+## Without a sandbox
+
+- **A machine with no sandbox starts nothing that asks for one.** The reason on the card says what is missing
+  (`wzdr why <id>`, `wzdr doctor`). There is no silent fallback.
+- **The escape hatch is yours alone**: `wzdr role set <name> --sandbox off`. Every run of such a role sees
+  your whole machine with your rights, like the lead. It is marked on the run, journaled (`run.unsandboxed`)
+  and told to the lead; Claude Code then runs in its permission mode `auto` instead of the sandbox's
+  « anything goes ».
+- **A merge has no escape hatch.** It reads the author's worktree and runs the project's check command, and
+  does both in a sandbox only. On a machine with none, validated cards stay `done` and are merged when the
+  machine has one.
+
+## Git on the host
+
+An agent can write in its worktree and in that worktree's entry of `.git`, and can turn either into a
+repository whose configuration names a program. A git command run there by the host would run that program
+with your rights, outside any sandbox (measured: `docs/plans/i1/measures.md`, M8). So the tool **never runs
+host git in a folder an agent could write**: what it needs to know of a card's branch it reads from the
+repository's root, by commit id; the one command that must run in an agent's worktree — « is it clean? » —
+runs in a sandbox; the merge works in a worktree of its own; and a worktree is removed by deleting its
+folders, not by a git command that looks inside. What is left to you: **do not run git yourself in
+`<repo>/.worktrees/card-<id>`** while you do not trust what the agent did there. Read a card's work from the
+repository's root instead (`git log card/<id>`, `git diff main...card/<id>`).
 
 ## Linux
 
@@ -151,6 +189,20 @@ macOS has no mount namespace, and four things follow:
   reason). Unverified, like the rest: macOS may drop the `DYLD_*` variables on the way, since
   `sandbox-exec` and the shell are protected programs of the system.
 
+Two more things are weaker on macOS than on Linux, and unverified like the rest:
+
+- **A delivery checks its source in two steps.** `wzdr deliver` copies a file of the card's folders with
+  your rights, into a folder agents read. On Linux the server checks the file it has opened, by the path
+  the kernel gives for it. macOS has no such path within the tool's rules: the server checks the path,
+  opens the file, then checks that the path still leads to the same file. A folder swapped for a link in
+  the instant between could have a file from outside the card copied. The window is narrow, not closed.
+- **Where Claude Code keeps a login on macOS is not measured.** The dedicated login may live in the
+  system's keychain rather than in the tool's folder, out of a sandbox's reach; the long-lived token
+  (`token_file`) is the mode to try first there ([`harnesses/claude-code.md`](harnesses/claude-code.md)).
+
+The checklist to run on a Mac is [`macos.md`](macos.md). Until it has been run, a Mac counts as a machine
+whose sandbox is not proven.
+
 ## Tokens and origins
 
 The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP routes carry two guards:
@@ -165,7 +217,10 @@ The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP r
     run ends.
   Because the sandbox hides the user's home folder, an agent cannot read `<home>/token` or `<home>/lead.token`.
   The lead runs on the host as the user's own interactive session, so separation between lead and user is a
-  journaled rule rather than a filesystem boundary.
+  journaled rule rather than a filesystem boundary: the lead *could* read your token file, and what it does
+  under its own name — a validation by delegation, for one — is in the journal with that name.
+  In a plain browser the page gets your token from the address you open (`#token=…`, removed from the
+  address at once) or from what you paste, and keeps it for the tab's session only.
 - **Origin, Host, and CORS checks.** Every request — including `GET /api/health` and the embedded web UI — is
   rejected with `403 forbidden` if its `Host` header is not `127.0.0.1:<port>` or `localhost:<port>`, or if
   an `Origin` header is present and is not one of `http://127.0.0.1:<port>`, `http://localhost:<port>`,

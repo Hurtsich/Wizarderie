@@ -1,6 +1,96 @@
 # Architecture
 
-One section for each part, written by the card that builds it.
+What runs, which crate holds what, and where things are on disk. The design and its reasons are the plan of
+the first increment ([`plans/I1.md`](plans/I1.md), §3 and after); this page is what was built.
+
+## One server, a thin shell
+
+```
+ ┌───────────────────── desktop application (Tauri 2) ─────────────────────┐
+ │  the page (React) ── HTTP + SSE ──┐      terminal (xterm.js) ── IPC ──┐ │
+ └───────────────────────────────────┼─────────────────────────────────┼───┘
+                                     │                                 │ PTY (wzdr-pty)
+        wzdr <command> ── HTTP ──────┤                                 ▼
+        (the user, the lead, agents) ▼                          the lead's harness
+ ┌────────────── wzdr serve (one process, 127.0.0.1) ─────────────┐  (interactive, on the host,
+ │  wzdr-server   routes · tokens · the live stream · the page    │   keeps `wzdr wait` running)
+ │  wzdr-engine   dispatcher · run supervisor · merge queue       │
+ │  wzdr-store    SQLite: the board and its journal of events     │
+ └───────────┬──────────────────────────────┬─────────────────────┘
+             │ starts, reads stdout,         │ git on the host; the project's
+             ▼ writes stdin                  ▼ check command in a sandbox
+   sandbox ( an agent's harness → its worktree, `wzdr` with the run's token )
+```
+
+- **`wzdr serve` is the only long-lived process.** It owns the database, decides, launches, supervises and
+  merges, and it outlives the desktop application: agents work while the window is closed. `wzdr status`
+  shows it, `wzdr stop` ends it.
+- **An agent's harness is a child of the server**, in a sandbox. When the server stops, its runs stop with it
+  and are resumed at the next start: nothing is adopted, nothing is orphaned.
+- **The desktop application is a shell.** The page it shows is the one `wzdr serve` serves to a browser.
+  Only the lead's terminal needs the shell: its bytes travel over Tauri's IPC, never over a network port.
+- **The lead is not a run.** It is an interactive session of the user's harness, on the host, with its own
+  token. The dispatcher never starts it and never waits for it.
+
+## Crates
+
+One Cargo workspace under `crates/`, and the shell under `app/src-tauri`. The I/O column is a rule: a crate
+does no other.
+
+| Crate | Holds | Does I/O on | Depends on |
+|---|---|---|---|
+| `wzdr-core` | the model, the rules (`rules`), the dispatcher's decision (`dispatch`), what the lead is told (`lead`, `notice`), the configuration's shape, the sentences (`text`), the port the server asks the engine through (`ports`) | nothing: no clock, no file, no process — the time is an argument | — |
+| `wzdr-store` | the schema and its migrations, every mutation with its event, the reads | the database file, the backups | `wzdr-core` |
+| `wzdr-git` | worktrees, a card's private object store, rebase, import, fast-forward, clean-up | `git` as a child process; the repository | — |
+| `wzdr-sandbox` | a specification turned into a bubblewrap command or a seatbelt profile; detection and self-test | starting the sandbox program | — |
+| `wzdr-harness` | the adapter trait, the Claude Code adapter, the fake harness of the tests | probing a harness's program; a run's context folder | `wzdr-core`, `wzdr-sandbox` |
+| `wzdr-engine` | the dispatcher's loop, the run supervisor, the merge queue, recovery, the deliverables' files, the installed skills | child processes, the run folders, the home folder | the five above |
+| `wzdr-server` | the routes, the tokens, the live stream, the OpenAPI document, the page's files (embedded from `app/dist`) | the listener | `wzdr-core`, `wzdr-store` |
+| `wzdr` | the binary: `wzdr serve` joins store, engine and server; the client commands; the hidden fake agent | HTTP as a client; its output | all of `crates/` but `wzdr-pty` |
+| `wzdr-pty` | a pseudo-terminal session with a scroll-back | the PTY | — |
+| `wzdr-app` (`app/src-tauri`) | the shell: finds or starts the server, runs the lead's terminal | the PTY, starting `wzdr serve` | `wzdr-pty` |
+
+`wzdr-server` does not know `wzdr-engine`: it asks through `wzdr_core::ports::EnginePort`, which the binary
+hands it. The front (`app/src`) is React, TypeScript and Tailwind; it takes its API types from
+`app/src/api/schema.d.ts`, generated from `openapi.json`, itself generated from the routes — `make check`
+fails when either differs from the code.
+
+## On disk
+
+`<home>` is `WZDR_HOME`, else the platform's data folder (`~/.local/share/wzdr` on Linux,
+`~/Library/Application Support/wzdr` on macOS). One folder: a backup or a removal is one gesture.
+
+```
+<home>/config.toml          how the tool is installed on this machine (versioned)
+<home>/wzdr.db              the board (SQLite)
+<home>/backups/             a snapshot before each migration, then one a day
+<home>/token                the user's token (0600)        <home>/lead.token   the lead's (0600)
+<home>/server.json          pid, port, start and version of the running server
+<home>/serve.lock           held by the server as long as it lives: what says that one runs
+<home>/server.log           the log of a server started with --detach
+<home>/skills/              the skills as installed, with their manifest
+<home>/lead/                the lead's settings file, written when its session is started
+<home>/runs/<run>/          log.jsonl (the harness's stream), context/ (first message, skills), tmp/
+<home>/objects/card-<id>/   a card's private git object store
+<home>/review/run-<run>/    a review's own worktree          <home>/merge/card-<id>/   the merge's
+<home>/harness/<id>/        a harness's own state and login, for the agents
+<home>/projects/<slug>/     deliverables/ and work/ of a project
+<repo>/.worktrees/card-<id> a card's worktree, on the branch card/<id>
+```
+
+Nothing is committed in a project's repository by the tool, and `.worktrees/` is excluded through
+`.git/info/exclude`, not through the project's `.gitignore`.
+
+## The server and the store
+
+Every change of the board is one transaction of `wzdr-store`: the rule of `wzdr_core::rules`, the write, the
+event. Events are published once the transaction is committed; reads have connections of their own. The
+server derives who acts from the token alone ([`security.md`](security.md)), answers the [routes](api.md),
+and pumps the store's events to the page (`GET /api/stream`, server-sent events) and to the lead's
+watch (`GET /api/lead/wait`, a long poll). A refusal is a `wzdr_core::Error`, which has one HTTP status.
+
+The binary's `serve` opens the store (migrating it first, see [`upgrading.md`](upgrading.md)), starts the
+engine, then listens. Every other command is one request to that server ([`cli.md`](cli.md)).
 
 ## Git
 
@@ -51,11 +141,11 @@ how to read it.
 | `dispatcher` | the loop: the snapshot (store, git, probes, sandbox), `plan`, one claim for each launch |
 | `supervisor` | a claimed work or review run, from the worktree to its end; the processes and their groups |
 | `spec` | what an agent sees, as a `SandboxSpec` |
-| `prompt` · `skills` | the first message of a session; the skills installed under `<home>/skills` |
+| `prompt` · `skills` | the first message of a session; the skills embedded in the binary, installed under `<home>/skills` at each start without overwriting an edit |
 | `recover` | at start, the runs a stop left open; each day, a backup (14 kept) and the old run folders |
 | `port` | what the server asks (`EnginePort`): snapshot, status, stop, message, log, the lead's launch |
 | `merge` | the merge queue (below) |
-| `deliver` | the deliverables, a stub for now |
+| `deliver` | the deliverables' files: the copy into `deliverables/`, the replaced file kept under `versions/`, each element's read-me rewritten from the record ([`deliverables.md`](deliverables.md)) |
 
 **A start** detects the sandbox and tries it, installs the skills, gives the built-in roles their prompt,
 closes the runs left open (`server.recovered`), then starts the loop. **The loop** ticks on every event of

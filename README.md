@@ -8,28 +8,63 @@ It is meant to be easy to extend, and to upgrade without breaking what you have.
 One binary, `wzdr`, is both the server (API, live stream, dispatcher, merge queue) and the command line.
 A desktop application (Tauri 2) shows the board and hosts the lead's terminal.
 The board speaks English and French.
-Linux and macOS. Everything runs locally: the server listens on `127.0.0.1` only.
-The first harness is Claude Code; others come through the same adapter.
+Everything runs locally: the server listens on `127.0.0.1` only.
 
-**State:** the core types, SQLite store, git worktree manager, sandbox runner, HTTP/SSE server, and web board are in place; the dispatcher, merge queue, CLI (`wzdr`), and desktop shell are being wired in increment I1. The plan of the first increment is [`docs/plans/I1.md`](docs/plans/I1.md); the map of the documentation is [`docs/README.md`](docs/README.md).
+**State.** The first increment, the kernel, is built: the board and its cards, roles, the dispatcher, a
+worktree and a sandbox for each agent, review and validation by delegation, the merge queue, freezes and
+requests, deliverables, the Claude Code adapter, and the desktop application with the lead's terminal and
+its watch. **Linux** is where it was built and run. **macOS is experimental, not verified**: its sandbox
+was written without a Mac ([`docs/macos.md`](docs/macos.md) is the checklist that will change that). Not
+there yet: the home page and the pages of requests, projects as swimlanes, the Hermes and Antigravity
+adapters, the settings and operations pages. The tool has no final name: its command line is `wzdr`.
 
-## The first five minutes
+## The first run
 
-1. **Build the board and binary:**
+You need Rust through `rustup`, Node 24 or later, git, and on Linux
+[bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`) for the sandbox. From a clone of this
+repository, five commands:
 
-       make build
+    make build                                   # the page, then the binary
+    cargo install --path crates/wzdr --locked    # `wzdr` on your PATH
+    wzdr serve --detach                          # the server, on 127.0.0.1:7717
+    wzdr init                                    # run it in the main checkout of a repository of yours
+    echo "http://127.0.0.1:7717/#token=$(wzdr token)"
 
-2. **Start the server** (listens on `127.0.0.1:7717` by default, or pass `--port <n>`):
+The last one prints the address of the board: open it in a browser. The page keeps the token for the tab's
+session and removes it from the address. `wzdr init` registers the repository of the folder you are in as a
+project; add `--verify '<command>'` to give the merge queue the check it must pass (your tests).
 
-       wzdr serve
+Then, before the first agent:
 
-3. **Register a git repository** as a project from its main checkout:
+    wzdr doctor                        # the sandbox and its self-test, git, each harness
+    wzdr harness login claude-code     # a login of Claude Code for the tool's agents, apart from your own
 
-       wzdr init --name my-project
+And the first card, from the repository's folder:
 
-4. **Open the board in a browser:** copy the user token with `wzdr token` and open `http://127.0.0.1:7717/`, or open `http://127.0.0.1:7717/#token=<token>` (the page stores the token in `sessionStorage` and strips `#token=…` from the URL).
+    wzdr card create "Say hello" -d "Add a file hello.txt that says hello." --assignee worker --status todo
+    wzdr board                         # the cards by column
+    wzdr why 1                         # why a card moves, or does not
 
-5. **Create and follow cards:** add a card in `backlog` or drag it to `todo` so an assigned work role picks it up, inspect its `why` status, Markdown description, runs, requests, and comments in the card panel, and validate approved cards to send them to the merge queue.
+A card put in `todo` starts by itself: an agent of its role takes it, works in
+`.worktrees/card-<id>` on the branch `card/<id>`, comments, and hands it to review. A reviewer approves it or
+sends it back; you validate it — in its panel on the board, or `wzdr card move <id> done` — and the merge queue
+rebases it, runs the project's check and fast-forwards your main branch. `wzdr stop` stops the server.
+
+The desktop application is run from the repository for now: `cd app && npm run tauri dev` (on Linux it
+needs Tauri's system libraries, see [`CONTRIBUTING.md`](CONTRIBUTING.md)). Its terminal hosts the lead: an
+interactive session of your harness that is told what happens on the board and validates approved cards in
+your place, by delegation.
+
+## Read next
+
+| | |
+|---|---|
+| [`docs/workflow.md`](docs/workflow.md) | who may do what on a card, how a run ends, why a card starts or does not |
+| [`docs/cli.md`](docs/cli.md) | every command |
+| [`docs/security.md`](docs/security.md) | what an agent sees, and what the sandbox leaves open — read it before giving agents the network |
+| [`docs/upgrading.md`](docs/upgrading.md) | what a new version does to your database, configuration and skills |
+| [`docs/architecture.md`](docs/architecture.md) | what runs and which crate holds what |
+| [`docs/README.md`](docs/README.md) | the map of the documentation |
 
 ## Build and check
 

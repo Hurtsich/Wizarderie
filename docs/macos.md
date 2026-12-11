@@ -1,0 +1,41 @@
+# macOS: what to run on a Mac
+
+**macOS is experimental, not verified.** Everything of the tool that is particular to a Mac was written
+without one: the sandbox's profile is generated and compared with a reference file, and no Mac has run it.
+This page is the checklist that changes that. Whoever has a Mac runs it top to bottom, writes what each
+step gave in the last column — the command's last lines, not « ok » —, and opens one card for each step
+that failed. When every row is filled, « experimental, not verified » leaves this page, the README and
+[`security.md`](security.md).
+
+Until then, treat a Mac as a machine whose sandbox is not proven: nothing an agent does there is confined
+for sure, and by the rule of the first increment a machine with no sandbox that runs merges nothing.
+
+You need: Xcode's command line tools, Rust through `rustup`, Node 24 or later, Python 3, git, and Claude
+Code for steps 6 to 9. No system library is needed for the desktop shell on a Mac.
+
+## The checklist
+
+| # | Run | Expected | What it gave |
+|---|---|---|---|
+| 1 | `make check` | `check: OK …`. The tests that need the sandbox run for real: do **not** set `WZDR_ALLOW_NO_SANDBOX` | |
+| 2 | `make build`, then `target/release/wzdr doctor` | the sandbox is `seatbelt` and its self-test passes; git and the harnesses are listed | |
+| 3 | `cargo test -p wzdr-sandbox` | the profile's reference test passes; note whether any test **runs** a program under `sandbox-exec` — on Linux three do, under bubblewrap | |
+| 4 | `make e2e` | the suites `core` and `ui` pass. Scenario S2 compares the refusals with Linux's words (« Read-only file system », exit codes of `git` and `sh`): on a Mac, record what the sandbox prints instead, and whether each of the six attempts was refused | |
+| 5 | In a sandboxed run (step 4's S2 report, or a card of your own): `ls ~`, `cat` of a file of your home, `ls /Users` | the content of your home cannot be read. Its **names** can: macOS has no mount namespace, so what must be absent is denied, not hidden (`security.md`, « macOS ») | |
+| 6 | `wzdr harness login claude-code`, then `wzdr harness list` | `claude-code` is available. Look for `.credentials.json` in `<home>/harness/claude-code/`: if the login went to the keychain instead, a sandboxed session will not find it — say so, and go on with the mode `token_file` ([`harnesses/claude-code.md`](harnesses/claude-code.md)) | |
+| 7 | On a throw-away repository: `wzdr init`, one card for `worker`, reviewed by `qc`, validated, merged — the first run of the README | the card reaches `done` and is merged; `wzdr runs` shows three runs, each sandboxed | |
+| 8 | During a run of step 7: `ps -Ao pid,args \| grep sandbox-exec`, then `wzdr stop`, then the same `ps` | the run's processes are gone after the stop. macOS has no « die with the parent »: also try `kill -9` of the server, start it again, and check with the same `ps` that the next start killed what was left | |
+| 9 | In a sandboxed run: `env`, `echo $TMPDIR`, `pwd` | only the variables the tool sets; `TMPDIR` is the run's own folder; the working directory is the worktree. Note whether any `DYLD_*` variable set in `[sandbox.env]` arrives | |
+| 10 | `wzdr deliver <card> <file> --element docs/try` from a run, then with a `work/` folder replaced by a link to a folder outside the card | the first is delivered; the second is refused. The check is made in two steps on a Mac (`security.md`, « macOS »): say what was refused and how | |
+| 11 | `make check-app`, then `cd app && npm run tauri dev` | the window opens on the board; the terminal tab starts the lead; closing the window leaves `wzdr status` answering | |
+| 12 | In the lead's terminal: ask it to keep `wzdr wait` running, then approve a card from the board | the lead is told by itself, without a keystroke of yours, and validates by delegation | |
+| 13 | A second card whose agent tries the network with the role's `--network none` | no network at all, the board included; the reason on the card says the role cannot run on a harness that needs the network | |
+
+## Known before the first run
+
+- **Paths are where the host has them.** `/opt/wzdr/bin/wzdr` and `/opt/claude/claude` are Linux's: on a Mac
+  the command line and the harness are used where they are installed.
+- **A file that must read empty cannot be read at all** (`.env*` at the root of the repository).
+- **`wzdr doctor` does not say « experimental » yet**, on any platform: this page and the README do.
+- **The merge queue needs the sandbox twice**: if step 2 fails, steps 4 and 7 cannot pass, and that is the
+  expected behaviour, not a second failure.
