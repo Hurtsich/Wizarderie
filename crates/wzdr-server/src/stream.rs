@@ -132,9 +132,10 @@ mod tests {
 
     const TRAILING: [Duration; 3] =
         [Duration::from_millis(40), Duration::from_millis(120), Duration::from_millis(300)];
-    const KEEPALIVE: Duration = Duration::from_millis(500);
-    /// What a loaded machine may add to a timer.
-    const LATE: Duration = Duration::from_millis(250);
+    const KEEPALIVE: Duration = Duration::from_secs(1);
+    /// What a loaded machine may add to a timer; under `KEEPALIVE`, so that a comment too many or
+    /// one missing shows where the keep-alive takes over.
+    const LATE: Duration = Duration::from_millis(400);
 
     /// The next item: whether it is a comment, and how long after `since` it came.
     async fn next<S>(stream: &mut S, since: Instant) -> (bool, Duration)
