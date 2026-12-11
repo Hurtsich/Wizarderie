@@ -289,3 +289,31 @@ async fn t11_a_role_without_a_sandbox_sees_the_host_and_is_journaled() {
     assert_eq!(rig.ended(run.id).await.cause, Some(EndCause::Delivered));
     engine.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t12_a_new_card_does_not_take_over_the_branch_of_a_lost_one() {
+    let rig = Rig::new();
+    let card = rig.card();
+    // What a restored backup leaves: the branch and worktree of a card the board no longer knows,
+    // under the number the new card got.
+    another_card(&rig, card);
+    let work = rig.work(card);
+    rig.harness.then(
+        card,
+        format!(
+            "started sess-1; test ! -e theirs && echo clean > {}/clean; turn; hold",
+            work.display()
+        ),
+    );
+    let engine = rig.start();
+
+    rig.run(card, 0).await;
+    wait("a worktree without the lost card's file", || {
+        std::fs::read_to_string(work.join("clean")).ok()
+    })
+    .await;
+    let kept = git(&rig.repo, &["branch", "--list", "lost/card-*", "--format=%(refname:short)"]);
+    assert!(kept.starts_with(&format!("lost/card-{card}-")), "{kept}");
+    assert_eq!(git(&rig.repo, &["rev-list", "--count", &format!("main..card/{card}")]).trim(), "0");
+    engine.shutdown().await;
+}

@@ -517,3 +517,23 @@ fn prepare_leaves_alone_a_worktree_that_took_the_admin_name() {
     repo.discard(&merge.path).unwrap();
     repo.prepare(&ws).unwrap();
 }
+
+#[test]
+fn t90_a_number_left_by_a_lost_card_is_put_away_not_taken_over() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    let lost = f.agent_commit(&repo, &ws, "lost.txt", "lost\n");
+
+    let kept = repo.set_aside(&ws).unwrap().expect("the lost work is kept");
+    assert_eq!(kept, format!("lost/card-7-{}", &lost[..8]));
+    assert_eq!(f.git(&f.root, &["rev-parse", &format!("refs/heads/{kept}")]), lost);
+    assert_eq!(repo.tip(7).unwrap(), None);
+    assert!(!ws.path.exists() && !ws.objects.exists() && f.alternates().is_empty());
+
+    repo.prepare(&ws).unwrap();
+    assert_eq!(repo.ahead(7).unwrap(), Some(0));
+    assert!(!ws.path.join("lost.txt").exists());
+    // Nothing there, nothing to put away.
+    let fresh = repo.workspace(9, &f.objects);
+    assert_eq!(repo.set_aside(&fresh).unwrap(), None);
+}

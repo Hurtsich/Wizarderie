@@ -432,6 +432,16 @@ fn prepare(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>) -> Result<Prepared,
     repo.ensure_excluded().map_err(workspace)?;
     create_dir(&ctx.objects_root()).map_err(workspace)?;
     let ws = repo.workspace(card.id, &ctx.objects_root());
+    // A card's first run finds nothing of its own in the repository. What is there belongs to a card the
+    // board lost (a restored backup): it is put away, not taken over.
+    let first_run =
+        ctx.store.runs(Some(card.id), false).map_err(internal)?.iter().all(|r| r.id == run.id);
+    if first_run && let Some(kept) = repo.set_aside(&ws).map_err(workspace)? {
+        tracing::warn!(
+            card = card.id,
+            "the work of a lost card with this number is kept on `{kept}`"
+        );
+    }
     repo.prepare(&ws).map_err(workspace)?;
     let (workdir, git) = match run.kind {
         RunKind::Review => {

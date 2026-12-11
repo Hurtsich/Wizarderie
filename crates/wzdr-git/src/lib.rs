@@ -183,6 +183,37 @@ impl Repo {
         }
     }
 
+    /// Puts away what an earlier life of this card number left in the repository: a card made after a
+    /// restored backup gets the number of one the board lost, and `prepare` would hand it that card's
+    /// branch and commits. The worktree and the store go; the work is kept on `lost/card-<n>-<sha>`,
+    /// which is returned. `None` when nothing was there (or a branch with no commit of its own).
+    pub fn set_aside(&self, ws: &Workspace) -> Result<Option<String>, GitError> {
+        let tip = self.tip(ws.card)?;
+        let kept = match (&tip, self.ahead(ws.card)?) {
+            (Some(tip), Some(n)) if n > 0 => {
+                let short: String = tip.chars().take(8).collect();
+                Some((tip.clone(), format!("lost/card-{}-{short}", ws.card)))
+            }
+            _ => None,
+        };
+        let leftovers =
+            tip.is_some() || ws.path.exists() || ws.objects.exists() || ws.admin.exists();
+        if !leftovers {
+            return Ok(None);
+        }
+        // The store is imported first, so the kept branch has its objects.
+        self.cleanup(ws, false)?;
+        if let Some((tip, name)) = &kept {
+            git(&self.root).args(["update-ref", &format!("refs/heads/{name}"), tip]).run()?;
+        }
+        if tip.is_some() {
+            git(&self.root)
+                .args(["update-ref", "--no-deref", "-d", &format!("refs/heads/{}", ws.branch)])
+                .run()?;
+        }
+        Ok(kept.map(|(_, name)| name))
+    }
+
     /// What an agent's work run needs: its four writable git paths, the cards' stores to read and its
     /// environment. The branches of the live cards share one folder, which the agent sees: without
     /// their stores, any git command that walks them fails.

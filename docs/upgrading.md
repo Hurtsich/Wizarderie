@@ -35,10 +35,14 @@ recorded since the upgrade is lost. A backup of the tool is a whole database; a 
 hand is not one, since the last changes may still be in `wzdr.db-wal`.
 
 **A restored board does not take git back with it.** The branches `card/<id>` and the worktrees of the cards
-made since the backup are still in your repository, and the board no longer knows them. Worse, the next card
-you create gets the number of one of them, and takes over its branch and its worktree, commits included
-(played: a card created after a restore came out with the lost card's commit under its own). So before you
-start the server again, for each card the backup does not know, merge its work yourself or delete it:
+made since the backup are still in your repository, and the board no longer knows them. The next card you
+create gets the number of one of them. Its first run does not take that card's branch and worktree over: it
+puts them away, and the work is kept on the branch `lost/card-<id>-<first 8 of the commit>` (the server's log
+says so). Merge it or delete it when you like:
+
+    git -C <repo> branch -D lost/card-<id>-<sha>
+
+A lost card whose number no new card has taken yet is left as it was; remove it yourself if you do not want it:
 
     rm -rf <repo>/.worktrees/card-<id> <home>/objects/card-<id>
     git -C <repo> worktree prune
