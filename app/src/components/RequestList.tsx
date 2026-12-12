@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useInRouterContext } from 'react-router';
 import type { Actor, Request, RequestAnswer, RequestKind } from '../api/types';
 import { actorName, t } from '../i18n';
 import { formatShortTime } from './CardTile';
@@ -16,6 +17,22 @@ const VERDICTS: Record<RequestKind, string[]> = {
   trial: ['passed', 'failed'],
   validation: ['approved', 'changes'],
 };
+
+/** A link to a request's page: a route inside the app, a plain address where no router is around. */
+function PageLink({ id, children, ...rest }: { id: number; children: ReactNode; className?: string }) {
+  const inRouter = useInRouterContext();
+  const style = { color: 'var(--wz-accent)' };
+  const to = `/requests/${id}`;
+  return inRouter ? (
+    <Link to={to} style={style} {...rest}>
+      {children}
+    </Link>
+  ) : (
+    <a href={to} style={style} {...rest}>
+      {children}
+    </a>
+  );
+}
 
 /** What a request offers to choose from: its options' ids and labels, then the board's own word. */
 function choicesOf(req: Request): { id: string; label: string; recommended: boolean }[] {
@@ -107,7 +124,9 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
               className="whitespace-pre-wrap text-sm"
               style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}
             >
-              {req.text}
+              <PageLink id={req.id} className="underline">
+                {req.text}
+              </PageLink>
             </p>
 
             {req.form.context ? (
@@ -123,13 +142,9 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
             ) : null}
 
             {canAnswer && (req.form.fields ?? []).length > 0 ? (
-              <a
-                href={`/requests/${req.id}`}
-                className="underline"
-                style={{ color: 'var(--wz-accent)' }}
-              >
+              <PageLink id={req.id} className="underline">
                 {t('request.openPage')}
-              </a>
+              </PageLink>
             ) : canAnswer ? (
               <form onSubmit={(e) => void submitAnswer(e, req)} className="flex flex-col gap-2">
                 <div className="flex flex-col gap-1">

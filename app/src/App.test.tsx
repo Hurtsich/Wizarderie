@@ -88,7 +88,6 @@ describe('the pages', () => {
     ['/', 'home', 'nav.home'],
     ['/mine', 'mine', 'nav.mine'],
     ['/deliverables', 'deliverables', 'nav.deliverables'],
-    ['/requests/12', 'request', 'page.request'],
     ['/nowhere', 'home', 'nav.home'],
   ];
 

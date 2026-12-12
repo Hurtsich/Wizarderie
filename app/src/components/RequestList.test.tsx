@@ -1,0 +1,48 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Request } from '../api/types';
+import { RequestList } from './RequestList';
+
+afterEach(cleanup);
+
+const request: Request = {
+  id: 7,
+  card_id: 3,
+  kind: 'validation',
+  text: 'Is the new palette fine?',
+  form: {},
+  asked_by: 'worker-1',
+  asked_at: 1_700_000_000_000,
+};
+
+describe('RequestList', () => {
+  it('t14_each_line_keeps_its_attribute_and_links_to_the_page_of_its_request', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <RequestList
+          requests={[request, { ...request, id: 8, text: 'And the logo?' }]}
+          actor={{ type: 'lead' }}
+          onAnswer={async () => {}}
+          onWithdraw={async () => {}}
+        />
+      </MemoryRouter>,
+    );
+    expect([...container.querySelectorAll('li[data-request-id]')].map((li) => li.getAttribute('data-request-id'))).toEqual([
+      '7',
+      '8',
+    ]);
+    expect(screen.getByRole('link', { name: 'Is the new palette fine?' }).getAttribute('href')).toBe('/requests/7');
+    expect(screen.getByRole('link', { name: 'And the logo?' }).getAttribute('href')).toBe('/requests/8');
+  });
+
+  it('t14b_a_request_with_an_empty_form_is_answered_in_the_list_itself', () => {
+    render(
+      <RequestList requests={[request]} actor={{ type: 'human' }} onAnswer={async () => {}} onWithdraw={async () => {}} />,
+    );
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Submit answer' })).toBeTruthy();
+    // Outside a router the line is still a link, a plain one.
+    expect(screen.getByRole('link', { name: 'Is the new palette fine?' }).getAttribute('href')).toBe('/requests/7');
+  });
+});
