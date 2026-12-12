@@ -6,6 +6,7 @@
 pub mod board;
 pub mod card;
 pub mod deliver;
+pub mod gesture;
 pub mod harness;
 pub mod lead;
 pub mod project;
@@ -75,6 +76,8 @@ pub enum Command {
     /// What the lead's harness calls
     #[command(subcommand)]
     Lead(lead::LeadCommand),
+    /// Ask the user for a gesture only a human can do
+    Gesture(gesture::GestureArgs),
     /// Hand a file over as a deliverable of a card
     Deliver(deliver::DeliverArgs),
     /// The agent of the fake harness (plan §10.5)
@@ -139,6 +142,7 @@ pub fn run(context: &Context, command: Command) -> Result<(), CliError> {
             lead::run(context, command);
             Ok(())
         }
+        Command::Gesture(args) => gesture::gesture(context, &args),
         Command::Deliver(args) => deliver::deliver(&context.client()?, &context.out, &args),
         Command::FakeAgent { resume } => fake::run(context, resume.as_deref()),
     }
@@ -229,6 +233,9 @@ fn card_line(card: &Value) -> String {
         if !card[name].is_null() {
             line.push_str(&format!(" · {label} {}", field(card, name)));
         }
+    }
+    if !card["gesture_for"].is_null() {
+        line.push_str(&format!(" · gesture for #{}", field(card, "gesture_for")));
     }
     if card["proposal"] == "open" {
         line.push_str(" · proposal");

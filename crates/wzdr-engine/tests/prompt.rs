@@ -29,6 +29,7 @@ fn card() -> Card {
         returned_cause: None,
         frozen: None,
         proposal: None,
+        gesture_for: None,
         entry_seq: 1,
         entered_at: 1,
         rework_rounds: 0,

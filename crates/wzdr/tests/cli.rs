@@ -75,6 +75,9 @@ fn t7_each_command_is_the_request_of_its_route() {
     let rig = Rig::new();
     let proxy = Recorder::new(&rig);
     let (user, lead) = (rig.token(), rig.lead_token());
+    // A trial needs its steps: it is asked from a source.
+    let trial = json!({"kind": "trial", "text": "try it", "form": {"steps": ["go"]}});
+    std::fs::write(rig.repo.join("trial.json"), trial.to_string()).unwrap();
 
     /// The command, the token, its request, and the event of a mutation it makes.
     type Row<'a> = (&'a [&'a str], &'a str, &'a str, Option<&'a str>);
@@ -137,21 +140,45 @@ fn t7_each_command_is_the_request_of_its_route() {
         (&["card", "archive", "2"], &user, "POST /api/cards/2/archive", Some("card.archived")),
         (
             &[
-                "request", "ask", "1", "which?", "--kind", "decision", "--option", "a", "--option",
+                "request",
+                "ask",
+                "1",
+                "which?",
+                "--kind",
+                "decision",
+                "--option",
+                "a",
+                "--option",
                 "b",
+                "--recommend",
+                "1",
             ],
             &user,
             "POST /api/cards/1/requests",
             Some("request.asked"),
         ),
         (
-            &["request", "answer", "1", "--option", "1"],
+            &["request", "answer", "1", "--choice", "o2"],
             &user,
             "POST /api/requests/1/answer",
             Some("request.answered"),
         ),
         (
-            &["request", "ask", "1", "try it", "--kind", "trial"],
+            &["request", "applied", "1", "-m", "done"],
+            &lead,
+            "POST /api/requests/1/applied",
+            Some("request.applied"),
+        ),
+        (&["request", "show", "1"], &user, "GET /api/requests/1", None),
+        (
+            &["gesture", "1", "Install it", "-d", "apt install it"],
+            &user,
+            "POST /api/cards/1/gestures",
+            Some("card.created"),
+        ),
+        (&["board", "--mine"], &user, "GET /api/cards?holder=user", None),
+        (
+            &["request", "ask", "1", "--source", "trial.json"],
             &user,
             "POST /api/cards/1/requests",
             Some("request.asked"),
@@ -229,8 +256,18 @@ fn t7_each_command_is_the_request_of_its_route() {
     let one = rig.card(1);
     assert_eq!(one["title"], "uno");
     let requests = rig.get("/api/requests");
-    assert_eq!(requests[0]["options"], json!(["a", "b"]));
-    assert_eq!(requests[0]["answer"]["options"], json!([1]));
+    let labels: Vec<_> = requests[0]["form"]["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| {
+            (o["id"].as_str().unwrap(), o["label"].as_str().unwrap(), o["recommended"].clone())
+        })
+        .collect();
+    assert_eq!(labels, [("o1", "a", json!(true)), ("o2", "b", json!(false))]);
+    assert_eq!(requests[0]["form"]["why"], "which?");
+    assert_eq!(requests[0]["answer"]["choice"], "o2");
+    assert_eq!(requests[0]["applied_by"], "lead");
 }
 
 #[test]
@@ -374,4 +411,109 @@ fn t13_doctor_names_the_backend_and_its_exit_says_whether_it_runs() {
         assert_eq!(report["sandbox"]["ok"], false);
         assert!(report["git"].is_null());
     }
+}
+
+/// The source of plan I2 §7.1.
+fn source() -> serde_json::Value {
+    json!({
+      "kind": "decision",
+      "text": "Which width for the tile's glyph?",
+      "form": {
+        "context": "The glyph is cut at 11 mm today.",
+        "options": [
+          {"id": "keep", "label": "Keep 11 mm", "implies": "nothing changes",
+           "pros": ["no reprint"], "cons": ["still hard to read"], "recommended": false},
+          {"id": "wider", "label": "Go to 12 mm", "implies": "the twelve tiles are printed again",
+           "pros": ["reads at arm's length"], "cons": ["three hours of printing"], "recommended": true}
+        ],
+        "why": "The reprint is cheap and the complaint came twice.",
+        "fields": [
+          {"id": "by_when", "label": "Needed by", "kind": {"type": "text"}, "required": false},
+          {"id": "copies", "label": "Copies", "kind": {"type": "number", "unit": "pcs"}, "required": false},
+          {"id": "sure", "label": "Sure?", "kind": {"type": "check"}, "required": false}
+        ],
+        "links": [{"text": "the two prints", "url": "https://example.org/prints"}]
+      }
+    })
+}
+
+#[test]
+fn t18_a_request_from_a_source_is_shown_answered_by_its_fields_and_applied() {
+    let rig = Rig::with_project();
+    let id = card(&rig, "one").to_string();
+    std::fs::write(rig.repo.join("ask.json"), source().to_string()).unwrap();
+
+    let asked = rig.run(&["--json", "request", "ask", &id, "--source", "ask.json"]).json();
+    let request = asked["id"].to_string();
+    assert_eq!(asked["form"]["options"][1]["id"], "wider");
+
+    let shown = rig.run(&["request", "show", &request]).ok();
+    for part in
+        ["Keep 11 mm", "Go to 12 mm (recommended)", "Needed by", "the two prints", "Which width"]
+    {
+        assert!(shown.contains(part), "`{part}` is not in:\n{shown}");
+    }
+    assert!(!shown.contains("Keep 11 mm (recommended)"), "{shown}");
+
+    // The source holds the whole request: nothing of it is said again.
+    let twice = rig.run(&["request", "ask", &id, "--source", "ask.json", "--kind", "decision"]);
+    assert_eq!(twice.code, 2, "{}", twice.err);
+    assert!(twice.err.contains("--source"), "{}", twice.err);
+    let more = rig.run(&["request", "ask", &id, "words", "--source", "ask.json"]);
+    assert_eq!(more.code, 2, "{}", more.err);
+
+    // A value is read as its field's type; the request was asked first to know it.
+    let set = ["--set", "by_when=Friday", "--set", "copies=12", "--set", "sure=true"];
+    let mut args = vec!["request", "answer", &request, "--choice", "wider"];
+    args.extend_from_slice(&set);
+    rig.run(&args).ok();
+    let answer = rig.get(&format!("/api/requests/{request}"))["answer"].clone();
+    assert_eq!(
+        answer,
+        json!({"choice": "wider", "values": {"by_when": "Friday", "copies": 12.0, "sure": true},
+               "text": null})
+    );
+    let bad = rig.run(&["request", "answer", &request, "--choice", "keep", "--set", "copies=many"]);
+    assert_eq!(bad.code, 2, "{}", bad.err);
+
+    let listed = rig.run(&["request", "list"]).ok();
+    assert!(listed.contains("answered, to apply"), "{listed}");
+    rig.run(&["request", "applied", &request, "-m", "done"]).ok();
+    let listed = rig.run(&["request", "list"]).ok();
+    assert!(listed.contains("applied by user: done"), "{listed}");
+    assert!(listed.contains("Go to 12 mm"), "{listed}");
+}
+
+#[test]
+fn t19_a_gesture_is_a_card_of_the_user_and_freezes_its_asker() {
+    let rig = Rig::with_project();
+    let id = card(&rig, "one");
+    let made = rig
+        .run(&[
+            "gesture",
+            &id.to_string(),
+            "Install the library",
+            "-d",
+            "apt install …",
+            "--freeze",
+        ])
+        .ok();
+    assert!(made.contains("Install the library"), "{made}");
+    assert!(made.contains("gesture for #1"), "{made}");
+
+    let mine = rig.run(&["board", "--mine"]).ok();
+    assert!(mine.contains("Install the library"), "{mine}");
+    assert!(!mine.contains("#1 [backlog] one"), "{mine}");
+    let all = rig.run(&["board"]).ok();
+    assert!(all.contains("#1 [backlog] one"), "{all}");
+
+    let why = rig.run(&["why", &id.to_string()]).ok();
+    assert!(why.contains("frozen"), "{why}");
+    assert!(why.contains("Install the library"), "{why}");
+    // The description goes by standard input too.
+    let mut command = rig.command(&["gesture", &id.to_string(), "Log in", "-d", "-"]);
+    command.env_remove("WZDR_TOKEN");
+    let fed = rig.feed(command, "run the login command\n");
+    assert_eq!(fed.code, 0, "{}", fed.err);
+    assert_eq!(rig.get("/api/cards/3")["description"], "run the login command\n");
 }

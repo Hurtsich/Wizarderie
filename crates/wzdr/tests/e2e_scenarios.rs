@@ -875,7 +875,7 @@ fn s7_a_chain_of_freezes() {
     assert_eq!(rig.card(b)["frozen"]["until_request"].to_string(), request);
 
     // The user answers: B thaws by itself, and starts.
-    rig.run(&["request", "answer", &request, "-m", "that way"]).ok();
+    rig.run(&["request", "answer", &request, "--choice", "approved", "-m", "that way"]).ok();
     let thawed = in_review(&rig, b);
     assert_eq!(thawed["frozen"], Value::Null);
     assert_eq!(runs(&rig, b).len(), 1);

@@ -6,7 +6,8 @@ mod support;
 use support::{Rig, git, sandbox, send, wait};
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    EndCause, NewRequest, Outcome, RequestKind, RunKind, SandboxMode, Status, Verdict,
+    Choice, EndCause, Field, FieldKind, FieldValue, NewRequest, Outcome, RequestAnswer,
+    RequestForm, RequestKind, RunKind, SandboxMode, Status, Verdict,
 };
 use wzdr_core::ports::EnginePort;
 
@@ -67,7 +68,7 @@ async fn t3_a_request_asked_ends_the_run_asked() {
     let ask = NewRequest {
         kind: RequestKind::Validation,
         text: "may I?".into(),
-        options: Vec::new(),
+        form: RequestForm::default(),
         freeze: false,
     };
     rig.store.ask(&rig.agent(&run), card, &ask, 5).unwrap();
@@ -316,4 +317,63 @@ async fn t12_a_new_card_does_not_take_over_the_branch_of_a_lost_one() {
     assert!(kept.starts_with(&format!("lost/card-{card}-")), "{kept}");
     assert_eq!(git(&rig.repo, &["rev-list", "--count", &format!("main..card/{card}")]).trim(), "0");
     engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t17_a_run_resumed_after_an_answer_is_told_the_labels_and_the_text() {
+    let rig = Rig::new();
+    let card = rig.card();
+    rig.harness.then(card, "started s-ask; read go; turn; hold");
+    rig.harness.then(card, "started; hold");
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    let option = |id: &str, label: &str, recommended| Choice {
+        id: id.into(),
+        label: label.into(),
+        implies: String::new(),
+        pros: vec![],
+        cons: vec![],
+        recommended,
+    };
+    let ask = NewRequest {
+        kind: RequestKind::Decision,
+        text: "Which width?".into(),
+        form: RequestForm {
+            options: vec![
+                option("keep", "Keep 11 mm", false),
+                option("wider", "Go to 12 mm", true),
+            ],
+            why: "cheap".into(),
+            fields: vec![Field {
+                id: "by_when".into(),
+                label: "Needed by".into(),
+                kind: FieldKind::Text,
+                required: false,
+            }],
+            ..Default::default()
+        },
+        freeze: true,
+    };
+    let request = rig.store.ask(&rig.agent(&run), card, &ask, 5).unwrap();
+    let run = rig.ended(run.id).await;
+    assert_eq!(run.cause, Some(EndCause::Asked));
+
+    let mut answer = RequestAnswer {
+        choice: Some("wider".into()),
+        values: Default::default(),
+        text: Some("Print them on the grey filament.".into()),
+    };
+    answer.values.insert("by_when".into(), FieldValue::Text("Friday".into()));
+    // After the run ended, by the real clock the engine reads.
+    let later = 4_000_000_000_000;
+    rig.store.answer(&wzdr_core::model::Actor::Human, request.id, &answer, later).unwrap();
+
+    let again = rig.run(card, 1).await;
+    let launch = wait("the second launch", || rig.harness.launched(again.id).pop()).await;
+    engine.shutdown().await;
+    assert_eq!(launch.resume.as_deref(), Some("s-ask"));
+    let said = "Your request « Which width? » was answered: Go to 12 mm — Needed by: Friday — \
+                Print them on the grey filament.";
+    assert!(launch.first_message.contains(said), "{}", launch.first_message);
 }

@@ -23,7 +23,7 @@ fn news(rig: &Rig) {
     let card = rig.run(&["--json", "card", "create", "one"]).json()["id"].to_string();
     let args = ["--json", "request", "ask", &card, "well?", "--kind", "validation"];
     let request = rig.run_as(&rig.lead_token(), &args).json()["id"].to_string();
-    rig.run(&["request", "answer", &request, "-m", "yes"]).ok();
+    rig.run(&["request", "answer", &request, "--choice", "approved", "-m", "yes"]).ok();
 }
 
 fn pending(rig: &Rig) -> usize {

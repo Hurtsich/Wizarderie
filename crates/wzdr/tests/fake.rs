@@ -106,3 +106,57 @@ fn t12_a_refused_tool_ends_the_run_blocked() {
     assert_eq!(run["cause"], "blocked", "{run}");
     assert_eq!(run["note"], "permission refused: Bash — the script says so");
 }
+
+/// The user's side of a request: its form is in the board, its question answered.
+fn card_in_backlog(rig: &Rig, script: &str) -> i64 {
+    let description = format!("What to do.\n\nfake:\n{script}\n");
+    let args = ["--json", "card", "create", "t", "-d", &description, "--assignee", "worker"];
+    rig.run(&args).json()["id"].as_i64().unwrap()
+}
+
+#[test]
+fn t20_the_form_the_gesture_and_the_mark_of_the_fake_agent() {
+    let Some(rig) = rig() else { return };
+    // `ask-form`: a request from a source, the card frozen on it.
+    let source = r#"{"kind": "decision", "text": "Which?", "form": {"options": [{"id": "a", "label": "A", "recommended": true}, {"id": "b", "label": "B"}], "why": "cheaper"}}"#;
+    let id = card(&rig, &format!("ask-form {source}"));
+    ended(&rig, id);
+    let request = &rig.get(&format!("/api/cards/{id}/requests"))[0];
+    assert_eq!(
+        (request["kind"].as_str(), request["asked_by"].as_str()),
+        (Some("decision"), Some("worker-1"))
+    );
+    assert_eq!(request["form"]["options"][0]["id"], "a");
+    assert!(!rig.card(id)["frozen"].is_null(), "frozen on its question");
+
+    // `ask`: a frozen validation with an empty form.
+    let id = card(&rig, "ask may I?");
+    ended(&rig, id);
+    let request = &rig.get(&format!("/api/cards/{id}/requests"))[0];
+    assert_eq!(request["kind"], "validation");
+    assert_eq!(
+        request["form"],
+        serde_json::json!({"context": "", "options": [], "why": "", "steps": [], "criteria": [], "fields": [], "links": []})
+    );
+    assert!(!rig.card(id)["frozen"].is_null());
+
+    // `gesture`: a card of the user, the asker frozen on it.
+    let id = card(&rig, "gesture Install the library");
+    ended(&rig, id);
+    let frozen = rig.card(id)["frozen"].clone();
+    let gesture = frozen["until_cards"][0].as_i64().unwrap();
+    let made = rig.card(gesture);
+    assert_eq!((made["assignee"].as_str(), made["gesture_for"].as_i64()), (Some("user"), Some(id)));
+    assert_eq!(made["title"], "Install the library");
+
+    // `applied`: the answer of a request is marked by the agent of its card.
+    let id = card_in_backlog(&rig, "applied 3\ncomment marked\nmove review");
+    let ask = ["--json", "request", "ask", &id.to_string(), "ok?", "--kind", "validation"];
+    let asked = rig.run_as(&rig.lead_token(), &ask).json()["id"].to_string();
+    assert_eq!(asked, "3");
+    rig.run(&["request", "answer", &asked, "--choice", "approved"]).ok();
+    rig.run(&["card", "move", &id.to_string(), "todo"]).ok();
+    ended(&rig, id);
+    let marked = rig.get(&format!("/api/requests/{asked}"));
+    assert_eq!(marked["applied_by"], "worker-1", "{marked}");
+}

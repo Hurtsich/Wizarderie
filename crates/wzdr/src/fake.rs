@@ -32,6 +32,12 @@ enum Action {
         text: String,
     },
     Ask(String),
+    /// A request from a source (`kind`, `text`, `form`), frozen.
+    AskForm(String),
+    /// A gesture with this title, frozen.
+    Gesture(String),
+    /// The answer of this request, applied.
+    Applied(i64),
     Sleep(u64),
     Turn,
     Exit(i32),
@@ -52,6 +58,9 @@ fn action(line: &str) -> Option<Action> {
         "move" => Action::Move(named(rest)?),
         "review" => Action::Review { verdict: named(first)?, text: others.trim().to_owned() },
         "ask" => Action::Ask(named(rest)?),
+        "ask-form" => Action::AskForm(named(rest)?),
+        "gesture" => Action::Gesture(named(rest)?),
+        "applied" => Action::Applied(rest.parse().ok()?),
         "sleep" => Action::Sleep(rest.parse().ok()?),
         "turn" if rest.is_empty() => Action::Turn,
         "exit" => Action::Exit(rest.parse().ok()?),
@@ -143,6 +152,21 @@ fn perform(action: &Action, client: &Client, card: i64, review: bool) -> Result<
         // Frozen on the question, as an agent's skill has it.
         Action::Ask(text) => {
             post("requests", json!({"kind": "validation", "text": text, "freeze": true}))
+        }
+        Action::AskForm(source) => {
+            let mut body: Value =
+                serde_json::from_str(source).map_err(|e| format!("`ask-form` is no JSON: {e}"))?;
+            body["freeze"] = json!(true);
+            post("requests", body)
+        }
+        Action::Gesture(title) => post(
+            "gestures",
+            json!({"title": title, "description": "The fake agent asks for this.", "freeze": true}),
+        ),
+        Action::Applied(request) => {
+            let path = format!("/api/requests/{request}/applied");
+            client.send("POST", &path, &json!({})).map_err(|e| e.to_string())?;
+            Ok(Next::On)
         }
         Action::Sleep(ms) => {
             std::thread::sleep(Duration::from_millis(*ms));
@@ -256,5 +280,21 @@ mod tests {
             ]
         );
         assert!(script("commit a.txt hello").is_empty());
+    }
+
+    #[test]
+    fn the_actions_of_a_form_a_gesture_and_a_mark_are_read() {
+        let description = "fake:\n  ask-form {\"kind\": \"validation\", \"text\": \"ok?\"}\n  \
+                           gesture Install the library\n  applied 4\n  applied x\n  gesture\n";
+        assert_eq!(
+            script(description),
+            [
+                Ok(Action::AskForm("{\"kind\": \"validation\", \"text\": \"ok?\"}".into())),
+                Ok(Action::Gesture("Install the library".into())),
+                Ok(Action::Applied(4)),
+                Err("applied x".to_owned()),
+                Err("gesture".to_owned()),
+            ]
+        );
     }
 }

@@ -13,12 +13,22 @@ pub struct BoardArgs {
     /// Only the cards of this project
     #[arg(long, value_name = "SLUG")]
     project: Option<String>,
+    /// Only the cards the user holds: assigned to them, or for them to review
+    #[arg(long)]
+    mine: bool,
 }
 
 pub fn board(context: &Context, args: &BoardArgs) -> Result<(), CliError> {
-    let path = match &args.project {
-        Some(slug) => format!("/api/cards?project={}", encoded(slug)),
-        None => "/api/cards".to_owned(),
+    let mut query = Vec::new();
+    if let Some(slug) = &args.project {
+        query.push(format!("project={}", encoded(slug)));
+    }
+    if args.mine {
+        query.push("holder=user".to_owned());
+    }
+    let path = match query.is_empty() {
+        true => "/api/cards".to_owned(),
+        false => format!("/api/cards?{}", query.join("&")),
     };
     context.get(&path, &columns)
 }
