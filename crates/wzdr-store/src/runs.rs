@@ -37,6 +37,17 @@ pub(crate) const COLUMNS: &str = "id, card_id, kind, role, instance, harness, en
     resumed_from, sandboxed, trial, started_at, ended_at, outcome, cause, note, reset_at, head_sha,
     input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd";
 
+/// The statement of `Store::runs_between`: `?1` and `?2` are the window, `?3` the limit. Public for the
+/// test that asks SQLite which index serves it.
+#[doc(hidden)]
+pub fn runs_between_sql() -> String {
+    format!(
+        "SELECT {COLUMNS} FROM runs
+         WHERE started_at <= ?2 AND (ended_at IS NULL OR ended_at >= ?1)
+         ORDER BY started_at DESC, id DESC LIMIT ?3"
+    )
+}
+
 pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<Run> {
     // SQLite holds signed integers; a count of tokens is never negative.
     let tokens = |name: &str| row.get::<_, i64>(name).map(|n| u64::try_from(n).unwrap_or(0));
@@ -413,6 +424,24 @@ impl Store {
                 .map_err(db)?;
             let rows = statement.query_map(params![card, active_only], from_row).map_err(db)?;
             rows.collect::<Result<_, _>>().map_err(db)
+        })
+    }
+
+    /// The runs that overlap `[from, to]` — started before its end, not ended before its start —,
+    /// oldest first; the newest `limit` when there are more.
+    pub fn runs_between(
+        &self,
+        from: Timestamp,
+        to: Timestamp,
+        limit: usize,
+    ) -> Result<Vec<Run>, Error> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        self.read(|conn| {
+            let mut statement = conn.prepare(&runs_between_sql()).map_err(db)?;
+            let rows = statement.query_map(params![from, to, limit], from_row).map_err(db)?;
+            let mut runs: Vec<Run> = rows.collect::<Result<_, _>>().map_err(db)?;
+            runs.reverse();
+            Ok(runs)
         })
     }
 }

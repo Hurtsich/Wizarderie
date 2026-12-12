@@ -113,6 +113,18 @@ fn event(row: &Row<'_>) -> rusqlite::Result<Event> {
     })
 }
 
+/// The statement of `Store::events_between` for `kinds` kinds: `?1` and `?2` are the window, `?3` the
+/// limit, `?4`… the kinds. Public for the test that asks SQLite which index serves it.
+#[doc(hidden)]
+pub fn events_between_sql(kinds: usize) -> String {
+    let marks = (4..4 + kinds).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
+    format!(
+        "SELECT id, at, actor, run_id, kind, project_id, card_id, data FROM events
+         WHERE at >= ?1 AND at <= ?2 AND kind IN ({marks})
+         ORDER BY at DESC, id DESC LIMIT ?3"
+    )
+}
+
 impl Store {
     pub fn dispatch_facts(&self) -> Result<DispatchFacts, Error> {
         self.read(|conn| {
@@ -147,6 +159,46 @@ impl Store {
         self.read(|conn| {
             conn.query_row("SELECT coalesce(max(id), 0) FROM events", [], |row| row.get(0))
                 .map_err(db)
+        })
+    }
+
+    /// The events of `kinds` between two instants, oldest first; the newest `limit` when there are
+    /// more.
+    pub fn events_between(
+        &self,
+        from: Timestamp,
+        to: Timestamp,
+        kinds: &[&str],
+        limit: usize,
+    ) -> Result<Vec<Event>, Error> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        self.read(|conn| {
+            let mut statement = conn.prepare(&events_between_sql(kinds.len())).map_err(db)?;
+            let mut values: Vec<rusqlite::types::Value> =
+                vec![from.into(), to.into(), limit.into()];
+            values.extend(kinds.iter().map(|k| rusqlite::types::Value::from((*k).to_owned())));
+            let rows =
+                statement.query_map(rusqlite::params_from_iter(values), event).map_err(db)?;
+            let mut events: Vec<Event> = rows.collect::<Result<_, _>>().map_err(db)?;
+            events.reverse();
+            Ok(events)
+        })
+    }
+
+    /// The last `n` events, ascending.
+    pub fn last_events(&self, n: usize) -> Result<Vec<Event>, Error> {
+        let n = i64::try_from(n).unwrap_or(i64::MAX);
+        self.read(|conn| {
+            let mut statement = conn
+                .prepare(
+                    "SELECT id, at, actor, run_id, kind, project_id, card_id, data FROM events
+                     ORDER BY id DESC LIMIT ?1",
+                )
+                .map_err(db)?;
+            let rows = statement.query_map([n], event).map_err(db)?;
+            let mut events: Vec<Event> = rows.collect::<Result<_, _>>().map_err(db)?;
+            events.reverse();
+            Ok(events)
         })
     }
 }

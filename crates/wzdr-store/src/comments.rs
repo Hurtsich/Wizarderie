@@ -7,7 +7,7 @@ use wzdr_core::model::{Actor, CardId, Comment, CommentId, RunId, Timestamp};
 use wzdr_core::rules;
 
 use crate::record::{record_card, run_of};
-use crate::{Store, cards, db};
+use crate::{Store, cards, db, mentions};
 
 pub(crate) fn insert(
     conn: &Connection,
@@ -40,7 +40,11 @@ impl Store {
             let author = actor.label();
             let run_id = run_of(actor);
             let comment = insert(&tx.db, id, &author, run_id, body, now)?;
-            let data = json!({"comment_id": comment});
+            let names = mentions::note_comment(&tx.db, id, comment, &author, body, now)?;
+            let mut data = json!({"comment_id": comment});
+            if !names.is_empty() {
+                data["mentions"] = json!(names);
+            }
             record_card(tx, actor, "card.commented", &card, data, now)?;
             Ok(Comment {
                 id: comment,

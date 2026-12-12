@@ -9,10 +9,10 @@ use wzdr_core::model::{
 };
 use wzdr_core::rules::{self, MAX_REASON, MoveFacts};
 
-use crate::record::{record, record_card, run_of};
+use crate::record::{Tx, record, record_card, run_of};
 use crate::{
-    Store, column_json, column_required, column_word, comments, db, json as to_json, projects,
-    roles, settings, word,
+    Store, column_json, column_required, column_word, comments, db, json as to_json, mentions,
+    projects, roles, settings, word,
 };
 
 /// A new card goes this far under the last one of its column (plan §5).
@@ -359,53 +359,62 @@ fn changed(changes: &mut Map<String, Value>, field: &str, from: Value, to: Value
     changes.insert(field.to_owned(), json!({"from": from, "to": to}));
 }
 
+/// The creation of a card, inside the transaction of whoever creates it: `create_card`, and the
+/// promotion of a note.
+pub(crate) fn create_in(
+    tx: &mut Tx<'_>,
+    actor: &Actor,
+    new: &NewCard,
+    now: Timestamp,
+) -> Result<Card, Error> {
+    let project = projects::load(&tx.db, &new.project)?;
+    let parent = new.parent_id.map(|id| find(&tx.db, id)).transpose()?.flatten();
+    rules::check_create(actor, new, parent.as_ref(), &roles::all(&tx.db)?)?;
+    if let Some(parent) = &parent
+        && parent.project_id != project.id
+    {
+        return Err(Error::Invalid(format!(
+            "card {} is in another project: name a parent of project `{}`",
+            parent.id, project.slug
+        )));
+    }
+    let status = new.status.unwrap_or(Status::Backlog);
+    let proposal = new.proposal.then_some(Proposal::Open);
+    // Born in a column that asks for a run, the card has entered it once.
+    let entries = i64::from(matches!(status, Status::Todo | Status::Review));
+    let named = |name: &Option<String>| name.clone().filter(|n| !n.is_empty());
+    tx.db
+        .execute(
+            "INSERT INTO cards (project_id, parent_id, title, description, status, position,
+               priority, assignee, reviewer, proposal, entry_seq, entered_at, created_by,
+               created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?12, ?12)",
+            params![
+                project.id,
+                new.parent_id,
+                new.title,
+                new.description,
+                word(&status)?,
+                bottom(&tx.db, project.id, status)?,
+                word(&new.priority.unwrap_or(Priority::Medium))?,
+                named(&new.assignee),
+                named(&new.reviewer),
+                proposal.as_ref().map(word).transpose()?,
+                entries,
+                now,
+                actor.label(),
+            ],
+        )
+        .map_err(db)?;
+    let card = load(&tx.db, tx.db.last_insert_rowid())?;
+    let data = json!({"title": card.title, "status": status, "proposal": new.proposal});
+    record_card(tx, actor, "card.created", &card, data, now)?;
+    Ok(card)
+}
+
 impl Store {
     pub fn create_card(&self, actor: &Actor, new: &NewCard, now: Timestamp) -> Result<Card, Error> {
-        self.mutate(|tx| {
-            let project = projects::load(&tx.db, &new.project)?;
-            let parent = new.parent_id.map(|id| find(&tx.db, id)).transpose()?.flatten();
-            rules::check_create(actor, new, parent.as_ref(), &roles::all(&tx.db)?)?;
-            if let Some(parent) = &parent
-                && parent.project_id != project.id
-            {
-                return Err(Error::Invalid(format!(
-                    "card {} is in another project: name a parent of project `{}`",
-                    parent.id, project.slug
-                )));
-            }
-            let status = new.status.unwrap_or(Status::Backlog);
-            let proposal = new.proposal.then_some(Proposal::Open);
-            // Born in a column that asks for a run, the card has entered it once.
-            let entries = i64::from(matches!(status, Status::Todo | Status::Review));
-            let named = |name: &Option<String>| name.clone().filter(|n| !n.is_empty());
-            tx.db
-                .execute(
-                    "INSERT INTO cards (project_id, parent_id, title, description, status, position,
-                       priority, assignee, reviewer, proposal, entry_seq, entered_at, created_by,
-                       created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?12, ?12)",
-                    params![
-                        project.id,
-                        new.parent_id,
-                        new.title,
-                        new.description,
-                        word(&status)?,
-                        bottom(&tx.db, project.id, status)?,
-                        word(&new.priority.unwrap_or(Priority::Medium))?,
-                        named(&new.assignee),
-                        named(&new.reviewer),
-                        proposal.as_ref().map(word).transpose()?,
-                        entries,
-                        now,
-                        actor.label(),
-                    ],
-                )
-                .map_err(db)?;
-            let card = load(&tx.db, tx.db.last_insert_rowid())?;
-            let data = json!({"title": card.title, "status": status, "proposal": new.proposal});
-            record_card(tx, actor, "card.created", &card, data, now)?;
-            Ok(card)
-        })
+        self.mutate(|tx| create_in(tx, actor, new, now))
     }
 
     /// A card only a human can do, assigned to the user, which the asking card may wait for (plan §8).
@@ -708,10 +717,15 @@ impl Store {
                 }
             }
             save(&tx.db, &mut card, now)?;
+            let mut names = Vec::new();
             if let Some(body) = comment.filter(|c| !c.trim().is_empty()) {
-                comments::insert(&tx.db, id, &actor.label(), run_of(actor), body, now)?;
+                let said = comments::insert(&tx.db, id, &actor.label(), run_of(actor), body, now)?;
+                names = mentions::note_comment(&tx.db, id, said, &actor.label(), body, now)?;
             }
-            let data = json!({"verdict": verdict, "sha": tip, "harness": harness});
+            let mut data = json!({"verdict": verdict, "sha": tip, "harness": harness});
+            if !names.is_empty() {
+                data["mentions"] = json!(names);
+            }
             record_card(tx, actor, "card.reviewed", &card, data, now)?;
             Ok(card)
         })

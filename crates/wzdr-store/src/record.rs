@@ -45,6 +45,10 @@ pub const EVENT_KINDS: &[&str] = &[
     "harness.resumed",
     "deliverable.delivered",
     "lead.session",
+    "mention.read",
+    "note.added",
+    "note.promoted",
+    "note.discarded",
 ];
 
 /// One mutation's transaction, and the events it will publish once committed.

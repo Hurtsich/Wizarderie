@@ -9,7 +9,9 @@ mod comments;
 mod deliverables;
 mod facts;
 mod lead;
+mod mentions;
 mod migrate;
+mod notes;
 mod projects;
 mod record;
 mod requests;
@@ -32,10 +34,10 @@ use wzdr_core::error::Error;
 use wzdr_core::model::{Event, Timestamp};
 
 pub use cards::CardFilter;
-pub use facts::DispatchFacts;
+pub use facts::{DispatchFacts, events_between_sql};
 pub use lead::LeadState;
 pub use record::EVENT_KINDS;
-pub use runs::{Claimed, RunEnding};
+pub use runs::{Claimed, RunEnding, runs_between_sql};
 
 use record::Tx;
 

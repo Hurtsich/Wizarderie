@@ -11,6 +11,7 @@ const KERNEL_SHA256: &str = "4d8517239ad146cc5429723c453dffb70031593693c9dd30548
 const DELIVERABLES_SHA256: &str =
     "9d151a9898854c5dde8c80107a26dc3b84bff7f86d804cb7d0206d10665abc96";
 const REQUESTS_SHA256: &str = "a691acba0d7723cb6ac08418841ea30380e2f6f3518d3fc01d4e14a191f92916";
+const HOME_SHA256: &str = "26768172190bcff03032aa4d19813b65b1a1b0a11eb16d6f2de0ad8475619628";
 
 fn names(conn: &Connection, kind: &str) -> Vec<String> {
     let mut statement = conn
@@ -37,6 +38,8 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
             "deliverables",
             "events",
             "lead",
+            "mentions",
+            "notes",
             "projects",
             "requests",
             "roles",
@@ -51,14 +54,17 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
         [
             "cards_by_column",
             "comments_by_card",
+            "events_by_at",
             "events_by_card",
             "events_by_kind",
+            "mentions_unread",
             "one_active_run_per_card",
             "one_current_deliverable",
             "one_run_per_instance",
             "requests_open",
             "runs_by_card",
-            "runs_by_harness"
+            "runs_by_harness",
+            "runs_by_start"
         ]
     );
 
@@ -82,14 +88,14 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
     let rows: u32 = conn.query_row("SELECT count(*) FROM settings", [], |r| r.get(0)).unwrap();
     assert_eq!(
         rows as usize,
-        Settings::KEYS.len() - 2,
-        "every key but `lead.project` and `ui.language`"
+        Settings::KEYS.len() - 4,
+        "every key but the four that are not seeded"
     );
     assert_eq!(store.settings().unwrap(), Settings::default());
 
     let lead = store.lead_state().unwrap();
     assert_eq!((lead.harness, lead.session, lead.cursor), (None, None, 0));
-    assert_eq!(store.schema_version().unwrap(), 3);
+    assert_eq!(store.schema_version().unwrap(), 4);
     assert_eq!(store.last_event_id().unwrap(), 0, "the seed is not journaled");
 }
 
@@ -104,6 +110,9 @@ fn t2_the_migrations_are_the_ones_released() {
     let text = include_str!("../migrations/0003_requests.sql");
     let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(sum, REQUESTS_SHA256, "a merged migration is never edited: add a new one");
+    let text = include_str!("../migrations/0004_home.sql");
+    let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(sum, HOME_SHA256, "a merged migration is never edited: add a new one");
 }
 
 #[test]
@@ -173,7 +182,7 @@ fn t8_migration_3_gives_requests_their_form_and_keeps_what_was_waiting() {
 
     let store = Store::open(&path, &backups, 7).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 3);
+    assert_eq!(store.schema_version().unwrap(), 4);
     let requests = store.requests(None, false).unwrap();
     let (answered, open) = (&requests[0], &requests[1]);
     // The labels became options `o1`, `o2`, in their order, the double quote intact. The trap of
@@ -219,4 +228,55 @@ fn t8_migration_3_gives_requests_their_form_and_keeps_what_was_waiting() {
         .query_row("SELECT checksum FROM schema_migrations WHERE version = 3", [], |r| r.get(0))
         .unwrap();
     assert_eq!(checksum, REQUESTS_SHA256);
+}
+
+/// A board as version 3 left it: the board of `version_two`, migrated, then one comment on a card.
+fn version_three(path: &std::path::Path) {
+    version_two(path);
+    let old = Connection::open(path).unwrap();
+    let sql = include_str!("../migrations/0003_requests.sql");
+    old.execute_batch(sql).unwrap();
+    old.execute(
+        "INSERT INTO schema_migrations VALUES (3, 'requests', ?1, 1)",
+        rusqlite::params![sha256(sql)],
+    )
+    .unwrap();
+    old.execute_batch(
+        "INSERT INTO comments (card_id, author, body, created_at) VALUES (1, 'worker-1', 'kept', 5);",
+    )
+    .unwrap();
+}
+
+#[test]
+fn t11_migration_4_adds_the_home_tables_to_a_board_with_data_after_a_backup() {
+    let home = tempfile::tempdir().unwrap();
+    let (path, backups) = (home.path().join("wzdr.db"), home.path().join("backups"));
+    version_three(&path);
+
+    let store = Store::open(&path, &backups, 8).unwrap();
+
+    assert_eq!(store.schema_version().unwrap(), 4);
+    let conn = Connection::open(&path).unwrap();
+    let tables = names(&conn, "table");
+    assert!(tables.contains(&"mentions".to_owned()) && tables.contains(&"notes".to_owned()));
+    let indexes = names(&conn, "index");
+    for index in ["mentions_unread", "events_by_at", "runs_by_start"] {
+        assert!(indexes.contains(&index.to_owned()), "{index}: {indexes:?}");
+    }
+    // What the board held is still there, and the new tables are empty.
+    assert_eq!(store.comments(1).unwrap().len(), 1);
+    assert!(store.unread_mentions().unwrap().is_empty());
+    assert_eq!(store.requests(None, false).unwrap().len(), 2);
+    let violations: u32 =
+        conn.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0)).unwrap();
+    assert_eq!(violations, 0);
+
+    let backup = Connection::open(backups.join("wzdr-before-0004-8.db")).unwrap();
+    let version: u32 =
+        backup.query_row("SELECT max(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
+    assert_eq!(version, 3, "the copy is the board before");
+    let checksum: String = conn
+        .query_row("SELECT checksum FROM schema_migrations WHERE version = 4", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(checksum, HOME_SHA256);
 }
