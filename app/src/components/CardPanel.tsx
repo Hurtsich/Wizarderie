@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import Markdown from 'react-markdown';
 import { ApiError } from '../api/client';
 import {
   useAnswerRequest,
@@ -33,6 +32,7 @@ import type {
 } from '../api/types';
 import { actorName, t } from '../i18n';
 import { formatShortTime } from './CardTile';
+import { MarkdownText } from './MarkdownText';
 import { RequestList } from './RequestList';
 import { RunList } from './RunList';
 import { WhyLine } from './WhyLine';
@@ -604,23 +604,7 @@ export function CardPanel({
                 {t('panel.description')}
               </h3>
               {card.description.trim() ? (
-                <div className="wz-markdown">
-                  <Markdown
-                    components={{
-                      img: ({ src, alt }) => {
-                        const label = alt || src || '';
-                        if (!src) return <span>{label}</span>;
-                        return (
-                          <a href={src} rel="noreferrer noopener" target="_blank">
-                            {label}
-                          </a>
-                        );
-                      },
-                    }}
-                  >
-                    {card.description}
-                  </Markdown>
-                </div>
+                <MarkdownText text={card.description} />
               ) : (
                 <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
                   {t('panel.noDescription')}
