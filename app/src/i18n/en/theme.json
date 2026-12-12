@@ -1,1 +1,14 @@
-{}
+{
+  "theme.label": "Theme",
+  "theme.auto": "Auto",
+  "theme.light": "Light",
+  "theme.dark": "Dark",
+  "theme.autoTitle": "Follows the sun: sunrise {rise}, sunset {set}",
+  "theme.titlePolarDay": "Follows the sun: no sunset today (the sun stays up)",
+  "theme.titlePolarNight": "Follows the sun: no sunrise today (the sun stays down)",
+  "theme.place": "Place",
+  "theme.placeLabel": "Latitude, longitude",
+  "theme.placeExample": "latitude, longitude",
+  "theme.placeHint": "In degrees, north and east positive. It stays on this machine and is never sent anywhere. Without it, the day lasts from 07:00 to 19:00.",
+  "theme.placeSave": "Save"
+}

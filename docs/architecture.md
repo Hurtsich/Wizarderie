@@ -79,10 +79,25 @@ event, so its list is read again, never patched.
 
 Every string the user reads is in `app/src/i18n/`: `en.json` and `fr.json`, and one file per area of the pages
 (`en/<area>.json`, `fr/<area>.json` for `home`, `request`, `mine`, `deliverables`, `theme`), merged by `index.ts`.
-`i18n.test.ts` refuses a key missing from a language or written in two files of one. The theme is in
-`app/src/theme/` and `components/ThemeSwitch.tsx`: until the day/night card they keep the light look unless the
-browser's copy (`wzdr.theme`) says `dark`. The browser suites pin `wzdr.theme` to `light` when it holds nothing
-(`app/e2e/support.ts`), so none depends on the hour it runs at.
+`i18n.test.ts` refuses a key missing from a language or written in two files of one. The theme is described below.
+
+### The theme
+
+`app/src/theme/` and `components/ThemeSwitch.tsx` (plan §12, decision `2026-12-12-day-and-night.md`). The mode is
+`auto`, `light` or `dark`: the setting `ui.theme` for the user and a copy in the browser (`wzdr.theme`) for
+everyone, as the language is kept. In `auto`, `skyAt` (`cycle.ts`) gives the scheme and a `turn` from the clock and
+the place — `sunDay` (`sun.ts`) computes the sun's crossings of −0.833° from the date and the setting `ui.location`
+(`<latitude>,<longitude>`, empty: 07:00 and 19:00 local time; no network, no geolocation). The hour round a crossing
+is not a mix of the two themes (text would cross 1:1): the ten backgrounds named by `MOVING` drift toward a dusk
+tint by `turn` × 10 %, `data-theme` flips at the crossing in a 2 s cross-fade (`document.startViewTransition`,
+`--wz-flip` of `tokens.css`, none under reduced motion), and text, borders, the accent and the states keep their
+value. `startTheme()` runs before React renders, writes the backgrounds as inline `--wz-<name>` variables
+(`painted()`, base read from the style sheet), ticks each minute and on `visibilitychange`; a root with no
+`data-theme` follows `prefers-color-scheme`. The clock is injected: `localStorage`'s `wzdr.clock` (an ISO date)
+replaces the system's, which the browser suites use. `theme/cycle.test.ts` reads `tokens.css` and measures the forty
+steps of the hour: text pairs at 4.5:1, a state's word on its soft fill at 3:1 (4.5:1 from the design pass).
+The browser suites pin `wzdr.theme` to `light` when it holds nothing (`app/e2e/support.ts`), so none depends on the
+hour it runs at.
 
 ## On disk
 
