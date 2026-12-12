@@ -360,6 +360,7 @@ export function CardPanel({
                     borderRadius: 'var(--wz-radius-sm)',
                   }}
                 >
+                  <StateMark shape="square" />
                   {t('card.archived')}
                 </span>
               ) : null}
