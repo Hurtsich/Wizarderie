@@ -26,8 +26,11 @@ test('t06_each_link_leads_to_its_page_and_the_stream_is_the_shells', async ({ pa
     }
 
     // A request's address, and one that is nothing.
-    await page.goto(rig.url('/requests/1'));
+    const asking = rig.wzdrJson<Created>(['card', 'create', 'Asks', '--status', 'backlog']);
+    const asked = rig.wzdrJson<Created>(['request', 'ask', String(asking.id), 'Fine?', '--kind', 'validation']);
+    await page.goto(rig.url(`/requests/${asked.id}`));
     await expect(page.locator('[data-page="request"]')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Fine?' })).toBeVisible();
     await page.goto(rig.url('/nowhere'));
     await expect(page.locator('[data-page="home"]')).toBeVisible();
 
