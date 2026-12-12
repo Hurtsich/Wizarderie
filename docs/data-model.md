@@ -69,6 +69,18 @@ answer). Open: neither answered nor withdrawn; to apply: answered, not withdrawn
 (`0003_requests.sql`) gave I1's `options` labels the ids `o1`, `o2`… and turned an answer's positions into a
 `choice`; what was answered before it is marked applied by `system`.
 
+### `mentions`
+
+A comment that names the user, until the user has read it: `comment_id`, `card_id`, `created_at`,
+`read_at` (NULL: unread). Only a mention of the user is a row, because only it has a state; a mention of
+the lead is a notice of its digest, read from the journal. Migration 4 (`0004_home.sql`).
+
+### `notes`
+
+The user's notepad: `text`, `created_by` (`user` or `lead`), `created_at`, `card_id` (the card it became),
+`closed_at` (when it became a card or was discarded; NULL: open). A note's text is in no event: the events of
+a note carry its id.
+
 ### `runs`
 
 One row per run: `card_id`, `kind` (`work` / `review` / `merge`), `role`, `instance`, `harness` (all three
@@ -87,8 +99,11 @@ Two unique indexes are the locks of the system: one active run for a card, one f
 
 `key`, `value`, `updated_by`, `updated_at`. Seeded: `delegation` = `on`, `review.cross_harness` = `prefer`,
 `dispatcher.max_runs` = `3`, `dispatcher.paused` = `off`, `run.max_secs` = `10800`,
-`merge.verify_max_secs` = `3600`, `runs.keep_days` = `30`; `lead.project` and `ui.language` have no row until
-they are set. `ui.language` is the language of the page, `en` or `fr`; empty or unset, the system's.
+`merge.verify_max_secs` = `3600`, `runs.keep_days` = `30`; `lead.project`, `ui.language`, `ui.theme` and
+`ui.location` have no row until they are set. `ui.language` is the language of the page, `en` or `fr`; empty
+or unset, the system's. `ui.theme` is `auto`, `light` or `dark` (empty: `auto`); `ui.location` is
+`<latitude>,<longitude>` in degrees, north and east positive, latitude within ±90 and longitude within ±180
+(empty: no place is assumed, the sun's hours are 07:00 and 19:00). Only the user changes a setting.
 
 A row `harness.resumed.<id>` is not a setting: it holds the instant a harness's suspension was lifted by hand.
 
@@ -139,7 +154,7 @@ and `card.moved` for the column.
 | `card.moved` | `{from, to, by_claim}` — `by_claim` when the claim of a run put the card in progress |
 | `card.validated` | `{from, sha, delegated, warning}` |
 | `card.reopened` | `{to, was_validated_by}` |
-| `card.reviewed` | `{verdict, sha, harness}` |
+| `card.reviewed` | `{verdict, sha, harness}`; `mentions` as `card.commented` when the verdict's comment names somebody |
 | `card.returned` | `{cause, run}` |
 | `card.frozen` | `{reason, until_cards, until_request, replaced}` |
 | `card.unfrozen` | `{auto, how}` — `how`: `hand`, `validated`, `cards`, `request`, `cards_and_request` |
@@ -147,7 +162,7 @@ and `card.moved` for the column.
 | `card.merged` | `{sha, files}` |
 | `card.worktree_kept` | `{run}` — once for a merge: see [Workflow](workflow.md), « What a merge removes » |
 | `card.archived` | `{}` |
-| `card.commented` | `{comment_id}` |
+| `card.commented` | `{comment_id}`; `mentions: ["user" \| "lead", …]` when the comment names somebody |
 | `proposal.accepted` | `{note}` |
 | `proposal.dismissed` | `{note}` |
 | `request.asked` | `{id, kind, text}` |
@@ -163,6 +178,10 @@ and `card.moved` for the column.
 | `harness.resumed` | `{harness}` |
 | `deliverable.delivered` | `{id, domain, element, file, replaced}` — `replaced`: the id of the row it replaced, or `null` |
 | `lead.session` | `{harness, session}` |
+| `mention.read` | `{count}` — only when something was read |
+| `note.added` | `{id}` |
+| `note.promoted` | `{id, card}` — the card's own `card.created` is journaled too |
+| `note.discarded` | `{id}` |
 
 Reads, the lead's cursor, the tokens and the usage counters are not journaled.
 

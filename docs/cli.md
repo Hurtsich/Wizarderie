@@ -60,6 +60,17 @@ Projects, roles, settings (the user alone changes them):
 | `wzdr setting get <key>` | one setting |
 | `wzdr setting set <key> <value>` | change it |
 
+What waits for the user, the notepad and the logbook (the lead reads them too):
+
+| Command | |
+|---|---|
+| `wzdr awaiting` | what waits for the user, as the home page lists it: the open requests, the cards to validate that the lead may not, to review, the gestures, the unread mentions; the cards the lead may validate come last |
+| `wzdr note add <text>` | add a note to the notepad (the user and the lead); `-` reads standard input |
+| `wzdr note list [--all]` | the open notes, newest first; `--all` adds the closed ones |
+| `wzdr note card <id> --project <slug> [--title <text>]` | make a card of the backlog of a note: the title is the note's first line, the description the whole note |
+| `wzdr note discard <id>` | discard a note |
+| `wzdr logbook [--hours <n>]` | the runs and the marks of the last 12, 24 (default) or 72 hours, as lines, oldest first |
+
 Answering:
 
 | Command | |
@@ -73,7 +84,7 @@ Being told:
 | Command | |
 |---|---|
 | `wzdr wait [--timeout <s>]` | the lead: return with what there is to know, and acknowledge it; exit 4 after 1800 s (at most 3600) |
-| `wzdr inbox [--ack]` | what has not been told yet; `--ack` (the lead) marks it told |
+| `wzdr inbox [--ack]` | what has not been told yet; `--ack` (the lead) marks it told. After a digest, `inbox` and `wait` print a line for each answer still to apply (`wzdr request applied`): they are not notices, acknowledging does not silence them |
 | `wzdr lead hook stop` | the lead's stop hook: reads its JSON, prints at most one `{"decision":"block",…}`, never fails |
 
 Cards:

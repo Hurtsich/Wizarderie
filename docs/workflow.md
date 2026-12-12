@@ -99,16 +99,28 @@ The user and the lead are independent of any author.
 
 The lead validates in the user's place only when all of these hold:
 
-| Condition | Otherwise |
-|---|---|
-| the setting `delegation` is on | 403 |
-| the lead is neither the assignee nor the approver | 403 |
-| the card is in `review` and `approved` | 409 |
-| the approval is the user's, or an agent's that satisfies `review.cross_harness` as it is now | 403 |
-| the card is not frozen | 409 |
-| no run is active on it | 409 |
-| its branch has not moved since the approval | 409 |
-| every sub-card is `done` or archived | 409 |
+| Condition | Otherwise | Decided by |
+|---|---|---|
+| the setting `delegation` is on | 403 | `rules::lead_may_validate` |
+| the lead is neither the assignee nor the approver | 403 | `rules::lead_may_validate` |
+| the card is in `review` and `approved` | 409 | `rules::lead_may_validate` |
+| the approval is the user's, or an agent's that satisfies `review.cross_harness` as it is now | 403 | `rules::lead_may_validate` |
+| the card is not frozen | 409 | the move (`check_delegation`) |
+| no run is active on it | 409 | the move (`check_delegation`) |
+| its branch has not moved since the approval | 409 | the move (`check_delegation`) alone |
+| every sub-card is `done` or archived | 409 | the move: it holds the user as well |
+
+**One rule, and every reader of it.** The first four conditions are one function of the card and the
+settings, `rules::lead_may_validate`; the refusal of the move calls it first, in this order, and keeps the
+three of the moment. Nobody else reads the setting to say who validates: the reason of a card
+(`wzdr why`, `GET /api/cards/{id}/why`) is `awaiting_validation`, and its `delegation` says whether the lead
+may validate **this card** — not only whether the setting is on —; the home page lists a card whose
+`delegation` is false as the user's and counts it; the lead's notice « approved: validate it » is told only
+for a card the rule accepts; the card's panel offers the lead « Validate » and the move to `done` only when
+the reason says so, and nothing while it loads. The reason does not see the branch's tip (the seventh
+condition: git's to say): a card approved on a commit its branch has since left stays the lead's, and its
+move is refused with « needs its review again » — having it reviewed again is the lead's work, and the user
+may validate it meanwhile.
 
 The validation is journaled as delegated. Only the user switches `delegation`. The user may validate a card
 whose branch moved: the merge then takes exactly the commit that was validated.
@@ -145,6 +157,45 @@ the answer is « to apply »; the mark is a trace and a reminder, and moves no c
 
 A request an agent asked outlives the run that asked it, whatever that run's end: it stays open and its freeze
 stays, until somebody answers or withdraws it.
+
+## Mentions
+
+A comment may name `@user` or `@lead`; nothing else is a mention (a role, an instance's label, an unknown
+word are text). The parser (`mentions::parse`, a pure function) is applied wherever a person or an agent
+writes a comment — a comment, and the comment of a verdict; the system's comments (a return by the merge
+queue) are not parsed. It reads line by line and ignores the lines of a fenced block (three backticks or
+tildes; an unclosed one runs to the end), a line indented by four spaces or a tab, a line whose first
+character after spaces is `>`, and what stands between two backticks. In what is left `@name` counts when the
+`@` opens the line or follows a character that is none of letters, digits, `_`, `.`, `-` and `@` (so
+`me@lead.example` names nobody), the name is exactly `user` or `lead` in lower case, and what follows is the
+end or a character that is none of letters, digits, `_` and `-` (so `@leader` and `@lead-2` name nobody,
+`@lead.` does). Each name counts once, and **the author is never named by their own comment**.
+
+`@user` writes a row the user reads (it waits on the home page until the user opens the card or reads them
+all); `@lead` is a notice of the lead's digest, which wakes its watch. The journal's event holds the names
+(`mentions`), never more of the comment.
+
+## The home page
+
+What waits for the user is one projection of the board as the dispatcher sees it (`home::awaiting`; the page
+and `wzdr awaiting` print the same): the open requests on a card that is not archived; the cards to validate
+(the reason `awaiting_validation`); the cards the user reviews; the gestures and the cards the user took; the
+unread mentions. A card is in one list at most — to validate before to review before gestures — and a
+frozen card, whose reason is `frozen`, is in none. The number the page and the navigation show counts the
+requests, the cards to validate **that the lead may not** (`delegation` false in the reason), the cards to
+review, the gestures, and the cards with an unread mention: a card the lead may validate is listed apart and
+not counted, it waits for the lead. The sessions are the active runs (work, then reviews, then merges, oldest
+first). The answers given are those not applied yet, then those applied in the last 7 days, 10 at most.
+
+The logbook (`GET /api/logbook?hours=12|24|72`) is the runs that overlap the window and the marks of the five
+events that deserve one (a request asked or answered, a card validated, merged or returned); beyond 2 000 of
+either the oldest are dropped and the reply says so. The user's notepad is `wzdr note` and `/api/notes`: the
+user and the lead read and write it, an agent's token is refused; a note becomes a card of the backlog or is
+discarded, and a closed note is refused (409).
+
+The lead's inbox also lists the answers still to apply: one reminder line each after the digest of
+`wzdr inbox` and `wzdr wait`, until somebody says what was done (`wzdr request applied`). They are not
+notices: acknowledging the inbox does not silence them, and they never wake the lead by themselves.
 
 ## Gestures
 

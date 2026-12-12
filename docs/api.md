@@ -35,7 +35,7 @@ unless noted), `—` none.
 |---|---|---|---|
 | `GET /api/health` | — | — | `{version, schema, started_at}` |
 | `GET /api/whoami` | U L A | — | `Actor` |
-| `GET /api/events` | U L A | `?after=<id>&limit=<n>` | `[Event]`, ascending by id |
+| `GET /api/events` | U L A | `?after=<id>&limit=<n>`, or `?tail=<n>` | `[Event]`, ascending by id; `tail`: the last n (at most 1000), not with `after` (400) |
 | `GET /api/stream` | U L A | `?after=<id>` | SSE `Event` stream; comments trail each burst, then a 15 s keep-alive |
 | `GET /api/projects` | U L A | — | `[Project]` |
 | `POST /api/projects` | U | `NewProject` | `Project` (201) |
@@ -76,11 +76,18 @@ unless noted), `—` none.
 | `POST /api/runs/{id}/messages` | U L | `{text}` | `{comment, delivered}` |
 | `GET /api/dispatcher` | U L A | — | `{paused, max_runs, running, harnesses, sandbox, lead}` |
 | `POST /api/harnesses/{id}/resume` | U | — | `{ok}` |
-| `GET /api/lead/inbox` | U L | — | `{notices, digest, cursor}` |
+| `GET /api/lead/inbox` | U L | — | `{notices, digest, cursor, unapplied}` — `unapplied`: the answers still to apply, `[Request]`; acknowledging does not remove them, applying does |
 | `POST /api/lead/inbox/ack` | L | `{cursor}` | `{cursor}` (never backwards) |
-| `GET /api/lead/wait` | L | `?timeout=<s>` | `{notices, digest, cursor}` or `204` (max 3 600 s) |
+| `GET /api/lead/wait` | L | `?timeout=<s>` | `{notices, digest, cursor, unapplied}` or `204` (max 3 600 s) |
 | `POST /api/lead/session` | L | `{harness, session}` | `{present}` |
 | `GET /api/lead/spec` | U L | — | `LeadLaunch` |
+| `GET /api/home` | U L | — | `Home`: `{awaiting: {requests, validations, reviews, gestures, mentions}, count, answers, sessions, last_event}` — one projection, the page computes none of it |
+| `GET /api/logbook` | U L | `?hours=12\|24\|72` (24 by default; 400 otherwise) | `Logbook`: `{from, to, spans, marks, truncated}` |
+| `GET /api/notes` | U L | `?open=` | `[Note]`, newest first |
+| `POST /api/notes` | U L | `{text}` | `Note` |
+| `POST /api/notes/{id}/card` | U L | `{project, title?}` | `Card`: a card of the backlog; the note is closed (409 when it already was) |
+| `POST /api/notes/{id}/discard` | U L | — | `Note` (409 when it is closed) |
+| `POST /api/mentions/read` | U | `{card?}` | `{count}`: the unread mentions of the card, or all of them, now read |
 | `POST /api/cards/{id}/deliveries` | U L A | `{file, element, what?}` | `Deliverable` (201) — `file`: a full path in the card's `work/` folder or its worktree; `element`: `<domain>/<element>` (`A`: for its own card). See [Deliverables](deliverables.md) |
 | `GET /api/deliverables` | U L A | `?project=&all=` | `[Deliverable]` of the project (`project` required): the current files; `all=1` adds the replaced ones |
 
