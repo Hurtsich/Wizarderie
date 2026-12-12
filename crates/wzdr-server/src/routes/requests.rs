@@ -17,10 +17,9 @@ pub(crate) struct RequestsQuery {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
-pub(crate) struct AnswerRequestBody {
-    #[serde(default)]
-    pub options: Vec<usize>,
-    pub text: Option<String>,
+pub(crate) struct AppliedBody {
+    /// What was done with the answer.
+    pub note: Option<String>,
 }
 
 /// List requests across cards, optionally filtered to open ones.
@@ -43,12 +42,56 @@ pub(crate) async fn list(
     Ok(Json(requests))
 }
 
+/// One request, whatever its card.
+#[utoipa::path(
+    get,
+    path = "/api/requests/{id}",
+    params(("id" = i64, Path, description = "Request id")),
+    responses(
+        (status = 200, description = "The request", body = Request),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn get(
+    State(state): State<ServerState>,
+    ApiPath(id): ApiPath<RequestId>,
+) -> Result<Json<Request>, ReplyError> {
+    Ok(Json(state.store(move |s| s.request(id)).await?))
+}
+
+/// Say what was done with an answer: the user, the lead, or an agent of the request's card.
+#[utoipa::path(
+    post,
+    path = "/api/requests/{id}/applied",
+    params(("id" = i64, Path, description = "Request id")),
+    request_body = AppliedBody,
+    responses(
+        (status = 200, description = "The request, marked applied", body = Request),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 403, description = "Forbidden", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+        (status = 409, description = "Conflict", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn applied(
+    State(state): State<ServerState>,
+    CurrentActor(actor): CurrentActor,
+    ApiPath(id): ApiPath<RequestId>,
+    ApiJson(body): ApiJson<AppliedBody>,
+) -> Result<Json<Request>, ReplyError> {
+    let timestamp = now();
+    let request =
+        state.store(move |s| s.mark_applied(&actor, id, body.note.as_deref(), timestamp)).await?;
+    Ok(Json(request))
+}
+
 /// Answer an open request (user only).
 #[utoipa::path(
     post,
     path = "/api/requests/{id}/answer",
     params(("id" = i64, Path, description = "Request id")),
-    request_body = AnswerRequestBody,
+    request_body = RequestAnswer,
     responses(
         (status = 200, description = "Answered request", body = Request),
         (status = 400, description = "Invalid", body = crate::reply::ErrorBody),
@@ -62,9 +105,8 @@ pub(crate) async fn answer(
     State(state): State<ServerState>,
     CurrentActor(actor): CurrentActor,
     ApiPath(id): ApiPath<RequestId>,
-    ApiJson(body): ApiJson<AnswerRequestBody>,
+    ApiJson(answer): ApiJson<RequestAnswer>,
 ) -> Result<Json<Request>, ReplyError> {
-    let answer = RequestAnswer { options: body.options, text: body.text };
     let timestamp = now();
     let request = state.store(move |s| s.answer(&actor, id, &answer, timestamp)).await?;
     state.app.engine.poke();

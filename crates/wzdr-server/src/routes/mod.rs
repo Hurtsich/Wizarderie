@@ -49,8 +49,11 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/cards/{id}/runs"),
     ("GET", "/api/cards/{id}/requests"),
     ("POST", "/api/cards/{id}/requests"),
+    ("POST", "/api/cards/{id}/gestures"),
     ("GET", "/api/requests"),
+    ("GET", "/api/requests/{id}"),
     ("POST", "/api/requests/{id}/answer"),
+    ("POST", "/api/requests/{id}/applied"),
     ("POST", "/api/requests/{id}/withdraw"),
     ("GET", "/api/runs"),
     ("GET", "/api/runs/{id}"),
@@ -94,8 +97,11 @@ pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
         .routes(routes!(cards::why))
         .routes(routes!(cards::runs))
         .routes(routes!(cards::requests, cards::ask))
+        .routes(routes!(cards::gesture))
         .routes(routes!(requests::list))
+        .routes(routes!(requests::get))
         .routes(routes!(requests::answer))
+        .routes(routes!(requests::applied))
         .routes(routes!(requests::withdraw))
         .routes(routes!(runs::list))
         .routes(routes!(runs::get))

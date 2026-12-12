@@ -395,6 +395,16 @@ async fn t04_who_table_of_section_13_2() {
         kind: RunKind::Work,
         harness: "claude-code".into(),
     };
+    fn trial_form() -> wzdr_core::model::RequestForm {
+        wzdr_core::model::RequestForm { steps: vec!["go".into()], ..Default::default() }
+    }
+    fn passed() -> wzdr_core::model::RequestAnswer {
+        wzdr_core::model::RequestAnswer {
+            choice: Some("passed".into()),
+            values: Default::default(),
+            text: None,
+        }
+    }
     let req_for_answer = srv
         .store
         .ask(
@@ -403,7 +413,7 @@ async fn t04_who_table_of_section_13_2() {
             &wzdr_core::model::NewRequest {
                 kind: RequestKind::Trial,
                 text: "try it".into(),
-                options: vec![],
+                form: trial_form(),
                 freeze: false,
             },
             FIXED_NOW + 8,
@@ -417,12 +427,29 @@ async fn t04_who_table_of_section_13_2() {
             &wzdr_core::model::NewRequest {
                 kind: RequestKind::Trial,
                 text: "withdraw me".into(),
-                options: vec![],
+                form: trial_form(),
                 freeze: false,
             },
             FIXED_NOW + 9,
         )
         .unwrap();
+
+    // A request already answered, for the one who says it was applied.
+    let req_for_applied = srv
+        .store
+        .ask(
+            &work_agent,
+            work_card.id,
+            &wzdr_core::model::NewRequest {
+                kind: RequestKind::Trial,
+                text: "apply me".into(),
+                form: trial_form(),
+                freeze: false,
+            },
+            FIXED_NOW + 10,
+        )
+        .unwrap();
+    srv.store.answer(&Actor::Human, req_for_applied.id, &passed(), FIXED_NOW + 11).unwrap();
 
     let u = srv.user_token.clone();
     let l = srv.lead_token.clone();
@@ -718,7 +745,36 @@ async fn t04_who_table_of_section_13_2() {
         Row {
             route: ("POST", "/api/cards/{id}/requests"),
             path: format!("/api/cards/{wc}/requests"),
-            body: Some(json!({"kind": "trial", "text": "check"}).to_string()),
+            body: Some(
+                json!({"kind": "trial", "text": "check", "form": {"steps": ["go"]}}).to_string(),
+            ),
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Ok,
+        },
+        Row {
+            route: ("POST", "/api/cards/{id}/gestures"),
+            path: format!("/api/cards/{wc}/gestures"),
+            body: Some(json!({"title": "Install it", "description": "apt install it"}).to_string()),
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Ok,
+        },
+        Row {
+            route: ("GET", "/api/requests/{id}"),
+            path: format!("/api/requests/{}", req_for_answer.id),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Ok,
+        },
+        Row {
+            route: ("POST", "/api/requests/{id}/applied"),
+            path: format!("/api/requests/{}/applied", req_for_applied.id),
+            body: Some(json!({"note": "done"}).to_string()),
             agent_tok: aw.clone(),
             user: Ok,
             lead: Ok,
@@ -736,7 +792,7 @@ async fn t04_who_table_of_section_13_2() {
         Row {
             route: ("POST", "/api/requests/{id}/answer"),
             path: format!("/api/requests/{}/answer", req_for_answer.id),
-            body: Some(json!({"text": "yes"}).to_string()),
+            body: Some(json!({"choice": "passed"}).to_string()),
             agent_tok: aw.clone(),
             user: Ok,
             lead: Forbid,
@@ -900,6 +956,7 @@ async fn t04_who_table_of_section_13_2() {
                     | ("POST", "/api/cards/{id}/archive")
                     | ("POST", "/api/cards/{id}/proposal")
                     | ("POST", "/api/requests/{id}/withdraw")
+                    | ("POST", "/api/requests/{id}/applied")
             ) && who != "agent"
             {
                 continue;
@@ -1079,7 +1136,7 @@ async fn t04_who_table_of_section_13_2() {
                 &wzdr_core::model::NewRequest {
                     kind: RequestKind::Trial,
                     text: "w".into(),
-                    options: vec![],
+                    form: trial_form(),
                     freeze: false,
                 },
                 FIXED_NOW + 24,
@@ -1089,6 +1146,30 @@ async fn t04_who_table_of_section_13_2() {
             srv.http("POST", &format!("/api/requests/{}/withdraw", req.id), Some(tok), None).status,
             200,
             "{who} withdraw"
+        );
+    }
+    // 3. applied: a fresh answered request for the lead, and for the user.
+    for (who, tok) in [("lead", &l), ("user", &u)] {
+        let req = srv
+            .store
+            .ask(
+                &Actor::Human,
+                wc,
+                &wzdr_core::model::NewRequest {
+                    kind: RequestKind::Trial,
+                    text: "a".into(),
+                    form: trial_form(),
+                    freeze: false,
+                },
+                FIXED_NOW + 25,
+            )
+            .unwrap();
+        srv.store.answer(&Actor::Human, req.id, &passed(), FIXED_NOW + 26).unwrap();
+        assert_eq!(
+            srv.http("POST", &format!("/api/requests/{}/applied", req.id), Some(tok), Some("{}"))
+                .status,
+            200,
+            "{who} applied"
         );
     }
     // 4. Agent forbidden on non-own card and non-proposal create.

@@ -53,4 +53,40 @@ async fn t_a_refusal_speaks_the_language_asked() {
     // A good answer is not touched.
     let ok = srv.http_headers("GET", &path, Some(&u), &[("Accept-Language", "fr")], None);
     assert_eq!(ok.status, 200, "{}", ok.body);
+
+    // A refusal of C18: the answer of a request names its choice.
+    let own = card_with_request(&srv, &u);
+    let answer = json!({"text": "words alone"}).to_string();
+    let english = srv.http("POST", &format!("/api/requests/{own}/answer"), Some(&u), Some(&answer));
+    assert_eq!(english.status, 400, "{}", english.body);
+    assert_eq!(
+        english.json()["error"]["message"],
+        "request 1 needs a `choice`: give one of `passed`, `failed`"
+    );
+    let french = srv.http_headers(
+        "POST",
+        &format!("/api/requests/{own}/answer"),
+        Some(&u),
+        &[("Accept-Language", "fr")],
+        Some(&answer),
+    );
+    assert_eq!(
+        french.json()["error"]["message"],
+        "la demande 1 demande un `choice` : donnez l'un de `passed`, `failed`"
+    );
+}
+
+/// A trial asked on a new card of `demo`; its number.
+fn card_with_request(srv: &TestServer, user: &str) -> i64 {
+    let card = srv.http(
+        "POST",
+        "/api/cards",
+        Some(user),
+        Some(&json!({"project": "demo", "title": "Q", "description": "d"}).to_string()),
+    );
+    let id = card.json()["id"].as_i64().unwrap();
+    let ask = json!({"kind": "trial", "text": "try", "form": {"steps": ["go"]}}).to_string();
+    let asked = srv.http("POST", &format!("/api/cards/{id}/requests"), Some(user), Some(&ask));
+    assert_eq!(asked.status, 201, "{}", asked.body);
+    asked.json()["id"].as_i64().unwrap()
 }

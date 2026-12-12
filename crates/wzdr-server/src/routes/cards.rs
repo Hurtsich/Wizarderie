@@ -8,8 +8,8 @@ use utoipa::{IntoParams, ToSchema};
 use wzdr_core::dispatch::plan;
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, Card, CardId, CardPatch, Comment, NewCard, NewFreeze, NewRequest, Priority, Request,
-    RequestId, RequestKind, Run, RunKind, Status, Verdict,
+    Actor, Card, CardId, CardPatch, Comment, NewCard, NewFreeze, NewGesture, NewRequest, Priority,
+    Request, RequestId, Run, RunKind, Status, Verdict,
 };
 use wzdr_core::snapshot::Why;
 use wzdr_store::CardFilter;
@@ -24,6 +24,8 @@ pub(crate) struct CardsQuery {
     project: Option<String>,
     status: Option<String>,
     archived: Option<String>,
+    /// Only the cards assigned to, or reviewed by, this name.
+    holder: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -84,16 +86,6 @@ pub(crate) struct CommentBody {
     pub body: String,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
-pub(crate) struct NewRequestBody {
-    pub kind: RequestKind,
-    pub text: String,
-    #[serde(default)]
-    pub options: Vec<String>,
-    #[serde(default)]
-    pub freeze: bool,
-}
-
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct WhyResponse {
     pub why: Why,
@@ -125,7 +117,8 @@ pub(crate) async fn list(
         None => None,
     };
     let archived = parse_bool_flag(query.archived.as_deref(), "archived")?;
-    let filter = CardFilter { project, status, archived };
+    let holder = query.holder.filter(|name| !name.is_empty());
+    let filter = CardFilter { project, status, archived, holder };
     let cards = state.store(move |s| s.cards(&filter)).await?;
     Ok(Json(cards))
 }
@@ -587,7 +580,7 @@ pub(crate) async fn requests(
     post,
     path = "/api/cards/{id}/requests",
     params(("id" = i64, Path, description = "Card id")),
-    request_body = NewRequestBody,
+    request_body = NewRequest,
     responses(
         (status = 201, description = "Created request", body = Request),
         (status = 400, description = "Invalid", body = crate::reply::ErrorBody),
@@ -601,14 +594,40 @@ pub(crate) async fn ask(
     State(state): State<ServerState>,
     CurrentActor(actor): CurrentActor,
     ApiPath(id): ApiPath<CardId>,
-    ApiJson(body): ApiJson<NewRequestBody>,
+    ApiJson(new): ApiJson<NewRequest>,
 ) -> Result<(StatusCode, Json<Request>), ReplyError> {
-    let freeze = body.freeze;
-    let new = NewRequest { kind: body.kind, text: body.text, options: body.options, freeze };
+    let freeze = new.freeze;
     let timestamp = now();
     let request = state.store(move |s| s.ask(&actor, id, &new, timestamp)).await?;
     if freeze {
         state.app.engine.poke();
     }
     Ok((StatusCode::CREATED, Json(request)))
+}
+
+/// Ask the user for a gesture: a card assigned to them, which the asking card may wait for.
+#[utoipa::path(
+    post,
+    path = "/api/cards/{id}/gestures",
+    params(("id" = i64, Path, description = "The asking card's id")),
+    request_body = NewGesture,
+    responses(
+        (status = 201, description = "The gesture, a card", body = Card),
+        (status = 400, description = "Invalid", body = crate::reply::ErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 403, description = "Forbidden", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+        (status = 409, description = "Conflict", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn gesture(
+    State(state): State<ServerState>,
+    CurrentActor(actor): CurrentActor,
+    ApiPath(id): ApiPath<CardId>,
+    ApiJson(new): ApiJson<NewGesture>,
+) -> Result<(StatusCode, Json<Card>), ReplyError> {
+    let timestamp = now();
+    let card = state.store(move |s| s.ask_gesture(&actor, id, &new, timestamp)).await?;
+    state.app.engine.poke();
+    Ok((StatusCode::CREATED, Json(card)))
 }
