@@ -7,8 +7,8 @@ use wzdr_core::home::{
     ANSWERS_DAYS, ANSWERS_SHOWN, Awaiting, Home, answers, awaiting, count, lines, sessions,
 };
 use wzdr_core::model::{
-    Card, EndCause, Mention, Outcome, Priority, Request, RequestForm, RequestKind, Run,
-    RunKind, Status, Usage,
+    Card, EndCause, Mention, Outcome, Priority, Request, RequestForm, RequestKind, Run, RunKind,
+    Status, Usage,
 };
 use wzdr_core::snapshot::Why;
 
@@ -264,10 +264,4 @@ fn t2_the_lines_the_command_line_prints() {
     assert!(got.iter().any(|l| l.contains("the lead may validate: card 1")), "{got:?}");
     let empty = Home { awaiting: awaiting(&[], &BTreeMap::new(), &[], &[]), count: 0, ..home };
     assert_eq!(lines(&empty), ["nothing waits for you"]);
-        by: String::new(),
-        reason: String::new(),
-        since: 0,
-        until_cards: vec![],
-        until_request: None,
-    };
 }
