@@ -2,7 +2,8 @@
 
 The plan of I1 left nine questions to the user (`docs/plans/I1.md`, §20, P1 to P9) and one choice of its
 own to confirm (K13). The user answered all of them on 2026-12-11, at the closing of the increment. What
-is not finished by I1 itself is carried, under a name, to `docs/plans/i2/carried.md`.
+is not finished by I1 itself is carried, under a name, to `docs/plans/i2/carried.md`. (That page is
+gone since 2026-12-12: the plan of I2 took each entry — `docs/plans/I2.md`, §14.)
 
 | # | Question | Decision | State |
 |---|---|---|---|

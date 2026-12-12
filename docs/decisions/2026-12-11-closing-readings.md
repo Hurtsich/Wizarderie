@@ -42,4 +42,4 @@ harness. The plan says what to show, not how; these are the choices made on the 
    facts that need an interactive session are left, with their steps, to whoever has the application open.
 9. **« Carried to the plan of I2 » is a page.** No plan of I2 exists to carry a point to:
    `docs/plans/i2/carried.md` holds each one under a name, and is deleted by the plan of I2 once it has taken
-   them.
+   them. (Done on 2026-12-12: `docs/plans/I2.md`, §14.)
