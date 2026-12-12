@@ -1,6 +1,7 @@
 import type { Actor, DispatcherStatus } from '../api/types';
 import { t } from '../i18n';
 import { formatShortTime } from './CardTile';
+import { StateMark } from './StateMark';
 
 interface StatusBarProps {
   status?: DispatcherStatus;
@@ -36,6 +37,7 @@ export function StatusBar({ status, actor, onResumeHarness, resumingId }: Status
             borderRadius: 'var(--wz-radius-sm)',
           }}
         >
+          <StateMark shape={status.paused ? 'bars' : 'circle'} />
           {status.paused ? t('statusBar.paused') : t('statusBar.active')}
         </span>
         <span className="font-mono">
@@ -69,6 +71,7 @@ export function StatusBar({ status, actor, onResumeHarness, resumingId }: Status
             <span className="font-mono">{h.id}</span>
             {h.version ? <span>{h.version}</span> : null}
             <span>
+              <StateMark shape={h.suspension ? 'bars' : h.available ? 'check' : 'cross'} />
               {h.suspension
                 ? t('statusBar.suspendedUntil', {
                     time: formatShortTime(h.suspension.next_trial_at),
@@ -104,6 +107,7 @@ export function StatusBar({ status, actor, onResumeHarness, resumingId }: Status
             borderRadius: 'var(--wz-radius-sm)',
           }}
         >
+          <StateMark shape={status.sandbox.ok ? 'check' : 'cross'} />
           {status.sandbox.ok ? t('statusBar.sandboxOk') : t('statusBar.sandboxFail')}
         </span>
       </div>

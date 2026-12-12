@@ -3,6 +3,7 @@ import { useRunLog } from '../api/hooks';
 import type { Actor, Run } from '../api/types';
 import { t } from '../i18n';
 import { formatShortTime } from './CardTile';
+import { StateMark } from './StateMark';
 
 interface RunListProps {
   runs: Run[];
@@ -111,6 +112,7 @@ export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) 
                       borderRadius: 'var(--wz-radius-sm)',
                     }}
                   >
+                    <StateMark shape="circle" />
                     {t('run.active')}
                   </span>
                 ) : run.outcome ? (
@@ -122,6 +124,9 @@ export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) 
                       borderRadius: 'var(--wz-radius-sm)',
                     }}
                   >
+                    <StateMark
+                      shape={run.outcome === 'succeeded' ? 'check' : run.outcome === 'failed' ? 'cross' : 'square'}
+                    />
                     {t(`run.outcome.${run.outcome}`)}
                   </span>
                 ) : null}

@@ -236,7 +236,7 @@ body {
 }
 
 .wz-markdown blockquote {
-  border-left: 3px solid var(--wz-border-strong);
+  border-left: 2px solid var(--wz-border-strong);
   color: var(--wz-text-muted);
   padding-left: 0.75rem;
   margin: 0.5rem 0;

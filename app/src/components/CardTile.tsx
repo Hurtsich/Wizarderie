@@ -1,6 +1,7 @@
 import { createContext, useContext, type DragEvent } from 'react';
 import type { Card, Priority, Run } from '../api/types';
 import { actorName, dateLocale, t } from '../i18n';
+import { StateMark } from './StateMark';
 
 interface CardTileProps {
   card: Card;
@@ -29,9 +30,9 @@ function priorityColors(priority: Priority): { bg: string; fg: string } {
     case 'high':
       return { bg: 'var(--wz-warning-soft)', fg: 'var(--wz-warning)' };
     case 'medium':
-      return { bg: 'var(--wz-info-soft)', fg: 'var(--wz-info)' };
+      return { bg: 'var(--wz-surface-muted)', fg: 'var(--wz-text-muted)' };
     case 'low':
-      return { bg: 'var(--wz-neutral-soft)', fg: 'var(--wz-neutral)' };
+      return { bg: 'transparent', fg: 'var(--wz-text-muted)' };
   }
 }
 
@@ -140,6 +141,7 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
               borderRadius: 'var(--wz-radius-sm)',
             }}
           >
+            <StateMark shape="circle" />
             {t('card.running', {
               who: runActorLabel(runningRun),
               since: formatShortTime(runningRun.started_at),
@@ -158,6 +160,7 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
               borderRadius: 'var(--wz-radius-sm)',
             }}
           >
+            <StateMark shape="bars" />
             {t('card.frozen')}
           </span>
         ) : null}
@@ -173,6 +176,7 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
               borderRadius: 'var(--wz-radius-sm)',
             }}
           >
+            <StateMark shape={card.review_state === 'approved' ? 'check' : 'diamond'} />
             {t(`card.review.${card.review_state}`)}
           </span>
         ) : null}
@@ -202,6 +206,7 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
               borderRadius: 'var(--wz-radius-sm)',
             }}
           >
+            <StateMark shape="check" />
             {t('card.merged')}
           </span>
         ) : null}
@@ -217,6 +222,7 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
               overflowWrap: 'anywhere',
             }}
           >
+            <StateMark shape="cross" />
             {t('card.returned', { cause: t(`cause.${card.returned_cause}`) })}
           </span>
         ) : null}

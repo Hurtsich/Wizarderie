@@ -36,6 +36,7 @@ import { GestureDialog } from './GestureDialog';
 import { MarkdownText } from './MarkdownText';
 import { RequestList } from './RequestList';
 import { RunList } from './RunList';
+import { StateMark } from './StateMark';
 import { WhyLine } from './WhyLine';
 
 interface CardPanelProps {
@@ -346,6 +347,7 @@ export function CardPanel({
                     borderRadius: 'var(--wz-radius-sm)',
                   }}
                 >
+                  <StateMark shape="check" />
                   {t('card.merged')}
                 </span>
               ) : null}

@@ -5,7 +5,9 @@ import type { Home } from '../../api/types';
 type CardLine = Home['awaiting']['gestures'][number];
 import { actorName, t } from '../../i18n';
 
-const LINK = 'block px-3 py-2 text-sm hover:underline';
+// What waits for the user is the page's strongest element: larger words, a strong frame, a lifted shadow the other
+// blocks of the page do not have.
+const LINK = 'block px-3 py-2 text-base hover:underline';
 
 function Block({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -15,13 +17,14 @@ function Block({ id, title, children }: { id: string; title: string; children: R
       className="flex flex-col"
       style={{
         backgroundColor: 'var(--wz-surface)',
-        border: '1px solid var(--wz-border)',
+        border: '1px solid var(--wz-border-strong)',
         borderRadius: 'var(--wz-radius-lg)',
+        boxShadow: 'var(--wz-shadow-md)',
       }}
     >
       <h3
-        className="px-3 pt-2 text-xs font-semibold uppercase"
-        style={{ color: 'var(--wz-text-muted)' }}
+        className="px-3 pt-2.5 text-xs font-semibold uppercase"
+        style={{ color: 'var(--wz-text)' }}
       >
         {title}
       </h3>
@@ -73,7 +76,7 @@ export function Awaiting({ home }: { home: Home }) {
     <div className="flex flex-col gap-3">
       <p
         data-home-count={count}
-        className="text-base font-semibold"
+        className="text-xl font-semibold"
         style={{ color: 'var(--wz-text)' }}
       >
         {first}
@@ -144,7 +147,7 @@ export function Awaiting({ home }: { home: Home }) {
         </Block>
       ) : null}
       {lead.length > 0 ? (
-        <div data-block="lead-validates" style={{ opacity: 0.85 }}>
+        <div data-block="lead-validates">
           <Block id="lead" title={t('home.block.lead')}>
             {lead.map((v) => (
               <CardItem key={v.card.id} line={v.card} />
