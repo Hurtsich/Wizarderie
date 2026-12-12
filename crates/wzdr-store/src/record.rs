@@ -35,6 +35,7 @@ pub const EVENT_KINDS: &[&str] = &[
     "request.asked",
     "request.answered",
     "request.withdrawn",
+    "request.applied",
     "run.started",
     "run.session",
     "run.unsandboxed",

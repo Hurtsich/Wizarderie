@@ -3,7 +3,7 @@
 
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, CardId, NewCard, NewProject, NewRequest, RequestAnswer, RequestKind,
+    Actor, CardId, Choice, NewCard, NewProject, NewRequest, RequestAnswer, RequestForm, RequestKind,
 };
 use wzdr_store::Store;
 
@@ -39,9 +39,28 @@ fn decision(freeze: bool) -> NewRequest {
     NewRequest {
         kind: RequestKind::Decision,
         text: "é".repeat(400),
-        options: vec!["yes".into(), "no".into()],
+        form: RequestForm {
+            options: vec![choice("yes", true), choice("no", false)],
+            why: "it is cheaper".into(),
+            ..Default::default()
+        },
         freeze,
     }
+}
+
+fn choice(id: &str, recommended: bool) -> Choice {
+    Choice {
+        id: id.into(),
+        label: format!("Label of {id}"),
+        implies: String::new(),
+        pros: vec![],
+        cons: vec![],
+        recommended,
+    }
+}
+
+fn picked(id: &str) -> RequestAnswer {
+    RequestAnswer { choice: Some(id.into()), values: Default::default(), text: None }
 }
 
 #[test]
@@ -57,7 +76,7 @@ fn an_asked_freeze_waits_for_the_answer_with_the_start_of_the_question() {
     let kinds: Vec<_> = store.events_after(0, 100).unwrap().into_iter().map(|e| e.kind).collect();
     assert_eq!(kinds[kinds.len() - 2..], ["request.asked", "card.frozen"]);
 
-    let answer = RequestAnswer { options: vec![1], text: Some("later".into()) };
+    let answer = RequestAnswer { text: Some("later".into()), ..picked("no") };
     let answered = store.answer(&USER, request.id, &answer, 4).unwrap();
     assert_eq!(answered.answer, Some(answer));
     assert_eq!((answered.answered_by.as_deref(), answered.answered_at), (Some("user"), Some(4)));
@@ -87,10 +106,107 @@ fn nothing_closes_a_request_of_an_archived_card() {
     store.archive_card(&USER, card, 4).unwrap();
     let before = store.last_event_id().unwrap();
 
-    let answer = RequestAnswer { options: Vec::new(), text: None };
+    let answer = picked("yes");
     let answered = store.answer(&USER, request, &answer, 5);
     assert!(matches!(answered, Err(Error::Conflict(_))), "{answered:?}");
     let withdrawn = store.withdraw(&USER, request, 5);
     assert!(matches!(withdrawn, Err(Error::Conflict(_))), "{withdrawn:?}");
     assert_eq!(store.last_event_id().unwrap(), before);
+}
+
+#[test]
+fn t9_a_request_keeps_its_form_and_an_answer_thaws_it_before_it_is_applied() {
+    let (store, card, _) = board();
+    let asked = decision(true);
+    let request = store.ask(&Actor::Lead, card, &asked, 3).unwrap();
+    // Read back equal, by the card's list and by its own route.
+    assert_eq!(request.form, asked.form);
+    assert_eq!(store.request(request.id).unwrap(), request);
+    assert!(matches!(store.request(999), Err(Error::NotFound(_))));
+    assert_eq!((request.applied_by, request.applied_at, request.applied_note), (None, None, None));
+
+    let entries = store.card(card).unwrap().entry_seq;
+    let answered = store.answer(&USER, request.id, &picked("yes"), 4).unwrap();
+    assert_eq!(answered.answer, Some(picked("yes")));
+    // The card thawed in the same call, and has a new entry (K3).
+    let after = store.card(card).unwrap();
+    assert_eq!((after.frozen, after.entry_seq), (None, entries + 1));
+
+    let before = store.card(card).unwrap();
+    let marks = store.events_after(0, 1000).unwrap().len();
+    let applied = store.mark_applied(&Actor::Lead, request.id, Some("  done  "), 5).unwrap();
+    assert_eq!(
+        (applied.applied_by.as_deref(), applied.applied_at, applied.applied_note.as_deref()),
+        (Some("lead"), Some(5), Some("done"))
+    );
+    let events = store.events_after(0, 1000).unwrap();
+    assert_eq!(events.len(), marks + 1);
+    let last = events.last().unwrap();
+    assert_eq!(last.kind, "request.applied");
+    assert_eq!(last.data, serde_json::json!({"id": request.id, "note": "done"}));
+    // It moves no card and gives no entry.
+    assert_eq!(store.card(card).unwrap(), before);
+    // Once.
+    let twice = store.mark_applied(&USER, request.id, None, 6);
+    assert!(matches!(twice, Err(Error::Conflict(_))), "{twice:?}");
+}
+
+#[test]
+fn t10_unapplied_lists_the_answers_nobody_applied_oldest_first() {
+    let (store, first, second) = board();
+    let ask = |card, at| store.ask(&USER, card, &decision(false), at).unwrap().id;
+    let (open, withdrawn, applied, answered, later, archived) =
+        (ask(first, 3), ask(first, 3), ask(first, 3), ask(first, 3), ask(first, 3), ask(second, 3));
+    store.withdraw(&USER, withdrawn, 4).unwrap();
+    // The newest answer is given first: the list goes by the answer's time, not by the id.
+    store.answer(&USER, later, &picked("yes"), 5).unwrap();
+    store.answer(&USER, answered, &picked("no"), 6).unwrap();
+    store.answer(&USER, applied, &picked("yes"), 7).unwrap();
+    store.mark_applied(&USER, applied, None, 8).unwrap();
+    store.answer(&USER, archived, &picked("yes"), 9).unwrap();
+    store.archive_card(&USER, second, 10).unwrap();
+
+    let ids: Vec<_> = store.unapplied().unwrap().iter().map(|r| r.id).collect();
+    assert_eq!(ids, [later, answered]);
+    assert!(!ids.contains(&open));
+}
+
+#[test]
+fn t23_a_request_outlives_the_run_that_asked_it_whatever_its_end() {
+    use wzdr_core::model::{EndCause, RunKind, Status, Usage};
+    use wzdr_core::snapshot::Launch;
+    use wzdr_store::RunEnding;
+    // `asked` is the end of a run that asked and stopped; the two others are a failure and a stop.
+    for cause in [EndCause::Asked, EndCause::HarnessError, EndCause::ByHuman] {
+        let (store, card, _) = board();
+        store.move_card(&USER, card, Status::Todo, None, None, 3).unwrap();
+        let launch = Launch {
+            card,
+            kind: RunKind::Work,
+            role: Some("worker".into()),
+            instance: Some(1),
+            harness: Some("claude-code".into()),
+            entry_seq: store.card(card).unwrap().entry_seq,
+            resumed_from: None,
+            session: None,
+            sandboxed: true,
+            trial: false,
+        };
+        let work = store.claim_run(&launch, 4).unwrap();
+        let agent = store.actor_for(&work.token).unwrap().unwrap();
+        let request = store.ask(&agent, card, &decision(true), 5).unwrap();
+        let ending = RunEnding {
+            cause,
+            note: None,
+            reset_at: None,
+            head_sha: None,
+            usage: Usage::default(),
+        };
+        store.end_run(work.run.id, &ending, 6).unwrap();
+
+        let after = store.request(request.id).unwrap();
+        assert_eq!((after.answered_at, after.withdrawn_at), (None, None), "{cause:?}");
+        let frozen = store.card(card).unwrap().frozen;
+        assert_eq!(frozen.and_then(|f| f.until_request), Some(request.id), "{cause:?}");
+    }
 }

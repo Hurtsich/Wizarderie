@@ -4,10 +4,10 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use serde_json::{Map, Value, json};
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, Card, CardId, CardPatch, Freeze, NewCard, NewFreeze, Priority, ProjectId, Proposal,
-    ReviewState, RunKind, Status, Timestamp, Verdict,
+    Actor, Card, CardId, CardPatch, Freeze, NewCard, NewFreeze, NewGesture, Priority, ProjectId,
+    Proposal, ReviewState, RunKind, Status, Timestamp, Verdict,
 };
-use wzdr_core::rules::{self, MoveFacts};
+use wzdr_core::rules::{self, MAX_REASON, MoveFacts};
 
 use crate::record::{record, record_card, run_of};
 use crate::{
@@ -24,12 +24,14 @@ pub struct CardFilter {
     pub project: Option<String>,
     pub status: Option<Status>,
     pub archived: bool,
+    /// The cards whose assignee or reviewer is this name.
+    pub holder: Option<String>,
 }
 
 pub(crate) const COLUMNS: &str = "id, project_id, parent_id, title, description, status, position,
     priority, assignee, reviewer, review_state, reviewed_by, reviewed_harness, approved_sha,
     validated_by, validated_at, validated_sha, delegated, returned_cause, frozen_at, frozen_by,
-    frozen_reason, frozen_until_cards, frozen_until_request, proposal, entry_seq, entered_at,
+    frozen_reason, frozen_until_cards, frozen_until_request, proposal, gesture_for, entry_seq, entered_at,
     rework_rounds, merged_sha, merged_at, created_by, created_at, updated_at, archived_at";
 
 pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<Card> {
@@ -65,6 +67,7 @@ pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<Card> {
         returned_cause: column_word(row, "returned_cause")?,
         frozen,
         proposal: column_word(row, "proposal")?,
+        gesture_for: row.get("gesture_for")?,
         entry_seq: row.get("entry_seq")?,
         entered_at: row.get("entered_at")?,
         rework_rounds: row.get("rework_rounds")?,
@@ -251,9 +254,11 @@ fn triggers_met(
         return Ok(false);
     }
     for id in until_cards {
-        let merged =
-            find(conn, *id)?.is_some_and(|c| c.status == Status::Done && c.merged_sha.is_some());
-        if !merged {
+        // A gesture has nothing to merge: the user's validation meets it.
+        let met = find(conn, *id)?.is_some_and(|c| {
+            c.status == Status::Done && (c.merged_sha.is_some() || c.gesture_for.is_some())
+        });
+        if !met {
             return Ok(false);
         }
     }
@@ -403,6 +408,51 @@ impl Store {
         })
     }
 
+    /// A card only a human can do, assigned to the user, which the asking card may wait for (plan §8).
+    pub fn ask_gesture(
+        &self,
+        actor: &Actor,
+        card: CardId,
+        new: &NewGesture,
+        now: Timestamp,
+    ) -> Result<Card, Error> {
+        self.mutate(|tx| {
+            let mut asker = load(&tx.db, card)?;
+            rules::check_gesture(actor, &asker, new)?;
+            tx.db
+                .execute(
+                    "INSERT INTO cards (project_id, title, description, status, position, priority,
+                       assignee, gesture_for, entry_seq, entered_at, created_by, created_at,
+                       updated_at)
+                     VALUES (?1, ?2, ?3, 'todo', ?4, ?5, 'user', ?6, 1, ?7, ?8, ?7, ?7)",
+                    params![
+                        asker.project_id,
+                        new.title.trim(),
+                        new.description,
+                        bottom(&tx.db, asker.project_id, Status::Todo)?,
+                        word(&asker.priority)?,
+                        asker.id,
+                        now,
+                        actor.label(),
+                    ],
+                )
+                .map_err(db)?;
+            let gesture = load(&tx.db, tx.db.last_insert_rowid())?;
+            let data = json!({"title": gesture.title, "status": gesture.status, "proposal": false,
+                              "gesture_for": asker.id});
+            record_card(tx, actor, "card.created", &gesture, data, now)?;
+            if new.freeze {
+                let waiting = NewFreeze {
+                    reason: new.title.trim().chars().take(MAX_REASON).collect(),
+                    until_cards: vec![gesture.id],
+                    until_request: None,
+                };
+                freeze(tx, actor, &mut asker, &waiting, now)?;
+            }
+            Ok(gesture)
+        })
+    }
+
     pub fn card(&self, id: CardId) -> Result<Card, Error> {
         self.read(|conn| load(conn, id))
     }
@@ -422,6 +472,13 @@ impl Store {
             if let Some(status) = filter.status {
                 values.push(word(&status)?);
                 sql.push_str(&format!(" AND status = ?{}", values.len()));
+            }
+            if let Some(name) = &filter.holder {
+                values.push(name.clone());
+                sql.push_str(&format!(
+                    " AND (assignee = ?{n} OR reviewer = ?{n})",
+                    n = values.len()
+                ));
             }
             sql.push_str(
                 " ORDER BY project_id,
@@ -580,6 +637,10 @@ impl Store {
             if effect.thaws {
                 let data = json!({"auto": false, "how": "validated"});
                 record_card(tx, actor, "card.unfrozen", &card, data, now)?;
+            }
+            // A gesture is met when the user closes it, merged or not (plan §8).
+            if effect.validates && card.gesture_for.is_some() {
+                thaw_met(tx, now)?;
             }
             Ok(card)
         })

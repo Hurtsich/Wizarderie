@@ -4,7 +4,7 @@
 use wzdr_core::error::Error;
 use wzdr_core::model::{
     Actor, CardId, EndCause, NewCard, NewFreeze, NewProject, NewRequest, RequestAnswer,
-    RequestKind, RunKind, Status, Usage,
+    RequestForm, RequestKind, RunKind, Status, Usage,
 };
 use wzdr_core::snapshot::Launch;
 use wzdr_store::{RunEnding, Store};
@@ -81,7 +81,7 @@ fn ask(store: &Store, id: CardId) -> i64 {
     let new = NewRequest {
         kind: RequestKind::Trial,
         text: "try it".into(),
-        options: Vec::new(),
+        form: RequestForm { steps: vec!["try it".into()], ..Default::default() },
         freeze: false,
     };
     store.ask(&USER, id, &new, 3).unwrap().id
@@ -132,7 +132,8 @@ fn t10_an_answer_thaws_with_a_new_entry_and_a_withdrawal_without() {
     store.freeze_card(&USER, withdrawn, &waiting_for(Vec::new(), Some(second)), 3).unwrap();
     let entries = store.card(answered).unwrap().entry_seq;
 
-    let answer = RequestAnswer { options: Vec::new(), text: None };
+    let answer =
+        RequestAnswer { choice: Some("passed".into()), values: Default::default(), text: None };
     store.answer(&USER, first, &answer, 4).unwrap();
     assert!(!frozen(&store, answered));
     assert_eq!(store.card(answered).unwrap().entry_seq, entries + 1);

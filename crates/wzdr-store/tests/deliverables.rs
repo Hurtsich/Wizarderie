@@ -51,7 +51,7 @@ fn t1_migration_2_applies_to_a_board_with_data_after_a_backup() {
 
     let store = Store::open(&path, &backups, 7).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 2);
+    assert_eq!(store.schema_version().unwrap(), 3);
     assert_eq!(store.project("kept").unwrap().name, "kept");
     assert!(store.deliverables("kept", false).unwrap().is_empty());
     let backup = Connection::open(backups.join("wzdr-before-0002-7.db")).unwrap();

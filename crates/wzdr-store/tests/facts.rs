@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use wzdr_core::error::Error;
 use wzdr_core::model::{
     Actor, CardId, CardPatch, EndCause, NewCard, NewFreeze, NewProject, NewRequest, ProjectPatch,
-    RequestAnswer, RequestKind, Role, RunKind, Status, Usage, Verdict,
+    RequestAnswer, RequestForm, RequestKind, Role, RunKind, Status, Usage, Verdict,
 };
 use wzdr_core::ports::HarnessInfo;
 use wzdr_core::snapshot::Launch;
@@ -195,7 +195,7 @@ fn t5_one_mutation_one_event() {
     let question = NewRequest {
         kind: RequestKind::Trial,
         text: "try it".into(),
-        options: Vec::new(),
+        form: RequestForm { steps: vec!["try it".into()], ..Default::default() },
         freeze: false,
     };
     refused(s, || s.ask(agent, elsewhere, &question, 4));
@@ -242,11 +242,12 @@ fn t5_one_mutation_one_event() {
     let ask = NewRequest {
         kind: RequestKind::Trial,
         text: "try it".into(),
-        options: Vec::new(),
+        form: RequestForm { steps: vec!["try it".into()], ..Default::default() },
         freeze: true,
     };
     let first = writes(s, &["request.asked", "card.frozen"], || s.ask(&LEAD, id, &ask, 10)).id;
-    let answer = RequestAnswer { options: Vec::new(), text: None };
+    let answer =
+        RequestAnswer { choice: Some("passed".into()), values: Default::default(), text: None };
     refused(s, || s.answer(&LEAD, first, &answer, 10));
     writes(s, &["request.answered", "card.unfrozen"], || s.answer(&USER, first, &answer, 10));
     refused(s, || s.withdraw(&USER, first, 10));
@@ -295,7 +296,7 @@ fn t17_subscribers_get_each_committed_event_in_order() {
     let ask = NewRequest {
         kind: RequestKind::Trial,
         text: "try it".into(),
-        options: Vec::new(),
+        form: RequestForm { steps: vec!["try it".into()], ..Default::default() },
         freeze: true,
     };
     assert!(store.ask(&USER, id, &ask, 3).is_err());
@@ -332,7 +333,7 @@ fn t18_the_dispatcher_reads_the_runs_newest_first_and_the_open_request() {
     let ask = NewRequest {
         kind: RequestKind::Trial,
         text: "try it".into(),
-        options: Vec::new(),
+        form: RequestForm { steps: vec!["try it".into()], ..Default::default() },
         freeze: false,
     };
     let request = store.ask(&USER, id, &ask, 31).unwrap().id;
@@ -353,7 +354,8 @@ fn t18_the_dispatcher_reads_the_runs_newest_first_and_the_open_request() {
     assert_eq!(recent.iter().map(|r| r.id).collect::<Vec<_>>(), runs[1..]);
     assert_eq!(facts.roles.len(), 3);
 
-    let answer = RequestAnswer { options: Vec::new(), text: None };
+    let answer =
+        RequestAnswer { choice: Some("passed".into()), values: Default::default(), text: None };
     store.answer(&USER, request, &answer, 32).unwrap();
     assert_eq!(store.dispatch_facts().unwrap().cards[0].open_request, None);
     let again = store.ask(&USER, id, &ask, 33).unwrap().id;

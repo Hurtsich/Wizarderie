@@ -11,8 +11,8 @@ use wzdr_core::rules::{self, MAX_REASON};
 use crate::record::{record_card, run_of};
 use crate::{Store, cards, column_json, column_required, db, json as to_json, word};
 
-const COLUMNS: &str = "id, card_id, kind, text, options, asked_by, run_id, asked_at, answer,
-                       answered_by, answered_at, withdrawn_at";
+const COLUMNS: &str = "id, card_id, kind, text, form, asked_by, run_id, asked_at, answer,
+                       answered_by, answered_at, withdrawn_at, applied_by, applied_at, applied_note";
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Request> {
     Ok(Request {
@@ -20,7 +20,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Request> {
         card_id: row.get("card_id")?,
         kind: column_required(row, "kind")?,
         text: row.get("text")?,
-        options: column_json(row, "options")?.unwrap_or_default(),
+        form: column_json(row, "form")?.unwrap_or_default(),
         asked_by: row.get("asked_by")?,
         run_id: row.get("run_id")?,
         asked_at: row.get("asked_at")?,
@@ -28,6 +28,9 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Request> {
         answered_by: row.get("answered_by")?,
         answered_at: row.get("answered_at")?,
         withdrawn_at: row.get("withdrawn_at")?,
+        applied_by: row.get("applied_by")?,
+        applied_at: row.get("applied_at")?,
+        applied_note: row.get("applied_note")?,
     })
 }
 
@@ -64,13 +67,13 @@ impl Store {
             rules::check_ask(actor, &card, new)?;
             tx.db
                 .execute(
-                    "INSERT INTO requests (card_id, kind, text, options, asked_by, run_id, asked_at)
+                    "INSERT INTO requests (card_id, kind, text, form, asked_by, run_id, asked_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         card.id,
                         word(&new.kind)?,
                         new.text,
-                        to_json(&new.options)?,
+                        to_json(&new.form)?,
                         actor.label(),
                         run_of(actor),
                         now
@@ -128,6 +131,52 @@ impl Store {
             record_card(tx, actor, "request.withdrawn", &card, json!({"id": id}), now)?;
             cards::thaw_met(tx, now)?;
             load(&tx.db, id)
+        })
+    }
+
+    pub fn request(&self, id: RequestId) -> Result<Request, Error> {
+        self.read(|conn| load(conn, id))
+    }
+
+    /// Says what was done with an answer: a trace and a reminder, it moves no card (plan §7.2).
+    pub fn mark_applied(
+        &self,
+        actor: &Actor,
+        id: RequestId,
+        note: Option<&str>,
+        now: Timestamp,
+    ) -> Result<Request, Error> {
+        self.mutate(|tx| {
+            let request = load(&tx.db, id)?;
+            rules::check_applied(actor, &request)?;
+            let card = cards::load(&tx.db, request.card_id)?;
+            let note = note.map(str::trim).filter(|n| !n.is_empty());
+            tx.db
+                .execute(
+                    "UPDATE requests SET applied_by = ?2, applied_at = ?3, applied_note = ?4
+                     WHERE id = ?1",
+                    params![id, actor.label(), now, note],
+                )
+                .map_err(db)?;
+            record_card(tx, actor, "request.applied", &card, json!({"id": id, "note": note}), now)?;
+            load(&tx.db, id)
+        })
+    }
+
+    /// The answers nobody has applied yet — answered, not withdrawn, on a card that is not archived —,
+    /// the oldest answer first.
+    pub fn unapplied(&self) -> Result<Vec<Request>, Error> {
+        self.read(|conn| {
+            let mut statement = conn
+                .prepare(&format!(
+                    "SELECT {COLUMNS} FROM requests
+                     WHERE answered_at IS NOT NULL AND withdrawn_at IS NULL AND applied_at IS NULL
+                       AND card_id IN (SELECT id FROM cards WHERE archived_at IS NULL)
+                     ORDER BY answered_at, id"
+                ))
+                .map_err(db)?;
+            let rows = statement.query_map([], from_row).map_err(db)?;
+            rows.collect::<Result<_, _>>().map_err(db)
         })
     }
 

@@ -10,6 +10,7 @@ use wzdr_store::Store;
 const KERNEL_SHA256: &str = "4d8517239ad146cc5429723c453dffb70031593693c9dd30548caf4163f99f40";
 const DELIVERABLES_SHA256: &str =
     "9d151a9898854c5dde8c80107a26dc3b84bff7f86d804cb7d0206d10665abc96";
+const REQUESTS_SHA256: &str = "a691acba0d7723cb6ac08418841ea30380e2f6f3518d3fc01d4e14a191f92916";
 
 fn names(conn: &Connection, kind: &str) -> Vec<String> {
     let mut statement = conn
@@ -88,7 +89,7 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
 
     let lead = store.lead_state().unwrap();
     assert_eq!((lead.harness, lead.session, lead.cursor), (None, None, 0));
-    assert_eq!(store.schema_version().unwrap(), 2);
+    assert_eq!(store.schema_version().unwrap(), 3);
     assert_eq!(store.last_event_id().unwrap(), 0, "the seed is not journaled");
 }
 
@@ -100,6 +101,9 @@ fn t2_the_migrations_are_the_ones_released() {
     let text = include_str!("../migrations/0002_deliverables.sql");
     let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(sum, DELIVERABLES_SHA256, "a merged migration is never edited: add a new one");
+    let text = include_str!("../migrations/0003_requests.sql");
+    let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(sum, REQUESTS_SHA256, "a merged migration is never edited: add a new one");
 }
 
 #[test]
@@ -118,4 +122,100 @@ fn a_database_is_reopened_and_copied_with_what_it_holds() {
     store.backup(&copy).unwrap();
     let copy = Store::open(&copy, &backups, 4).unwrap();
     assert_eq!(copy.settings().unwrap().max_runs, 5);
+}
+
+fn sha256(text: &str) -> String {
+    Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A board as version 2 left it, holding requests of the old shape and a card frozen on one.
+fn version_two(path: &std::path::Path) {
+    let old = Connection::open(path).unwrap();
+    old.execute_batch(
+        "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL,
+           checksum TEXT NOT NULL, applied_at INTEGER NOT NULL)",
+    )
+    .unwrap();
+    let files = [
+        ("kernel", include_str!("../migrations/0001_kernel.sql")),
+        ("deliverables", include_str!("../migrations/0002_deliverables.sql")),
+    ];
+    for (version, (name, sql)) in (1..).zip(files) {
+        old.execute_batch(sql).unwrap();
+        old.execute(
+            "INSERT INTO schema_migrations VALUES (?1, ?2, ?3, 1)",
+            rusqlite::params![version, name, sha256(sql)],
+        )
+        .unwrap();
+    }
+    old.execute_batch(
+        "INSERT INTO projects (slug, name, repo, created_at) VALUES ('p', 'p', '/repo', 1);
+         INSERT INTO cards (id, project_id, title, status, position, entry_seq, entered_at,
+                            created_by, created_at, updated_at, frozen_at, frozen_by,
+                            frozen_reason, frozen_until_request)
+           VALUES (1, 1, 'asker', 'in_progress', 1, 1, 1, 'user', 1, 1, NULL, NULL, NULL, NULL),
+                  (2, 1, 'waiting', 'in_progress', 2, 1, 1, 'user', 1, 1, 1, 'user', 'waits', 2);
+         INSERT INTO requests (id, card_id, kind, text, options, asked_by, asked_at, answer,
+                               answered_by, answered_at)
+           VALUES (1, 1, 'decision', 'which?', '[\"Keep \\\"11\\\" mm\",\"Go to 12\"]', 'worker-1', 2,
+                   '{\"options\":[1],\"text\":\"but slowly\"}', 'user', 9),
+                  (2, 2, 'trial', 'try it', '[]', 'worker-1', 2, NULL, NULL, NULL);",
+    )
+    .unwrap();
+}
+
+#[test]
+fn t8_migration_3_gives_requests_their_form_and_keeps_what_was_waiting() {
+    let home = tempfile::tempdir().unwrap();
+    let (path, backups) = (home.path().join("wzdr.db"), home.path().join("backups"));
+    version_two(&path);
+
+    let store = Store::open(&path, &backups, 7).unwrap();
+
+    assert_eq!(store.schema_version().unwrap(), 3);
+    let requests = store.requests(None, false).unwrap();
+    let (answered, open) = (&requests[0], &requests[1]);
+    // The labels became options `o1`, `o2`, in their order, the double quote intact. The trap of
+    // the measure: without `json(`, the options come out as one string and this count is 0.
+    let options: Vec<(&str, &str)> =
+        answered.form.options.iter().map(|o| (o.id.as_str(), o.label.as_str())).collect();
+    assert_eq!(options, [("o1", "Keep \"11\" mm"), ("o2", "Go to 12")]);
+    assert!(answered.form.options.iter().all(|o| !o.recommended && o.pros.is_empty()));
+    // The position became the choice, the text stayed.
+    let answer = answered.answer.as_ref().unwrap();
+    assert_eq!(answer.choice.as_deref(), Some("o2"));
+    assert_eq!(answer.text.as_deref(), Some("but slowly"));
+    assert!(answer.values.is_empty());
+    // What was answered before is owed nothing; what was open is not applied.
+    assert_eq!((answered.applied_by.as_deref(), answered.applied_at), (Some("system"), Some(9)));
+    assert_eq!((open.applied_by.as_deref(), open.applied_at), (None, None));
+    assert!(open.form.options.is_empty() && open.answer.is_none());
+    // The card is still frozen on the open request.
+    let frozen = store.card(2).unwrap().frozen.unwrap();
+    assert_eq!(frozen.until_request, Some(2));
+    assert_eq!(store.card(1).unwrap().gesture_for, None);
+
+    let conn = Connection::open(&path).unwrap();
+    let columns: Vec<String> = conn
+        .prepare("SELECT name FROM pragma_table_info('requests')")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert!(!columns.contains(&"options".to_owned()), "{columns:?}");
+    assert!(columns.contains(&"form".to_owned()));
+    let violations: u32 =
+        conn.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0)).unwrap();
+    assert_eq!(violations, 0);
+
+    // A copy of the board as it was is written first, and the checksum is the one pinned.
+    let backup = Connection::open(backups.join("wzdr-before-0003-7.db")).unwrap();
+    let version: u32 =
+        backup.query_row("SELECT max(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
+    assert_eq!(version, 2);
+    let checksum: String = conn
+        .query_row("SELECT checksum FROM schema_migrations WHERE version = 3", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(checksum, REQUESTS_SHA256);
 }

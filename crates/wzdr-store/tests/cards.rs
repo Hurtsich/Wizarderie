@@ -3,8 +3,8 @@
 
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, Card, CardPatch, NewCard, NewProject, NewRequest, Priority, RequestAnswer, RequestKind,
-    Status, Verdict,
+    Actor, Card, CardPatch, NewCard, NewProject, NewRequest, Priority, RequestAnswer, RequestForm,
+    RequestKind, Status, Verdict,
 };
 use wzdr_store::{CardFilter, Store};
 
@@ -84,12 +84,16 @@ fn t6_each_new_entry_counts_once_and_a_reorder_counts_nothing() {
     let ask = NewRequest {
         kind: RequestKind::Trial,
         text: "try it".into(),
-        options: Vec::new(),
+        form: RequestForm { steps: vec!["try it".into()], ..Default::default() },
         freeze: true,
     };
     let request = store.ask(&USER, id, &ask, 8).unwrap();
     assert_eq!(store.card(id).unwrap().entry_seq, 4, "asking is not an entry");
-    let answer = RequestAnswer { options: Vec::new(), text: Some("done".into()) };
+    let answer = RequestAnswer {
+        choice: Some("passed".into()),
+        values: Default::default(),
+        text: Some("done".into()),
+    };
     store.answer(&USER, request.id, &answer, 9).unwrap();
     assert_eq!(store.card(id).unwrap().entry_seq, 5);
 }
@@ -218,5 +222,39 @@ fn cards_are_listed_by_column_and_position_and_the_archived_apart() {
         ids(CardFilter { project: demo.clone(), ..CardFilter::default() }),
         [second.id, later.id]
     );
-    assert_eq!(ids(CardFilter { project: demo, status: None, archived: true }), [first.id]);
+    assert_eq!(
+        ids(CardFilter { project: demo, archived: true, ..CardFilter::default() }),
+        [first.id]
+    );
+}
+
+#[test]
+fn t13_the_holder_filter_is_the_assignee_or_the_reviewer() {
+    let store = board();
+    let make = |title: &str, assignee: Option<&str>, reviewer: Option<&str>| {
+        let new = NewCard {
+            title: title.into(),
+            assignee: assignee.map(str::to_owned),
+            reviewer: reviewer.map(str::to_owned),
+            ..new("demo", Status::Todo)
+        };
+        store.create_card(&USER, &new, 2).unwrap().id
+    };
+    let assigned = make("assigned", Some("user"), None);
+    let reviewed = make("reviewed", Some("worker"), Some("user"));
+    let _lead = make("lead's", Some("lead"), Some("qc"));
+    let _nobody = make("nobody's", None, None);
+    let ids = |name: &str| -> Vec<i64> {
+        let filter = CardFilter { holder: Some(name.into()), ..CardFilter::default() };
+        store.cards(&filter).unwrap().iter().map(|c| c.id).collect()
+    };
+    assert_eq!(ids("user"), [assigned, reviewed]);
+    assert_eq!(ids("nobody-at-all"), [] as [i64; 0]);
+    // A project and a holder narrow each other.
+    let both = CardFilter {
+        project: Some("demo".into()),
+        holder: Some("lead".into()),
+        ..CardFilter::default()
+    };
+    assert_eq!(store.cards(&both).unwrap().len(), 1);
 }
