@@ -195,6 +195,8 @@ export function attachPageGuards(page: Page): PageGuards {
     pageErrors.push(err.message);
   });
   page.on('requestfailed', (req) => {
+    // The live stream is cut by a page that is left: that is how it ends, not a failure.
+    if (req.url().includes('/api/stream') && req.failure()?.errorText === 'net::ERR_ABORTED') return;
     failedRequests.push(`${req.method()} ${req.url()}: ${req.failure()?.errorText ?? 'failed'}`);
   });
   page.on('response', (res) => {

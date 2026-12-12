@@ -199,11 +199,11 @@ function AppShell() {
           borderBottom: '1px solid var(--wz-border)',
         }}
       >
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <h1 className="text-lg font-semibold" style={{ color: 'var(--wz-text)' }}>
             {t('app.name')}
           </h1>
-          <nav aria-label={t('app.name')} className="flex items-center gap-2 text-sm">
+          <nav aria-label={t('app.name')} className="flex flex-wrap items-center gap-1 text-sm">
             {hasHome ? null : boardLink}
             <NavLink to="/" end className={NAV_CLASS} style={navStyle}>
               {t('nav.home')}
