@@ -26,7 +26,8 @@ colors:
   neutral-soft: "#e5e7eb"
   terminal-bg: "#111317"
   terminal-text: "#e8e9eb"
-  terminal-cursor: "#60a5fa"typography:
+  terminal-cursor: "#60a5fa"
+typography:
   headline:
     fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
     fontSize: "1.25rem"
@@ -68,6 +69,11 @@ components:
     rounded: "{rounded.md}"
     padding: "0.625rem"
   badge-state:
+    backgroundColor: "{colors.neutral-soft}"
+    textColor: "{colors.neutral}"
+    rounded: "{rounded.sm}"
+    padding: "0.125rem 0.375rem"
+  badge-proposal:
     backgroundColor: "{colors.accent-soft}"
     textColor: "{colors.accent}"
     rounded: "{rounded.sm}"
@@ -183,8 +189,9 @@ shipped or fetched.
 - **Label** (500–600, 0.75 rem; uppercase for a block's heading): badges, ids, dates, the status bar.
 - **Mono** (0.75 rem): ids, versions, times, and the terminal (13 px).
 
-The type scale in use is Tailwind's `text-xs`, `text-sm`, `text-base`, `text-lg`, `text-xl`, `text-2xl`: six steps,
-no other size.
+The type scale in use is Tailwind's `text-xs`, `text-sm`, `text-base`, `text-lg`, `text-xl`, `text-2xl`: six steps.
+The one exception is rendered Markdown (`.wz-markdown`): headings 1.125 / 1 / 0.9375 rem and inline code 0.8125 rem,
+sized to sit inside body text.
 
 ## Layout
 
@@ -196,7 +203,7 @@ Spacing is four steps: `--wz-space-xs` 4 px, `--wz-space` 8 px, `--wz-space-md` 
 inside a component the Tailwind steps of the same rhythm (`gap-1.5`, `p-2.5`, `px-3`, `py-2`). Radii: 4 px for a
 badge, 6 px for a tile or a field, 10 px for a block.
 
-**A dense page may not have:** a shadow on a tile, a colour that is not a state or the accent, a decorative
+**A dense page may not have:** a shadow heavier than the tile's hairline, a colour that is not a state or the accent, a decorative
 element, a modal over its own content for something a line could say, or a hidden control — the board is the
 densest page and the plainest.
 
