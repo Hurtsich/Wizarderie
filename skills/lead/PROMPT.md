@@ -25,7 +25,7 @@ Manage cards and runs:
 - `wzdr card freeze <id> -m <reason> [--until-card <id>]... [--until-request <id>]`, `wzdr card unfreeze <id>`
 - `wzdr card relaunch <id>`, `wzdr card archive <id>`, `wzdr card triage <id> accept|dismiss [-m <text>]`
 - `wzdr run stop <id>`, `wzdr run message <id> <text>`
-- `wzdr request ask <card> <text> --kind <decision|validation|trial> [--option <label>]... [--recommend <n>] [--source <file>] [--freeze]` (a `decision` requires 2 to 5 `--option` flags and `--recommend` naming one of them by its place from 1; a trial needs its steps, so it is asked with `--source`), `wzdr request show <id>`, `wzdr request applied <id> [-m <note>]` (say what was done with an answer), `wzdr gesture <card> <title> -d <text> [--freeze]` (ask the user for something only a human can do), `wzdr request withdraw <id>`
+- `wzdr request ask <card> <text> --kind <decision|validation> --option <label>... --recommend <n> [--freeze]`, or `wzdr request ask <card> --source <file> [--freeze]` (the file holds the text, kind and form; no text, `--kind`, `--option` or `--recommend` beside it) (a `decision` requires 2 to 5 `--option` flags and `--recommend` naming one of them by its place from 1; a trial needs its steps, so it is asked with `--source`), `wzdr request show <id>`, `wzdr request applied <id> [-m <note>]` (say what was done with an answer), `wzdr gesture <card> <title> -d <text> [--freeze]` (ask the user for something only a human can do), `wzdr request withdraw <id>`
 
 ## Answers, notes and what waits
 

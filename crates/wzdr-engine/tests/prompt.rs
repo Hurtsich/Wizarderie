@@ -63,7 +63,8 @@ fn role(duty: Duty) -> Role {
 fn t46_a_sessions_prompt_names_the_ways_of_asking() {
     let text = first_message(&card(), &[], &role(Duty::Work), RunKind::Work, &[], None);
     for held in [
-        "`wzdr request ask 42 <text> --kind decision|trial|validation --source <file> --freeze`",
+        "`wzdr request ask 42 --source <file> --freeze`",
+        "`wzdr request ask 42 <text> --kind decision|validation --option <label>... --recommend <n> --freeze`",
         "`wzdr gesture 42 <title> -d <text> --freeze`",
         "`wzdr request applied <id> -m <note>`",
         "`asking` skill",

@@ -20,10 +20,18 @@ A question the card's description or the code answers is not asked: read first.
 
 ## 2. The source
 
-Write the whole request in one file and ask with it; `--freeze` holds your card until the answer:
+Write the whole request in one file and ask with it; `--freeze` holds your card until the answer.
+`--source` holds the whole request (text and kind included): do not add the text, `--kind`, `--option`
+or `--recommend` to it, the command refuses them.
 
 ```text
-wzdr request ask <card> "<the question>" --kind decision|trial|validation --source <file> --freeze
+wzdr request ask <card> --source <file> --freeze
+```
+
+Without a file, a short request is asked with flags only:
+
+```text
+wzdr request ask <card> "<the question>" --kind decision|validation --option <label>... --recommend <n> --freeze
 ```
 
 A decision, two options, one recommended, and why:

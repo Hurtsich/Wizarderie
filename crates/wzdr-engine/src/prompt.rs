@@ -71,8 +71,9 @@ pub fn first_message(
     }
     let _ = writeln!(
         text,
-        "- `wzdr request ask {id} <text> --kind decision|trial|validation --source <file> \
-         --freeze` asks the user instead of guessing (a decision, a trial, a validation); \
+        "- `wzdr request ask {id} --source <file> --freeze` (the file holds the text, the kind and the \
+         form), or `wzdr request ask {id} <text> --kind decision|validation --option <label>... \
+         --recommend <n> --freeze`, asks the user instead of guessing (a decision, a trial, a validation); \
          `wzdr gesture {id} <title> -d <text> --freeze` asks for what only a human can do; \
          `wzdr request applied <id> -m <note>` says what you did with an answer. The `asking` \
          skill says which one and how."
