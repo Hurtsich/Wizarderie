@@ -92,3 +92,24 @@ fn t11_the_stop_hook_hands_over_arms_the_watch_or_says_nothing() {
     let alone = nobody.feed(nobody.command(&["lead", "hook", "stop"]), "{}");
     assert_eq!((alone.code, alone.out.as_str(), alone.err.as_str()), (0, "", ""));
 }
+
+#[test]
+fn t17_the_inbox_ends_with_the_answers_still_to_apply() {
+    let rig = Rig::with_project();
+    news(&rig);
+    let told = rig.run_as(&rig.lead_token(), &["inbox"]).ok();
+    let last = told.lines().last().unwrap();
+    assert!(last.contains("request 1 (card 1) was answered and is not applied yet"), "{told}");
+    assert!(last.contains("wzdr request applied 1"), "{told}");
+    // After the digest, not before it.
+    assert!(
+        told.find("the user answered request 1").unwrap() < told.find("not applied yet").unwrap()
+    );
+    // Told once is not told again, but the reminder stays until it is applied: it rides on a digest.
+    rig.run_as(&rig.lead_token(), &["inbox", "--ack"]).ok();
+    let quiet = rig.run_as(&rig.lead_token(), &["inbox"]).ok();
+    assert!(quiet.contains("Nothing"), "{quiet}");
+    assert_eq!(rig.get("/api/lead/inbox")["unapplied"][0]["id"], 1);
+    rig.run_as(&rig.lead_token(), &["request", "applied", "1", "-m", "done"]).ok();
+    assert_eq!(rig.get("/api/lead/inbox")["unapplied"], serde_json::json!([]));
+}

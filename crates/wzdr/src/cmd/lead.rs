@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
+use wzdr_core::lead::reminders;
+use wzdr_core::model::Request;
 
 use super::{Context, field};
 use crate::client::{CliError, Client};
@@ -49,6 +51,19 @@ fn ack(client: &Client, inbox: &Value) -> Result<(), CliError> {
     Ok(())
 }
 
+/// The digest, and after it a line for each answer still to apply: they ride on a digest and never
+/// wake the lead by themselves (plan §9.3).
+fn told(inbox: &Value) -> String {
+    let unapplied: Vec<Request> =
+        serde_json::from_value(inbox["unapplied"].clone()).unwrap_or_default();
+    let mut text = field(inbox, "digest");
+    for line in reminders(&unapplied) {
+        text.push('\n');
+        text.push_str(&line);
+    }
+    text
+}
+
 fn pending(inbox: &Value) -> bool {
     inbox["notices"].as_array().is_some_and(|notices| !notices.is_empty())
 }
@@ -59,7 +74,7 @@ pub fn wait(context: &Context, args: &WaitArgs) -> Result<(), CliError> {
     let path = format!("/api/lead/wait?timeout={secs}");
     let body = client.get_until_raw(&path, secs)?.ok_or(CliError::Timeout)?;
     // Printed before it is acknowledged: what could not be said is told again.
-    context.out.body(&body, &|inbox| field(inbox, "digest"))?;
+    context.out.body(&body, &told)?;
     let inbox = serde_json::from_str(&body)
         .map_err(|e| CliError::Unreachable(format!("the server's answer is not JSON: {e}")))?;
     ack(&client, &inbox)
@@ -69,7 +84,7 @@ pub fn inbox(context: &Context, args: &InboxArgs) -> Result<(), CliError> {
     let client = context.client()?;
     let body = client.get_raw("/api/lead/inbox")?;
     context.out.body(&body, &|inbox| match pending(inbox) {
-        true => field(inbox, "digest"),
+        true => told(inbox),
         false => "Nothing is waiting for you.".to_owned(),
     })?;
     if args.ack {

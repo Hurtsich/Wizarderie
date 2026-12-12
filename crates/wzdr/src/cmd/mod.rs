@@ -8,7 +8,9 @@ pub mod card;
 pub mod deliver;
 pub mod gesture;
 pub mod harness;
+pub mod home;
 pub mod lead;
+pub mod note;
 pub mod project;
 pub mod request;
 pub mod role;
@@ -78,6 +80,13 @@ pub enum Command {
     Lead(lead::LeadCommand),
     /// Ask the user for a gesture only a human can do
     Gesture(gesture::GestureArgs),
+    /// What waits for the user, as the home page lists it
+    Awaiting,
+    /// The user's notepad
+    #[command(subcommand)]
+    Note(note::NoteCommand),
+    /// The runs and the marks of the last hours
+    Logbook(home::LogbookArgs),
     /// Hand a file over as a deliverable of a card
     Deliver(deliver::DeliverArgs),
     /// The agent of the fake harness (plan §10.5)
@@ -143,6 +152,9 @@ pub fn run(context: &Context, command: Command) -> Result<(), CliError> {
             Ok(())
         }
         Command::Gesture(args) => gesture::gesture(context, &args),
+        Command::Awaiting => home::awaiting(context),
+        Command::Note(command) => note::run(context, command),
+        Command::Logbook(args) => home::logbook(context, &args),
         Command::Deliver(args) => deliver::deliver(&context.client()?, &context.out, &args),
         Command::FakeAgent { resume } => fake::run(context, resume.as_deref()),
     }

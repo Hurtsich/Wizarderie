@@ -517,3 +517,66 @@ fn t19_a_gesture_is_a_card_of_the_user_and_freezes_its_asker() {
     assert_eq!(fed.code, 0, "{}", fed.err);
     assert_eq!(rig.get("/api/cards/3")["description"], "run the login command\n");
 }
+
+#[test]
+fn t16_the_notepad_what_awaits_and_the_logbook() {
+    let rig = Rig::with_project();
+    let slug = rig.get("/api/projects")[0]["slug"].as_str().unwrap().to_owned();
+    // The notepad: add, list, make a card of a note, discard.
+    let first = rig.run(&["--json", "note", "add", "Rename the flag\nit confuses"]).json();
+    assert_eq!(first["created_by"], "user");
+    rig.run(&["note", "add", "second thought"]).ok();
+    let listed = rig.run(&["note", "list"]).ok();
+    assert!(listed.contains("Rename the flag") && listed.contains("second thought"), "{listed}");
+    let made = rig.run(&["note", "card", "1", "--project", &slug]).ok();
+    assert!(made.contains("Rename the flag"), "{made}");
+    assert!(rig.run(&["board"]).ok().contains("Rename the flag"));
+    assert!(!rig.run(&["note", "list"]).ok().contains("Rename the flag"));
+    assert!(rig.run(&["note", "list", "--all"]).ok().contains("card #1"));
+    rig.run(&["note", "discard", "2"]).ok();
+    assert!(rig.run(&["note", "list"]).ok().contains("no note"));
+    // A closed note is refused, with the exit code of a rule.
+    assert_eq!(rig.run(&["note", "discard", "2"]).code, 1);
+
+    // What awaits: an open request and a gesture.
+    let card = card(&rig, "asker").to_string();
+    let source = json!({"kind": "trial", "text": "try the new flag", "form": {"steps": ["go"]}});
+    std::fs::write(rig.repo.join("ask.json"), source.to_string()).unwrap();
+    let file = rig.repo.join("ask.json");
+    rig.run(&["request", "ask", &card, "--source", file.to_str().unwrap()]).ok();
+    rig.run(&["gesture", &card, "Press the red button", "-d", "carefully"]).ok();
+    let waiting = rig.run(&["awaiting"]).ok();
+    assert!(waiting.contains("try the new flag"), "{waiting}");
+    assert!(waiting.contains("Press the red button"), "{waiting}");
+    let nothing = Rig::with_project().run(&["awaiting"]).ok();
+    assert!(nothing.contains("nothing waits"), "{nothing}");
+    // The same lines as the projection.
+    let home: wzdr_core::home::Home = serde_json::from_value(rig.get("/api/home")).unwrap();
+    assert_eq!(waiting.trim_end(), wzdr_core::home::lines(&home).join("\n"));
+
+    // The logbook: a request asked is a mark, a run claimed beside the server is a line.
+    let marks = rig.run(&["logbook", "--hours", "12"]).ok();
+    assert!(marks.contains(&format!("a request was asked (card {card})")), "{marks}");
+    let id = rig
+        .run(&["--json", "card", "create", "t", "--assignee", "worker", "--status", "todo"])
+        .json()["id"]
+        .as_i64()
+        .unwrap();
+    let store = Store::open(&rig.home.join("wzdr.db"), &rig.home.join("backups"), now()).unwrap();
+    let launch = Launch {
+        card: id,
+        kind: RunKind::Work,
+        role: Some("worker".into()),
+        instance: Some(1),
+        harness: Some("claude-code".into()),
+        entry_seq: store.card(id).unwrap().entry_seq,
+        resumed_from: None,
+        session: None,
+        sandboxed: true,
+        trial: false,
+    };
+    store.claim_run(&launch, now()).unwrap();
+    let book = rig.run(&["logbook", "--hours", "12"]).ok();
+    assert!(book.contains(&format!("worker-1 run work on card {id}, still running")), "{book}");
+    assert_eq!(rig.run(&["logbook", "--hours", "5"]).code, 1);
+}
