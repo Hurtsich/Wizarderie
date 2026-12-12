@@ -29,7 +29,6 @@ import type {
   RequestForm,
   RequestKind,
   Role,
-  Settings,
   Status,
 } from '../api/types';
 import { actorName, t } from '../i18n';
@@ -42,7 +41,6 @@ interface CardPanelProps {
   cardId: number;
   actor: Actor;
   roles: Role[];
-  settings?: Settings;
   onClose: () => void;
   onSelectCard: (cardId: number) => void;
   onError: (message: string) => void;
@@ -55,7 +53,6 @@ export function CardPanel({
   cardId,
   actor,
   roles,
-  settings,
   onClose,
   onSelectCard,
   onError,
@@ -175,18 +172,11 @@ export function CardPanel({
   const canArchive = !isArchived && (isHuman || (isLead && card.status !== 'done'));
   const canTriageProposal = isHumanOrLead && !isArchived && card.proposal === 'open';
 
+  // One rule says whether the lead may validate this card, and the server answers it in the card's
+  // reason: nothing here copies its conditions, and nothing is offered while the reason loads.
+  const leadMayValidate = why?.why.code === 'awaiting_validation' && why.why.delegation;
   const canValidate =
-    !isArchived &&
-    card.status !== 'done' &&
-    (isHuman ||
-      (isLead &&
-        (settings?.delegation ?? true) &&
-        card.status === 'review' &&
-        card.review_state === 'approved' &&
-        card.frozen == null &&
-        card.assignee !== 'lead' &&
-        card.reviewed_by !== 'lead' &&
-        card.running == null));
+    !isArchived && card.status !== 'done' && (isHuman || (isLead && leadMayValidate));
 
   const canReopen = isHuman && !isArchived && card.status === 'done';
 

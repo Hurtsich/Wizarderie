@@ -296,3 +296,91 @@ describe('CardPanel requests', () => {
     expect(screen.queryByRole('radio')).toBeNull();
   });
 });
+
+describe('CardPanel: the lead validates what the reason says it may', () => {
+  const lead: Actor = { type: 'lead' };
+  const user: Actor = { type: 'human' };
+  const refused: WhyResponse = {
+    // The setting is on, but this card is not the lead's to validate.
+    why: { code: 'awaiting_validation', approved_by: 'qc-1', delegation: false },
+    sentence: 'approved by qc-1: the user validates it',
+  };
+  const frozen: WhyResponse = {
+    why: { code: 'frozen', by: 'user', reason: 'waits', until_cards: [], until_request: null },
+    sentence: 'frozen: waits',
+  };
+
+  beforeEach(() => setStoredToken('test-token'));
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  async function drawn(actor: Actor, reason: WhyResponse) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/cards/10')) {
+          return new Response(JSON.stringify(approvedDetail), { status: 200 });
+        }
+        if (url.endsWith('/api/cards/10/why')) {
+          return new Response(JSON.stringify(reason), { status: 200 });
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      }),
+    );
+    renderPanel(actor);
+    // The reason is drawn: the panel decides on it, not on the card's own fields.
+    await waitFor(() =>
+      expect(document.querySelector(`[data-why-code="${reason.why.code}"]`)).not.toBeNull(),
+    );
+    return {
+      validate: screen.queryByRole('button', { name: 'Validate' }),
+      done: document.querySelector('select option[value="done"]'),
+    };
+  }
+
+  it('t23_the_lead_is_offered_validation_only_when_the_reason_says_it_may', async () => {
+    const no = await drawn(lead, refused);
+    expect(no.validate).toBeNull();
+    expect(no.done).toBeNull();
+    cleanup();
+
+    const yes = await drawn(lead, whyResponse);
+    expect(yes.validate).not.toBeNull();
+    expect(yes.done).not.toBeNull();
+    cleanup();
+
+    const held = await drawn(lead, frozen);
+    expect(held.validate).toBeNull();
+    expect(held.done).toBeNull();
+  });
+
+  it('t23_the_user_sees_the_button_whatever_the_reason', async () => {
+    for (const reason of [refused, whyResponse, frozen]) {
+      const seen = await drawn(user, reason);
+      expect(seen.validate, reason.why.code).not.toBeNull();
+      expect(seen.done, reason.why.code).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  it('t23_the_lead_sees_no_button_while_the_reason_loads', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/cards/10')) {
+          return new Response(JSON.stringify(approvedDetail), { status: 200 });
+        }
+        if (url.endsWith('/api/cards/10/why')) return new Promise<Response>(() => {});
+        return new Response(JSON.stringify([]), { status: 200 });
+      }),
+    );
+    renderPanel(lead);
+    await screen.findByRole('heading', { name: 'Approved card' });
+    expect(screen.queryByRole('button', { name: 'Validate' })).toBeNull();
+    expect(document.querySelector('select option[value="done"]')).toBeNull();
+  });
+});

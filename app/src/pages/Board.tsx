@@ -10,7 +10,6 @@ import {
   useProjects,
   useResumeHarness,
   useRoles,
-  useSettings,
 } from '../api/hooks';
 import type { Actor, Card, Run, Status } from '../api/types';
 import { CardPanel } from '../components/CardPanel';
@@ -37,7 +36,6 @@ export function Board({ actor }: BoardProps) {
 
   const { data: projects = [] } = useProjects();
   const { data: roles = [] } = useRoles();
-  const { data: settings } = useSettings();
   const { data: dispatcher } = useDispatcher();
   const { data: activeRuns = [] } = useActiveRuns();
 
@@ -231,7 +229,6 @@ export function Board({ actor }: BoardProps) {
           cardId={selectedCardId}
           actor={actor}
           roles={roles}
-          settings={settings}
           onClose={() => setSelectedCardId(null)}
           onSelectCard={setSelectedCardId}
           onError={(msg) => pushToast(msg, 'error')}
