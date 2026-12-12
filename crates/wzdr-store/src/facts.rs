@@ -116,11 +116,12 @@ fn event(row: &Row<'_>) -> rusqlite::Result<Event> {
 /// The statement of `Store::events_between` for `kinds` kinds: `?1` and `?2` are the window, `?3` the
 /// limit, `?4`… the kinds. Public for the test that asks SQLite which index serves it.
 #[doc(hidden)]
+// `+kind` keeps the planner on the window's index: the kinds are few, the window is what narrows.
 pub fn events_between_sql(kinds: usize) -> String {
     let marks = (4..4 + kinds).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
     format!(
         "SELECT id, at, actor, run_id, kind, project_id, card_id, data FROM events
-         WHERE at >= ?1 AND at <= ?2 AND kind IN ({marks})
+         WHERE at >= ?1 AND at <= ?2 AND +kind IN ({marks})
          ORDER BY at DESC, id DESC LIMIT ?3"
     )
 }
