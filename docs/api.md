@@ -45,7 +45,7 @@ unless noted), `—` none.
 | `PUT /api/roles/{name}` | U | `SaveRoleBody` | `Role` (`active` is a field) |
 | `GET /api/settings` | U L A | — | `Settings` |
 | `PUT /api/settings/{key}` | U | `{value}` | `Settings` |
-| `GET /api/cards` | U L A | `?project=&status=&archived=` | `[Card]` |
+| `GET /api/cards` | U L A | `?project=&status=&archived=&holder=` | `[Card]` (`holder`: assigned to, or reviewed by, that name) |
 | `POST /api/cards` | U L A | `CreateCardBody` | `Card` (201; `A`: proposals only) |
 | `GET /api/cards/{id}` | U L A | — | `Card` flattened + `{running, comment_count, sub_cards}` |
 | `PATCH /api/cards/{id}` | U L | `CardPatch` | `Card` |
@@ -62,9 +62,12 @@ unless noted), `—` none.
 | `GET /api/cards/{id}/why` | U L A | — | `{why, sentence}` |
 | `GET /api/cards/{id}/runs` | U L A | — | `[Run]`, newest first |
 | `GET /api/cards/{id}/requests` | U L A | — | `[Request]`, oldest first |
-| `POST /api/cards/{id}/requests` | U L A | `{kind, text, options?, freeze?}` | `Request` (201) |
+| `POST /api/cards/{id}/requests` | U L A | `NewRequest`: `{kind, text, form?, freeze?}` | `Request` (201); a form with problems is one 400 naming all of them |
+| `POST /api/cards/{id}/gestures` | U L A | `NewGesture`: `{title, description, freeze?}` | `Card` (201; the gesture; `A`: from its own card) |
 | `GET /api/requests` | U L A | `?open=` | `[Request]`, oldest first |
-| `POST /api/requests/{id}/answer` | U | `{options?, text?}` | `Request` |
+| `GET /api/requests/{id}` | U L A | — | `Request` |
+| `POST /api/requests/{id}/answer` | U | `RequestAnswer`: `{choice, values?, text?}` | `Request` |
+| `POST /api/requests/{id}/applied` | U L A | `{note?}` | `Request` (`A`: a request of its own card) |
 | `POST /api/requests/{id}/withdraw` | U L A | — | `Request` (`A`: its own run's request) |
 | `GET /api/runs` | U L A | `?active=` | `[Run]`, newest first |
 | `GET /api/runs/{id}` | U L A | — | `Run` |

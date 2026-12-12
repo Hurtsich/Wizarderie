@@ -126,9 +126,40 @@ run: `card.merged` is journaled, and what waits for the card waits for its next 
 
 ## Requests
 
-A request is what somebody waits for from the user: a `decision` (2 to 5 options), a `trial` or a
-`validation`. The user answers it, with the numbers of options counted from 0, a text, or both. Whoever asked
-may withdraw it; a closed request takes no answer.
+A request is what somebody waits for from the user: a `decision` (2 to 5 options, exactly one recommended), a
+`trial` (steps to follow) or a `validation` (something to look at). It is a question of one line and a form
+(`RequestForm`): the context in Markdown, the options with what each implies, why one is recommended, the steps
+and the criteria, the fields the user fills, links. Every part but the question may be left out; a form is
+checked when the request is asked, and refused once with all its problems (400).
+
+The user alone answers it, with a `choice` — the id of an option or `none` for a decision, `passed` or
+`failed` for a trial, `approved` or `changes` for a validation —, the values of its fields keyed by field id,
+and words. A missing `choice` is refused: words alone do not answer a choice. `none`, `failed` and `changes`
+need words, a required field needs a value unless the choice is `none`, and an id the form does not have is a
+400. A closed request takes no answer.
+
+Whoever asked may withdraw it. A card frozen on a request thaws **at the answer** (the user's word of
+12/12/2026), with a new entry: its agent is launched again and told the answer. **Somebody then says what was
+done with it** (`wzdr request applied`): the user, the lead, or an agent of the request's card. Until then
+the answer is « to apply »; the mark is a trace and a reminder, and moves no card.
+
+A request an agent asked outlives the run that asked it, whatever that run's end: it stays open and its freeze
+stays, until somebody answers or withdraws it.
+
+## Gestures
+
+A gesture is what only a human can do: install a library, log a harness in, plug a device. It is a **card**,
+assigned to `user` and put in `todo`, with `gesture_for` naming the card that asked — it is done or not,
+may take a day, and another card can wait for it. The user, the lead, or an agent **from its own card** asks one
+(`wzdr gesture`); this is the one case where an agent creates a card that is not a proposal, and its rule
+(`rules::check_gesture`) is narrow. A gesture is **not a sub-card** of its asker: an open sub-card holds its
+parent's validation, and a gesture meant for after the merge would hold the merge it waits for.
+
+With `--freeze` the asking card waits for it (`until_cards`, the reason is the title). A gesture is met the
+moment the user moves it to `done`: it has nothing to merge, and no merge runs on a machine without a sandbox,
+so the freeze lifts in the call that validates it. The lead cannot close it (it was never approved in review).
+The card and the freeze stay whatever the end of the run that asked. The user's own cards, gestures
+included, are `wzdr board --mine` (`GET /api/cards?holder=user`).
 
 ## How a run ends
 

@@ -35,7 +35,8 @@ Use `--json` when reading structured data (errors print JSON on stderr). Note: `
 All duties (your card only):
 
 - `wzdr card comment <id> <text>|-` — post a progress or closing comment (`-` reads stdin; max 20 000 chars)
-- `wzdr request ask <card> <text> --kind <kind> [--option <label>]... [--freeze]` — ask the user (`--kind` is required: `decision` with 2 to 5 `--option` labels, `validation` to confirm, or `trial` to ask the user to try something; `--freeze` holds the card until answered)
+- `wzdr request ask <card> <text> --kind <kind> [--option <label>]... [--recommend <n>] [--source <file>] [--freeze]` — ask the user (`--kind` is required: `decision` with 2 to 5 `--option` labels and `--recommend` naming one by its place from 1, `validation` to confirm, or `trial` to ask the user to try something, which needs its steps and so a `--source` file holding the whole request; `--freeze` holds the card until answered)
+- `wzdr gesture <card> <title> -d <text> [--freeze]` — ask the user to do what only a human can (a card assigned to them); `wzdr request applied <id> [-m <note>]` — say what was done with an answer
 - `wzdr request withdraw <id>` — withdraw a request you asked
 - `wzdr card freeze <id> -m <reason> [--until-card <id>]... [--until-request <id>]` / `wzdr card unfreeze <id>` — hold or release your card (`-m` required, max 300 chars)
 - `wzdr card propose <title> [-d <text>]` — suggest an out-of-scope card as an open proposal in `backlog`

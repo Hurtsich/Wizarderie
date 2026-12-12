@@ -64,7 +64,7 @@ Answering:
 
 | Command | |
 |---|---|
-| `wzdr request answer <id> [--option <n>]… [-m <text>]` | answer; `<n>` is the place of an option, counted from 0 |
+| `wzdr request answer <id> --choice <word> [--set <field>=<value>]… [-m <text>]` | answer; `<word>` is an option's id, `none`, or the verdict (`passed`, `failed`, `approved`, `changes`); `--set` reads `true` or `false` for a tick and a number for a number field |
 
 ## For the lead (and the user)
 
@@ -102,13 +102,14 @@ Reading:
 
 | Command | |
 |---|---|
-| `wzdr board [--project <slug>]` | the cards by column |
+| `wzdr board [--project <slug>] [--mine]` | the cards by column; `--mine`: those the user holds, assigned to them or for them to review |
 | `wzdr card show <id>` | the card, its comments and why it moves or not; with `--json`, the card alone |
 | `wzdr card comments <id>` | its comments |
 | `wzdr why <id>` | why it moves or not |
 | `wzdr runs [--active]` | the runs, newest first |
 | `wzdr run show <id>` | one run |
 | `wzdr request list [--open]` | the requests |
+| `wzdr request show <id>` | one request as its page reads it: the question, each part of its form that is not empty, the answer, who applied it |
 
 Acting (an agent: on its own card):
 
@@ -119,6 +120,8 @@ Acting (an agent: on its own card):
 | `wzdr card freeze <id> -m <reason> [--until-card <id>]… [--until-request <id>]` | hold the card |
 | `wzdr card unfreeze <id>` | thaw it |
 | `wzdr card propose <title> [-d <text>]` | suggest a card |
-| `wzdr request ask <card> <text> --kind <decision\|trial\|validation> [--option <label>]… [--freeze]` | ask the user; `--kind` has no default and a `decision` has 2 to 5 `--option` |
+| `wzdr request ask <card> [<text>] --kind <decision\|trial\|validation> [--option <label>]… [--recommend <n>] [--source <file>] [--freeze]` | ask the user. With `--source` (a JSON file, or `-`) the file is the whole request — kind, text and form — and `--kind`, the text, `--option` and `--recommend` are refused (exit 2). Without it the labels become options `o1`, `o2`…, `--recommend` names one by its place from 1 (a decision needs exactly one) and the text is the reason |
+| `wzdr request applied <id> [-m <note>]` | say what was done with an answer |
+| `wzdr gesture <card> <title> -d <text> [--freeze]` | ask the user for something only a human can do, as a card assigned to them; `-d -` reads standard input; `--freeze` makes the card wait for it |
 | `wzdr request withdraw <id>` | take it back |
 | `wzdr deliver <card> <file> --element <domain>/<element> [--what <text>]` | hand a file of the card's `work/` folder or worktree over as a [deliverable](deliverables.md) |

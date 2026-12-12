@@ -64,7 +64,7 @@ If the plan is ambiguous, contradicts the code, or requires a human choice, stop
 2. Ask and freeze the card in one step:
 
 ```text
-wzdr request ask <card> "<question>" --kind decision --option "<A>" --option "<B>" --freeze
+wzdr request ask <card> "<question>" --kind decision --option "<A>" --option "<B>" --recommend 1 --freeze
 ```
 
-Always pass `--kind`: `--kind decision --option … --option …` for a choice (2 to 5 options), `--kind validation` to confirm ("is this good?"), or `--kind trial` to ask the user to try something ("try this"). End your turn once the frozen request is open; your session will resume after the user answers.
+Always pass `--kind`: `--kind decision --option … --option … --recommend <n>` for a choice (2 to 5 options, one of them recommended by its place from 1; your question says why), `--kind validation` to confirm ("is this good?"), or `--kind trial` to ask the user to try something ("try this"). End your turn once the frozen request is open; your session will resume after the user answers.

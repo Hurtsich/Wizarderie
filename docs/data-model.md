@@ -45,6 +45,7 @@ empty prompt.
 | `returned_cause` | why the merge queue sent the card back; cleared by the next validation |
 | `frozen_at`, `frozen_by`, `frozen_reason`, `frozen_until_cards`, `frozen_until_request` | the freeze |
 | `proposal` | `open`, `accepted` or `dismissed`; NULL: not a proposal |
+| `gesture_for` | the card that asked this one as a [gesture](workflow.md#gestures); NULL: an ordinary card |
 | `entry_seq`, `entered_at` | one more each time the card asks for a run again |
 | `rework_rounds` | « changes » and returns since the last relaunch |
 | `merged_sha`, `merged_at` | the integration branch after the merge; empty when there was nothing to merge. NULL again once the card is reopened |
@@ -59,9 +60,14 @@ A freeze with `until_cards` and/or `until_request` lifts inside the mutation tha
 
 ### `requests`
 
-What somebody waits for from the user: `card_id`, `kind` (`decision` / `trial` / `validation`), `text`,
-`options`, `asked_by`, `run_id`, `asked_at`, `answer` (`{options, text}`), `answered_by`, `answered_at`,
-`withdrawn_at`. Open: neither answered nor withdrawn.
+What somebody waits for from the user: `card_id`, `kind` (`decision` / `trial` / `validation`), `text` (the
+question, one line), `form` (JSON, a `RequestForm`: `context`, `options`, `why`, `steps`, `criteria`, `fields`,
+`links`; every part may be empty), `asked_by`, `run_id`, `asked_at`, `answer` (JSON, `{choice, values, text}`:
+the id of an option, `none` or a verdict; the fields' values keyed by field id; words), `answered_by`,
+`answered_at`, `withdrawn_at`, `applied_by`, `applied_at`, `applied_note` (who said what was done with the
+answer). Open: neither answered nor withdrawn; to apply: answered, not withdrawn, not applied. Migration 3
+(`0003_requests.sql`) gave I1's `options` labels the ids `o1`, `o2`… and turned an answer's positions into a
+`choice`; what was answered before it is marked applied by `system`.
 
 ### `runs`
 
@@ -128,7 +134,7 @@ and `card.moved` for the column.
 | `project.updated` | `{<field>: {from, to}}` |
 | `role.saved` | `{name, changes: {<field>: {from, to}}, created}` |
 | `setting.changed` | `{key, from, to}` |
-| `card.created` | `{title, status, proposal}` |
+| `card.created` | `{title, status, proposal}`; a gesture adds `gesture_for` (the asking card) |
 | `card.updated` | `{<field>: {from, to}}`; `description: {changed: true}` |
 | `card.moved` | `{from, to, by_claim}` — `by_claim` when the claim of a run put the card in progress |
 | `card.validated` | `{from, sha, delegated, warning}` |
@@ -147,6 +153,7 @@ and `card.moved` for the column.
 | `request.asked` | `{id, kind, text}` |
 | `request.answered` | `{id, answer}` |
 | `request.withdrawn` | `{id}` |
+| `request.applied` | `{id, note}` |
 | `run.started` | `{run, kind, role, instance, harness, entry_seq, resumed_from, sandboxed, trial}` |
 | `run.session` | `{run, session}` |
 | `run.unsandboxed` | `{run, role}` |
