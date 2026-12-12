@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
 
 use crate::model::{
-    Card, CardId, CauseClass, EndCause, Event, Outcome, ReviewState, RunId, RunKind, Settings,
-    Status, Timestamp,
+    Card, CardId, CauseClass, EndCause, Event, Outcome, Request, ReviewState, RunId, RunKind,
+    Settings, Status, Timestamp,
 };
 use crate::notice::{Notice, NoticeKind};
-use crate::rules::MAX_REWORK;
+use crate::rules::{MAX_REWORK, lead_may_validate};
 use crate::snapshot::Why;
 use crate::text::notice as say;
 
@@ -23,11 +23,12 @@ struct Loss<'a> {
 }
 
 /// The notices of the events after the lead's cursor, oldest first. `cards` and `why` are the
-/// board as it is now.
+/// board as it is now; `authors` is the harness of each card's last work run, where it had one.
 pub fn notices(
     events: &[Event],
     cards: &[Card],
     why: &BTreeMap<CardId, Why>,
+    authors: &BTreeMap<CardId, String>,
     settings: &Settings,
 ) -> Vec<Notice> {
     let mut told = Told { notices: Vec::new() };
@@ -67,19 +68,32 @@ pub fn notices(
                     _ => {}
                 }
             }
-            "card.reviewed" => match event.data["verdict"].as_str() {
-                Some("approve") if settings.delegation => {
-                    let still = card.is_none_or(|c| {
-                        c.status == Status::Review && c.review_state == Some(ReviewState::Approved)
-                    });
-                    if still {
-                        let text = say::awaiting_validation(&event.actor);
-                        told.once(event, NoticeKind::AwaitingValidation, run, text);
+            "card.reviewed" => {
+                told.mention(event, run);
+                match event.data["verdict"].as_str() {
+                    Some("approve") => {
+                        // The rule, not the reason: the reason of a card whose review run has not yet
+                        // closed is still `Running`, and a notice skipped now would be lost. A card
+                        // that is not among `cards` (archived since) is nobody's to validate.
+                        let may = card.is_some_and(|c| {
+                            c.status == Status::Review
+                                && c.review_state == Some(ReviewState::Approved)
+                                && lead_may_validate(
+                                    c,
+                                    authors.get(&c.id).map(String::as_str),
+                                    settings,
+                                )
+                                .is_ok()
+                        });
+                        if may {
+                            let text = say::awaiting_validation(&event.actor);
+                            told.once(event, NoticeKind::AwaitingValidation, run, text);
+                        }
                     }
+                    Some("changes") => told.rework_cap(event, card, reason),
+                    _ => {}
                 }
-                Some("changes") => told.rework_cap(event, card, reason),
-                _ => {}
-            },
+            }
             "card.returned" => {
                 let text = say::merge_returned(field(event, "cause"));
                 told.add(event, NoticeKind::MergeReturned, run, text);
@@ -88,6 +102,7 @@ pub fn notices(
             "card.worktree_kept" => {
                 told.add(event, NoticeKind::WorktreeKept, run, say::worktree_kept());
             }
+            "card.commented" => told.mention(event, run),
             "request.asked" => {
                 let text = say::request_asked(
                     &event.actor,
@@ -126,6 +141,12 @@ pub fn notices(
     told.notices
 }
 
+/// One line for each answer not applied yet (plan §9.3): they ride on a digest and are not notices —
+/// acknowledging the inbox does not silence them, applying does.
+pub fn reminders(unapplied: &[Request]) -> Vec<String> {
+    unapplied.iter().map(|r| say::unapplied(r.id, r.card_id)).collect()
+}
+
 /// The text a hook or `wzdr wait` hands over; empty for no notice.
 pub fn digest(notices: &[Notice]) -> String {
     if notices.is_empty() {
@@ -151,6 +172,14 @@ impl Told {
     fn once(&mut self, event: &Event, kind: NoticeKind, run: Option<RunId>, text: String) {
         if !self.notices.iter().any(|n| n.kind == kind && n.card == event.card_id) {
             self.add(event, kind, run, text);
+        }
+    }
+
+    /// A comment that names the lead (the author is never named by their own comment).
+    fn mention(&mut self, event: &Event, run: Option<RunId>) {
+        let names = event.data["mentions"].as_array();
+        if names.is_some_and(|names| names.iter().any(|name| name.as_str() == Some("lead"))) {
+            self.add(event, NoticeKind::Mentioned, run, say::mentioned(&event.actor));
         }
     }
 

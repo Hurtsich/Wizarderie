@@ -290,6 +290,18 @@ pub(crate) mod notice {
         }
     }
 
+    pub(crate) fn mentioned(who: &str) -> String {
+        format!("{who} names you in a comment")
+    }
+
+    /// The reminder that rides on a digest: an answer still to apply (plan §9.3).
+    pub(crate) fn unapplied(request: i64, card: i64) -> String {
+        format!(
+            "request {request} (card {card}) was answered and is not applied yet: \
+             `wzdr request applied {request} -m \"<what was done>\"`"
+        )
+    }
+
     pub(crate) fn proposal(who: &str) -> String {
         format!("proposed by {who}: accept or dismiss it")
     }

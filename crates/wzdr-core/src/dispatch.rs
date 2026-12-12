@@ -8,7 +8,7 @@ use crate::model::{
     Card, CardId, CauseClass, CrossHarness, Duty, EndCause, Network, Outcome, Priority, Proposal,
     ReviewState, Role, RunKind, SandboxMode, Status, Timestamp,
 };
-use crate::rules::{MAX_REWORK, independent};
+use crate::rules::{MAX_REWORK, independent, lead_may_validate};
 use crate::snapshot::{CardFacts, HarnessState, Launch, Plan, RunBrief, Snapshot, Suspension, Why};
 use crate::text;
 
@@ -198,7 +198,12 @@ fn wish<'a>(s: &'a Snapshot, facts: &'a CardFacts) -> Result<Candidate<'a>, Why>
             if card.review_state == Some(ReviewState::Approved) {
                 return Err(Why::AwaitingValidation {
                     approved_by: card.reviewed_by.clone().unwrap_or_default(),
-                    delegation: s.settings.delegation,
+                    delegation: lead_may_validate(
+                        card,
+                        facts.author_harness.as_deref(),
+                        &s.settings,
+                    )
+                    .is_ok(),
                 });
             }
             (RunKind::Review, Some(reviewer(s, facts)?))

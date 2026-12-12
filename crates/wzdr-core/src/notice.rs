@@ -22,6 +22,7 @@ pub enum NoticeKind {
     SandboxUnavailable,
     RunUnsandboxed,
     SkillKept,
+    Mentioned,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]

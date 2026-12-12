@@ -69,7 +69,7 @@ fn card(status: Status) -> Card {
 
 fn told(events: &[Event], cards: &[Card], why: &[(i64, Why)]) -> Vec<Notice> {
     let why: BTreeMap<i64, Why> = why.iter().cloned().collect();
-    notices(events, cards, &why, &Settings::default())
+    notices(events, cards, &why, &BTreeMap::new(), &Settings::default())
 }
 
 fn kinds(notices: &[Notice]) -> Vec<NoticeKind> {
@@ -118,11 +118,23 @@ fn t19_one_case_for_each_row_of_the_table() {
 
     let mut approved = card(Status::Review);
     approved.review_state = Some(ReviewState::Approved);
+    // An approval nobody signed, or signed with no harness, is not independent.
+    approved.reviewed_by = Some("qc-1".into());
+    approved.reviewed_harness = Some("claude".into());
     let approve = json!({"verdict": "approve", "sha": "abc", "harness": "claude"});
     let verdict = event(7, "qc-1", "card.reviewed", approve);
     one(verdict.clone(), std::slice::from_ref(&approved), &[], AwaitingValidation);
     let off = Settings { delegation: false, ..Settings::default() };
-    assert_eq!(notices(std::slice::from_ref(&verdict), &[approved], &BTreeMap::new(), &off), []);
+    assert_eq!(
+        notices(
+            std::slice::from_ref(&verdict),
+            &[approved],
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &off
+        ),
+        []
+    );
     // Validated since: nothing left to do.
     assert_eq!(told(&[verdict], &[card(Status::Done)], &[]), []);
 
@@ -267,4 +279,80 @@ fn a_blocked_run_is_told_with_its_note_on_one_cut_line() {
     let long = blocked(&format!("permission refused: Bash — {}", "x".repeat(500)));
     assert!(long.contains("permission refused: Bash") && long.contains('…'), "{long}");
     assert!(long.chars().count() < 300, "{long}");
+}
+
+#[test]
+fn t7_a_mention_of_the_lead_and_the_reminders() {
+    use wzdr_core::lead::reminders;
+    use wzdr_core::model::{Request, RequestForm, RequestKind};
+    let named = json!({"mentions": ["lead"]});
+    let got = told(&[event(7, "worker-1", "card.commented", named.clone())], &[], &[]);
+    assert_eq!(kinds(&got), vec![NoticeKind::Mentioned]);
+    assert!(got[0].text.contains("worker-1"), "{}", got[0].text);
+    // The verdict's comment names the lead too.
+    let verdict = json!({"verdict": "changes", "mentions": ["lead"]});
+    let got = told(&[event(7, "qc-1", "card.reviewed", verdict)], &[], &[]);
+    assert_eq!(kinds(&got), vec![NoticeKind::Mentioned]);
+    // The lead's own comment, a comment that names only the user, one that names nobody: none.
+    assert_eq!(told(&[event(7, "lead", "card.commented", named)], &[], &[]), []);
+    let user = json!({"mentions": ["user"]});
+    assert_eq!(told(&[event(7, "worker-1", "card.commented", user)], &[], &[]), []);
+    assert_eq!(told(&[event(7, "worker-1", "card.commented", json!({}))], &[], &[]), []);
+
+    let request = |id, card_id| Request {
+        id,
+        card_id,
+        kind: RequestKind::Decision,
+        text: "which?".into(),
+        form: RequestForm::default(),
+        asked_by: "worker-1".into(),
+        run_id: None,
+        asked_at: NOW,
+        answer: None,
+        answered_by: None,
+        answered_at: Some(NOW),
+        withdrawn_at: None,
+        applied_by: None,
+        applied_at: None,
+        applied_note: None,
+    };
+    let lines = reminders(&[request(7, 12), request(8, 3)]);
+    assert_eq!(lines.len(), 2);
+    for (line, (id, card)) in lines.iter().zip([(7, 12), (8, 3)]) {
+        assert!(line.contains(&format!("request {id} (card {card})")), "{line}");
+        assert!(line.contains(&format!("wzdr request applied {id}")), "{line}");
+    }
+    assert!(reminders(&[]).is_empty());
+}
+
+#[test]
+fn t22_the_lead_is_told_of_the_cards_it_may_validate() {
+    let mut approved = card(Status::Review);
+    approved.review_state = Some(ReviewState::Approved);
+    approved.reviewed_by = Some("qc-1".into());
+    approved.reviewed_harness = Some("claude".into());
+    let approve = json!({"verdict": "approve", "sha": "abc", "harness": "claude"});
+    let verdict = event(7, "qc-1", "card.reviewed", approve);
+    let events = std::slice::from_ref(&verdict);
+    let said = |cards: &[Card], authors: &[(i64, &str)], settings: &Settings| {
+        let authors: BTreeMap<i64, String> =
+            authors.iter().map(|(id, h)| (*id, (*h).to_owned())).collect();
+        kinds(&notices(events, cards, &BTreeMap::new(), &authors, settings))
+    };
+    let on = Settings::default();
+    let told_of = vec![NoticeKind::AwaitingValidation];
+    assert_eq!(said(std::slice::from_ref(&approved), &[], &on), told_of);
+    // The lead is the assignee: not told.
+    let mut assigned = approved.clone();
+    assigned.assignee = Some("lead".into());
+    assert_eq!(said(&[assigned], &[], &on), []);
+    // The approval is not independent: `require`, the author's own harness (from `authors`).
+    let require = Settings { cross_harness: wzdr_core::model::CrossHarness::Require, ..on.clone() };
+    assert_eq!(said(std::slice::from_ref(&approved), &[(1, "claude")], &require), []);
+    assert_eq!(said(std::slice::from_ref(&approved), &[(1, "other")], &require), told_of);
+    // A card that is not among `cards` (archived since): not told.
+    assert_eq!(said(&[], &[], &on), []);
+    // Delegation off: told of none, as in I1.
+    let off = Settings { delegation: false, ..on };
+    assert_eq!(said(&[approved], &[], &off), []);
 }

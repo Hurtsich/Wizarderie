@@ -13,6 +13,8 @@ pub type ProjectId = i64;
 pub type RequestId = i64;
 pub type CommentId = i64;
 pub type EventId = i64;
+pub type MentionId = i64;
+pub type NoteId = i64;
 
 /// The column of a card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -561,6 +563,39 @@ pub struct Event {
     pub data: serde_json::Value,
 }
 
+/// A comment that names the user, until the user has read it (plan §9.3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Mention {
+    #[schema(value_type = i64)]
+    pub id: MentionId,
+    #[schema(value_type = i64)]
+    pub comment_id: CommentId,
+    #[schema(value_type = i64)]
+    pub card_id: CardId,
+    pub author: String,
+    /// The first 200 characters of the comment.
+    pub excerpt: String,
+    #[schema(value_type = i64)]
+    pub created_at: Timestamp,
+}
+
+/// A line of the user's notepad (plan §10.2). Its text is in no event (GC18).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Note {
+    #[schema(value_type = i64)]
+    pub id: NoteId,
+    pub text: String,
+    pub created_by: String,
+    #[schema(value_type = i64)]
+    pub created_at: Timestamp,
+    /// The card it became.
+    #[schema(value_type = Option<i64>)]
+    pub card_id: Option<CardId>,
+    /// When it became a card or was discarded; none: open.
+    #[schema(value_type = Option<i64>)]
+    pub closed_at: Option<Timestamp>,
+}
+
 /// What the board does, changeable at run time (plan §5, §6.2).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Settings {
@@ -574,6 +609,10 @@ pub struct Settings {
     pub lead_project: Option<String>,
     /// The language the user picked for the page, `en` or `fr`; none: the system's.
     pub ui_language: Option<String>,
+    /// The theme the user picked, `auto`, `light` or `dark`; none: `auto`.
+    pub ui_theme: Option<String>,
+    /// `<latitude>,<longitude>` in degrees, north and east positive; none: no place is assumed.
+    pub ui_location: Option<String>,
 }
 
 /// The values of a board nobody has configured.
@@ -589,6 +628,8 @@ impl Default for Settings {
             keep_days: 30,
             lead_project: None,
             ui_language: None,
+            ui_theme: None,
+            ui_location: None,
         }
     }
 }
@@ -604,6 +645,8 @@ impl Settings {
         "runs.keep_days",
         "lead.project",
         "ui.language",
+        "ui.theme",
+        "ui.location",
     ];
 
     /// The settings from the rows of the table; a key without a row keeps its default.
@@ -647,6 +690,28 @@ impl Settings {
                     _ => return Err(bad_value(key, value, "`en`, `fr` or nothing")),
                 }
             }
+            // Empty: `auto`.
+            "ui.theme" => {
+                self.ui_theme = match value {
+                    "" => None,
+                    "auto" | "light" | "dark" => Some(value.to_owned()),
+                    _ => return Err(bad_value(key, value, "`auto`, `light`, `dark` or nothing")),
+                }
+            }
+            // Empty: no place.
+            "ui.location" => {
+                self.ui_location = match value {
+                    "" => None,
+                    _ if location(value) => Some(value.to_owned()),
+                    _ => {
+                        return Err(bad_value(
+                            key,
+                            value,
+                            "`<latitude>,<longitude>` in degrees (−90 to 90, −180 to 180) or nothing",
+                        ));
+                    }
+                }
+            }
             _ => {
                 return Err(Error::Invalid(format!(
                     "unknown setting `{key}`: use one of {}",
@@ -655,6 +720,23 @@ impl Settings {
             }
         }
         Ok(())
+    }
+}
+
+/// `<latitude>,<longitude>`: two decimal numbers, the first within ±90, the second within ±180.
+fn location(value: &str) -> bool {
+    let number = |text: &str, limit: f64| {
+        let text = text.trim();
+        let plain = text.strip_prefix(['-', '+']).unwrap_or(text);
+        !plain.is_empty()
+            && plain.chars().all(|c| c.is_ascii_digit() || c == '.')
+            && plain.chars().filter(|c| *c == '.').count() <= 1
+            && plain != "."
+            && text.parse::<f64>().is_ok_and(|n| n.abs() <= limit)
+    };
+    match value.split_once(',') {
+        Some((lat, lon)) => number(lat, 90.0) && number(lon, 180.0),
+        None => false,
     }
 }
 

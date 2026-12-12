@@ -50,6 +50,21 @@ const PATTERNS: &[(&str, &str)] = &[
         "seul l'utilisateur archive une carte qui est `done`",
     ),
     ("only the user answers a request", "seul l'utilisateur répond à une demande"),
+    ("only the user reads the mentions", "seul l'utilisateur lit les mentions"),
+    ("a note is not empty: write something", "une note n'est pas vide : écrivez quelque chose"),
+    (
+        "note {id} is closed: it became a card or was discarded",
+        "la note {id} est close : elle est devenue une carte ou a été écartée",
+    ),
+    ("there is no note {id}", "il n'y a pas de note {id}"),
+    (
+        "`hours` is 12, 24 or 72: the logbook has three windows",
+        "`hours` vaut 12, 24 ou 72 : le journal de bord a trois fenêtres",
+    ),
+    (
+        "`tail` and `after` are two ways to read the journal: give one",
+        "`tail` et `after` sont deux façons de lire le journal : donnez-en une",
+    ),
     (
         "an agent only withdraws the request its run asked",
         "un agent ne retire que la demande posée par son run",
@@ -278,6 +293,8 @@ const WORDS: &[(&str, &str)] = &[
     ("accept or dismiss a proposal", "accepter ou écarter une proposition"),
     ("stop or message a run", "arrêter un run ou lui écrire"),
     ("comment", "commenter"),
+    ("use the notepad", "utiliser le bloc-notes"),
+    ("a note", "Une note"),
     ("freeze", "geler"),
     ("thaw", "dégeler"),
     ("ask a request", "poser une demande"),

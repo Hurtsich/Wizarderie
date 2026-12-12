@@ -386,6 +386,8 @@ fn t2_awaiting_validation() {
     let mut f = facts(1, Status::Review);
     f.card.review_state = Some(ReviewState::Approved);
     f.card.reviewed_by = Some("qc-1".into());
+    // An approval with no harness is not independent: the fixture says whose it is.
+    f.card.reviewed_harness = Some("claude".into());
     let expected = Why::AwaitingValidation { approved_by: "qc-1".into(), delegation: true };
     assert_eq!(held(f, |_| {}), expected);
 }
@@ -965,4 +967,44 @@ fn t22_a_role_without_sandbox_runs_without_one() {
     s.sandbox.ok = false;
     s.roles[0].sandbox = SandboxMode::Off;
     assert!(!plan(&s).launches[0].sandboxed);
+}
+
+#[test]
+fn t20_the_reason_of_an_approved_card_says_whether_the_lead_may_validate_it() {
+    let approved = |change: &dyn Fn(&mut CardFacts)| {
+        let mut f = facts(1, Status::Review);
+        f.card.review_state = Some(ReviewState::Approved);
+        f.card.reviewed_by = Some("qc-1".into());
+        f.card.reviewed_harness = Some("claude".into());
+        change(&mut f);
+        f
+    };
+    let delegation = |why: Why| match why {
+        Why::AwaitingValidation { delegation, .. } => delegation,
+        other => panic!("not to validate: {other:?}"),
+    };
+    // A card a review role approved.
+    assert!(delegation(held(approved(&|_| {}), |_| {})));
+    // False with the setting on: the lead is the assignee, the lead approved it, the approval is
+    // not independent (`require`, the author's own harness).
+    assert!(!delegation(held(approved(&|f| f.card.assignee = Some("lead".into())), |_| {})));
+    assert!(!delegation(held(approved(&|f| f.card.reviewed_by = Some("lead".into())), |_| {})));
+    let same = approved(&|f| f.author_harness = Some("claude".into()));
+    assert!(!delegation(held(same, |s| s.settings.cross_harness = CrossHarness::Require)));
+    // The setting off.
+    assert!(!delegation(held(approved(&|_| {}), |s| s.settings.delegation = false)));
+    // A frozen approved card, one with an active run: neither is to validate.
+    let frozen = approved(&|f| {
+        f.card.frozen = Some(Freeze {
+            by: "user".into(),
+            reason: "wait".into(),
+            until_cards: vec![],
+            until_request: None,
+            since: NOW,
+        })
+    });
+    assert!(matches!(held(frozen, |_| {}), Why::Frozen { .. }));
+    let mut busy = snapshot(vec![approved(&|_| {})]);
+    busy.active = vec![running(7, 1, RunKind::Review, "qc", 1)];
+    assert!(matches!(plan(&busy).why[&1], Why::Running { .. }));
 }

@@ -913,6 +913,8 @@ fn t13_settings() {
             keep_days: 30,
             lead_project: None,
             ui_language: None,
+            ui_theme: None,
+            ui_location: None,
         }
     );
     // Each key changes what it names.
@@ -926,6 +928,8 @@ fn t13_settings() {
         ("runs.keep_days", "5"),
         ("lead.project", "demo"),
         ("ui.language", "fr"),
+        ("ui.theme", "dark"),
+        ("ui.location", "48.85,2.35"),
     ];
     assert_eq!(other.map(|(k, _)| k).as_slice(), Settings::KEYS);
     assert_eq!(
@@ -940,9 +944,17 @@ fn t13_settings() {
             keep_days: 5,
             lead_project: Some("demo".into()),
             ui_language: Some("fr".into()),
+            ui_theme: Some("dark".into()),
+            ui_location: Some("48.85,2.35".into()),
         }
     );
     assert_eq!(Settings::check_value("lead.project", ""), Ok(()));
+    for value in ["", "auto", "light", "dark"] {
+        assert_eq!(Settings::check_value("ui.theme", value), Ok(()), "{value}");
+    }
+    for value in ["", "48.85,2.35", "-33.9,151.2", "0,-180", "90,180"] {
+        assert_eq!(Settings::check_value("ui.location", value), Ok(()), "{value}");
+    }
     for value in ["", "en", "fr"] {
         assert_eq!(Settings::check_value("ui.language", value), Ok(()), "{value}");
     }
@@ -954,6 +966,10 @@ fn t13_settings() {
         ("run.max_secs", "-1"),
         ("runs.keep_days", "many"),
         ("ui.language", "de"),
+        ("ui.theme", "blue"),
+        ("ui.location", "91,0"),
+        ("ui.location", "a,b"),
+        ("ui.location", "48.85"),
     ] {
         assert_eq!(status(Settings::check_value(key, value)), 400, "{key}={value}");
         assert_eq!(status(Settings::from_pairs(&pairs(&[(key, value)]))), 400, "{key}={value}");
@@ -1099,4 +1115,68 @@ fn t7_check_gesture() {
     // The gesture is the one card an agent creates that is not a proposal; `check_create` is untouched.
     let plain = NewCard { title: "A gesture".into(), assignee: Some("user".into()), ..new_card() };
     assert_eq!(status(check_create(&worker(), &plain, None, &roles())), 403);
+}
+
+#[test]
+fn t19_who_may_validate_a_table() {
+    let rule = |card: &Card, author: Option<&str>, s: &Settings| {
+        status(lead_may_validate(card, author, s))
+    };
+    let on = Settings::default();
+    let author = Some(OTHER_HARNESS);
+    // A review role of another harness, delegation on: accepted.
+    assert_eq!(rule(&approved(HARNESS), author, &on), 200);
+    // Delegation off.
+    let off = Settings { delegation: false, ..Settings::default() };
+    assert_eq!(rule(&approved(HARNESS), author, &off), 403);
+    // The lead is the assignee, or the approver.
+    let mut assigned = approved(HARNESS);
+    assigned.assignee = Some("lead".into());
+    assert_eq!(rule(&assigned, author, &on), 403);
+    let mut by_lead = approved(HARNESS);
+    by_lead.reviewed_by = Some("lead".into());
+    assert_eq!(rule(&by_lead, author, &on), 403);
+    // Not reviewed: 409, and the sentence of the state, not the one of independence.
+    let mut unreviewed = approved(HARNESS);
+    unreviewed.review_state = None;
+    unreviewed.reviewed_by = None;
+    unreviewed.reviewed_harness = None;
+    let refusal = lead_may_validate(&unreviewed, author, &on).unwrap_err();
+    assert_eq!(refusal.status(), 409);
+    assert!(refusal.to_string().contains("is not approved in `review`"), "{refusal}");
+    assert!(!refusal.to_string().contains("independent"), "{refusal}");
+    // `require` after an approval by the author's own harness.
+    let require = settings(CrossHarness::Require);
+    assert_eq!(rule(&approved(OTHER_HARNESS), author, &require), 403);
+    // The user's approval under `require`.
+    let mut by_user = approved(HARNESS);
+    by_user.reviewed_by = Some("user".into());
+    by_user.reviewed_harness = None;
+    assert_eq!(rule(&by_user, author, &require), 200);
+
+    // Through `check_move`, the seven refusals of I1 in I1's order: the first of two broken
+    // conditions answers.
+    let done = |card: &Card, facts: &MoveFacts| check_move(&Actor::Lead, card, Status::Done, facts);
+    let mut both = approved(HARNESS);
+    both.assignee = Some("lead".into());
+    both.review_state = None;
+    assert_eq!(status(done(&both, &facts())), 403);
+    let mut unreviewed_and_frozen = frozen(unreviewed.clone());
+    unreviewed_and_frozen.review_state = None;
+    let refusal = done(&unreviewed_and_frozen, &facts()).unwrap_err();
+    assert!(refusal.to_string().contains("is not approved"), "{refusal}");
+}
+
+#[test]
+fn t9_the_notepad_is_the_user_s_and_the_lead_s() {
+    let rows = [(Actor::Human, 200), (Actor::Lead, 200), (worker(), 403), (qc(), 403)];
+    row(&rows, |a| check_note(a, "buy milk"));
+    row(&rows, check_notes);
+    for text in ["", "  \n "] {
+        assert_eq!(status(check_note(&Actor::Human, text)), 400, "{text:?}");
+    }
+    assert_eq!(status(check_note(&Actor::Human, &"x".repeat(MAX_NOTE))), 200);
+    assert_eq!(status(check_note(&Actor::Human, &"x".repeat(MAX_NOTE + 1))), 400);
+    let rows = [(Actor::Human, 200), (Actor::Lead, 403), (worker(), 403)];
+    row(&rows, check_read_mentions);
 }

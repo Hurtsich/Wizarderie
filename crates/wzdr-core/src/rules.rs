@@ -5,8 +5,8 @@
 use crate::error::Error;
 use crate::model::{
     Actor, Card, CardId, CardPatch, CrossHarness, Duty, FieldKind, FieldValue, Network, NewCard,
-    NewFreeze, NewGesture, NewRequest, Proposal, Request, RequestAnswer, RequestKind, ReviewState,
-    Role, RunKind, Settings, Status, Verdict,
+    NewFreeze, NewGesture, NewRequest, Note, Proposal, Request, RequestAnswer, RequestKind,
+    ReviewState, Role, RunKind, Settings, Status, Verdict,
 };
 use crate::ports::HarnessInfo;
 
@@ -25,6 +25,8 @@ pub const MAX_ITEM: usize = 500;
 pub const MAX_LIST: usize = 12;
 /// Links of a form.
 pub const MAX_LINKS: usize = 8;
+/// A note of the user's notepad.
+pub const MAX_NOTE: usize = 2_000;
 /// The word for « none of these »: reserved, no option may have this id.
 pub const NONE_OF_THESE: &str = "none";
 
@@ -287,10 +289,35 @@ pub fn check_move(
 }
 
 /// The conditions of a validation by delegation (plan §7.4), save the sub-cards, which hold for
-/// everybody. What the lead may not do comes first (403), what is not ready after (409).
+/// everybody: the four `lead_may_validate` decides, then the three of the moment.
 fn check_delegation(card: &Card, facts: &MoveFacts) -> Result<(), Error> {
     let id = card.id;
-    if !facts.settings.delegation {
+    lead_may_validate(card, facts.author_harness.as_deref(), &facts.settings)?;
+    if card.frozen.is_some() {
+        return Err(conflict(format!("card {id} is frozen: thaw it first")));
+    }
+    if facts.active_run.is_some() {
+        return Err(conflict(format!("a run is active on card {id}: wait for its end or stop it")));
+    }
+    if card.approved_sha != facts.tip {
+        return Err(conflict(format!(
+            "the branch of card {id} moved since its approval: it needs its review again"
+        )));
+    }
+    Ok(())
+}
+
+/// Whether the lead may validate this card in the user's place, as the card and the settings are
+/// (plan §10.1): the first four conditions of the delegation, in their order. Says nothing of the
+/// moment (frozen, a run, the branch's tip). What the lead may not do comes first (403), what is not
+/// ready after (409).
+pub fn lead_may_validate(
+    card: &Card,
+    author_harness: Option<&str>,
+    settings: &Settings,
+) -> Result<(), Error> {
+    let id = card.id;
+    if !settings.delegation {
         return Err(forbidden("delegation is off: the user validates"));
     }
     if card.assignee.as_deref() == Some("lead") || card.reviewed_by.as_deref() == Some("lead") {
@@ -304,11 +331,7 @@ fn check_delegation(card: &Card, facts: &MoveFacts) -> Result<(), Error> {
     // An agent's verdict carries its harness; the user's and the lead's carry none.
     let independent_approval = card.reviewed_by.as_deref() == Some("user")
         || card.reviewed_harness.as_deref().is_some_and(|harness| {
-            independent(
-                Some(harness),
-                facts.author_harness.as_deref(),
-                facts.settings.cross_harness,
-            )
+            independent(Some(harness), author_harness, settings.cross_harness)
         });
     if !independent_approval {
         return Err(forbidden(format!(
@@ -316,16 +339,38 @@ fn check_delegation(card: &Card, facts: &MoveFacts) -> Result<(), Error> {
              of another harness reviews it again"
         )));
     }
-    if card.frozen.is_some() {
-        return Err(conflict(format!("card {id} is frozen: thaw it first")));
+    Ok(())
+}
+
+/// Writing a note: the user or the lead, not empty, `MAX_NOTE` characters.
+pub fn check_note(actor: &Actor, text: &str) -> Result<(), Error> {
+    check_notes(actor)?;
+    if text.trim().is_empty() {
+        return Err(invalid("a note is not empty: write something"));
     }
-    if facts.active_run.is_some() {
-        return Err(conflict(format!("a run is active on card {id}: wait for its end or stop it")));
-    }
-    if card.approved_sha != facts.tip {
+    check_length("a note", text, MAX_NOTE)
+}
+
+/// Reading, promoting and discarding notes: the user or the lead.
+pub fn check_notes(actor: &Actor) -> Result<(), Error> {
+    user_or_lead(actor, "use the notepad")
+}
+
+/// A note that became a card or was discarded is closed for good.
+pub fn check_note_open(note: &Note) -> Result<(), Error> {
+    if note.closed_at.is_some() {
         return Err(conflict(format!(
-            "the branch of card {id} moved since its approval: it needs its review again"
+            "note {} is closed: it became a card or was discarded",
+            note.id
         )));
+    }
+    Ok(())
+}
+
+/// Reading mentions: the user alone.
+pub fn check_read_mentions(actor: &Actor) -> Result<(), Error> {
+    if *actor != Actor::Human {
+        return Err(forbidden("only the user reads the mentions"));
     }
     Ok(())
 }
