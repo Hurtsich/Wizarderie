@@ -1003,9 +1003,11 @@ fn s9_an_upgrade() {
         names
     };
 
-    // The database as version 2 left it — what migration 3 added is taken out — with its card.
-    assert_eq!(versions(), [1, 2, 3]);
-    sql("ALTER TABLE requests DROP COLUMN form; ALTER TABLE requests DROP COLUMN applied_by;
+    // The database as version 2 left it — what migrations 3 and 4 added is taken out — with its card.
+    assert_eq!(versions(), [1, 2, 3, 4]);
+    sql("DROP TABLE mentions; DROP TABLE notes; DROP INDEX events_by_at; DROP INDEX runs_by_start;
+         DELETE FROM schema_migrations WHERE version = 4;
+         ALTER TABLE requests DROP COLUMN form; ALTER TABLE requests DROP COLUMN applied_by;
          ALTER TABLE requests DROP COLUMN applied_at; ALTER TABLE requests DROP COLUMN applied_note;
          ALTER TABLE requests ADD COLUMN options TEXT NOT NULL DEFAULT '[]';
          ALTER TABLE cards DROP COLUMN gesture_for;
@@ -1029,7 +1031,7 @@ fn s9_an_upgrade() {
     std::fs::write(&manifest_path, manifest.to_string()).unwrap();
     assert_eq!(backups(), [""; 0]);
 
-    // The binary with migration 3 meets it: a backup is written, then the migration applies.
+    // The binary with migrations 3 and 4 meets it: a backup is written, then they apply.
     rig.serve();
     let kept = backups();
     assert_eq!(kept.len(), 1, "{kept:?}");
@@ -1040,7 +1042,7 @@ fn s9_an_upgrade() {
     };
     assert_eq!((count(&before, "schema_migrations"), count(&before, "cards")), (2, 1));
     assert_eq!(rig.card(card)["title"], "kept through the upgrade");
-    assert_eq!(rig.get("/api/health")["schema"], 3);
+    assert_eq!(rig.get("/api/health")["schema"], 4);
     assert_eq!(rig.get("/api/deliverables?project=repo"), Value::Array(Vec::new()));
 
     // The edited skill is kept, the new one written beside it; the untouched one is replaced.
@@ -1060,7 +1062,7 @@ fn s9_an_upgrade() {
     rig.serve();
     assert_eq!(backups(), kept);
     stop(&mut rig);
-    assert_eq!(versions(), [1, 2, 3]);
+    assert_eq!(versions(), [1, 2, 3, 4]);
 
     // Somebody edited a merged migration: refused at start, with a sentence that says what to do.
     sql("UPDATE schema_migrations SET checksum = 'edited' || checksum WHERE version = 1");
@@ -1074,7 +1076,7 @@ fn s9_an_upgrade() {
 
     // A database from a newer binary: refused too.
     sql("UPDATE schema_migrations SET checksum = substr(checksum, 7) WHERE version = 1");
-    sql("INSERT INTO schema_migrations VALUES (4, 'later', 'x', 1)");
+    sql("INSERT INTO schema_migrations VALUES (5, 'later', 'x', 1)");
     let refused = rig.run(&["serve", "--port", "0"]);
     assert_eq!(refused.code, 1, "{}", refused.err);
     assert!(refused.err.contains("newer than this program knows"), "{}", refused.err);
