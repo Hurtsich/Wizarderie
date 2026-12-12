@@ -1,0 +1,170 @@
+// The home page as the user sees it (plan §10, C22): everything arrives by the stream, nothing reloads.
+import { expect } from "@playwright/test";
+import {
+  assertNoHorizontalOverflow,
+  attachPageGuards,
+  Rig,
+  test,
+} from "./support";
+
+interface Created {
+  id: number;
+}
+
+const SLOW = { timeout: 20_000 };
+
+test("t06_a_request_asked_by_the_command_line_appears_and_is_counted", async ({
+  page,
+}) => {
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    const card = rig.wzdrJson<Created>([
+      "card",
+      "create",
+      "Asks",
+      "--status",
+      "backlog",
+    ]);
+    await page.goto(rig.url("/"));
+    await expect(page.getByText("Nothing waits for you")).toBeVisible();
+    const asked = rig.wzdrJson<Created>([
+      "request",
+      "ask",
+      String(card.id),
+      "which way?",
+      "--kind",
+      "validation",
+    ]);
+    const block = page.locator('[data-block="requests"]');
+    await expect(block).toContainText("which way?");
+    await expect(page.getByText("1 thing waits for you").first()).toBeVisible();
+    await block.getByRole("link", { name: /which way\?/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/requests/${asked.id}$`));
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
+
+test("t07_a_gesture_appears_and_leaves_when_done", async ({ page }) => {
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    const card = rig.wzdrJson<Created>([
+      "card",
+      "create",
+      "Needs a hand",
+      "--status",
+      "backlog",
+    ]);
+    await page.goto(rig.url("/"));
+    const gesture = rig.wzdrJson<Created>([
+      "gesture",
+      String(card.id),
+      "Plug the cable",
+      "-d",
+      "By hand.",
+    ]);
+    const block = page.locator('[data-block="gestures"]');
+    await expect(block).toContainText("Plug the cable");
+    rig.wzdr(["card", "move", String(gesture.id), "done"]);
+    await expect(page.locator('[data-block="gestures"]')).toHaveCount(0);
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
+
+test("t08_a_note_typed_on_the_page_becomes_a_card_of_the_backlog", async ({
+  page,
+}) => {
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    await page.goto(rig.url("/"));
+    await page.getByLabel("New note").fill("Think about the cache");
+    await page.getByLabel("New note").press("Enter");
+    const note = page.locator('[data-block="notes"] [data-note-id]');
+    await expect(note).toContainText("Think about the cache");
+    await note.getByRole("button", { name: "Make a card" }).click();
+    await note.getByRole("button", { name: "Create the card" }).click();
+    await expect(note).toHaveCount(0);
+    await page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Board" })
+      .click();
+    await expect(page.locator('[data-column="backlog"]')).toContainText(
+      "Think about the cache",
+    );
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
+
+test("t09_a_card_in_todo_is_a_session_while_it_runs_and_a_bar_after", async ({
+  page,
+}) => {
+  const rig = await Rig.create({ withProject: true, fakeHarness: true });
+  const guards = attachPageGuards(page);
+  try {
+    await page.goto(rig.url("/"));
+    const description =
+      "What to do.\n\nfake:\nsleep 2500\ncommit notes/h.txt hi\ncomment done\nmove review\n";
+    rig.wzdrJson<Created>([
+      "card",
+      "create",
+      "Runs a while",
+      "-d",
+      description,
+      "--assignee",
+      "worker",
+      "--status",
+      "todo",
+    ]);
+    await expect(
+      page.locator('[data-block="sessions"] [data-session-run]'),
+    ).toContainText("Runs a while", SLOW);
+    await expect(
+      page.locator('[data-block="logbook"] [data-bar-state]').first(),
+    ).toBeVisible(SLOW);
+    await expect(
+      page.locator('[data-block="sessions"] [data-session-run]'),
+    ).toHaveCount(0, SLOW);
+    await expect(
+      page.locator('[data-block="logbook"] [data-bar-state]').first(),
+    ).toBeVisible();
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
+
+test("t10_no_error_and_no_sideways_scroll_at_both_widths", async ({ page }) => {
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    const card = rig.wzdrJson<Created>([
+      "card",
+      "create",
+      "A card with a rather long title to wrap",
+      "--status",
+      "backlog",
+    ]);
+    rig.wzdr([
+      "request",
+      "ask",
+      String(card.id),
+      "a very long question ".repeat(8),
+      "--kind",
+      "validation",
+    ]);
+    await page.goto(rig.url("/"));
+    await expect(page.locator('[data-block="requests"]')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
