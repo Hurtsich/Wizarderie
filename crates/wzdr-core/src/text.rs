@@ -2,7 +2,8 @@
 
 use time::OffsetDateTime;
 
-use crate::model::{CardId, EndCause, RunKind, Timestamp};
+use crate::model::{CardId, EndCause, FieldValue, Request, RunKind, Timestamp};
+use crate::rules::NONE_OF_THESE;
 use crate::snapshot::Why;
 
 /// Each cause is written once: as the phrase other sentences hold, and as a sentence of its own.
@@ -47,6 +48,43 @@ causes! {
     ByHuman => "it was stopped on request",
     Recalled => "the card left the state the run was for",
     ServerShutdown => "the server stopped",
+}
+
+/// A field's value as a word: a number as a number, a tick as yes or no.
+fn value_words(value: &FieldValue) -> String {
+    match value {
+        FieldValue::Check(true) => "yes".to_owned(),
+        FieldValue::Check(false) => "no".to_owned(),
+        FieldValue::Number(n) if n.fract() == 0.0 && n.abs() < 1e15 => format!("{n:.0}"),
+        FieldValue::Number(n) => n.to_string(),
+        FieldValue::Text(text) => text.clone(),
+    }
+}
+
+/// The answer of a request as a sentence, the one a relaunched agent is told and `wzdr request show`
+/// prints: the chosen option's label (its id when the form has no such option, « none of the options »
+/// for `none`, the verdict's word), each value as `<label>: <value>`, then the text, joined by ` — `.
+/// Empty when the request has no answer.
+pub fn answer_words(request: &Request) -> String {
+    let Some(answer) = &request.answer else { return String::new() };
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(choice) = answer.choice.as_deref() {
+        let label = request.form.options.iter().find(|o| o.id == choice).map(|o| o.label.as_str());
+        parts.push(match label {
+            Some(label) => label.to_owned(),
+            None if choice == NONE_OF_THESE => "none of the options".to_owned(),
+            None => choice.to_owned(),
+        });
+    }
+    for (key, value) in &answer.values {
+        let label =
+            request.form.fields.iter().find(|f| f.id == *key).map_or(key.as_str(), |f| &f.label);
+        parts.push(format!("{label}: {}", value_words(value)));
+    }
+    if let Some(text) = answer.text.as_deref().filter(|t| !t.trim().is_empty()) {
+        parts.push(text.to_owned());
+    }
+    parts.join(" — ")
 }
 
 /// An instant, in UTC.

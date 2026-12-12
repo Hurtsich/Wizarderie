@@ -53,6 +53,7 @@ fn facts(id: i64, status: Status) -> CardFacts {
             returned_cause: None,
             frozen: None,
             proposal: None,
+            gesture_for: None,
             entry_seq: 1,
             entered_at: NOW,
             rework_rounds: 0,

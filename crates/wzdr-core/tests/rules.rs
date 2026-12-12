@@ -39,6 +39,7 @@ fn card(status: Status) -> Card {
         returned_cause: None,
         frozen: None,
         proposal: None,
+        gesture_for: None,
         entry_seq: 1,
         entered_at: 0,
         rework_rounds: 0,
@@ -164,7 +165,10 @@ fn request() -> Request {
         card_id: CARD,
         kind: RequestKind::Decision,
         text: "which?".into(),
-        options: vec!["a".into(), "b".into()],
+        form: RequestForm {
+            options: vec![choice("a", true), choice("b", false)],
+            ..Default::default()
+        },
         asked_by: "worker-2".into(),
         run_id: Some(RUN),
         asked_at: 0,
@@ -172,20 +176,45 @@ fn request() -> Request {
         answered_by: None,
         answered_at: None,
         withdrawn_at: None,
+        applied_by: None,
+        applied_at: None,
+        applied_note: None,
     }
 }
 
+fn choice(id: &str, recommended: bool) -> Choice {
+    Choice {
+        id: id.into(),
+        label: id.to_uppercase(),
+        implies: String::new(),
+        pros: vec![],
+        cons: vec![],
+        recommended,
+    }
+}
+
+/// A decision with `options` options, the first one recommended.
 fn new_request(options: usize) -> NewRequest {
+    let options: Vec<Choice> = (1..=options).map(|i| choice(&format!("o{i}"), i == 1)).collect();
     NewRequest {
         kind: RequestKind::Decision,
         text: "which?".into(),
-        options: vec!["x".into(); options],
+        form: RequestForm { options, why: "because".into(), ..Default::default() },
         freeze: false,
     }
 }
 
-fn answer(options: Vec<usize>) -> RequestAnswer {
-    RequestAnswer { options, text: None }
+fn answer(choice: &str) -> RequestAnswer {
+    RequestAnswer { choice: Some(choice.into()), values: Default::default(), text: None }
+}
+
+fn field(id: &str, kind: FieldKind, required: bool) -> Field {
+    Field { id: id.into(), label: id.to_uppercase(), kind, required }
+}
+
+fn with_text(mut answer: RequestAnswer, text: &str) -> RequestAnswer {
+    answer.text = Some(text.into());
+    answer
 }
 
 fn freeze(reason: &str) -> NewFreeze {
@@ -324,7 +353,7 @@ fn t1_deliver() {
 #[test]
 fn t1_answer() {
     let rows = [(Actor::Human, 200), (Actor::Lead, 403), (worker(), 403)];
-    row(&rows, |a| check_answer(a, &request(), &answer(vec![0])));
+    row(&rows, |a| check_answer(a, &request(), &answer("a")));
 }
 
 #[test]
@@ -489,17 +518,18 @@ fn t1_limits_and_content() {
     }
     let mut trial = new_request(0);
     trial.kind = RequestKind::Trial;
+    trial.form.steps = vec!["try it".into()];
     assert_eq!(status(check_ask(&human, &at, &trial)), 200);
     trial.text = " ".into();
     assert_eq!(status(check_ask(&human, &at, &trial)), 400);
-    assert_eq!(status(check_answer(&human, &request(), &answer(vec![2]))), 400);
+    assert_eq!(status(check_answer(&human, &request(), &answer("z"))), 400);
     let mut answered = request();
     answered.answered_at = Some(1);
-    assert_eq!(status(check_answer(&human, &answered, &answer(vec![0]))), 409);
+    assert_eq!(status(check_answer(&human, &answered, &answer("a"))), 409);
     assert_eq!(status(check_withdraw(&human, &answered)), 409);
     let mut withdrawn = request();
     withdrawn.withdrawn_at = Some(1);
-    assert_eq!(status(check_answer(&human, &withdrawn, &answer(vec![0]))), 409);
+    assert_eq!(status(check_answer(&human, &withdrawn, &answer("a"))), 409);
 }
 
 #[test]
@@ -928,4 +958,145 @@ fn t13_settings() {
         assert_eq!(status(Settings::check_value(key, value)), 400, "{key}={value}");
         assert_eq!(status(Settings::from_pairs(&pairs(&[(key, value)]))), 400, "{key}={value}");
     }
+}
+
+// ── C18: the answer, the mark applied, the gesture ──────────────────────────
+
+fn request_with_fields() -> Request {
+    let mut request = request();
+    request.form.fields = vec![
+        field("note", FieldKind::Text, false),
+        field("width", FieldKind::Number { unit: Some("mm".into()) }, true),
+        field("sure", FieldKind::Check, false),
+        field("colour", FieldKind::Choice { options: vec!["red".into(), "blue".into()] }, false),
+    ];
+    request
+}
+
+fn with_value(mut answer: RequestAnswer, key: &str, value: FieldValue) -> RequestAnswer {
+    answer.values.insert(key.into(), value);
+    answer
+}
+
+#[test]
+fn t4_a_decision_is_answered_by_one_of_its_options_or_none_and_words() {
+    let human = Actor::Human;
+    let at = request();
+    // No choice: refused, with words or without.
+    let missing =
+        RequestAnswer { choice: None, values: Default::default(), text: Some("b".into()) };
+    assert_eq!(status(check_answer(&human, &at, &missing)), 400);
+    assert_eq!(status(check_answer(&human, &at, &RequestAnswer { text: None, ..missing })), 400);
+    // `none` needs words.
+    assert_eq!(status(check_answer(&human, &at, &answer("none"))), 400);
+    assert_eq!(status(check_answer(&human, &at, &with_text(answer("none"), "neither"))), 200);
+    assert_eq!(status(check_answer(&human, &at, &answer("a"))), 200);
+    assert_eq!(status(check_answer(&human, &at, &answer("zzz"))), 400);
+    // A decision of I1 that kept no option takes any choice, null included.
+    let mut old = request();
+    old.form.options.clear();
+    let nothing = RequestAnswer { choice: None, values: Default::default(), text: None };
+    assert_eq!(status(check_answer(&human, &old, &nothing)), 200);
+    assert_eq!(status(check_answer(&human, &old, &answer("whatever"))), 200);
+}
+
+#[test]
+fn t4_the_values_of_an_answer_name_fields_of_the_request_and_fit_their_type() {
+    let human = Actor::Human;
+    let at = request_with_fields();
+    let width = |n| with_value(answer("a"), "width", FieldValue::Number(n));
+    assert_eq!(status(check_answer(&human, &at, &width(12.0))), 200);
+    // A key the form does not have is refused, not ignored (GC23).
+    let unknown = with_value(width(12.0), "nope", FieldValue::Text("x".into()));
+    assert_eq!(status(check_answer(&human, &at, &unknown)), 400);
+    // A number for a `text` field.
+    let wrong = with_value(width(12.0), "note", FieldValue::Number(3.0));
+    assert_eq!(status(check_answer(&human, &at, &wrong)), 400);
+    let wrong = with_value(width(12.0), "sure", FieldValue::Text("yes".into()));
+    assert_eq!(status(check_answer(&human, &at, &wrong)), 400);
+    let ticked = with_value(width(12.0), "sure", FieldValue::Check(false));
+    assert_eq!(status(check_answer(&human, &at, &ticked)), 200);
+    // A choice field takes one of its options.
+    let pick = |c: &str| with_value(width(12.0), "colour", FieldValue::Text(c.into()));
+    assert_eq!(status(check_answer(&human, &at, &pick("blue"))), 200);
+    assert_eq!(status(check_answer(&human, &at, &pick("green"))), 400);
+    // A required field is missing: refused, and it passes when the choice is `none`.
+    assert_eq!(status(check_answer(&human, &at, &answer("a"))), 400);
+    assert_eq!(status(check_answer(&human, &at, &with_text(answer("none"), "no"))), 200);
+}
+
+#[test]
+fn t5_a_trial_is_answered_by_passed_or_failed_a_validation_by_approved_or_changes() {
+    let human = Actor::Human;
+    let mut trial = request();
+    trial.kind = RequestKind::Trial;
+    trial.form = RequestForm::default();
+    assert_eq!(status(check_answer(&human, &trial, &answer("passed"))), 200);
+    assert_eq!(status(check_answer(&human, &trial, &answer("failed"))), 400);
+    assert_eq!(status(check_answer(&human, &trial, &with_text(answer("failed"), "it broke"))), 200);
+    assert_eq!(status(check_answer(&human, &trial, &answer("approved"))), 400);
+    let mut validation = trial;
+    validation.kind = RequestKind::Validation;
+    assert_eq!(status(check_answer(&human, &validation, &answer("approved"))), 200);
+    assert_eq!(status(check_answer(&human, &validation, &answer("changes"))), 400);
+    assert_eq!(status(check_answer(&human, &validation, &answer("passed"))), 400);
+    assert_eq!(verdicts(RequestKind::Trial), ["passed", "failed"]);
+    assert_eq!(verdicts(RequestKind::Validation), ["approved", "changes"]);
+    assert!(verdicts(RequestKind::Decision).is_empty());
+}
+
+#[test]
+fn t6_check_applied() {
+    let mut answered = request();
+    answered.answered_at = Some(1);
+    let rows = [(Actor::Human, 200), (Actor::Lead, 200), (worker(), 200), (stranger(), 403)];
+    row(&rows, |a| check_applied(a, &answered));
+    // Open, withdrawn and already applied are refused as a state, after the actor.
+    assert_eq!(status(check_applied(&Actor::Human, &request())), 409);
+    let mut withdrawn = request();
+    withdrawn.withdrawn_at = Some(1);
+    assert_eq!(status(check_applied(&Actor::Human, &withdrawn)), 409);
+    let mut applied = answered.clone();
+    applied.applied_at = Some(2);
+    assert_eq!(status(check_applied(&Actor::Human, &applied)), 409);
+    assert_eq!(status(check_applied(&stranger(), &request())), 403);
+    // A withdrawn request that was answered first is still never « to apply ».
+    let mut both = answered;
+    both.withdrawn_at = Some(3);
+    assert_eq!(status(check_applied(&Actor::Human, &both)), 409);
+}
+
+#[test]
+fn t7_check_gesture() {
+    let new = NewGesture {
+        title: "Install it".into(),
+        description: "apt install it".into(),
+        freeze: true,
+    };
+    let at = card(Status::InProgress);
+    let rows = [(Actor::Human, 200), (Actor::Lead, 200), (worker(), 200), (stranger(), 403)];
+    row(&rows, |a| check_gesture(a, &at, &new));
+    row(&[(Actor::System, 403)], |a| check_gesture(a, &at, &new));
+    let mut archived = card(Status::Todo);
+    archived.archived_at = Some(1);
+    assert_eq!(status(check_gesture(&Actor::Human, &archived, &new)), 409);
+    let blank = |title: &str, description: &str| NewGesture {
+        title: title.into(),
+        description: description.into(),
+        freeze: false,
+    };
+    assert_eq!(status(check_gesture(&worker(), &at, &blank(" ", "x"))), 400);
+    assert_eq!(
+        status(check_gesture(&worker(), &at, &blank(&"t".repeat(MAX_QUESTION + 1), "x"))),
+        400
+    );
+    assert_eq!(status(check_gesture(&worker(), &at, &blank(&"t".repeat(MAX_QUESTION), "x"))), 200);
+    assert_eq!(status(check_gesture(&worker(), &at, &blank("t", " "))), 400);
+    assert_eq!(
+        status(check_gesture(&worker(), &at, &blank("t", &"d".repeat(MAX_DESCRIPTION + 1)))),
+        400
+    );
+    // The gesture is the one card an agent creates that is not a proposal; `check_create` is untouched.
+    let plain = NewCard { title: "A gesture".into(), assignee: Some("user".into()), ..new_card() };
+    assert_eq!(status(check_create(&worker(), &plain, None, &roles())), 403);
 }

@@ -54,6 +54,7 @@ fn card(status: Status) -> Card {
         returned_cause: None,
         frozen: None,
         proposal: None,
+        gesture_for: None,
         entry_seq: 1,
         entered_at: NOW,
         rework_rounds: 0,

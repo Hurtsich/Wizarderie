@@ -564,14 +564,12 @@ fn since_last(ctx: &Ctx, claimed: &Claimed) -> Result<Option<String>, Error> {
         .rev()
         .find(|r| r.answered_at.is_some_and(|at| at >= ended));
     if let Some(request) = answered
-        && let Some(answer) = &request.answer
+        && request.answer.is_some()
     {
-        let chosen = answer.options.iter().filter_map(|i| request.options.get(*i));
-        let words: Vec<&str> = chosen.map(String::as_str).chain(answer.text.as_deref()).collect();
         return Ok(Some(format!(
             "Your request « {} » was answered: {}",
             request.text,
-            words.join(" — ")
+            wzdr_core::text::answer_words(&request)
         )));
     }
     Ok(previous.cause.map(|cause| cause.sentence().to_owned()))

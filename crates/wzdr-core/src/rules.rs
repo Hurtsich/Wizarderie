@@ -4,9 +4,9 @@
 
 use crate::error::Error;
 use crate::model::{
-    Actor, Card, CardId, CardPatch, CrossHarness, Duty, Network, NewCard, NewFreeze, NewRequest,
-    Proposal, Request, RequestAnswer, RequestKind, ReviewState, Role, RunKind, Settings, Status,
-    Verdict,
+    Actor, Card, CardId, CardPatch, CrossHarness, Duty, FieldKind, FieldValue, Network, NewCard,
+    NewFreeze, NewGesture, NewRequest, Proposal, Request, RequestAnswer, RequestKind, ReviewState,
+    Role, RunKind, Settings, Status, Verdict,
 };
 use crate::ports::HarnessInfo;
 
@@ -15,9 +15,23 @@ pub const MAX_REWORK: u32 = 2;
 pub const MAX_COMMENT: usize = 20_000;
 pub const MAX_DESCRIPTION: usize = 50_000;
 pub const MAX_REASON: usize = 300;
+/// A request's question: a title, and the reason of its freeze.
+pub const MAX_QUESTION: usize = 300;
+/// An option's label, which is a button.
+pub const MAX_LABEL: usize = 120;
+/// One item of a list of a form.
+pub const MAX_ITEM: usize = 500;
+/// Items of a list of a form, and fields of a form.
+pub const MAX_LIST: usize = 12;
+/// Links of a form.
+pub const MAX_LINKS: usize = 8;
+/// The word for « none of these »: reserved, no option may have this id.
+pub const NONE_OF_THESE: &str = "none";
 
 const MAX_ROLE_NAME: usize = 32;
 const DECISION_OPTIONS: std::ops::RangeInclusive<usize> = 2..=5;
+const CHOICE_OPTIONS: std::ops::RangeInclusive<usize> = 2..=8;
+const MAX_ID: usize = 32;
 /// The assignees and reviewers that are not roles.
 const PEOPLE: [&str; 2] = ["user", "lead"];
 const RESERVED_NAMES: [&str; 3] = ["user", "lead", "system"];
@@ -451,21 +465,197 @@ pub fn check_triage(actor: &Actor, card: &Card) -> Result<(), Error> {
     Ok(())
 }
 
+/// The words an answer to a request of this kind may choose from, besides the options of a decision:
+/// a trial's and a validation's verdicts. A decision has none: its choices are its options.
+pub fn verdicts(kind: RequestKind) -> &'static [&'static str] {
+    match kind {
+        RequestKind::Trial => &["passed", "failed"],
+        RequestKind::Validation => &["approved", "changes"],
+        RequestKind::Decision => &[],
+    }
+}
+
+/// An id: letters, digits and `_`, starting with a lowercase letter, at most 32 characters.
+fn is_id(text: &str) -> bool {
+    let mut chars = text.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && text.len() <= MAX_ID
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+fn one_line(text: &str, max: usize) -> bool {
+    !text.trim().is_empty() && !text.contains('\n') && text.chars().count() <= max
+}
+
+/// A list of at most `MAX_LIST` items of at most `MAX_ITEM` characters, none empty.
+fn list_problems(problems: &mut Vec<String>, place: &str, items: &[String]) {
+    if items.len() > MAX_LIST {
+        problems.push(format!("{place}: at most {MAX_LIST} items, this one has {}", items.len()));
+    }
+    for (i, item) in items.iter().enumerate() {
+        if item.trim().is_empty() {
+            problems.push(format!("{place}[{i}]: an item is not empty, write it or remove it"));
+        } else if item.chars().count() > MAX_ITEM {
+            problems.push(format!("{place}[{i}]: at most {MAX_ITEM} characters"));
+        }
+    }
+}
+
+fn id_problem(problems: &mut Vec<String>, place: &str, id: &str) {
+    if !is_id(id) {
+        problems.push(format!(
+            "{place}: `{id}` is not an id, write letters, digits and `_`, starting with a letter \
+             (at most {MAX_ID} characters)"
+        ));
+    }
+}
+
+/// Every problem of a request's question and form, in the order of plan §7.3. Empty: it is well formed.
+pub fn form_problems(new: &NewRequest) -> Vec<String> {
+    let form = &new.form;
+    let mut problems = Vec::new();
+    // 1. The question.
+    if !one_line(&new.text, MAX_QUESTION) {
+        problems.push(format!("text: the question is one line of 1 to {MAX_QUESTION} characters"));
+    }
+    // 2. The options, the recommendation, the reason.
+    if new.kind == RequestKind::Decision {
+        if !DECISION_OPTIONS.contains(&form.options.len()) {
+            problems.push(format!(
+                "options: a decision offers {} to {} options, this one has {}",
+                DECISION_OPTIONS.start(),
+                DECISION_OPTIONS.end(),
+                form.options.len()
+            ));
+        }
+        let recommended = form.options.iter().filter(|o| o.recommended).count();
+        if recommended != 1 {
+            problems.push(format!(
+                "recommended: a decision recommends exactly one option, this one recommends \
+                 {recommended}"
+            ));
+        }
+        if form.why.trim().is_empty() {
+            problems.push("why: a decision says why it recommends its option".to_owned());
+        }
+    } else if !form.options.is_empty() {
+        problems.push(format!(
+            "options: a {} has no options, this one has {}",
+            if new.kind == RequestKind::Trial { "trial" } else { "validation" },
+            form.options.len()
+        ));
+    }
+    // 3. What each option is.
+    for (i, option) in form.options.iter().enumerate() {
+        if option.id == NONE_OF_THESE {
+            problems.push(format!(
+                "options[{i}].id: `{NONE_OF_THESE}` is the board's word for « none of these », \
+                 choose another id"
+            ));
+        } else {
+            id_problem(&mut problems, &format!("options[{i}].id"), &option.id);
+            if form.options[..i].iter().any(|other| other.id == option.id) {
+                problems
+                    .push(format!("options[{i}].id: `{}` is already an option's id", option.id));
+            }
+        }
+        if !one_line(&option.label, MAX_LABEL) {
+            problems.push(format!("options[{i}].label: one line of 1 to {MAX_LABEL} characters"));
+        } else if form.options[..i].iter().any(|other| other.label == option.label) {
+            problems.push(format!(
+                "options[{i}].label: `{}` is already an option's label",
+                option.label
+            ));
+        }
+        if option.implies.contains('\n') || option.implies.chars().count() > MAX_REASON {
+            problems
+                .push(format!("options[{i}].implies: one line of at most {MAX_REASON} characters"));
+        }
+    }
+    // 4. A trial's steps.
+    if new.kind == RequestKind::Trial && form.steps.is_empty() {
+        problems.push("steps: a trial has at least one step".to_owned());
+    }
+    // 5. The lists.
+    list_problems(&mut problems, "steps", &form.steps);
+    list_problems(&mut problems, "criteria", &form.criteria);
+    for (i, option) in form.options.iter().enumerate() {
+        list_problems(&mut problems, &format!("options[{i}].pros"), &option.pros);
+        list_problems(&mut problems, &format!("options[{i}].cons"), &option.cons);
+    }
+    // 6. The fields.
+    if form.fields.len() > MAX_LIST {
+        problems.push(format!(
+            "fields: at most {MAX_LIST} fields, this one has {}: a longer form is a document, \
+             delivered",
+            form.fields.len()
+        ));
+    }
+    for (i, field) in form.fields.iter().enumerate() {
+        id_problem(&mut problems, &format!("fields[{i}].id"), &field.id);
+        if form.fields[..i].iter().any(|other| other.id == field.id) {
+            problems.push(format!("fields[{i}].id: `{}` is already a field's id", field.id));
+        }
+        if field.label.trim().is_empty() {
+            problems.push(format!("fields[{i}].label: a field has a label"));
+        }
+        if let FieldKind::Choice { options } = &field.kind {
+            let mut distinct = options.clone();
+            distinct.sort_unstable();
+            distinct.dedup();
+            if !CHOICE_OPTIONS.contains(&distinct.len())
+                || distinct.len() != options.len()
+                || options.iter().any(|o| !one_line(o, MAX_LABEL))
+            {
+                problems.push(format!(
+                    "fields[{i}].kind.options: a choice field has {} to {} distinct options, each \
+                     one line",
+                    CHOICE_OPTIONS.start(),
+                    CHOICE_OPTIONS.end()
+                ));
+            }
+        }
+    }
+    // 7. The links.
+    if form.links.len() > MAX_LINKS {
+        problems
+            .push(format!("links: at most {MAX_LINKS} links, this one has {}", form.links.len()));
+    }
+    for (i, link) in form.links.iter().enumerate() {
+        if !(link.url.starts_with("http://") || link.url.starts_with("https://")) {
+            problems
+                .push(format!("links[{i}].url: `{}` starts with http:// or https://", link.url));
+        }
+        if link.text.trim().is_empty() {
+            problems.push(format!("links[{i}].text: a link has a text"));
+        }
+    }
+    // 8. The context.
+    if form.context.chars().count() > MAX_COMMENT {
+        problems.push(format!("context: at most {MAX_COMMENT} characters"));
+    }
+    if form.why.chars().count() > MAX_COMMENT {
+        problems.push(format!("why: at most {MAX_COMMENT} characters"));
+    }
+    problems
+}
+
 pub fn check_ask(actor: &Actor, card: &Card, new: &NewRequest) -> Result<(), Error> {
     on_own_card(actor, card, "ask a request")?;
     not_archived(card)?;
     if new.text.trim().is_empty() {
         return Err(invalid("a request needs a text: say what you ask"));
     }
-    check_length("the text of a request", &new.text, MAX_COMMENT)?;
-    if new.kind == RequestKind::Decision && !DECISION_OPTIONS.contains(&new.options.len()) {
-        return Err(invalid(format!(
-            "a decision offers {} to {} options",
-            DECISION_OPTIONS.start(),
-            DECISION_OPTIONS.end()
-        )));
+    let problems = form_problems(new);
+    if problems.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    Err(invalid(format!(
+        "the form is refused ({} problem{}): {}",
+        problems.len(),
+        if problems.len() == 1 { "" } else { "s" },
+        problems.join("; ")
+    )))
 }
 
 fn still_open(request: &Request) -> Result<(), Error> {
@@ -475,19 +665,123 @@ fn still_open(request: &Request) -> Result<(), Error> {
     Ok(())
 }
 
+fn ticks(words: &[String]) -> String {
+    words.iter().map(|w| format!("`{w}`")).collect::<Vec<_>>().join(", ")
+}
+
 pub fn check_answer(actor: &Actor, request: &Request, answer: &RequestAnswer) -> Result<(), Error> {
     if *actor != Actor::Human {
         return Err(forbidden("only the user answers a request"));
     }
     still_open(request)?;
-    if let Some(index) = answer.options.iter().find(|i| **i >= request.options.len()) {
+    let id = request.id;
+    let text = answer.text.as_deref().unwrap_or_default();
+    // The choice. A decision of I1 that kept no option takes any choice, null included.
+    let mut allowed: Vec<String> = request.form.options.iter().map(|o| o.id.clone()).collect();
+    if request.kind == RequestKind::Decision {
+        allowed.push(NONE_OF_THESE.to_owned());
+    } else {
+        allowed.extend(verdicts(request.kind).iter().map(|v| (*v).to_owned()));
+    }
+    let free = request.kind == RequestKind::Decision && request.form.options.is_empty();
+    if !free {
+        match answer.choice.as_deref() {
+            None => {
+                return Err(invalid(format!(
+                    "request {id} needs a `choice`: give one of {}",
+                    ticks(&allowed)
+                )));
+            }
+            Some(choice) if !allowed.iter().any(|a| a == choice) => {
+                return Err(invalid(format!(
+                    "`{choice}` is not a choice of request {id}: give one of {}",
+                    ticks(&allowed)
+                )));
+            }
+            Some(_) => {}
+        }
+    }
+    let choice = answer.choice.as_deref();
+    if let Some(choice @ ("none" | "failed" | "changes")) = choice
+        && text.trim().is_empty()
+    {
         return Err(invalid(format!(
-            "there is no option {index}: request {} has {}, counted from 0",
-            request.id,
-            request.options.len()
+            "the choice `{choice}` needs a `text`: say what you want instead, what you saw or what \
+             to change"
         )));
     }
-    check_length("an answer", answer.text.as_deref().unwrap_or_default(), MAX_COMMENT)
+    for (key, value) in &answer.values {
+        let Some(field) = request.form.fields.iter().find(|f| f.id == *key) else {
+            return Err(invalid(format!(
+                "`{key}` is not a field of request {id}: answer the fields it has"
+            )));
+        };
+        let fits = match (&field.kind, value) {
+            (FieldKind::Text | FieldKind::Long, FieldValue::Text(_))
+            | (FieldKind::Number { .. }, FieldValue::Number(_))
+            | (FieldKind::Check, FieldValue::Check(_)) => None,
+            (FieldKind::Choice { options }, FieldValue::Text(t)) if options.contains(t) => None,
+            (FieldKind::Text | FieldKind::Long, _) => Some("a text".to_owned()),
+            (FieldKind::Number { .. }, _) => Some("a number".to_owned()),
+            (FieldKind::Check, _) => Some("true or false".to_owned()),
+            (FieldKind::Choice { options }, _) => Some(format!("one of {}", ticks(options))),
+        };
+        if let Some(what) = fits {
+            return Err(invalid(format!("the field `{key}` takes {what}")));
+        }
+    }
+    if choice != Some(NONE_OF_THESE)
+        && let Some(field) =
+            request.form.fields.iter().find(|f| f.required && !answer.values.contains_key(&f.id))
+    {
+        return Err(invalid(format!(
+            "the field `{}` is required: give it a value, or choose `{NONE_OF_THESE}`",
+            field.id
+        )));
+    }
+    check_length("an answer", text, MAX_COMMENT)
+}
+
+/// Who says what was done with an answer: the user, the lead, the agent of the request's card.
+pub fn check_applied(actor: &Actor, request: &Request) -> Result<(), Error> {
+    match actor {
+        Actor::Human | Actor::Lead => {}
+        Actor::Agent { card, .. } if *card == request.card_id => {}
+        _ => {
+            return Err(forbidden(
+                "only the user, the lead or an agent of the request's card marks an answer applied",
+            ));
+        }
+    }
+    if request.withdrawn_at.is_some() {
+        return Err(conflict(format!("request {} was withdrawn: nothing to apply", request.id)));
+    }
+    if request.answered_at.is_none() {
+        return Err(conflict(format!(
+            "request {} is not answered yet: nothing to apply",
+            request.id
+        )));
+    }
+    if request.applied_at.is_some() {
+        return Err(conflict(format!("request {} is already applied", request.id)));
+    }
+    Ok(())
+}
+
+/// A gesture is a card an agent may create from its own card: the one exception to `check_create`.
+pub fn check_gesture(actor: &Actor, card: &Card, new: &NewGesture) -> Result<(), Error> {
+    on_own_card(actor, card, "ask a gesture")?;
+    not_archived(card)?;
+    if new.title.trim().is_empty() {
+        return Err(invalid("a gesture needs a title: say what the user does"));
+    }
+    check_length("the title of a gesture", &new.title, MAX_QUESTION)?;
+    if new.description.trim().is_empty() {
+        return Err(invalid(
+            "a gesture needs a description: say why, the exact commands and how to undo",
+        ));
+    }
+    check_length("a description", &new.description, MAX_DESCRIPTION)
 }
 
 /// An agent withdraws what its own run asked: an instance's label is used again by later runs.

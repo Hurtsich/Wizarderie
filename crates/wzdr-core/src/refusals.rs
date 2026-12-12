@@ -142,10 +142,50 @@ const PATTERNS: &[(&str, &str)] = &[
         "a request needs a text: say what you ask",
         "une demande demande un texte : dites ce que vous demandez",
     ),
-    ("a decision offers {from} to {to} options", "une décision offre de {from} à {to} options"),
     (
-        "there is no option {index}: request {id} has {count}, counted from 0",
-        "il n'y a pas d'option {index} : la demande {id} en a {count}, comptées depuis 0",
+        "request {id} needs a `choice`: give one of {list}",
+        "la demande {id} demande un `choice` : donnez l'un de {list}",
+    ),
+    (
+        "`{choice}` is not a choice of request {id}: give one of {list}",
+        "`{choice}` n'est pas un choix de la demande {id} : donnez l'un de {list}",
+    ),
+    (
+        "the choice `{choice}` needs a `text`: say what you want instead, what you saw or what to change",
+        "le choix `{choice}` demande un `text` : dites ce que vous voulez à la place, ce que vous avez vu ou quoi changer",
+    ),
+    (
+        "`{key}` is not a field of request {id}: answer the fields it has",
+        "`{key}` n'est pas un champ de la demande {id} : répondez aux champs qu'elle a",
+    ),
+    ("the field `{key}` takes a text", "le champ `{key}` prend un texte"),
+    ("the field `{key}` takes a number", "le champ `{key}` prend un nombre"),
+    ("the field `{key}` takes true or false", "le champ `{key}` prend vrai ou faux"),
+    ("the field `{key}` takes one of {list}", "le champ `{key}` prend l'un de {list}"),
+    (
+        "the field `{key}` is required: give it a value, or choose `none`",
+        "le champ `{key}` est obligatoire : donnez-lui une valeur, ou choisissez `none`",
+    ),
+    (
+        "only the user, the lead or an agent of the request's card marks an answer applied",
+        "seuls l'utilisateur, le lead ou un agent de la carte de la demande marquent une réponse appliquée",
+    ),
+    (
+        "request {id} was withdrawn: nothing to apply",
+        "la demande {id} a été retirée : rien à appliquer",
+    ),
+    (
+        "request {id} is not answered yet: nothing to apply",
+        "la demande {id} n'a pas encore de réponse : rien à appliquer",
+    ),
+    ("request {id} is already applied", "la demande {id} est déjà appliquée"),
+    (
+        "a gesture needs a title: say what the user does",
+        "un geste demande un titre : dites ce que l'utilisateur fait",
+    ),
+    (
+        "a gesture needs a description: say why, the exact commands and how to undo",
+        "un geste demande une description : dites pourquoi, les commandes exactes et comment défaire",
     ),
     ("request {id} is closed: ask a new one", "la demande {id} est close : posez-en une nouvelle"),
     (
@@ -241,11 +281,12 @@ const WORDS: &[(&str, &str)] = &[
     ("freeze", "geler"),
     ("thaw", "dégeler"),
     ("ask a request", "poser une demande"),
+    ("ask a gesture", "demander un geste"),
+    ("the title of a gesture", "Le titre d'un geste"),
     ("deliver", "livrer"),
     ("a description", "Une description"),
     ("a comment", "Un commentaire"),
     ("a freeze reason", "Une raison de gel"),
-    ("the text of a request", "Le texte d'une demande"),
     ("an answer", "Une réponse"),
     ("an assignee", "un responsable"),
     ("a reviewer", "un relecteur"),

@@ -319,6 +319,9 @@ pub struct Card {
     pub returned_cause: Option<EndCause>,
     pub frozen: Option<Freeze>,
     pub proposal: Option<Proposal>,
+    /// The card that asked this one as a gesture.
+    #[schema(value_type = Option<i64>)]
+    pub gesture_for: Option<CardId>,
     pub entry_seq: i64,
     #[schema(value_type = i64)]
     pub entered_at: Timestamp,
@@ -377,9 +380,81 @@ pub struct Comment {
     pub created_at: Timestamp,
 }
 
+/// One option of a decision (plan §7.1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Choice {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub implies: String,
+    #[serde(default)]
+    pub pros: Vec<String>,
+    #[serde(default)]
+    pub cons: Vec<String>,
+    #[serde(default)]
+    pub recommended: bool,
+}
+
+/// What a field of a form takes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum FieldKind {
+    Text,
+    Long,
+    Number { unit: Option<String> },
+    Check,
+    Choice { options: Vec<String> },
+}
+
+/// A field the user fills.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Field {
+    pub id: String,
+    pub label: String,
+    pub kind: FieldKind,
+    #[serde(default)]
+    pub required: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Link {
+    pub text: String,
+    pub url: String,
+}
+
+/// What a request shows and asks beyond its question (plan §7.1): every member may be left out.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, ToSchema)]
+pub struct RequestForm {
+    #[serde(default)]
+    pub context: String,
+    #[serde(default)]
+    pub options: Vec<Choice>,
+    #[serde(default)]
+    pub why: String,
+    #[serde(default)]
+    pub steps: Vec<String>,
+    #[serde(default)]
+    pub criteria: Vec<String>,
+    #[serde(default)]
+    pub fields: Vec<Field>,
+    #[serde(default)]
+    pub links: Vec<Link>,
+}
+
+/// The value of a field: a tick, a number or a text — in that order, for serde's sake (measure N3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(untagged)]
+pub enum FieldValue {
+    Check(bool),
+    Number(f64),
+    Text(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct RequestAnswer {
-    pub options: Vec<usize>,
+    pub choice: Option<String>,
+    #[serde(default)]
+    pub values: std::collections::BTreeMap<String, FieldValue>,
     pub text: Option<String>,
 }
 
@@ -392,7 +467,7 @@ pub struct Request {
     pub card_id: CardId,
     pub kind: RequestKind,
     pub text: String,
-    pub options: Vec<String>,
+    pub form: RequestForm,
     pub asked_by: String,
     #[schema(value_type = Option<i64>)]
     pub run_id: Option<RunId>,
@@ -404,13 +479,28 @@ pub struct Request {
     pub answered_at: Option<Timestamp>,
     #[schema(value_type = Option<i64>)]
     pub withdrawn_at: Option<Timestamp>,
+    pub applied_by: Option<String>,
+    #[schema(value_type = Option<i64>)]
+    pub applied_at: Option<Timestamp>,
+    pub applied_note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct NewRequest {
     pub kind: RequestKind,
     pub text: String,
-    pub options: Vec<String>,
+    #[serde(default)]
+    pub form: RequestForm,
+    #[serde(default)]
+    pub freeze: bool,
+}
+
+/// What only a human can do, asked as a card assigned to the user (plan §8).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct NewGesture {
+    pub title: String,
+    pub description: String,
+    #[serde(default)]
     pub freeze: bool,
 }
 
