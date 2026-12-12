@@ -38,7 +38,7 @@ fn board() -> (Store, CardId, CardId) {
 fn decision(freeze: bool) -> NewRequest {
     NewRequest {
         kind: RequestKind::Decision,
-        text: "é".repeat(400),
+        text: "é".repeat(300),
         form: RequestForm {
             options: vec![choice("yes", true), choice("no", false)],
             why: "it is cheaper".into(),
