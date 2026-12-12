@@ -37,8 +37,10 @@ hand is not one, since the last changes may still be in `wzdr.db-wal`.
 **A restored board does not take git back with it.** The branches `card/<id>` and the worktrees of the cards
 made since the backup are still in your repository, and the board no longer knows them. The next card you
 create gets the number of one of them. Its first run does not take that card's branch and worktree over: it
-puts them away, and the work is kept on the branch `lost/card-<id>-<first 8 of the commit>` (the server's log
-says so). Merge it or delete it when you like:
+puts them away (the server's log says so). **The commits** of the lost card are kept on the branch
+`lost/card-<id>-<first 8 of the commit>`; **its uncommitted files are not**: they go with the worktree, so
+copy out what you want from `<repo>/.worktrees/card-<id>` before you create the card that takes the number.
+Merge the branch or delete it when you like:
 
     git -C <repo> branch -D lost/card-<id>-<sha>
 

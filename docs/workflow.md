@@ -251,6 +251,12 @@ says so and the lead is told (once). The same holds for the clean-up that a star
 be kept is taken out, nothing there is uncommitted and the branch has no commit of its own, the next merge or
 start removes them. Files that git ignores are not looked at.
 
+An **archived** card's worktree and store go by the same rule, and its branch always stays. The clean-up runs
+when the card is archived (the engine reads the `card.archived` event), at every merge and at every start. When
+the worktree may not go — it holds uncommitted work, or git could not say that it holds none (the card has no
+run to look from, or no sandbox can run git) — a comment of the system on the card says where it is, the journal
+gets `card.worktree_kept` with `archived: true`, and the lead is told; once for each archiving.
+
 ### A merge that fails
 
 A cause that is the branch's returns the card to its author: back to `in_progress`, validation and review
