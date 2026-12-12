@@ -23,7 +23,15 @@ import {
   useUpdateCard,
   useWithdrawRequest,
 } from '../api/hooks';
-import type { Actor, Priority, RequestKind, Role, Settings, Status } from '../api/types';
+import type {
+  Actor,
+  Priority,
+  RequestForm,
+  RequestKind,
+  Role,
+  Settings,
+  Status,
+} from '../api/types';
 import { actorName, t } from '../i18n';
 import { formatShortTime } from './CardTile';
 import { RequestList } from './RequestList';
@@ -256,15 +264,29 @@ export function CardPanel({
     e.preventDefault();
     const text = requestText.trim();
     if (!text) return;
-    const options =
-      requestKind === 'decision' ? requestOptions.map((opt) => opt.trim()).filter(Boolean) : undefined;
+    // The panel asks in one line: a decision recommends its first option and gives the question
+    // as its reason, a trial has the question for its one step. A richer form comes by `--source`.
+    const labels =
+      requestKind === 'decision' ? requestOptions.map((opt) => opt.trim()).filter(Boolean) : [];
+    const form: RequestForm = {
+      options: labels.map((label, i) => ({
+        id: `o${i + 1}`,
+        label,
+        implies: '',
+        pros: [],
+        cons: [],
+        recommended: i === 0,
+      })),
+      why: requestKind === 'decision' ? text : '',
+      steps: requestKind === 'trial' ? [text] : [],
+    };
     await runAction(async () => {
       await askRequest.mutateAsync({
         id: card.id,
         body: {
           kind: requestKind,
           text,
-          options,
+          form,
           freeze: requestFreeze,
         },
       });

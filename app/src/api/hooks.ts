@@ -4,7 +4,7 @@ import { api } from './client';
 import { follow } from './stream';
 import type {
   Actor,
-  AnswerRequestBody,
+  AppliedBody,
   BoardEvent,
   Card,
   CardDetail,
@@ -17,11 +17,12 @@ import type {
   MessageRunBody,
   MessageRunResponse,
   MoveCardBody,
-  NewRequestBody,
+  NewRequest,
   OkResponse,
   Project,
   ProposalBody,
   Request,
+  RequestAnswer,
   ReviewCardBody,
   Role,
   Run,
@@ -41,6 +42,7 @@ export const queryKeys = {
   cardComments: (id: number) => ['card', id, 'comments'] as const,
   cardRuns: (id: number) => ['card', id, 'runs'] as const,
   cardRequests: (id: number) => ['card', id, 'requests'] as const,
+  request: (id: number) => ['request', id] as const,
   cardWhy: (id: number) => ['card', id, 'why'] as const,
   runLog: (id: number) => ['run', id, 'log'] as const,
   requests: (openOnly: boolean) => ['requests', openOnly] as const,
@@ -305,7 +307,7 @@ export function usePostComment() {
 export function useAskRequest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: number; body: NewRequestBody }) =>
+    mutationFn: ({ id, body }: { id: number; body: NewRequest }) =>
       api<Request>('POST', `/api/cards/${id}/requests`, body),
     onSuccess: (_req, { id }) => {
       void qc.invalidateQueries({ queryKey: ['cards'] });
@@ -346,7 +348,7 @@ export function useMessageRun() {
 export function useAnswerRequest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ requestId, body }: { requestId: number; body: AnswerRequestBody }) =>
+    mutationFn: ({ requestId, body }: { requestId: number; body: RequestAnswer }) =>
       api<Request>('POST', `/api/requests/${requestId}/answer`, body),
     onSuccess: (req) => {
       void qc.invalidateQueries({ queryKey: ['cards'] });
@@ -354,6 +356,28 @@ export function useAnswerRequest() {
       void qc.invalidateQueries({ queryKey: queryKeys.cardRequests(req.card_id) });
       void qc.invalidateQueries({ queryKey: queryKeys.cardWhy(req.card_id) });
       void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
+    },
+  });
+}
+
+export function useRequest(id: number | null) {
+  return useQuery({
+    queryKey: queryKeys.request(id ?? -1),
+    queryFn: () => api<Request>('GET', `/api/requests/${id}`),
+    enabled: id !== null,
+  });
+}
+
+/** Says what was done with an answer: a trace and a reminder, it moves no card. */
+export function useMarkApplied() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ requestId, body }: { requestId: number; body: AppliedBody }) =>
+      api<Request>('POST', `/api/requests/${requestId}/applied`, body),
+    onSuccess: (req) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.request(req.id) });
+      void qc.invalidateQueries({ queryKey: queryKeys.cardRequests(req.card_id) });
+      void qc.invalidateQueries({ queryKey: ['requests'] });
     },
   });
 }
@@ -427,6 +451,7 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
   if (kind.startsWith('request.')) {
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: ['requests'] });
+    void qc.invalidateQueries({ queryKey: ['request'] });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
     invalidateOpenCardsAndWhy();
     if (cardId !== null) {

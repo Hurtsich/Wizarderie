@@ -109,6 +109,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cards/{id}/gestures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the user for a gesture: a card assigned to them, which the asking card may wait for. */
+        post: operations["gesture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cards/{id}/move": {
         parameters: {
             query?: never;
@@ -486,6 +503,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One request, whatever its card. */
+        get: operations["get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/requests/{id}/answer": {
         parameters: {
             query?: never;
@@ -497,6 +531,23 @@ export interface paths {
         put?: never;
         /** Answer an open request (user only). */
         post: operations["answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/requests/{id}/applied": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say what was done with an answer: the user, the lead, or an agent of the request's card. */
+        post: operations["applied"];
         delete?: never;
         options?: never;
         head?: never;
@@ -742,9 +793,9 @@ export interface components {
             /** @enum {string} */
             type: "agent";
         };
-        AnswerRequestBody: {
-            options?: number[];
-            text?: string | null;
+        AppliedBody: {
+            /** @description What was done with the answer. */
+            note?: string | null;
         };
         Card: {
             approved_sha?: string | null;
@@ -761,6 +812,11 @@ export interface components {
             /** Format: int64 */
             entry_seq: number;
             frozen?: components["schemas"]["Freeze"] | null;
+            /**
+             * Format: int64
+             * @description The card that asked this one as a gesture.
+             */
+            gesture_for?: number | null;
             /** Format: int64 */
             id: number;
             /** Format: int64 */
@@ -808,6 +864,15 @@ export interface components {
             /** @description `Some("")` clears it. */
             reviewer?: string | null;
             title?: string | null;
+        };
+        /** @description One option of a decision (plan §7.1). */
+        Choice: {
+            cons?: string[];
+            id: string;
+            implies?: string;
+            label: string;
+            pros?: string[];
+            recommended?: boolean;
         };
         Comment: {
             author: string;
@@ -913,6 +978,34 @@ export interface components {
             /** Format: int64 */
             run_id?: number | null;
         };
+        /** @description A field the user fills. */
+        Field: {
+            id: string;
+            kind: components["schemas"]["FieldKind"];
+            label: string;
+            required?: boolean;
+        };
+        /** @description What a field of a form takes. */
+        FieldKind: {
+            /** @enum {string} */
+            type: "text";
+        } | {
+            /** @enum {string} */
+            type: "long";
+        } | {
+            /** @enum {string} */
+            type: "number";
+            unit?: string | null;
+        } | {
+            /** @enum {string} */
+            type: "check";
+        } | {
+            options: string[];
+            /** @enum {string} */
+            type: "choice";
+        };
+        /** @description The value of a field: a tick, a number or a text — in that order, for serde's sake (measure N3). */
+        FieldValue: boolean | number | string;
         /** @description Why a card does not move, and what lifts it. */
         Freeze: {
             by: string;
@@ -973,6 +1066,10 @@ export interface components {
             pending: number;
             present: boolean;
         };
+        Link: {
+            text: string;
+            url: string;
+        };
         MessageRunBody: {
             text: string;
         };
@@ -987,6 +1084,12 @@ export interface components {
         };
         /** @enum {string} */
         Network: "host" | "none";
+        /** @description What only a human can do, asked as a card assigned to the user (plan §8). */
+        NewGesture: {
+            description: string;
+            freeze?: boolean;
+            title: string;
+        };
         NewProject: {
             main_branch?: string | null;
             name: string;
@@ -994,10 +1097,10 @@ export interface components {
             slug: string;
             verify_cmd?: string | null;
         };
-        NewRequestBody: {
+        NewRequest: {
+            form?: components["schemas"]["RequestForm"];
             freeze?: boolean;
             kind: components["schemas"]["RequestKind"];
-            options?: string[];
             text: string;
         };
         Notice: {
@@ -1057,14 +1160,18 @@ export interface components {
             answered_at?: number | null;
             answered_by?: string | null;
             /** Format: int64 */
+            applied_at?: number | null;
+            applied_by?: string | null;
+            applied_note?: string | null;
+            /** Format: int64 */
             asked_at: number;
             asked_by: string;
             /** Format: int64 */
             card_id: number;
+            form: components["schemas"]["RequestForm"];
             /** Format: int64 */
             id: number;
             kind: components["schemas"]["RequestKind"];
-            options: string[];
             /** Format: int64 */
             run_id?: number | null;
             text: string;
@@ -1072,8 +1179,21 @@ export interface components {
             withdrawn_at?: number | null;
         };
         RequestAnswer: {
-            options: number[];
+            choice?: string | null;
             text?: string | null;
+            values?: {
+                [key: string]: components["schemas"]["FieldValue"];
+            };
+        };
+        /** @description What a request shows and asks beyond its question (plan §7.1): every member may be left out. */
+        RequestForm: {
+            context?: string;
+            criteria?: string[];
+            fields?: components["schemas"]["Field"][];
+            links?: components["schemas"]["Link"][];
+            options?: components["schemas"]["Choice"][];
+            steps?: string[];
+            why?: string;
         };
         /** @enum {string} */
         RequestKind: "decision" | "trial" | "validation";
@@ -1362,6 +1482,8 @@ export interface operations {
                 project: string | null;
                 status: string | null;
                 archived: string | null;
+                /** @description Only the cards assigned to, or reviewed by, this name. */
+                holder: string | null;
             };
             cookie?: never;
         };
@@ -1894,6 +2016,78 @@ export interface operations {
             };
         };
     };
+    gesture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The asking card's id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewGesture"];
+            };
+        };
+        responses: {
+            /** @description The gesture, a card */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Card"];
+                };
+            };
+            /** @description Invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     move_card: {
         parameters: {
             query?: never;
@@ -2150,7 +2344,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NewRequestBody"];
+                "application/json": components["schemas"]["NewRequest"];
             };
         };
         responses: {
@@ -3141,6 +3335,47 @@ export interface operations {
             };
         };
     };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Request id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Request"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     answer: {
         parameters: {
             query?: never;
@@ -3153,7 +3388,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AnswerRequestBody"];
+                "application/json": components["schemas"]["RequestAnswer"];
             };
         };
         responses: {
@@ -3173,6 +3408,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    applied: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Request id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppliedBody"];
+            };
+        };
+        responses: {
+            /** @description The request, marked applied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description Unauthorized */

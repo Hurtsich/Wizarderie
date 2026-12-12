@@ -133,6 +133,7 @@ test('S7: a chain of freezes — a card waits for another one, merged, and for a
 
     // The user answers in the panel: B thaws by itself, and starts.
     const asked = panel.locator(`[data-request-id="${request}"]`);
+    await asked.locator('input[type="radio"][value="approved"]').check();
     await asked.locator('input[type="text"]').fill('That way');
     await asked.locator('button[type="submit"]').click();
     await expect(frozen).toHaveCount(0, SLOW);

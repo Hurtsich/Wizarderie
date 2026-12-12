@@ -1,17 +1,43 @@
 import { useState, type FormEvent } from 'react';
-import type { Actor, AnswerRequestBody, Request } from '../api/types';
+import type { Actor, Request, RequestAnswer, RequestKind } from '../api/types';
 import { actorName, t } from '../i18n';
 import { formatShortTime } from './CardTile';
 
 interface RequestListProps {
   requests: Request[];
   actor: Actor;
-  onAnswer: (requestId: number, body: AnswerRequestBody) => Promise<void>;
+  onAnswer: (requestId: number, body: RequestAnswer) => Promise<void>;
   onWithdraw: (requestId: number) => Promise<void>;
 }
 
+/** The words a trial or a validation is answered with; a decision is answered with its options. */
+const VERDICTS: Record<RequestKind, string[]> = {
+  decision: [],
+  trial: ['passed', 'failed'],
+  validation: ['approved', 'changes'],
+};
+
+/** What a request offers to choose from: its options' ids and labels, then the board's own word. */
+function choicesOf(req: Request): { id: string; label: string; recommended: boolean }[] {
+  if (req.kind === 'decision') {
+    return [
+      ...(req.form.options ?? []).map((o) => ({
+        id: o.id,
+        label: o.label,
+        recommended: o.recommended ?? false,
+      })),
+      { id: 'none', label: t('request.verdict.none'), recommended: false },
+    ];
+  }
+  return VERDICTS[req.kind].map((id) => ({
+    id,
+    label: t(`request.verdict.${id}`),
+    recommended: false,
+  }));
+}
+
 export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestListProps) {
-  const [selectedOptions, setSelectedOptions] = useState<Record<number, number[]>>({});
+  const [chosen, setChosen] = useState<Record<number, string>>({});
   const [answerText, setAnswerText] = useState<Record<number, string>>({});
 
   if (requests.length === 0) {
@@ -22,28 +48,12 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
     );
   }
 
-  const toggleOption = (requestId: number, index: number, single: boolean) => {
-    setSelectedOptions((prev) => {
-      const current = prev[requestId] ?? [];
-      if (single) {
-        return { ...prev, [requestId]: [index] };
-      }
-      const exists = current.includes(index);
-      return {
-        ...prev,
-        [requestId]: exists ? current.filter((i) => i !== index) : [...current, index],
-      };
-    });
-  };
-
   const submitAnswer = async (e: FormEvent, req: Request) => {
     e.preventDefault();
-    const options = selectedOptions[req.id] ?? [];
+    const choice = chosen[req.id];
+    if (!choice) return;
     const text = (answerText[req.id] ?? '').trim();
-    await onAnswer(req.id, {
-      options,
-      text: text || undefined,
-    });
+    await onAnswer(req.id, { choice, text: text || undefined });
     setAnswerText((prev) => ({ ...prev, [req.id]: '' }));
   };
 
@@ -100,41 +110,68 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
               {req.text}
             </p>
 
-            {canAnswer ? (
+            {req.form.context ? (
+              <p
+                className="whitespace-pre-wrap"
+                style={{
+                  color: 'var(--wz-text-muted)',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {req.form.context}
+              </p>
+            ) : null}
+
+            {canAnswer && (req.form.fields ?? []).length > 0 ? (
+              <a
+                href={`/requests/${req.id}`}
+                className="underline"
+                style={{ color: 'var(--wz-accent)' }}
+              >
+                {t('request.openPage')}
+              </a>
+            ) : canAnswer ? (
               <form onSubmit={(e) => void submitAnswer(e, req)} className="flex flex-col gap-2">
-                {req.options.length > 0 ? (
-                  <div className="flex flex-col gap-1">
-                    {req.options.map((label, idx) => {
-                      const checked = (selectedOptions[req.id] ?? []).includes(idx);
-                      return (
-                        <label key={idx} className="flex cursor-pointer items-start gap-2">
-                          <input
-                            type={req.kind === 'decision' ? 'radio' : 'checkbox'}
-                            name={`req-${req.id}`}
-                            checked={checked}
-                            className="mt-1 shrink-0"
-                            onChange={() =>
-                              toggleOption(req.id, idx, req.kind === 'decision')
-                            }
-                          />
-                          <span
-                            className="min-w-0 flex-1"
-                            style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}
-                          >
-                            {label}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                ) : null}
+                <div className="flex flex-col gap-1">
+                  {choicesOf(req).map((choice) => (
+                    <label key={choice.id} className="flex cursor-pointer items-start gap-2">
+                      <input
+                        type="radio"
+                        name={`req-${req.id}`}
+                        value={choice.id}
+                        checked={chosen[req.id] === choice.id}
+                        className="mt-1 shrink-0"
+                        onChange={() =>
+                          setChosen((prev) => ({
+                            ...prev,
+                            [req.id]: choice.id,
+                          }))
+                        }
+                      />
+                      <span
+                        className="min-w-0 flex-1"
+                        style={{
+                          color: 'var(--wz-text)',
+                          overflowWrap: 'anywhere',
+                        }}
+                      >
+                        {choice.recommended
+                          ? t('request.recommendedOption', { label: choice.label })
+                          : choice.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
 
                 <div className="flex gap-1.5">
                   <input
                     type="text"
                     value={answerText[req.id] ?? ''}
                     onChange={(e) =>
-                      setAnswerText((prev) => ({ ...prev, [req.id]: e.target.value }))
+                      setAnswerText((prev) => ({
+                        ...prev,
+                        [req.id]: e.target.value,
+                      }))
                     }
                     placeholder={t('request.answerPlaceholder')}
                     className="min-w-0 flex-1 px-2 py-1 text-xs"
@@ -147,7 +184,8 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
                   />
                   <button
                     type="submit"
-                    className="cursor-pointer px-2.5 py-1 font-medium"
+                    disabled={!chosen[req.id]}
+                    className="cursor-pointer px-2.5 py-1 font-medium disabled:cursor-not-allowed disabled:opacity-50"
                     style={{
                       backgroundColor: 'var(--wz-accent)',
                       color: 'var(--wz-text-inverse)',
@@ -158,20 +196,20 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
                   </button>
                 </div>
               </form>
-            ) : req.options.length > 0 ? (
+            ) : (req.form.options ?? []).length > 0 ? (
               <ul className="list-disc pl-5" style={{ color: 'var(--wz-text-muted)' }}>
-                {req.options.map((label, idx) => {
-                  const chosen = req.answer?.options.includes(idx);
+                {(req.form.options ?? []).map((option) => {
+                  const picked = req.answer?.choice === option.id;
                   return (
                     <li
-                      key={idx}
+                      key={option.id}
                       style={{
-                        color: chosen ? 'var(--wz-success)' : 'var(--wz-text-muted)',
-                        fontWeight: chosen ? 600 : 400,
+                        color: picked ? 'var(--wz-success)' : 'var(--wz-text-muted)',
+                        fontWeight: picked ? 600 : 400,
                         overflowWrap: 'anywhere',
                       }}
                     >
-                      {label}
+                      {option.label}
                     </li>
                   );
                 })}
@@ -186,17 +224,45 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
                     time: formatShortTime(req.answered_at),
                   })}
                 </span>
+                {req.answer?.choice && (req.form.options ?? []).length === 0 ? (
+                  <span
+                    style={{
+                      color: 'var(--wz-text)',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {t(`request.verdict.${req.answer.choice}`)}
+                  </span>
+                ) : null}
                 {req.answer?.text ? (
-                  <span style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}>
+                  <span
+                    style={{
+                      color: 'var(--wz-text)',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
                     {req.answer.text}
                   </span>
                 ) : null}
               </div>
             ) : null}
 
+            {req.answered_at != null && req.withdrawn_at == null ? (
+              <span style={{ color: 'var(--wz-text-muted)' }}>
+                {req.applied_at != null
+                  ? t('request.appliedBy', {
+                      who: actorName(req.applied_by ?? ''),
+                      time: formatShortTime(req.applied_at),
+                    })
+                  : t('request.toApply')}
+              </span>
+            ) : null}
+
             {req.withdrawn_at != null ? (
               <span style={{ color: 'var(--wz-text-muted)' }}>
-                {t('request.withdrawn', { time: formatShortTime(req.withdrawn_at) })}
+                {t('request.withdrawn', {
+                  time: formatShortTime(req.withdrawn_at),
+                })}
               </span>
             ) : null}
 

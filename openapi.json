@@ -47,6 +47,18 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "holder",
+            "in": "path",
+            "description": "Only the cards assigned to, or reviewed by, this name.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -691,6 +703,96 @@
         }
       }
     },
+    "/api/cards/{id}/gestures": {
+      "post": {
+        "summary": "Ask the user for a gesture: a card assigned to them, which the asking card may wait for.",
+        "operationId": "gesture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asking card's id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGesture"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The gesture, a card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cards/{id}/move": {
       "post": {
         "summary": "Move a card to another column or position (validates when moving to `done`).",
@@ -1012,7 +1114,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewRequestBody"
+                "$ref": "#/components/schemas/NewRequest"
               }
             }
           },
@@ -2193,6 +2295,56 @@
         }
       }
     },
+    "/api/requests/{id}": {
+      "get": {
+        "summary": "One request, whatever its card.",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Request id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/requests/{id}/answer": {
       "post": {
         "summary": "Answer an open request (user only).",
@@ -2213,7 +2365,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AnswerRequestBody"
+                "$ref": "#/components/schemas/RequestAnswer"
               }
             }
           },
@@ -2236,6 +2388,86 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/requests/{id}/applied": {
+      "post": {
+        "summary": "Say what was done with an answer: the user, the lead, or an agent of the request's card.",
+        "operationId": "applied",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Request id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppliedBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The request, marked applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Request"
                 }
               }
             }
@@ -3061,21 +3293,15 @@
         ],
         "description": "Who acts. The server derives it from the token (plan §7.1)."
       },
-      "AnswerRequestBody": {
+      "AppliedBody": {
         "type": "object",
         "properties": {
-          "options": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "minimum": 0
-            }
-          },
-          "text": {
+          "note": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "What was done with the answer."
           }
         }
       },
@@ -3147,6 +3373,14 @@
                 "type": "null"
               }
             ]
+          },
+          "gesture_for": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The card that asked this one as a gesture."
           },
           "id": {
             "type": "integer",
@@ -3349,6 +3583,40 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Choice": {
+        "type": "object",
+        "description": "One option of a decision (plan §7.1).",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "cons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "implies": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pros": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recommended": {
+            "type": "boolean"
           }
         }
       },
@@ -3713,6 +3981,132 @@
           }
         }
       },
+      "Field": {
+        "type": "object",
+        "description": "A field the user fills.",
+        "required": [
+          "id",
+          "label",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FieldKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FieldKind": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "long"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "number"
+                ]
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "options",
+              "type"
+            ],
+            "properties": {
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "choice"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a field of a form takes."
+      },
+      "FieldValue": {
+        "oneOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "number",
+            "format": "double"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "description": "The value of a field: a tick, a number or a text — in that order, for serde's sake (measure N3)."
+      },
       "Freeze": {
         "type": "object",
         "description": "Why a card does not move, and what lifts it.",
@@ -3947,6 +4341,21 @@
           }
         }
       },
+      "Link": {
+        "type": "object",
+        "required": [
+          "text",
+          "url"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "MessageRunBody": {
         "type": "object",
         "required": [
@@ -3998,6 +4407,25 @@
           "none"
         ]
       },
+      "NewGesture": {
+        "type": "object",
+        "description": "What only a human can do, asked as a card assigned to the user (plan §8).",
+        "required": [
+          "title",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "freeze": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "NewProject": {
         "type": "object",
         "required": [
@@ -4029,24 +4457,21 @@
           }
         }
       },
-      "NewRequestBody": {
+      "NewRequest": {
         "type": "object",
         "required": [
           "kind",
           "text"
         ],
         "properties": {
+          "form": {
+            "$ref": "#/components/schemas/RequestForm"
+          },
           "freeze": {
             "type": "boolean"
           },
           "kind": {
             "$ref": "#/components/schemas/RequestKind"
-          },
-          "options": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           },
           "text": {
             "type": "string"
@@ -4239,7 +4664,7 @@
           "card_id",
           "kind",
           "text",
-          "options",
+          "form",
           "asked_by",
           "asked_at"
         ],
@@ -4267,6 +4692,25 @@
               "null"
             ]
           },
+          "applied_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "applied_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "applied_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "asked_at": {
             "type": "integer",
             "format": "int64"
@@ -4278,18 +4722,15 @@
             "type": "integer",
             "format": "int64"
           },
+          "form": {
+            "$ref": "#/components/schemas/RequestForm"
+          },
           "id": {
             "type": "integer",
             "format": "int64"
           },
           "kind": {
             "$ref": "#/components/schemas/RequestKind"
-          },
-          "options": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           },
           "run_id": {
             "type": [
@@ -4312,22 +4753,69 @@
       },
       "RequestAnswer": {
         "type": "object",
-        "required": [
-          "options"
-        ],
         "properties": {
-          "options": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "minimum": 0
-            }
+          "choice": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FieldValue"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RequestForm": {
+        "type": "object",
+        "description": "What a request shows and asks beyond its question (plan §7.1): every member may be left out.",
+        "properties": {
+          "context": {
+            "type": "string"
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "why": {
+            "type": "string"
           }
         }
       },

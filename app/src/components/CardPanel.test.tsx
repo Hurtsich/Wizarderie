@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Actor, CardDetail, WhyResponse } from '../api/types';
+import type { Actor, CardDetail, Request, WhyResponse } from '../api/types';
 import { setStoredToken } from '../shell/browser';
 import { CardPanel } from './CardPanel';
 
@@ -141,7 +141,7 @@ describe('CardPanel permissions and markdown', () => {
             run_id: null,
             kind: 'decision',
             text: 'Pick one',
-            options: ['Opt A', 'Opt B'],
+            form: {},
             asked_by: 'user',
             asked_at: 1_700_000_000_000,
             answered_by: null,
@@ -176,7 +176,123 @@ describe('CardPanel permissions and markdown', () => {
       expect(post).toBeTruthy();
       const body = JSON.parse(String(post?.[1]?.body));
       expect(body.kind).toBe('decision');
-      expect(body.options).toEqual(['Opt A', 'Opt B']);
+      expect(body.form.options.map((o: { label: string }) => o.label)).toEqual(['Opt A', 'Opt B']);
+      expect(body.form.options.map((o: { id: string }) => o.id)).toEqual(['o1', 'o2']);
+      // A decision recommends exactly one option and says why.
+      expect(body.form.options.filter((o: { recommended: boolean }) => o.recommended)).toHaveLength(
+        1,
+      );
+      expect(body.form.why).toBe('Pick one');
+      expect(body.options).toBeUndefined();
     });
+  });
+});
+
+function openRequest(overrides: Partial<Request>): Request {
+  return {
+    id: 7,
+    card_id: 10,
+    kind: 'decision',
+    text: 'Which width?',
+    form: {},
+    asked_by: 'worker-1',
+    run_id: 3,
+    asked_at: 1_700_000_000_000,
+    answer: null,
+    answered_by: null,
+    answered_at: null,
+    withdrawn_at: null,
+    applied_by: null,
+    applied_at: null,
+    applied_note: null,
+    ...overrides,
+  };
+}
+
+describe('CardPanel requests', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const answers: string[] = [];
+
+  function stubRequests(requests: Request[]) {
+    answers.length = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/cards/10')) {
+        return new Response(JSON.stringify(approvedDetail), { status: 200 });
+      }
+      if (url.endsWith('/api/cards/10/why')) {
+        return new Response(JSON.stringify(whyResponse), { status: 200 });
+      }
+      if (url.endsWith('/api/cards/10/requests')) {
+        return new Response(JSON.stringify(requests), { status: 200 });
+      }
+      if (url.endsWith('/api/requests/7/answer')) {
+        answers.push(String(init?.body));
+        return new Response(JSON.stringify(openRequest({})), { status: 200 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  }
+
+  it('t21_the_list_reads_the_options_of_the_form_and_answers_with_the_choice', async () => {
+    setStoredToken('test-token');
+    stubRequests([
+      openRequest({
+        form: {
+          options: [
+            {
+              id: 'keep',
+              label: 'Keep 11 mm',
+              implies: '',
+              pros: [],
+              cons: [],
+              recommended: false,
+            },
+            {
+              id: 'wider',
+              label: 'Go to 12 mm',
+              implies: '',
+              pros: [],
+              cons: [],
+              recommended: true,
+            },
+          ],
+        },
+      }),
+    ]);
+    renderPanel({ type: 'human' });
+    fireEvent.click(await screen.findByLabelText(/Go to 12 mm/));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(JSON.parse(answers[0] ?? '')).toEqual({ choice: 'wider' });
+  });
+
+  it('t21_a_request_with_fields_shows_the_link_and_no_form', async () => {
+    setStoredToken('test-token');
+    stubRequests([
+      openRequest({
+        kind: 'validation',
+        form: {
+          fields: [
+            {
+              id: 'by_when',
+              label: 'Needed by',
+              kind: { type: 'text' },
+              required: false,
+            },
+          ],
+        },
+      }),
+    ]);
+    renderPanel({ type: 'human' });
+    const link = await screen.findByRole('link', { name: 'Open the page' });
+    expect(link.getAttribute('href')).toBe('/requests/7');
+    expect(screen.queryByRole('button', { name: 'Submit answer' })).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
   });
 });
