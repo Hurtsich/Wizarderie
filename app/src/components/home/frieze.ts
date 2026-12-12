@@ -1,13 +1,13 @@
-import type { Logbook, Span } from "../../api/types";
+import type { Logbook, Span } from '../../api/types';
 
 export interface Bar {
   run: number;
   card: number;
-  kind: "work" | "review" | "merge";
+  kind: 'work' | 'review' | 'merge';
   /** Where the bar starts and how long it is, as a share (0..1) of the window. */
   left: number;
   width: number;
-  state: "running" | "succeeded" | "failed" | "stopped";
+  state: 'running' | 'succeeded' | 'failed' | 'stopped';
 }
 
 export interface Row {
@@ -17,9 +17,9 @@ export interface Row {
   bars: Bar[];
 }
 
-function stateOf(span: Span): Bar["state"] {
+function stateOf(span: Span): Bar['state'] {
   if (span.outcome) return span.outcome;
-  return span.end == null ? "running" : "succeeded";
+  return span.end == null ? 'running' : 'succeeded';
 }
 
 /** One row per « who », busiest first; the drawing's numbers are shares of the window, so a test reads them. */
@@ -42,9 +42,7 @@ export function rows(logbook: Logbook, now: number): Row[] {
     });
     byWho.set(span.who, row);
   }
-  return [...byWho.values()].sort(
-    (a, b) => b.busy - a.busy || a.who.localeCompare(b.who),
-  );
+  return [...byWho.values()].sort((a, b) => b.busy - a.busy || a.who.localeCompare(b.who));
 }
 
 /** A mark's position in the window, 0..1. */

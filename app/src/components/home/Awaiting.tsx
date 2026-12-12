@@ -1,35 +1,27 @@
-import { Link } from "react-router";
-import { useReadMentions } from "../../api/hooks";
-import type { Home } from "../../api/types";
+import { Link } from 'react-router';
+import { useReadMentions } from '../../api/hooks';
+import type { Home } from '../../api/types';
 
-type CardLine = Home["awaiting"]["gestures"][number];
-import { actorName, t } from "../../i18n";
+type CardLine = Home['awaiting']['gestures'][number];
+import { actorName, t } from '../../i18n';
 
-const LINK = "block px-3 py-2 text-sm hover:underline";
+const LINK = 'block px-3 py-2 text-sm hover:underline';
 
-function Block({
-  id,
-  title,
-  children,
-}: {
-  id: string;
-  title: string;
-  children: React.ReactNode;
-}) {
+function Block({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <section
       data-block={id}
       aria-label={title}
       className="flex flex-col"
       style={{
-        backgroundColor: "var(--wz-surface)",
-        border: "1px solid var(--wz-border)",
-        borderRadius: "var(--wz-radius-lg)",
+        backgroundColor: 'var(--wz-surface)',
+        border: '1px solid var(--wz-border)',
+        borderRadius: 'var(--wz-radius-lg)',
       }}
     >
       <h3
         className="px-3 pt-2 text-xs font-semibold uppercase"
-        style={{ color: "var(--wz-text-muted)" }}
+        style={{ color: 'var(--wz-text-muted)' }}
       >
         {title}
       </h3>
@@ -41,22 +33,14 @@ function Block({
 function CardItem({ line, note }: { line: CardLine; note?: string }) {
   return (
     <li>
-      <Link
-        to={`/board?card=${line.id}`}
-        className={LINK}
-        style={{ color: "var(--wz-text)" }}
-      >
-        <span
-          className="font-mono text-xs"
-          style={{ color: "var(--wz-text-muted)" }}
-        >
-          #{line.id}
-        </span>{" "}
+      <Link to={`/board?card=${line.id}`} className={LINK} style={{ color: 'var(--wz-text)' }}>
+        <span className="font-mono text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+          {t('home.num', { id: line.id })}
+        </span>{' '}
         {line.title}
         {note ? (
-          <span className="text-xs" style={{ color: "var(--wz-text-muted)" }}>
-            {" "}
-            — {note}
+          <span className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+            {`${t('home.dash')}${note}`}
           </span>
         ) : null}
       </Link>
@@ -67,40 +51,41 @@ function CardItem({ line, note }: { line: CardLine; note?: string }) {
 /** What waits for the user: the first line, then the blocks as the server gave them. Computes nothing. */
 export function Awaiting({ home }: { home: Home }) {
   const read = useReadMentions();
-  const { awaiting, count } = home;
-  const mine = awaiting.validations.filter((v) => !v.lead_validates);
-  const lead = awaiting.validations.filter((v) => v.lead_validates);
+  const { count } = home;
+  // The server sends every list; a missing one is an empty block, never a crash.
+  const {
+    requests = [],
+    validations = [],
+    reviews = [],
+    gestures = [],
+    mentions = [],
+  } = home.awaiting ?? {};
+  const mine = validations.filter((v) => !v.lead_validates);
+  const lead = validations.filter((v) => v.lead_validates);
   const first =
     count === 0
-      ? t("home.nothing")
+      ? t('home.nothing')
       : count === 1
-        ? t("home.waitingOne")
-        : t("home.waiting", { count });
+        ? t('home.waitingOne')
+        : t('home.waiting', { count });
 
   return (
     <div className="flex flex-col gap-3">
       <p
         data-home-count={count}
         className="text-base font-semibold"
-        style={{ color: "var(--wz-text)" }}
+        style={{ color: 'var(--wz-text)' }}
       >
         {first}
       </p>
-      {awaiting.requests.length > 0 ? (
-        <Block id="requests" title={t("home.block.requests")}>
-          {awaiting.requests.map((r) => (
+      {requests.length > 0 ? (
+        <Block id="requests" title={t('home.block.requests')}>
+          {requests.map((r) => (
             <li key={r.id}>
-              <Link
-                to={`/requests/${r.id}`}
-                className={LINK}
-                style={{ color: "var(--wz-text)" }}
-              >
-                {r.text}{" "}
-                <span
-                  className="text-xs"
-                  style={{ color: "var(--wz-text-muted)" }}
-                >
-                  — {t("home.card", { id: r.card_id })}, {actorName(r.asked_by)}
+              <Link to={`/requests/${r.id}`} className={LINK} style={{ color: 'var(--wz-text)' }}>
+                {r.text}{' '}
+                <span className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+                  {`${t('home.dash')}${t('home.requestBy', { card: t('home.card', { id: r.card_id }), who: actorName(r.asked_by) })}`}
                 </span>
               </Link>
             </li>
@@ -108,57 +93,50 @@ export function Awaiting({ home }: { home: Home }) {
         </Block>
       ) : null}
       {mine.length > 0 ? (
-        <Block id="validations" title={t("home.block.validations")}>
+        <Block id="validations" title={t('home.block.validations')}>
           {mine.map((v) => (
             <CardItem
               key={v.card.id}
               line={v.card}
-              note={t("home.approvedBy", { who: actorName(v.approved_by) })}
+              note={t('home.approvedBy', { who: actorName(v.approved_by) })}
             />
           ))}
         </Block>
       ) : null}
-      {awaiting.reviews.length > 0 ? (
-        <Block id="reviews" title={t("home.block.reviews")}>
-          {awaiting.reviews.map((c) => (
+      {reviews.length > 0 ? (
+        <Block id="reviews" title={t('home.block.reviews')}>
+          {reviews.map((c) => (
             <CardItem key={c.id} line={c} />
           ))}
         </Block>
       ) : null}
-      {awaiting.gestures.length > 0 ? (
-        <Block id="gestures" title={t("home.block.gestures")}>
-          {awaiting.gestures.map((c) => (
+      {gestures.length > 0 ? (
+        <Block id="gestures" title={t('home.block.gestures')}>
+          {gestures.map((c) => (
             <CardItem
               key={c.id}
               line={c}
-              note={
-                c.gesture_for != null
-                  ? t("home.gestureFor", { id: c.gesture_for })
-                  : undefined
-              }
+              note={c.gesture_for != null ? t('home.gestureFor', { id: c.gesture_for }) : undefined}
             />
           ))}
         </Block>
       ) : null}
-      {awaiting.mentions.length > 0 ? (
-        <Block id="mentions" title={t("home.block.mentions")}>
-          {awaiting.mentions.map((m) => (
+      {mentions.length > 0 ? (
+        <Block id="mentions" title={t('home.block.mentions')}>
+          {mentions.map((m) => (
             <li key={m.id}>
               <Link
                 to={`/board?card=${m.card_id}`}
                 className={LINK}
-                style={{ color: "var(--wz-text)" }}
+                style={{ color: 'var(--wz-text)' }}
                 onClick={() => read.mutate({ card: m.card_id })}
               >
-                <span
-                  className="text-xs"
-                  style={{ color: "var(--wz-text-muted)" }}
-                >
-                  {t("home.mentionBy", {
+                <span className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+                  {t('home.mentionBy', {
                     author: actorName(m.author),
                     id: m.card_id,
                   })}
-                </span>{" "}
+                </span>{' '}
                 {m.excerpt}
               </Link>
             </li>
@@ -167,7 +145,7 @@ export function Awaiting({ home }: { home: Home }) {
       ) : null}
       {lead.length > 0 ? (
         <div data-block="lead-validates" style={{ opacity: 0.85 }}>
-          <Block id="lead" title={t("home.block.lead")}>
+          <Block id="lead" title={t('home.block.lead')}>
             {lead.map((v) => (
               <CardItem key={v.card.id} line={v.card} />
             ))}

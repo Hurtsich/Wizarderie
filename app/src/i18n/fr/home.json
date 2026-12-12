@@ -58,5 +58,11 @@
   "home.logbook.mark.returned": "carte renvoyée par la file de fusion",
   "home.logbook.markText": "{what} — {actor}, carte {card}, {at}",
   "home.logbook.marks": "Repères",
-  "home.logbook.frame": "Les runs de la fenêtre, une ligne par agent"
+  "home.logbook.frame": "Les runs de la fenêtre, une ligne par agent",
+  "home.sep": " · ",
+  "home.dash": " — ",
+  "home.num": "#{id}",
+  "home.failedGlyph": "×",
+  "home.markGlyph": "◆",
+  "home.requestBy": "{card}, {who}"
 }

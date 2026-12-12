@@ -58,5 +58,11 @@
   "home.logbook.mark.returned": "card returned by the merge queue",
   "home.logbook.markText": "{what} — {actor}, card {card}, {at}",
   "home.logbook.marks": "Marks",
-  "home.logbook.frame": "Runs of the window, one row for each agent"
+  "home.logbook.frame": "Runs of the window, one row for each agent",
+  "home.sep": " · ",
+  "home.dash": " — ",
+  "home.num": "#{id}",
+  "home.failedGlyph": "×",
+  "home.markGlyph": "◆",
+  "home.requestBy": "{card}, {who}"
 }
