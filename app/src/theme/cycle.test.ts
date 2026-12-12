@@ -6,8 +6,8 @@ import { MOVING, painted, SHARE, skyAt, WINDOW_MS } from './cycle';
 
 const TOKENS = fs.readFileSync(path.resolve(import.meta.dirname, '../styles/tokens.css'), 'utf8');
 
-/** §12.3: a state's word on its soft fill; C26 raises it to 4.5. */
-const STATE_BAR = 3;
+/** §12.3: a state's word on its soft fill is text like any other (C26 raised it from 3). */
+const STATE_BAR = 4.5;
 const TEXT_BAR = 4.5;
 
 const at = (hour: number, minute: number, second = 0) => new Date(2026, 5, 21, hour, minute, second);
@@ -83,6 +83,8 @@ describe('the hour', () => {
         }
         textPairs.push(['accent', 'surface'], ['danger', 'surface'], ['text-inverse', 'accent']);
         expect(textPairs).toHaveLength(11);
+        // The terminal is dark in both themes and never moves: its pair is held with the rest.
+        textPairs.push(['terminal-text', 'terminal-bg']);
         for (const [fore, back] of textPairs) {
           const ratio = contrast(colour(fore), colour(back));
           lowest.text = Math.min(lowest.text, ratio);

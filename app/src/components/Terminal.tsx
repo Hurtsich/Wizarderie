@@ -82,14 +82,17 @@ export function Terminal({ lead }: TerminalProps) {
       getComputedStyle(container).getPropertyValue('--wz-font-mono').trim() ||
       'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
+    // The terminal's colours are tokens (always dark); where the style gives nothing, xterm keeps its own.
+    const style = getComputedStyle(container);
+    const token = (name: string) => style.getPropertyValue(name).trim() || undefined;
     const xterm = new XTerm({
       cursorBlink: true,
       fontFamily: resolvedFont,
       fontSize: 13,
       theme: {
-        background: '#111317',
-        foreground: '#e8e9eb',
-        cursor: '#60a5fa',
+        background: token('--wz-terminal-bg'),
+        foreground: token('--wz-terminal-text'),
+        cursor: token('--wz-terminal-cursor'),
       },
     });
     const fitAddon = new FitAddon();
@@ -197,7 +200,7 @@ export function Terminal({ lead }: TerminalProps) {
       <div
         className="relative min-h-[24rem] flex-1 overflow-hidden"
         style={{
-          backgroundColor: '#111317',
+          backgroundColor: 'var(--wz-terminal-bg)',
           border: '1px solid var(--wz-border)',
           borderRadius: 'var(--wz-radius-lg)',
         }}
