@@ -195,8 +195,10 @@ export function attachPageGuards(page: Page): PageGuards {
     pageErrors.push(err.message);
   });
   page.on('requestfailed', (req) => {
-    // The live stream is cut by a page that is left: that is how it ends, not a failure.
-    if (req.url().includes('/api/stream') && req.failure()?.errorText === 'net::ERR_ABORTED') return;
+    // A page that is left (a full navigation) cuts the requests it still has in flight, the live stream
+    // and the home page's reads alike: the browser calls it ERR_ABORTED, and that is not a failure. Any
+    // other error text, and any 4xx/5xx answer (below), stays red.
+    if (req.url().includes('/api/') && req.failure()?.errorText === 'net::ERR_ABORTED') return;
     failedRequests.push(`${req.method()} ${req.url()}: ${req.failure()?.errorText ?? 'failed'}`);
   });
   page.on('response', (res) => {
