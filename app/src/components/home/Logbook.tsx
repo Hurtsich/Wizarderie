@@ -154,10 +154,11 @@ export function Logbook() {
                 <span className="w-24 shrink-0 text-xs" style={{ color: 'var(--wz-text-muted)' }}>
                   {t('home.logbook.marks')}
                 </span>
-                <ul className="relative h-5 flex-1">
+                <ul className="relative mx-2 h-5 flex-1">
                   {logbook.marks.map((m, i) => {
                     const style: React.CSSProperties = {
                       left: `${place(m.at, logbook) * 100}%`,
+                      transform: 'translateX(-50%)',
                       color: 'var(--wz-text)',
                     };
                     const glyph = (
@@ -194,7 +195,7 @@ export function Logbook() {
                   {row.who}
                 </span>
                 <ul
-                  className="relative h-5 flex-1"
+                  className="relative mx-2 h-5 flex-1"
                   style={{
                     backgroundColor: 'var(--wz-surface-muted)',
                     borderRadius: 'var(--wz-radius-sm)',
