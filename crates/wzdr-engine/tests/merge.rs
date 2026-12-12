@@ -887,6 +887,13 @@ async fn a_card_of_another_project_is_cleaned_in_its_own_repository() {
 
 /// A card that had a work run, then was archived without being merged.
 fn archived(rig: &Rig, file: &str) -> CardId {
+    let card = worked(rig, file);
+    rig.store.archive_card(&Actor::Human, card, 10).unwrap();
+    card
+}
+
+/// A card that had a work run, and a commit, and is not archived yet.
+fn worked(rig: &Rig, file: &str) -> CardId {
     let card = rig.card_in(Status::Todo, "user");
     let launch = Launch {
         card,
@@ -906,8 +913,18 @@ fn archived(rig: &Rig, file: &str) -> CardId {
     repo.prepare(&workspace(rig, card)).unwrap();
     commit(rig, card, file, "work\n");
     rig.store.end_run(claimed.run.id, &ending(EndCause::ByHuman), 9).unwrap();
-    rig.store.archive_card(&Actor::Human, card, 10).unwrap();
     card
+}
+
+/// What the lead and the user are told of an archived card's worktree: its comment, its events.
+fn kept_said(rig: &Rig, card: CardId) -> (Vec<String>, usize) {
+    let said = rig.store.comments(card).unwrap();
+    let said = said.into_iter().filter(|c| c.author == "system").map(|c| c.body).collect();
+    let events = rig.store.events_after(0, usize::MAX).unwrap();
+    let kept = events.iter().filter(|e| e.card_id == Some(card) && e.kind == "card.worktree_kept");
+    let kept: Vec<_> = kept.collect();
+    assert!(kept.iter().all(|e| e.data["archived"] == true), "{kept:?}");
+    (said, kept.len())
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -931,4 +948,72 @@ async fn an_archived_card_is_cleaned_only_when_its_worktree_is_clean() {
     assert_eq!(repo(&rig).tip(clean).unwrap(), Some(tip));
     assert!(kept.path.join("uncommitted").exists() && kept.objects.exists());
     fsck(&rig);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t01_an_archived_card_that_keeps_uncommitted_work_says_so_once() {
+    let Some(rig) = bwrap_rig() else { return };
+    let card = archived(&rig, "dirty.txt");
+    let ws = workspace(&rig, card);
+    fs::write(ws.path.join("uncommitted"), "mine\n").unwrap();
+    let ctx = context(&rig, detect());
+
+    for _ in 0..2 {
+        assert_eq!(merge::finish_interrupted(&ctx).unwrap(), Vec::<CardId>::new());
+        assert!(ws.path.join("uncommitted").exists() && ws.objects.exists());
+        let (said, kept) = kept_said(&rig, card);
+        assert_eq!(kept, 1, "the lead is told once");
+        assert_eq!(said.len(), 1, "{said:?}");
+        let place = format!(".worktrees/card-{card}");
+        assert!(said[0].contains(&place), "{}", said[0]);
+        assert!(said[0].contains("uncommitted work, or git could not say"), "{}", said[0]);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t02_an_archived_card_with_a_clean_worktree_is_removed_without_a_word() {
+    let Some(rig) = bwrap_rig() else { return };
+    let card = archived(&rig, "clean.txt");
+
+    assert_eq!(merge::finish_interrupted(&context(&rig, detect())).unwrap(), vec![card]);
+
+    let ws = workspace(&rig, card);
+    assert!(!ws.path.exists() && !ws.objects.exists());
+    assert_eq!(kept_said(&rig, card), (Vec::new(), 0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t05_archiving_a_card_while_the_engine_runs_cleans_it_without_a_restart() {
+    let Some(rig) = bwrap_rig() else { return };
+    let engine = rig.start();
+    let (dirty, clean) = (worked(&rig, "dirty.txt"), worked(&rig, "clean.txt"));
+    fs::write(workspace(&rig, dirty).path.join("uncommitted"), "mine\n").unwrap();
+    rig.store.archive_card(&Actor::Human, dirty, 10).unwrap();
+    rig.store.archive_card(&Actor::Human, clean, 11).unwrap();
+
+    wait("the clean card's removal", || (!workspace(&rig, clean).path.exists()).then_some(()))
+        .await;
+    wait("the dirty card's comment", || (kept_said(&rig, dirty).0.len() == 1).then_some(())).await;
+    engine.shutdown().await;
+
+    assert!(workspace(&rig, dirty).path.join("uncommitted").exists());
+    assert_eq!(kept_said(&rig, dirty).1, 1);
+    assert_eq!(kept_said(&rig, clean), (Vec::new(), 0));
+}
+
+/// The look cannot run: no sandbox to run git in.
+#[tokio::test(flavor = "multi_thread")]
+async fn t06_a_look_that_cannot_run_keeps_the_worktree_and_does_not_claim_work() {
+    let rig = Rig::with(SandboxMode::Off);
+    let card = archived(&rig, "clean.txt");
+    let none = Backend::Unavailable { detail: "no program".into() };
+    let ctx = context(&rig, none);
+
+    for _ in 0..2 {
+        assert_eq!(merge::finish_interrupted(&ctx).unwrap(), Vec::<CardId>::new());
+        assert!(workspace(&rig, card).path.exists());
+        let (said, kept) = kept_said(&rig, card);
+        assert_eq!((said.len(), kept), (1, 1), "{said:?}");
+        assert!(said[0].contains("or git could not say"), "{}", said[0]);
+    }
 }

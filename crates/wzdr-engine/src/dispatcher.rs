@@ -155,6 +155,15 @@ pub(crate) fn listen(
                 Err(RecvTimeoutError::Disconnected) => break,
             };
             deliver::on_event(&ctx, &event);
+            if event.kind == "card.archived" {
+                // The look runs git in a sandbox: not on the thread that reads the journal.
+                let its_ctx = ctx.clone();
+                std::thread::spawn(move || {
+                    if let Err(error) = merge::finish_interrupted(&its_ctx) {
+                        tracing::warn!("the clean-up of an archived card: {error}");
+                    }
+                });
+            }
             if let Some(card) = event.card_id {
                 for live in lock(&ctx.live).values().filter(|live| live.card == card) {
                     live.wake.notify_one();

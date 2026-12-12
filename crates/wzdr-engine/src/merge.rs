@@ -48,7 +48,7 @@ pub async fn run(ctx: Arc<Ctx>, claimed: Claimed) {
 
 /// Removes what is left of the cards that are merged or archived, and of the merges that are over
 /// (plan §9.5). A card with a run, and a card that is neither, is not touched, and no worktree goes
-/// with work nobody committed. Returns the cards something was removed of.
+/// with work nobody committed — an archived card that keeps one says so, once (plan §14). Returns the cards something was removed of.
 pub fn finish_interrupted(ctx: &Ctx) -> Result<Vec<CardId>, Error> {
     let _one = FINISHING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut finished = Vec::new();
@@ -115,7 +115,12 @@ fn finish_card(ctx: &Ctx, repo: &Repo, project: &Project, id: CardId) -> Result<
         clean_run_dir(&ctx.run_dir(run));
         return Ok(gone? || removed);
     }
-    if card.archived_at.is_none() || !may_leave(ctx, repo, project, &card)? {
+    if card.archived_at.is_none() {
+        return Ok(removed);
+    }
+    if !may_leave(ctx, repo, project, &card)? {
+        // Said once for each archiving: the user is told, not left to find the folder.
+        ctx.store.keep_archived_worktree(id, ctx.now())?;
         return Ok(removed);
     }
     // An archived card's branch stays, with its objects imported.
@@ -176,7 +181,7 @@ fn last_run(ctx: &Ctx, card: CardId) -> Result<Option<RunId>, Error> {
 }
 
 /// Whether an archived card's worktree holds nothing that would be lost with it: it is gone, or git,
-/// run in a sandbox, finds it clean.
+/// run in a sandbox, finds it clean. A card with no run to look from, and a look that fails, say no.
 fn may_leave(ctx: &Ctx, repo: &Repo, project: &Project, card: &Card) -> Result<bool, Error> {
     let ws = repo.workspace(card.id, &ctx.objects_root());
     if !ws.path.exists() {
@@ -187,7 +192,11 @@ fn may_leave(ctx: &Ctx, repo: &Repo, project: &Project, card: &Card) -> Result<b
     };
     let clean = looks_clean(ctx, repo, project, card, run);
     clean_run_dir(&ctx.run_dir(run));
-    clean
+    // A look that could not run leaves the worktree, as for a merged card (`remove_merged`).
+    Ok(clean.unwrap_or_else(|error| {
+        tracing::warn!(card = card.id, "the worktree cannot be looked at: {error}");
+        false
+    }))
 }
 
 /// [`steps::clean`], for a caller that waits on no runtime of its own.

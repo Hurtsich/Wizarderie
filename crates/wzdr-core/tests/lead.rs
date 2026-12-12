@@ -356,3 +356,17 @@ fn t22_the_lead_is_told_of_the_cards_it_may_validate() {
     let off = Settings { delegation: false, ..on };
     assert_eq!(said(&[approved], &[], &off), []);
 }
+
+#[test]
+fn t04_an_archived_worktree_has_its_own_sentence_and_a_merged_one_keeps_its_own() {
+    let merged = event(7, "system", "card.worktree_kept", json!({"run": 3}));
+    let archived = event(8, "system", "card.worktree_kept", json!({"archived": true}));
+    let got = told(&[merged, archived], &[], &[]);
+
+    assert_eq!(kinds(&got), [NoticeKind::WorktreeKept, NoticeKind::WorktreeKept]);
+    assert!(got[0].text.starts_with("merged, but its worktree is kept"), "{}", got[0].text);
+    assert!(!got[0].text.contains("or git could not say"), "{}", got[0].text);
+    assert!(got[1].text.starts_with("archived, but its worktree is kept"), "{}", got[1].text);
+    let both = "it holds uncommitted work, or git could not say that it holds none";
+    assert!(got[1].text.contains(both), "{}", got[1].text);
+}

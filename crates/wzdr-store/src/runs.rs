@@ -372,6 +372,39 @@ impl Store {
         })
     }
 
+    /// An archived card's worktree stays (plan §14): it holds uncommitted work, or git could not say
+    /// that it holds none. Said on the card by the system, which no rule on a comment of an archived
+    /// card stops (that rule judges actors), and journaled for the lead, once for each archiving.
+    pub fn keep_archived_worktree(&self, card: CardId, now: Timestamp) -> Result<(), Error> {
+        self.mutate(|tx| {
+            let card = cards::load(&tx.db, card)?;
+            let said: bool = tx
+                .db
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM events WHERE card_id = ?1
+                       AND kind = 'card.worktree_kept' AND id > COALESCE((SELECT MAX(id) FROM events
+                       WHERE card_id = ?1 AND kind = 'card.archived'), 0))",
+                    [card.id],
+                    |row| row.get(0),
+                )
+                .map_err(db)?;
+            if said {
+                return Ok(());
+            }
+            let id = card.id;
+            let body = format!(
+                "The card is archived. Its worktree `.worktrees/card-{id}` and its branch are \
+                 kept: the worktree holds uncommitted work, or git could not say that it holds \
+                 none. Take out of it what you want to keep. Once nothing there is uncommitted, \
+                 the next merge or start removes the worktree; the branch `card/{id}` stays."
+            );
+            comments::insert(&tx.db, id, &Actor::System.label(), None, &body, now)?;
+            let kind = "card.worktree_kept";
+            let (project, data) = (Some(card.project_id), json!({"archived": true}));
+            record(tx, &Actor::System, None, kind, project, Some(id), data, now)
+        })
+    }
+
     /// The merge failed on the branch's account: the card goes back to its author (plan §9.4).
     pub fn return_card(
         &self,

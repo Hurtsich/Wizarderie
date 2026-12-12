@@ -258,6 +258,12 @@ pub(crate) mod notice {
         "merged, but its worktree is kept: it holds work the merge did not take".into()
     }
 
+    pub(crate) fn archived_worktree_kept() -> String {
+        "archived, but its worktree is kept: it holds uncommitted work, or git could not say that \
+         it holds none"
+            .into()
+    }
+
     pub(crate) fn rework_cap() -> String {
         "sent back a third time: nothing starts until someone looks at it and relaunches it".into()
     }

@@ -1,6 +1,7 @@
 //! The claim, the end of a run, and the return of a card by the merge queue.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use rusqlite::Connection;
 use wzdr_core::error::Error;
 use wzdr_core::model::{
     Actor, CardId, EndCause, NewCard, NewFreeze, NewProject, Outcome, Role, RunKind, SandboxMode,
@@ -341,4 +342,42 @@ fn a_card_reopened_while_it_was_merging_is_not_marked_merged() {
 
     store.end_run(first, &ending(EndCause::Merged), 7).unwrap();
     merge(&store, id);
+}
+
+#[test]
+fn t03_an_archived_worktree_is_said_once_for_each_archiving() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("wzdr.db");
+    let store = Store::open(&path, &home.path().join("backups"), 1).unwrap();
+    let project = NewProject {
+        slug: "demo".into(),
+        name: "Demo".into(),
+        repo: "/srv/demo".into(),
+        main_branch: None,
+        verify_cmd: None,
+    };
+    store.create_project(&USER, &project, 1).unwrap();
+    let id = card(&store, Status::Todo);
+    let before = store.last_event_id().unwrap();
+    store.archive_card(&USER, id, 3).unwrap();
+    store.keep_archived_worktree(id, 4).unwrap();
+    store.keep_archived_worktree(id, 5).unwrap();
+    assert_eq!(kinds_since(&store, before), ["card.archived", "card.worktree_kept"]);
+    let kept = store.events_after(before, 10).unwrap().pop().unwrap();
+    assert_eq!(kept.data["archived"], true);
+    let said = store.comments(id).unwrap();
+    assert_eq!(said.iter().filter(|c| c.author == "system").count(), 1);
+
+    // The card comes back to life — a restored database, by hand — and is archived again.
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE cards SET archived_at = NULL WHERE id = ?1", [id])
+        .unwrap();
+    store.archive_card(&USER, id, 6).unwrap();
+    let before = store.last_event_id().unwrap();
+    store.keep_archived_worktree(id, 7).unwrap();
+    store.keep_archived_worktree(id, 8).unwrap();
+    assert_eq!(kinds_since(&store, before), ["card.worktree_kept"]);
+    let said = store.comments(id).unwrap();
+    assert_eq!(said.iter().filter(|c| c.author == "system").count(), 2);
 }

@@ -100,7 +100,11 @@ pub fn notices(
                 told.rework_cap(event, card, reason);
             }
             "card.worktree_kept" => {
-                told.add(event, NoticeKind::WorktreeKept, run, say::worktree_kept());
+                let text = match event.data["archived"].as_bool() {
+                    Some(true) => say::archived_worktree_kept(),
+                    _ => say::worktree_kept(),
+                };
+                told.add(event, NoticeKind::WorktreeKept, run, text);
             }
             "card.commented" => told.mention(event, run),
             "request.asked" => {
