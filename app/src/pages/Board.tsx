@@ -8,12 +8,14 @@ import {
   useCreateCard,
   useDispatcher,
   useMoveCard,
+  useMyCards,
   useProjects,
   useResumeHarness,
   useRoles,
 } from '../api/hooks';
 import type { Actor, Card, Run, Status } from '../api/types';
 import { CardPanel } from '../components/CardPanel';
+import { ProjectLabelContext } from '../components/CardTile';
 import { Column } from '../components/Column';
 import { NewCardDialog } from '../components/NewCardDialog';
 import { StatusBar } from '../components/StatusBar';
@@ -22,6 +24,15 @@ import { t } from '../i18n';
 
 interface BoardProps {
   actor: Actor;
+  /** `project`: one project's cards with the picker (the board); `mine`: the user's cards of every project. */
+  scope?: 'project' | 'mine';
+}
+
+/** What a scope gives the board to show: the cards, whether they load, what failed. */
+interface Shown {
+  cards: Card[];
+  loading: boolean;
+  error: unknown;
 }
 
 const COLUMNS: Status[] = ['backlog', 'todo', 'in_progress', 'review', 'done'];
@@ -32,12 +43,28 @@ interface PendingMove {
   position?: number;
 }
 
-export function Board({ actor }: BoardProps) {
-  const { data: projects = [] } = useProjects();
-  const { data: roles = [] } = useRoles();
-  const { data: dispatcher } = useDispatcher();
-  const { data: activeRuns = [] } = useActiveRuns();
+/** The board takes the cards it shows from its scope; everything else is the same page. */
+export function Board({ actor, scope = 'project' }: BoardProps) {
+  return scope === 'mine' ? <MineBoard actor={actor} /> : <ProjectBoard actor={actor} />;
+}
 
+function MineBoard({ actor }: { actor: Actor }) {
+  const mine = useMyCards();
+  return (
+    <BoardView
+      actor={actor}
+      scope="mine"
+      shown={{
+        cards: mine.data ?? [],
+        loading: mine.isLoading,
+        error: mine.error,
+      }}
+    />
+  );
+}
+
+function ProjectBoard({ actor }: { actor: Actor }) {
+  const { data: projects = [] } = useProjects();
   const [selectedSlug, setSelectedSlug] = useState<string>('');
   const activeProjectSlug = useMemo(() => {
     if (selectedSlug && projects.some((p) => p.slug === selectedSlug)) {
@@ -45,12 +72,45 @@ export function Board({ actor }: BoardProps) {
     }
     return projects[0]?.slug ?? '';
   }, [projects, selectedSlug]);
+  const cards = useCards(activeProjectSlug || undefined);
+  return (
+    <BoardView
+      actor={actor}
+      scope="project"
+      shown={{
+        cards: cards.data ?? [],
+        loading: cards.isLoading,
+        error: cards.error,
+      }}
+      picker={{ slug: activeProjectSlug, onChange: setSelectedSlug }}
+    />
+  );
+}
 
-  const {
-    data: cards = [],
-    isLoading: cardsLoading,
-    error: cardsError,
-  } = useCards(activeProjectSlug || undefined);
+interface BoardViewProps {
+  actor: Actor;
+  scope: 'project' | 'mine';
+  shown: Shown;
+  picker?: { slug: string; onChange: (slug: string) => void };
+}
+
+function BoardView({ actor, scope, shown, picker }: BoardViewProps) {
+  const { data: projects = [] } = useProjects();
+  const { data: roles = [] } = useRoles();
+  const { data: dispatcher } = useDispatcher();
+  const { data: activeRuns = [] } = useActiveRuns();
+
+  const activeProjectSlug = picker?.slug ?? '';
+  const { cards, loading: cardsLoading, error: cardsError } = shown;
+
+  // On the user's board a tile names its project when it is not the first one's.
+  const projectLabel = useMemo(() => {
+    if (scope !== 'mine' || projects.length === 0) return null;
+    const names = new Map(projects.map((p) => [p.id, p.name]));
+    const first = projects[0].id;
+    return (card: Card) =>
+      card.project_id === first ? null : (names.get(card.project_id) ?? null);
+  }, [scope, projects]);
 
   const createCard = useCreateCard();
   const moveCard = useMoveCard();
@@ -133,11 +193,7 @@ export function Board({ actor }: BoardProps) {
         await moveCard.mutateAsync({ id: cardId, body: { to, position } });
       } catch (err) {
         const message =
-          err instanceof ApiError
-            ? err.message
-            : err instanceof Error
-              ? err.message
-              : String(err);
+          err instanceof ApiError ? err.message : err instanceof Error ? err.message : String(err);
         pushToast(message, 'error');
       } finally {
         setPendingMove(null);
@@ -164,84 +220,88 @@ export function Board({ actor }: BoardProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          {projects.length > 0 ? (
-            <label className="flex items-center gap-2 text-xs font-medium">
-              <span style={{ color: 'var(--wz-text-muted)' }}>{t('board.projectLabel')}</span>
-              <select
-                aria-label={t('board.projectLabel')}
-                value={activeProjectSlug}
-                onChange={(e) => setSelectedSlug(e.target.value)}
-                className="px-2.5 py-1 text-sm font-normal"
-                style={{
-                  backgroundColor: 'var(--wz-surface)',
-                  color: 'var(--wz-text)',
-                  border: '1px solid var(--wz-border)',
-                  borderRadius: 'var(--wz-radius)',
-                }}
-              >
-                {projects.map((project) => (
-                  <option key={project.id} value={project.slug}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
-              {t('board.noProjects')}
-            </p>
-          )}
-        </div>
-
-        {activeProjectSlug ? (
-          <button
-            type="button"
-            onClick={() => setNewCardOpen(true)}
-            className="cursor-pointer px-3 py-1.5 text-xs font-semibold"
-            style={{
-              backgroundColor: 'var(--wz-accent)',
-              color: 'var(--wz-text-inverse)',
-              borderRadius: 'var(--wz-radius)',
-            }}
-          >
-            {t('board.newCard')}
-          </button>
-        ) : null}
-      </div>
-
-      <main data-page="board" className="flex-1 px-4 pb-4">
-        {cardMissing ? (
-          <p role="status" className="pb-2 text-sm" style={{ color: 'var(--wz-danger)' }}>
-            {t('board.cardNotFound', { id: cardParam ?? '' })}
-          </p>
-        ) : null}
-        {cardsError ? (
-          <p className="text-sm" style={{ color: 'var(--wz-danger)' }}>
-            {t('board.loadError', {
-              message:
-                cardsError instanceof Error ? cardsError.message : String(cardsError),
-            })}
-          </p>
-        ) : cardsLoading && cards.length === 0 ? (
-          <p className="text-sm" style={{ color: 'var(--wz-text-muted)' }}>
-            {t('board.loading')}
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
-            {COLUMNS.map((status) => (
-              <Column
-                key={status}
-                status={status}
-                cards={cardsByColumn.get(status) ?? []}
-                activeRunsByCard={activeRunsByCard}
-                onSelectCard={setSelectedCardId}
-                onMoveCard={(cardId, to, position) => void handleMoveCard(cardId, to, position)}
-              />
-            ))}
+      {scope === 'project' ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {projects.length > 0 ? (
+              <label className="flex items-center gap-2 text-xs font-medium">
+                <span style={{ color: 'var(--wz-text-muted)' }}>{t('board.projectLabel')}</span>
+                <select
+                  aria-label={t('board.projectLabel')}
+                  value={activeProjectSlug}
+                  onChange={(e) => picker?.onChange(e.target.value)}
+                  className="px-2.5 py-1 text-sm font-normal"
+                  style={{
+                    backgroundColor: 'var(--wz-surface)',
+                    color: 'var(--wz-text)',
+                    border: '1px solid var(--wz-border)',
+                    borderRadius: 'var(--wz-radius)',
+                  }}
+                >
+                  {projects.map((project) => (
+                    <option key={project.id} value={project.slug}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+                {t('board.noProjects')}
+              </p>
+            )}
           </div>
-        )}
+
+          {activeProjectSlug ? (
+            <button
+              type="button"
+              onClick={() => setNewCardOpen(true)}
+              className="cursor-pointer px-3 py-1.5 text-xs font-semibold"
+              style={{
+                backgroundColor: 'var(--wz-accent)',
+                color: 'var(--wz-text-inverse)',
+                borderRadius: 'var(--wz-radius)',
+              }}
+            >
+              {t('board.newCard')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <main data-page={scope === 'mine' ? 'mine' : 'board'} className="flex-1 px-4 pb-4">
+        {scope === 'mine' ? <h2 className="py-3 text-lg font-semibold">{t('nav.mine')}</h2> : null}
+        <ProjectLabelContext.Provider value={projectLabel}>
+          {cardMissing ? (
+            <p role="status" className="pb-2 text-sm" style={{ color: 'var(--wz-danger)' }}>
+              {t('board.cardNotFound', { id: cardParam ?? '' })}
+            </p>
+          ) : null}
+          {cardsError ? (
+            <p className="text-sm" style={{ color: 'var(--wz-danger)' }}>
+              {t('board.loadError', {
+                message: cardsError instanceof Error ? cardsError.message : String(cardsError),
+              })}
+            </p>
+          ) : cardsLoading && cards.length === 0 ? (
+            <p className="text-sm" style={{ color: 'var(--wz-text-muted)' }}>
+              {t('board.loading')}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
+              {COLUMNS.map((status) => (
+                <Column
+                  key={status}
+                  status={status}
+                  cards={cardsByColumn.get(status) ?? []}
+                  activeRunsByCard={activeRunsByCard}
+                  onSelectCard={setSelectedCardId}
+                  onMoveCard={(cardId, to, position) => void handleMoveCard(cardId, to, position)}
+                />
+              ))}
+            </div>
+          )}
+        </ProjectLabelContext.Provider>
       </main>
 
       <StatusBar

@@ -32,6 +32,7 @@ import type {
 } from '../api/types';
 import { actorName, t } from '../i18n';
 import { formatShortTime } from './CardTile';
+import { GestureDialog } from './GestureDialog';
 import { MarkdownText } from './MarkdownText';
 import { RequestList } from './RequestList';
 import { RunList } from './RunList';
@@ -92,6 +93,7 @@ export function CardPanel({
   const [freezeReason, setFreezeReason] = useState('');
   const [showFreezeForm, setShowFreezeForm] = useState(false);
   const [showRequestForm, setShowRequestForm] = useState(false);
+  const [showGestureDialog, setShowGestureDialog] = useState(false);
   const [requestKind, setRequestKind] = useState<RequestKind>('decision');
   const [requestText, setRequestText] = useState('');
   const [requestOptions, setRequestOptions] = useState<string[]>(['', '']);
@@ -101,6 +103,7 @@ export function CardPanel({
     setEditing(false);
     setShowFreezeForm(false);
     setShowRequestForm(false);
+    setShowGestureDialog(false);
     setCommentBody('');
     setReviewComment('');
     setProposalNote('');
@@ -189,6 +192,8 @@ export function CardPanel({
       (isOwnAgent && actor.kind === 'review'));
 
   const canAskRequest = (isHumanOrLead || isOwnAgent) && !isArchived;
+  // The user creates their own cards; the lead asks the user for a gesture.
+  const canAskGesture = isLead && !isArchived;
 
   const moveTargets: Status[] = isHuman
     ? ALL_STATUSES.filter((s) => s !== card.status)
@@ -364,6 +369,17 @@ export function CardPanel({
             >
               {card.title}
             </h2>
+            {card.gesture_for != null ? (
+              <button
+                type="button"
+                data-gesture-origin={card.gesture_for}
+                onClick={() => onSelectCard(card.gesture_for as number)}
+                className="mt-1 cursor-pointer text-left text-xs underline"
+                style={{ color: 'var(--wz-accent)' }}
+              >
+                {t('card.gestureFrom', { id: card.gesture_for })}
+              </button>
+            ) : null}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -680,6 +696,21 @@ export function CardPanel({
               }}
             >
               {t('panel.relaunch')}
+            </button>
+          ) : null}
+
+          {canAskGesture ? (
+            <button
+              type="button"
+              onClick={() => setShowGestureDialog(true)}
+              className="cursor-pointer px-2.5 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--wz-surface-muted)',
+                color: 'var(--wz-text)',
+                borderRadius: 'var(--wz-radius)',
+              }}
+            >
+              {t('panel.askGesture')}
             </button>
           ) : null}
 
@@ -1189,6 +1220,10 @@ export function CardPanel({
             </form>
           ) : null}
         </section>
+
+        {showGestureDialog && canAskGesture ? (
+          <GestureDialog card={card.id} onClose={() => setShowGestureDialog(false)} />
+        ) : null}
       </aside>
     </div>
   );

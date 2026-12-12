@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Card, Run, WhyResponse } from '../api/types';
 import { CardTile } from './CardTile';
@@ -129,5 +129,21 @@ describe('CardTile and WhyLine', () => {
     expect(container.querySelector('[data-badge="proposal"]')).toBeNull();
     expect(container.querySelector('[data-badge="merged"]')).toBeNull();
     expect(container.querySelector('[data-badge="returned"]')).toBeNull();
+  });
+
+  it('t01_a_gesture_tile_has_its_badge_and_a_link_to_the_asking_card', () => {
+    const opened: number[] = [];
+    render(<CardTile card={baseCard({ gesture_for: 3 })} onSelect={(id) => opened.push(id)} />);
+    expect(document.querySelector('[data-badge="gesture"]')?.getAttribute('title')).toBe(
+      'Asked from card #3',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Asked from card #3' }));
+    expect(opened).toEqual([3]);
+  });
+
+  it('t01_an_ordinary_tile_has_no_gesture_badge', () => {
+    render(<CardTile card={baseCard()} onSelect={() => {}} />);
+    expect(document.querySelector('[data-badge="gesture"]')).toBeNull();
+    expect(document.querySelector('[data-gesture-origin]')).toBeNull();
   });
 });

@@ -1,1 +1,12 @@
-{}
+{
+  "card.gesture": "Gesture",
+  "card.gestureFrom": "Asked from card #{id}",
+  "panel.askGesture": "Ask the user a gesture",
+  "gesture.title": "Ask the user a gesture",
+  "gesture.titleLabel": "What the user does",
+  "gesture.titlePlaceholder": "Log the harness in",
+  "gesture.descriptionLabel": "Why, the exact commands, how to undo",
+  "gesture.descriptionPlaceholder": "Run the login command, then…",
+  "gesture.freeze": "Freeze this card until the gesture is done",
+  "gesture.submit": "Ask"
+}

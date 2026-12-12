@@ -1,1 +1,12 @@
-{}
+{
+  "card.gesture": "Geste",
+  "card.gestureFrom": "Demandé depuis la carte n°{id}",
+  "panel.askGesture": "Demander un geste à l'utilisateur",
+  "gesture.title": "Demander un geste à l'utilisateur",
+  "gesture.titleLabel": "Ce que l'utilisateur fait",
+  "gesture.titlePlaceholder": "Connecter le harnais",
+  "gesture.descriptionLabel": "Pourquoi, les commandes exactes, comment défaire",
+  "gesture.descriptionPlaceholder": "Lancer la commande de connexion, puis…",
+  "gesture.freeze": "Geler cette carte jusqu'à ce que le geste soit fait",
+  "gesture.submit": "Demander"
+}

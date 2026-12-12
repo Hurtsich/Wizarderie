@@ -1,4 +1,4 @@
-import type { DragEvent } from 'react';
+import { createContext, useContext, type DragEvent } from 'react';
 import type { Card, Priority, Run } from '../api/types';
 import { actorName, dateLocale, t } from '../i18n';
 
@@ -9,6 +9,12 @@ interface CardTileProps {
   onDragStart?: (e: DragEvent<HTMLDivElement>, card: Card) => void;
   onDragEnd?: () => void;
 }
+
+/**
+ * Names the project of a card, or nothing: the user's board spans every project and says which one a tile
+ * belongs to when it is not the first. Any other board provides nothing.
+ */
+export const ProjectLabelContext = createContext<((card: Card) => string | null) | null>(null);
 
 export function formatShortTime(timestampMs: number): string {
   const date = new Date(timestampMs);
@@ -37,6 +43,7 @@ function runActorLabel(run: Run): string {
 
 export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }: CardTileProps) {
   const prio = priorityColors(card.priority);
+  const project = useContext(ProjectLabelContext)?.(card) ?? null;
 
   return (
     <div
@@ -90,6 +97,36 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
             }}
           >
             {actorName(card.assignee)}
+          </span>
+        ) : null}
+
+        {project ? (
+          <span
+            data-badge="project"
+            className="max-w-full break-words px-1.5 py-0.5"
+            style={{
+              backgroundColor: 'var(--wz-surface-muted)',
+              color: 'var(--wz-text-muted)',
+              borderRadius: 'var(--wz-radius-sm)',
+              overflowWrap: 'anywhere',
+            }}
+          >
+            {project}
+          </span>
+        ) : null}
+
+        {card.gesture_for != null ? (
+          <span
+            data-badge="gesture"
+            title={t('card.gestureFrom', { id: card.gesture_for })}
+            className="px-1.5 py-0.5 font-medium"
+            style={{
+              backgroundColor: 'var(--wz-accent-soft)',
+              color: 'var(--wz-accent)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            {t('card.gesture')}
           </span>
         ) : null}
 
@@ -184,6 +221,18 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
           </span>
         ) : null}
       </div>
+
+      {card.gesture_for != null ? (
+        <button
+          type="button"
+          data-gesture-origin={card.gesture_for}
+          onClick={() => onSelect(card.gesture_for as number)}
+          className="cursor-pointer self-start text-left text-xs underline"
+          style={{ color: 'var(--wz-accent)' }}
+        >
+          {t('card.gestureFrom', { id: card.gesture_for })}
+        </button>
+      ) : null}
     </div>
   );
 }

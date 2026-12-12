@@ -1,1 +1,7 @@
-{}
+{
+  "deliverables.showReplaced": "Show replaced versions",
+  "deliverables.empty": "Nothing delivered in this project yet.",
+  "deliverables.loading": "Loading deliverables...",
+  "deliverables.loadError": "Could not load deliverables: {message}",
+  "deliverables.replaced": "replaced on {date}"
+}

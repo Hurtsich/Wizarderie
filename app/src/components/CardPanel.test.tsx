@@ -384,3 +384,57 @@ describe('CardPanel: the lead validates what the reason says it may', () => {
     expect(document.querySelector('select option[value="done"]')).toBeNull();
   });
 });
+
+describe('CardPanel gestures', () => {
+  beforeEach(() => {
+    setStoredToken('test-token');
+    stubApiFetch();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('t01_only_the_lead_is_offered_to_ask_a_gesture', async () => {
+    renderPanel({ type: 'human' });
+    await screen.findByRole('heading', { name: 'Approved card' });
+    expect(screen.queryByRole('button', { name: 'Ask the user a gesture' })).toBeNull();
+    cleanup();
+    renderPanel({ type: 'lead' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask the user a gesture' }));
+    expect(screen.getByRole('dialog', { name: 'Ask the user a gesture' })).toBeTruthy();
+  });
+
+  it('t01_a_gestures_panel_links_to_the_asking_card', async () => {
+    const opened: number[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/cards/10')) {
+          return new Response(JSON.stringify({ ...approvedDetail, gesture_for: 4 }), { status: 200 });
+        }
+        if (url.endsWith('/api/cards/10/why')) {
+          return new Response(JSON.stringify(whyResponse), { status: 200 });
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      }),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <CardPanel
+          cardId={10}
+          actor={{ type: 'human' }}
+          roles={[]}
+          onClose={() => {}}
+          onSelectCard={(id) => opened.push(id)}
+          onError={() => {}}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Asked from card #4' }));
+    expect(opened).toEqual([4]);
+  });
+});

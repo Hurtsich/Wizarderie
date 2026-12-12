@@ -1,1 +1,7 @@
-{}
+{
+  "deliverables.showReplaced": "Afficher les versions remplacées",
+  "deliverables.empty": "Rien n'a encore été livré dans ce projet.",
+  "deliverables.loading": "Chargement des livrables...",
+  "deliverables.loadError": "Impossible de charger les livrables : {message}",
+  "deliverables.replaced": "remplacé le {date}"
+}
