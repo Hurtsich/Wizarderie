@@ -151,15 +151,16 @@ fn version_two(path: &std::path::Path) {
     old.execute_batch(
         "INSERT INTO projects (slug, name, repo, created_at) VALUES ('p', 'p', '/repo', 1);
          INSERT INTO cards (id, project_id, title, status, position, entry_seq, entered_at,
-                            created_by, created_at, updated_at, frozen_at, frozen_by,
-                            frozen_reason, frozen_until_request)
-           VALUES (1, 1, 'asker', 'in_progress', 1, 1, 1, 'user', 1, 1, NULL, NULL, NULL, NULL),
-                  (2, 1, 'waiting', 'in_progress', 2, 1, 1, 'user', 1, 1, 1, 'user', 'waits', 2);
+                            created_by, created_at, updated_at)
+           VALUES (1, 1, 'asker', 'in_progress', 1, 1, 1, 'user', 1, 1),
+                  (2, 1, 'waiting', 'in_progress', 2, 1, 1, 'user', 1, 1);
          INSERT INTO requests (id, card_id, kind, text, options, asked_by, asked_at, answer,
                                answered_by, answered_at)
            VALUES (1, 1, 'decision', 'which?', '[\"Keep \\\"11\\\" mm\",\"Go to 12\"]', 'worker-1', 2,
                    '{\"options\":[1],\"text\":\"but slowly\"}', 'user', 9),
-                  (2, 2, 'trial', 'try it', '[]', 'worker-1', 2, NULL, NULL, NULL);",
+                  (2, 2, 'trial', 'try it', '[]', 'worker-1', 2, NULL, NULL, NULL);
+         UPDATE cards SET frozen_at = 1, frozen_by = 'user', frozen_reason = 'waits',
+                          frozen_until_request = 2 WHERE id = 2;",
     )
     .unwrap();
 }
