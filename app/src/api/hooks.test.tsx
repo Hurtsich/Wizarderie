@@ -115,12 +115,22 @@ describe('invalidateForEvent', () => {
     expect(invalidated(qc, queryKeys.settings)).toBe(true);
   });
 
-  it('t03_cards_and_runs_invalidate_the_home_too', () => {
-    for (const kind of ['card.moved', 'run.ended']) {
-      const qc = seeded(queryKeys.home, queryKeys.cards());
+  it('t03_cards_runs_and_requests_invalidate_the_home_and_the_logbook_too', () => {
+    for (const kind of ['card.moved', 'run.ended', 'request.asked']) {
+      const qc = seeded(queryKeys.home, queryKeys.cards(), queryKeys.logbook(24), queryKeys.logbook(12));
       invalidateForEvent(qc, event(kind, 1));
       expect(invalidated(qc, queryKeys.home), kind).toBe(true);
       expect(invalidated(qc, queryKeys.cards()), kind).toBe(true);
+      expect(invalidated(qc, queryKeys.logbook(24)), kind).toBe(true);
+      expect(invalidated(qc, queryKeys.logbook(12)), kind).toBe(true);
+    }
+  });
+
+  it('t03_a_note_or_a_mention_leaves_the_logbook_alone', () => {
+    for (const kind of ['note.added', 'mention.read']) {
+      const qc = seeded(queryKeys.logbook(24));
+      invalidateForEvent(qc, event(kind));
+      expect(invalidated(qc, queryKeys.logbook(24)), kind).toBe(false);
     }
   });
 });

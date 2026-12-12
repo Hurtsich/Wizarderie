@@ -50,8 +50,9 @@ describe('the shell', () => {
     for (const key of ['nav.board', 'nav.mine', 'nav.deliverables', 'nav.lead'] as const) {
       expect(screen.getByRole('link', { name: en[key] })).toBeTruthy();
     }
-    expect(requests.filter((request) => request === 'GET /api/events').length).toBe(1);
     const home = await screen.findByRole('link', { name: /3 things wait for you/ });
+    await waitFor(() => expect(requests).toContain('GET /api/events'));
+    expect(requests.filter((request) => request === 'GET /api/events').length).toBe(1);
     expect(home.getAttribute('href')).toBe('/');
     expect(screen.getByRole('link', { name: en['nav.board'] }).getAttribute('href')).toBe('/board');
   });

@@ -56,6 +56,7 @@ export const queryKeys = {
   requests: (openOnly: boolean) => ['requests', openOnly] as const,
   home: ['home'] as const,
   logbook: (hours: number) => ['logbook', hours] as const,
+  logbooks: ['logbook'] as const,
   notes: ['notes'] as const,
   myCards: ['cards', 'mine'] as const,
   deliverables: (project: string | null, all: boolean) =>
@@ -538,6 +539,10 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
   const invalidateHome = () => {
     void qc.invalidateQueries({ queryKey: queryKeys.home });
   };
+  // The logbook is drawn from runs (its spans) and from requests and cards (its marks).
+  const invalidateLogbook = () => {
+    void qc.invalidateQueries({ queryKey: queryKeys.logbooks });
+  };
 
   if (kind.startsWith('note.')) {
     // A note's text is in no event (GC18): the list is read again, nothing else moves.
@@ -557,6 +562,7 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
 
   if (kind.startsWith('card.') || kind.startsWith('proposal.')) {
     invalidateHome();
+    invalidateLogbook();
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
     invalidateOpenCardsAndWhy();
@@ -568,6 +574,7 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
 
   if (kind.startsWith('run.')) {
     invalidateHome();
+    invalidateLogbook();
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: queryKeys.activeRuns });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
@@ -586,6 +593,7 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
 
   if (kind.startsWith('request.')) {
     invalidateHome();
+    invalidateLogbook();
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: ['requests'] });
     void qc.invalidateQueries({ queryKey: ['request'] });

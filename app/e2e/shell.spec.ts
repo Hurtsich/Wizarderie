@@ -5,7 +5,7 @@ interface Created {
   id: number;
 }
 
-test('12: each link leads to its page, and the stream is the shell\'s', async ({ page }) => {
+test('t06_each_link_leads_to_its_page_and_the_stream_is_the_shells', async ({ page }) => {
   const rig = await Rig.create({ withProject: true });
   const guards = attachPageGuards(page);
   try {
@@ -49,7 +49,7 @@ test('12: each link leads to its page, and the stream is the shell\'s', async ({
   }
 });
 
-test('13: a card\'s address opens its panel, and a request asked from the command line is counted', async ({
+test('t06b_a_cards_address_opens_its_panel_and_a_request_asked_from_the_command_line_is_counted', async ({
   page,
 }) => {
   const rig = await Rig.create({ withProject: true });
@@ -61,9 +61,6 @@ test('13: a card\'s address opens its panel, and a request asked from the comman
     await page.getByRole('button', { name: 'Close' }).click();
     await expect(page).toHaveURL(/\/board$/);
 
-    await page.goto(rig.url('/board?card=9999'));
-    await expect(page.getByRole('status')).toContainText('9999');
-
     // Nothing waits for the user yet: the link has no count.
     await page.goto(rig.url('/'));
     const home = page.getByRole('navigation').getByRole('link', { name: /^Home/ });
@@ -72,6 +69,19 @@ test('13: a card\'s address opens its panel, and a request asked from the comman
     await expect(home).toContainText('1 thing waits for you');
 
     guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
+
+test('t06c_an_address_that_is_no_card_shows_the_board_and_a_sentence', async ({ page }) => {
+  const rig = await Rig.create({ withProject: true });
+  try {
+    // The server's 404 for that card is the page's own question: no guard here, it would call it a failure.
+    await page.goto(rig.url('/board?card=9999'));
+    await expect(page.getByRole('status')).toContainText('9999');
+    await expect(page.locator('[data-column="backlog"]')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   } finally {
     await rig.stop();
   }
