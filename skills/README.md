@@ -7,6 +7,7 @@ These files are embedded in the `wzdr` binary. Each `SKILL.md` is synced to `<ho
 | Skill | Duty | When read | Purpose |
 |---|---|---|---|
 | [`board/SKILL.md`](board/SKILL.md) | `any` | `always` | Board commands by duty, `--json` for reading, exit codes |
+| [`asking/SKILL.md`](asking/SKILL.md) | `any` | `when you need the user: a choice, a trial, a look, or something only a human can do` | Which of decision, trial, validation or gesture; the source JSON of each; after the answer, `request applied`; mentions |
 | [`handing-over/SKILL.md`](handing-over/SKILL.md) | `work` | `when ready to hand over a card or blocked on a decision` | Clean commit, closing comment, `move review`, `request ask --freeze` |
 | [`reviewing/SKILL.md`](reviewing/SKILL.md) | `review` | `always` | Inspect card and diff in review worktree, run checks, post verdict |
 | [`git-in-a-card/SKILL.md`](git-in-a-card/SKILL.md) | `work` | `when working with git in your worktree` | Worktree mounts, refused commands (`stash`, `gc`, `main`), alternatives |
@@ -34,4 +35,4 @@ duty: work | review | any
 - [`roles/worker.md`](roles/worker.md) — built-in `worker` role prompt
 - [`roles/researcher.md`](roles/researcher.md) — built-in `researcher` role prompt
 - [`roles/qc.md`](roles/qc.md) — built-in `qc` role prompt
-- [`lead/PROMPT.md`](lead/PROMPT.md) — interactive lead session prompt (commands, `wzdr wait` watch, writing cards)
+- [`lead/PROMPT.md`](lead/PROMPT.md) — interactive lead session prompt (commands, `wzdr wait` watch, answers to apply, notes, validating by `wzdr why`, writing cards)

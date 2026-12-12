@@ -71,8 +71,11 @@ pub fn first_message(
     }
     let _ = writeln!(
         text,
-        "- `wzdr request ask {id} <text> --kind decision|validation|trial --freeze` asks the user \
-         instead of guessing."
+        "- `wzdr request ask {id} <text> --kind decision|trial|validation --source <file> \
+         --freeze` asks the user instead of guessing (a decision, a trial, a validation); \
+         `wzdr gesture {id} <title> -d <text> --freeze` asks for what only a human can do; \
+         `wzdr request applied <id> -m <note>` says what you did with an answer. The `asking` \
+         skill says which one and how."
     );
     text.push_str("\nEnd your turn only once the card is handed over, or a request is asked.\n");
 

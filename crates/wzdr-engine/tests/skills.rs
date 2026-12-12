@@ -5,10 +5,17 @@ mod support;
 
 use sha2::{Digest, Sha256};
 use support::Rig;
+use wzdr_core::model::{NewRequest, RequestKind, RunKind, Status};
+use wzdr_core::rules::form_problems;
 use wzdr_engine::{lead_prompt, role_prompt, sync};
 
-const SKILLS: [&str; 4] =
-    ["board/SKILL.md", "git-in-a-card/SKILL.md", "handing-over/SKILL.md", "reviewing/SKILL.md"];
+const SKILLS: [&str; 5] = [
+    "asking/SKILL.md",
+    "board/SKILL.md",
+    "git-in-a-card/SKILL.md",
+    "handing-over/SKILL.md",
+    "reviewing/SKILL.md",
+];
 
 fn sorted(mut list: Vec<String>) -> Vec<String> {
     list.sort();
@@ -48,6 +55,84 @@ fn t18_an_upgrade_replaces_what_was_not_edited_and_keeps_what_was() {
 
     assert!(role_prompt("worker").is_some() && role_prompt("somebody").is_none());
     assert!(lead_prompt().contains("wzdr wait"));
+}
+
+/// The lead's line on validating asks the board (`wzdr why`), not a copy of the delegation's words.
+#[test]
+fn t49_the_lead_prompt_validates_by_the_reason_the_board_gives() {
+    let prompt = lead_prompt();
+    assert!(prompt.contains("wzdr wait"), "{prompt}");
+    let line = prompt
+        .lines()
+        .find(|line| line.starts_with("- Validate"))
+        .expect("the lead's line on validating");
+    assert!(line.contains("`wzdr why <id>`"), "{line}");
+    assert!(!line.contains("only when delegation is on"), "{line}");
+    assert!(!prompt.contains("only when delegation is on"), "{prompt}");
+}
+
+/// The source JSON the `asking` skill teaches: every block is a request the board accepts.
+#[test]
+fn t48_the_json_of_the_asking_skill_is_a_request_the_board_accepts() {
+    let text = include_str!("../../../skills/asking/SKILL.md");
+    let mut blocks = Vec::new();
+    let mut open: Option<String> = None;
+    for line in text.lines() {
+        match (&mut open, line.trim_end()) {
+            (None, "```json") => open = Some(String::new()),
+            (Some(_), "```") => blocks.push(open.take().unwrap()),
+            (Some(block), _) => {
+                block.push_str(line);
+                block.push('\n');
+            }
+            (None, _) => {}
+        }
+    }
+    assert!(open.is_none(), "an unclosed block");
+    assert_eq!(blocks.len(), 3, "a decision, a trial and a validation");
+    let mut kinds = Vec::new();
+    for block in &blocks {
+        let new: NewRequest =
+            serde_json::from_str(block).unwrap_or_else(|e| panic!("{e}: {block}"));
+        let problems = form_problems(&new);
+        assert!(problems.is_empty(), "{problems:?} in {block}");
+        kinds.push(new.kind);
+    }
+    assert_eq!(kinds, [RequestKind::Decision, RequestKind::Trial, RequestKind::Validation]);
+    assert!(text.lines().count() < 120, "{} lines", text.lines().count());
+}
+
+/// The front-matter of the skill is read, and a work run and a review run both receive it.
+#[tokio::test(flavor = "multi_thread")]
+async fn t47_a_work_run_and_a_review_run_both_receive_the_asking_skill() {
+    let text = include_str!("../../../skills/asking/SKILL.md");
+    assert!(text.starts_with("---\nname: asking\n"), "{text}");
+    assert!(text.contains("\nduty: any\n"), "{text}");
+    assert!(text.contains("\nread: when you need the user: a choice, a trial, a look, or something only a human can do\n"));
+
+    let rig = Rig::new();
+    sync(&rig.home, "0").unwrap();
+    let card = rig.card_in(Status::Todo, "qc");
+    rig.harness.then(
+        card,
+        "started; echo y > made && git add made && git commit -qm made; read go; turn; hold",
+    );
+    rig.harness.then(card, "started; hold");
+    let engine = rig.start();
+
+    let work = rig.run(card, 0).await;
+    let launch = support::wait("the work launch", || rig.harness.launched(work.id).pop()).await;
+    assert!(launch.context_dir.join("skills/asking/SKILL.md").is_file());
+    assert!(launch.first_message.contains("asking/SKILL.md"), "{}", launch.first_message);
+
+    rig.deliver(&work);
+    support::send(&engine, work.id, "go").await;
+    let review = rig.run(card, 1).await;
+    assert_eq!(review.kind, RunKind::Review);
+    let launch = support::wait("the review launch", || rig.harness.launched(review.id).pop()).await;
+    assert!(launch.context_dir.join("skills/asking/SKILL.md").is_file());
+    assert!(launch.first_message.contains("asking/SKILL.md"), "{}", launch.first_message);
+    engine.shutdown().await;
 }
 
 /// Not one of the numbered: the start of the engine gives the built-in roles their prompt, journals a

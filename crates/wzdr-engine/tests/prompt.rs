@@ -60,6 +60,19 @@ fn role(duty: Duty) -> Role {
 }
 
 #[test]
+fn t46_a_sessions_prompt_names_the_ways_of_asking() {
+    let text = first_message(&card(), &[], &role(Duty::Work), RunKind::Work, &[], None);
+    for held in [
+        "`wzdr request ask 42 <text> --kind decision|trial|validation --source <file> --freeze`",
+        "`wzdr gesture 42 <title> -d <text> --freeze`",
+        "`wzdr request applied <id> -m <note>`",
+        "`asking` skill",
+    ] {
+        assert!(text.contains(held), "missing {held:?} in:\n{text}");
+    }
+}
+
+#[test]
 fn t17_the_first_message_holds_the_card_its_comments_the_commands_and_the_skills() {
     let comment = Comment {
         id: 1,

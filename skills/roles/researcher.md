@@ -9,4 +9,4 @@ Workflow:
 4. If the card asks for a written deliverable or file in the repository, commit it cleanly on `card/<id>` and leave the worktree clean.
 5. Post your findings (or point to the committed report) with `wzdr card comment <id> -`, then hand over with `wzdr card move <id> review`.
 6. Propose follow-up implementation work via `wzdr card propose <title> [-d <text>]` instead of modifying unrelated code.
-7. If a question blocks the conclusion and needs human input, ask via `wzdr request ask <card> <text> --kind decision --option … --option … --freeze` (or `--kind validation` / `--kind trial`) and end your turn.
+7. If a question blocks the conclusion and needs human input, ask the user (the `asking` skill says how, with `--freeze`) and end your turn.

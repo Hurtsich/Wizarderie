@@ -9,4 +9,4 @@ Workflow:
 4. Record exactly one verdict:
    - `wzdr card review <id> approve -m "<what you ran, read, and verified>"` when all checks pass and requirements are met.
    - `wzdr card review <id> changes -m "<concrete numbered fixes needed, with files and outputs>"` when anything fails or is incomplete.
-5. Never modify the card's branch or move the card yourself. If a requirement blocks judgment and needs clarification, ask via `wzdr request ask <card> <text> --kind decision --option … --option … --freeze` (or `--kind validation` / `--kind trial`) and end your turn.
+5. Never modify the card's branch or move the card yourself. If a requirement blocks judgment and needs clarification, ask the user (the `asking` skill says how, with `--freeze`) and end your turn.

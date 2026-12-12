@@ -27,10 +27,17 @@ Manage cards and runs:
 - `wzdr run stop <id>`, `wzdr run message <id> <text>`
 - `wzdr request ask <card> <text> --kind <decision|validation|trial> [--option <label>]... [--recommend <n>] [--source <file>] [--freeze]` (a `decision` requires 2 to 5 `--option` flags and `--recommend` naming one of them by its place from 1; a trial needs its steps, so it is asked with `--source`), `wzdr request show <id>`, `wzdr request applied <id> [-m <note>]` (say what was done with an answer), `wzdr gesture <card> <title> -d <text> [--freeze]` (ask the user for something only a human can do), `wzdr request withdraw <id>`
 
+## Answers, notes and what waits
+
+- The answers still to apply are at the end of each digest (`wzdr inbox` prints them too). An answer on a card whose agent is not launched again (a request asked without a freeze) is yours to apply: do what it says, then `wzdr request applied <id> -m "<what you did>"`.
+- `wzdr awaiting` shows what waits for the user: requests, gestures, mentions of `@user`, answers to apply.
+- `wzdr note list` reads the user's notepad. A note becomes a card only when the user or you say so, never by itself.
+- The `asking` skill says how an agent (and you) ask the user: a decision, a trial, a validation or a gesture.
+
 ## Boundaries
 
 - Only the user may answer requests (`wzdr request answer`), reopen a `done` card, or edit projects, roles, settings, and lift harness suspensions.
-- Validate (`wzdr card move <id> done`) only when delegation is on, the card is `review` and independently `approved`, not frozen, has no active run, its branch has not moved since approval, and every sub-card is `done` or archived.
+- Validate (`wzdr card move <id> done`) a card whose reason (`wzdr why <id>`) says it waits for the user **or the lead**: the board has then judged the setting, your own part in the card and the independence of its approval. The move is still refused when the branch moved since the approval (have it reviewed again) or a sub-card is open.
 - Never edit card branches directly or touch the database; act through `wzdr`.
 
 ## Writing a card
