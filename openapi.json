@@ -1654,6 +1654,19 @@
               ],
               "minimum": 0
             }
+          },
+          {
+            "name": "tail",
+            "in": "path",
+            "description": "The last n events, ascending (at most 1000); not with `after`.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -1763,6 +1776,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home": {
+      "get": {
+        "summary": "What waits for the user, the sessions at work and the answers given — one projection, served as\nit is (the page and `wzdr awaiting` compute nothing).",
+        "operationId": "home",
+        "responses": {
+          "200": {
+            "description": "The home page's data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Home"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -2007,6 +2058,409 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logbook": {
+      "get": {
+        "summary": "The runs and the marks of a window that ends now.",
+        "operationId": "logbook",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "path",
+            "description": "12, 24 or 72; 24 by default.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The window's spans and marks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Logbook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mentions/read": {
+      "post": {
+        "summary": "Mark the unread mentions of a card, or all of them, read (the user alone).",
+        "operationId": "read_mentions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadMentionsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many were read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadMentionsReply"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notes": {
+      "get": {
+        "summary": "The notes, newest first.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "open",
+            "in": "path",
+            "description": "Only the notes still open.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Note"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a note.",
+        "operationId": "add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewNote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notes/{id}/card": {
+      "post": {
+        "summary": "Make a card of the backlog of a note: the note is closed and points at it.",
+        "operationId": "promote",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Note id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteNote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The note is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notes/{id}/discard": {
+      "post": {
+        "summary": "Discard a note.",
+        "operationId": "discard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Note id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The closed note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The note is closed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3305,6 +3759,48 @@
           }
         }
       },
+      "Awaiting": {
+        "type": "object",
+        "required": [
+          "requests",
+          "validations",
+          "reviews",
+          "gestures",
+          "mentions"
+        ],
+        "properties": {
+          "gestures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardLine"
+            }
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mention"
+            }
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Request"
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardLine"
+            }
+          },
+          "validations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Validation"
+            }
+          }
+        }
+      },
       "Card": {
         "type": "object",
         "required": [
@@ -3536,6 +4032,41 @@
             }
           }
         ]
+      },
+      "CardLine": {
+        "type": "object",
+        "description": "A card as a line of a list.",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "since"
+        ],
+        "properties": {
+          "gesture_for": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The card this one is a gesture for."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "since": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the card entered its column."
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "CardPatch": {
         "type": "object",
@@ -4229,12 +4760,49 @@
           }
         }
       },
+      "Home": {
+        "type": "object",
+        "required": [
+          "awaiting",
+          "count",
+          "answers",
+          "sessions",
+          "last_event"
+        ],
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Request"
+            }
+          },
+          "awaiting": {
+            "$ref": "#/components/schemas/Awaiting"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "last_event": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            }
+          }
+        }
+      },
       "LeadInboxResponse": {
         "type": "object",
         "required": [
           "notices",
           "digest",
-          "cursor"
+          "cursor",
+          "unapplied"
         ],
         "properties": {
           "cursor": {
@@ -4249,6 +4817,13 @@
             "items": {
               "$ref": "#/components/schemas/Notice"
             }
+          },
+          "unapplied": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Request"
+            },
+            "description": "The answers still to apply (plan §9.3): reminders that ride on a digest, not notices —\nacknowledging the inbox does not remove them, applying does."
           }
         }
       },
@@ -4356,6 +4931,116 @@
           }
         }
       },
+      "Logbook": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "spans",
+          "marks",
+          "truncated"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mark"
+            }
+          },
+          "spans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Span"
+            }
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The oldest items were dropped: the window held more than `MAX_ITEMS`."
+          }
+        }
+      },
+      "Mark": {
+        "type": "object",
+        "required": [
+          "at",
+          "kind",
+          "actor"
+        ],
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "card": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MarkKind"
+          }
+        }
+      },
+      "MarkKind": {
+        "type": "string",
+        "enum": [
+          "asked",
+          "answered",
+          "validated",
+          "merged",
+          "returned"
+        ]
+      },
+      "Mention": {
+        "type": "object",
+        "description": "A comment that names the user, until the user has read it (plan §9.3).",
+        "required": [
+          "id",
+          "comment_id",
+          "card_id",
+          "author",
+          "excerpt",
+          "created_at"
+        ],
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "card_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "comment_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The first 200 characters of the comment."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "MessageRunBody": {
         "type": "object",
         "required": [
@@ -4426,6 +5111,17 @@
           }
         }
       },
+      "NewNote": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "NewProject": {
         "type": "object",
         "required": [
@@ -4472,6 +5168,48 @@
           },
           "kind": {
             "$ref": "#/components/schemas/RequestKind"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "Note": {
+        "type": "object",
+        "description": "A line of the user's notepad (plan §10.2). Its text is in no event (GC18).",
+        "required": [
+          "id",
+          "text",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "card_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The card it became."
+          },
+          "closed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it became a card or was discarded; none: open."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
           },
           "text": {
             "type": "string"
@@ -4528,7 +5266,8 @@
           "harness_suspended",
           "sandbox_unavailable",
           "run_unsandboxed",
-          "skill_kept"
+          "skill_kept",
+          "mentioned"
         ]
       },
       "OkResponse": {
@@ -4630,6 +5369,25 @@
           }
         }
       },
+      "PromoteNote": {
+        "type": "object",
+        "required": [
+          "project"
+        ],
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "The project's slug."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The card's title; default: the note's first line."
+          }
+        }
+      },
       "Proposal": {
         "type": "string",
         "description": "A card an agent proposed, and what became of it.",
@@ -4653,6 +5411,32 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ReadMentionsBody": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The card whose mentions are read; none: all of them."
+          }
+        }
+      },
+      "ReadMentionsReply": {
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -5135,6 +5919,48 @@
           }
         }
       },
+      "Session": {
+        "type": "object",
+        "description": "One active run.",
+        "required": [
+          "run",
+          "card",
+          "title",
+          "kind",
+          "who",
+          "since"
+        ],
+        "properties": {
+          "card": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "harness": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RunKind"
+          },
+          "run": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "since": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string",
+            "description": "`<role>-<instance>`, or `merge`."
+          }
+        }
+      },
       "SetSettingBody": {
         "type": "object",
         "required": [
@@ -5196,10 +6022,83 @@
             ],
             "description": "The language the user picked for the page, `en` or `fr`; none: the system's."
           },
+          "ui_location": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`<latitude>,<longitude>` in degrees, north and east positive; none: no place is assumed."
+          },
+          "ui_theme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The theme the user picked, `auto`, `light` or `dark`; none: `auto`."
+          },
           "verify_max_secs": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "Span": {
+        "type": "object",
+        "required": [
+          "run",
+          "card",
+          "kind",
+          "who",
+          "start"
+        ],
+        "properties": {
+          "card": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cause": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EndCause"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "None while it runs."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RunKind"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Outcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "who": {
+            "type": "string",
+            "description": "`<role>-<instance>`, or `merge`."
           }
         }
       },
@@ -5276,6 +6175,26 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "Validation": {
+        "type": "object",
+        "description": "A card to validate: `lead_validates` is the reason's `delegation` — the lead may validate **this\ncard** (plan §10.1) —, copied, never computed.",
+        "required": [
+          "card",
+          "approved_by",
+          "lead_validates"
+        ],
+        "properties": {
+          "approved_by": {
+            "type": "string"
+          },
+          "card": {
+            "$ref": "#/components/schemas/CardLine"
+          },
+          "lead_validates": {
+            "type": "boolean"
           }
         }
       },

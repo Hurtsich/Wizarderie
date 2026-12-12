@@ -30,6 +30,8 @@ pub(crate) struct EventsQuery {
     #[param(value_type = Option<i64>)]
     after: Option<EventId>,
     limit: Option<usize>,
+    /// The last n events, ascending (at most 1000); not with `after`.
+    tail: Option<usize>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -52,6 +54,16 @@ pub(crate) async fn list(
     State(state): State<ServerState>,
     ApiQuery(query): ApiQuery<EventsQuery>,
 ) -> Result<Json<Vec<Event>>, ReplyError> {
+    if let Some(tail) = query.tail {
+        if query.after.is_some() {
+            return Err(Error::Invalid(
+                "`tail` and `after` are two ways to read the journal: give one".into(),
+            )
+            .into());
+        }
+        let tail = tail.clamp(1, MAX_EVENTS_LIMIT);
+        return Ok(Json(state.store(move |s| s.last_events(tail)).await?));
+    }
     let after = query.after.unwrap_or(0);
     let limit = query.limit.unwrap_or(DEFAULT_EVENTS_LIMIT).clamp(1, MAX_EVENTS_LIMIT);
     let events = state.store(move |s| s.events_after(after, limit)).await?;

@@ -8,13 +8,15 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::Instant;
 use utoipa::{IntoParams, ToSchema};
 use wzdr_core::dispatch::plan;
 use wzdr_core::error::Error;
 use wzdr_core::lead::{digest, notices};
-use wzdr_core::model::{Actor, Card, Event, EventId};
+
+use wzdr_core::model::{Actor, Card, CardId, Event, EventId, Request};
 use wzdr_core::notice::Notice;
 use wzdr_core::ports::{EnginePort, LeadLaunch};
 use wzdr_store::Store;
@@ -34,6 +36,9 @@ pub(crate) struct LeadInboxResponse {
     pub digest: String,
     #[schema(value_type = i64)]
     pub cursor: EventId,
+    /// The answers still to apply (plan §9.3): reminders that ride on a digest, not notices —
+    /// acknowledging the inbox does not remove them, applying does.
+    pub unapplied: Vec<Request>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -85,20 +90,27 @@ pub(crate) fn collect_inbox(
 ) -> Result<LeadInboxResponse, Error> {
     let lead = store.lead_state()?;
     let events = events_after_all(store, lead.cursor)?;
+    let unapplied = store.unapplied()?;
     if events.is_empty() {
         return Ok(LeadInboxResponse {
             notices: Vec::new(),
             digest: String::new(),
             cursor: lead.cursor,
+            unapplied,
         });
     }
     let cursor = events.last().map_or(lead.cursor, |e| e.id);
     let snapshot = engine.snapshot()?;
     let planned = plan(&snapshot);
+    let authors: BTreeMap<CardId, String> = snapshot
+        .cards
+        .iter()
+        .filter_map(|f| Some((f.card.id, f.author_harness.clone()?)))
+        .collect();
     let cards: Vec<Card> = snapshot.cards.into_iter().map(|f| f.card).collect();
-    let list = notices(&events, &cards, &planned.why, &snapshot.settings);
+    let list = notices(&events, &cards, &planned.why, &authors, &snapshot.settings);
     let text = digest(&list);
-    Ok(LeadInboxResponse { notices: list, digest: text, cursor })
+    Ok(LeadInboxResponse { notices: list, digest: text, cursor, unapplied })
 }
 
 fn require_lead_only(actor: &Actor) -> Result<(), ReplyError> {

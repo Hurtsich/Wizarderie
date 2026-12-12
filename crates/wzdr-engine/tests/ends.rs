@@ -274,7 +274,13 @@ async fn a_refused_permission_ends_the_run_blocked_and_is_not_retried() {
     let why = plan(&engine.snapshot().unwrap()).why;
     assert_eq!(why[&card], Why::AlreadyRan { run: run.id, cause: EndCause::Blocked });
     let events = rig.store.events_after(0, usize::MAX).unwrap();
-    let told = digest(&notices(&events, &[rig.load(card)], &why, &Settings::default()));
+    let told = digest(&notices(
+        &events,
+        &[rig.load(card)],
+        &why,
+        &Default::default(),
+        &Settings::default(),
+    ));
     assert!(told.contains(&format!("card {card}: run {} blocked", run.id)), "{told}");
     assert!(told.contains("permission refused: Bash"), "{told}");
     engine.shutdown().await;

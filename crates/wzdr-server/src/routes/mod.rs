@@ -5,7 +5,9 @@ pub mod deliveries;
 pub mod dispatcher;
 pub mod events;
 pub mod health;
+pub mod home;
 pub mod lead;
+pub mod notes;
 pub mod projects;
 pub mod requests;
 pub mod roles;
@@ -69,6 +71,13 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/lead/spec"),
     ("POST", "/api/cards/{id}/deliveries"),
     ("GET", "/api/deliverables"),
+    ("GET", "/api/home"),
+    ("GET", "/api/logbook"),
+    ("GET", "/api/notes"),
+    ("POST", "/api/notes"),
+    ("POST", "/api/notes/{id}/card"),
+    ("POST", "/api/notes/{id}/discard"),
+    ("POST", "/api/mentions/read"),
 ];
 
 pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
@@ -117,4 +126,10 @@ pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
         .routes(routes!(lead::spec))
         .routes(routes!(deliveries::deliver))
         .routes(routes!(deliveries::list))
+        .routes(routes!(home::home))
+        .routes(routes!(home::logbook))
+        .routes(routes!(notes::list, notes::add))
+        .routes(routes!(notes::promote))
+        .routes(routes!(notes::discard))
+        .routes(routes!(home::read_mentions))
 }

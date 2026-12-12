@@ -185,3 +185,65 @@ async fn t11b_serve_shutdown_closes_held_wait() {
     let wait_res = tokio::time::timeout(Duration::from_secs(2), waiter).await;
     assert!(wait_res.is_ok(), "wait client did not unblock on shutdown");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t14_the_inbox_carries_the_answers_still_to_apply() {
+    use wzdr_core::model::{NewRequest, RequestAnswer, RequestForm, RequestKind};
+    let srv = TestServer::start().await;
+    create_project(&srv, "demo");
+    let l = srv.lead_token.clone();
+    let card = srv
+        .store
+        .create_card(
+            &Actor::Human,
+            &NewCard {
+                project: "demo".into(),
+                title: "asker".into(),
+                description: String::new(),
+                status: Some(Status::InProgress),
+                priority: None,
+                assignee: Some("worker".into()),
+                reviewer: None,
+                parent_id: None,
+                proposal: false,
+            },
+            FIXED_NOW,
+        )
+        .unwrap()
+        .id;
+    let ask = NewRequest {
+        kind: RequestKind::Trial,
+        text: "try it".into(),
+        form: RequestForm { steps: vec!["press it".into()], ..Default::default() },
+        freeze: false,
+    };
+    let request = srv.store.ask(&Actor::Lead, card, &ask, FIXED_NOW + 1).unwrap();
+    // Asked, not answered: nothing to apply.
+    let inbox = srv.http("GET", "/api/lead/inbox", Some(&l), None).json();
+    assert_eq!(inbox["unapplied"], json!([]));
+
+    let answer =
+        RequestAnswer { choice: Some("passed".into()), values: Default::default(), text: None };
+    srv.store.answer(&Actor::Human, request.id, &answer, FIXED_NOW + 2).unwrap();
+    let inbox = srv.http("GET", "/api/lead/inbox", Some(&l), None).json();
+    assert_eq!(inbox["unapplied"][0]["id"], request.id);
+    assert_eq!(inbox["notices"][0]["kind"], "request_answered");
+
+    // Acknowledging the inbox does not remove it, and an empty inbox still carries it.
+    let cursor = inbox["cursor"].as_i64().unwrap();
+    srv.http("POST", "/api/lead/inbox/ack", Some(&l), Some(&json!({"cursor": cursor}).to_string()));
+    let inbox = srv.http("GET", "/api/lead/inbox", Some(&l), None).json();
+    assert_eq!(inbox["notices"], json!([]));
+    assert_eq!(inbox["unapplied"][0]["id"], request.id);
+
+    // Applying it does.
+    let applied = srv.http(
+        "POST",
+        &format!("/api/requests/{}/applied", request.id),
+        Some(&l),
+        Some(r#"{"note":"done"}"#),
+    );
+    assert_eq!(applied.status, 200, "{}", applied.body);
+    let inbox = srv.http("GET", "/api/lead/inbox", Some(&l), None).json();
+    assert_eq!(inbox["unapplied"], json!([]));
+}

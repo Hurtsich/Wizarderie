@@ -915,6 +915,69 @@ async fn t04_who_table_of_section_13_2() {
             lead: Ok,
             agent: Forbid,
         },
+        Row {
+            route: ("GET", "/api/home"),
+            path: "/api/home".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Forbid,
+        },
+        Row {
+            route: ("GET", "/api/logbook"),
+            path: "/api/logbook?hours=12".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Forbid,
+        },
+        Row {
+            route: ("GET", "/api/notes"),
+            path: "/api/notes".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Forbid,
+        },
+        Row {
+            route: ("POST", "/api/notes"),
+            path: "/api/notes".into(),
+            body: Some(json!({"text": "a note"}).to_string()),
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Forbid,
+        },
+        Row {
+            route: ("POST", "/api/notes/{id}/card"),
+            path: "/api/notes/1/card".into(),
+            body: Some(json!({"project": "demo"}).to_string()),
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Forbid,
+        },
+        Row {
+            route: ("POST", "/api/notes/{id}/discard"),
+            path: "/api/notes/1/discard".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Forbid,
+        },
+        Row {
+            route: ("POST", "/api/mentions/read"),
+            path: "/api/mentions/read".into(),
+            body: Some(json!({}).to_string()),
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Forbid,
+            agent: Forbid,
+        },
     ];
 
     // Wait: GET /api/dispatcher is readable by all (including agent)! Let's fix its expectation below if needed;
@@ -957,6 +1020,8 @@ async fn t04_who_table_of_section_13_2() {
                     | ("POST", "/api/cards/{id}/proposal")
                     | ("POST", "/api/requests/{id}/withdraw")
                     | ("POST", "/api/requests/{id}/applied")
+                    | ("POST", "/api/notes/{id}/card")
+                    | ("POST", "/api/notes/{id}/discard")
             ) && who != "agent"
             {
                 continue;
@@ -980,6 +1045,21 @@ async fn t04_who_table_of_section_13_2() {
         }
     }
 
+    // The notepad's two single-use routes, on a fresh note for each of the lead and the user.
+    for (who, tok) in [("lead", &l), ("user", &u)] {
+        let promoted = srv.store.add_note(&Actor::Human, "to promote", FIXED_NOW + 21).unwrap();
+        let reply = srv.http(
+            "POST",
+            &format!("/api/notes/{}/card", promoted.id),
+            Some(tok),
+            Some(r#"{"project":"demo"}"#),
+        );
+        assert_eq!(reply.status, 200, "{who} promotes a note: {}", reply.body);
+        let discarded = srv.store.add_note(&Actor::Human, "to discard", FIXED_NOW + 21).unwrap();
+        let reply =
+            srv.http("POST", &format!("/api/notes/{}/discard", discarded.id), Some(tok), None);
+        assert_eq!(reply.status, 200, "{who} discards a note: {}", reply.body);
+    }
     // Single-use routes verified for lead and user on fresh targets (2xx vs 403):
     // 0. unfreeze: freeze then unfreeze as lead, then freeze then unfreeze as user.
     for (who, tok) in [("lead", &l), ("user", &u)] {

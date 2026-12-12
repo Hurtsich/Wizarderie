@@ -365,6 +365,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What waits for the user, the sessions at work and the answers given — one projection, served as
+         *     it is (the page and `wzdr awaiting` compute nothing).
+         */
+        get: operations["home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lead/inbox": {
         parameters: {
             query?: never;
@@ -444,6 +464,92 @@ export interface paths {
         get: operations["wait"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logbook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The runs and the marks of a window that ends now. */
+        get: operations["logbook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mentions/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the unread mentions of a card, or all of them, read (the user alone). */
+        post: operations["read_mentions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The notes, newest first. */
+        get: operations["list"];
+        put?: never;
+        /** Add a note. */
+        post: operations["add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notes/{id}/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a card of the backlog of a note: the note is closed and points at it. */
+        post: operations["promote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notes/{id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard a note. */
+        post: operations["discard"];
         delete?: never;
         options?: never;
         head?: never;
@@ -797,6 +903,13 @@ export interface components {
             /** @description What was done with the answer. */
             note?: string | null;
         };
+        Awaiting: {
+            gestures: components["schemas"]["CardLine"][];
+            mentions: components["schemas"]["Mention"][];
+            requests: components["schemas"]["Request"][];
+            reviews: components["schemas"]["CardLine"][];
+            validations: components["schemas"]["Validation"][];
+        };
         Card: {
             approved_sha?: string | null;
             /** Format: int64 */
@@ -850,6 +963,23 @@ export interface components {
             comment_count: number;
             running?: components["schemas"]["Run"] | null;
             sub_cards: components["schemas"]["Card"][];
+        };
+        /** @description A card as a line of a list. */
+        CardLine: {
+            /**
+             * Format: int64
+             * @description The card this one is a gesture for.
+             */
+            gesture_for?: number | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description When the card entered its column.
+             */
+            since: number;
+            status: components["schemas"]["Status"];
+            title: string;
         };
         CardPatch: {
             /** @description `Some("")` clears it. */
@@ -1037,11 +1167,25 @@ export interface components {
             started_at: number;
             version: string;
         };
+        Home: {
+            answers: components["schemas"]["Request"][];
+            awaiting: components["schemas"]["Awaiting"];
+            /** Format: int32 */
+            count: number;
+            /** Format: int64 */
+            last_event: number;
+            sessions: components["schemas"]["Session"][];
+        };
         LeadInboxResponse: {
             /** Format: int64 */
             cursor: number;
             digest: string;
             notices: components["schemas"]["Notice"][];
+            /**
+             * @description The answers still to apply (plan §9.3): reminders that ride on a digest, not notices —
+             *     acknowledging the inbox does not remove them, applying does.
+             */
+            unapplied: components["schemas"]["Request"][];
         };
         /** @description How to start the lead's interactive session. */
         LeadLaunch: {
@@ -1070,6 +1214,40 @@ export interface components {
             text: string;
             url: string;
         };
+        Logbook: {
+            /** Format: int64 */
+            from: number;
+            marks: components["schemas"]["Mark"][];
+            spans: components["schemas"]["Span"][];
+            /** Format: int64 */
+            to: number;
+            /** @description The oldest items were dropped: the window held more than `MAX_ITEMS`. */
+            truncated: boolean;
+        };
+        Mark: {
+            actor: string;
+            /** Format: int64 */
+            at: number;
+            /** Format: int64 */
+            card?: number | null;
+            kind: components["schemas"]["MarkKind"];
+        };
+        /** @enum {string} */
+        MarkKind: "asked" | "answered" | "validated" | "merged" | "returned";
+        /** @description A comment that names the user, until the user has read it (plan §9.3). */
+        Mention: {
+            author: string;
+            /** Format: int64 */
+            card_id: number;
+            /** Format: int64 */
+            comment_id: number;
+            /** Format: int64 */
+            created_at: number;
+            /** @description The first 200 characters of the comment. */
+            excerpt: string;
+            /** Format: int64 */
+            id: number;
+        };
         MessageRunBody: {
             text: string;
         };
@@ -1090,6 +1268,9 @@ export interface components {
             freeze?: boolean;
             title: string;
         };
+        NewNote: {
+            text: string;
+        };
         NewProject: {
             main_branch?: string | null;
             name: string;
@@ -1103,6 +1284,25 @@ export interface components {
             kind: components["schemas"]["RequestKind"];
             text: string;
         };
+        /** @description A line of the user's notepad (plan §10.2). Its text is in no event (GC18). */
+        Note: {
+            /**
+             * Format: int64
+             * @description The card it became.
+             */
+            card_id?: number | null;
+            /**
+             * Format: int64
+             * @description When it became a card or was discarded; none: open.
+             */
+            closed_at?: number | null;
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            /** Format: int64 */
+            id: number;
+            text: string;
+        };
         Notice: {
             /** Format: int64 */
             card?: number | null;
@@ -1114,7 +1314,7 @@ export interface components {
             text: string;
         };
         /** @enum {string} */
-        NoticeKind: "run_failed" | "rework_cap" | "awaiting_validation" | "merge_returned" | "merge_stuck" | "worktree_kept" | "request_asked" | "request_answered" | "proposal" | "no_reviewer" | "harness_suspended" | "sandbox_unavailable" | "run_unsandboxed" | "skill_kept";
+        NoticeKind: "run_failed" | "rework_cap" | "awaiting_validation" | "merge_returned" | "merge_stuck" | "worktree_kept" | "request_asked" | "request_answered" | "proposal" | "no_reviewer" | "harness_suspended" | "sandbox_unavailable" | "run_unsandboxed" | "skill_kept" | "mentioned";
         OkResponse: {
             ok: boolean;
         };
@@ -1144,6 +1344,12 @@ export interface components {
             /** @description `Some("")` clears it. */
             verify_cmd?: string | null;
         };
+        PromoteNote: {
+            /** @description The project's slug. */
+            project: string;
+            /** @description The card's title; default: the note's first line. */
+            title?: string | null;
+        };
         /**
          * @description A card an agent proposed, and what became of it.
          * @enum {string}
@@ -1152,6 +1358,17 @@ export interface components {
         ProposalBody: {
             accept: boolean;
             note?: string | null;
+        };
+        ReadMentionsBody: {
+            /**
+             * Format: int64
+             * @description The card whose mentions are read; none: all of them.
+             */
+            card?: number | null;
+        };
+        ReadMentionsReply: {
+            /** Format: int32 */
+            count: number;
         };
         /** @description What somebody waits for from the user. */
         Request: {
@@ -1274,6 +1491,20 @@ export interface components {
             sandbox: components["schemas"]["SandboxMode"];
             skills?: string[];
         };
+        /** @description One active run. */
+        Session: {
+            /** Format: int64 */
+            card: number;
+            harness?: string | null;
+            kind: components["schemas"]["RunKind"];
+            /** Format: int64 */
+            run: number;
+            /** Format: int64 */
+            since: number;
+            title: string;
+            /** @description `<role>-<instance>`, or `merge`. */
+            who: string;
+        };
         SetSettingBody: {
             value: string;
         };
@@ -1291,8 +1522,30 @@ export interface components {
             run_max_secs: number;
             /** @description The language the user picked for the page, `en` or `fr`; none: the system's. */
             ui_language?: string | null;
+            /** @description `<latitude>,<longitude>` in degrees, north and east positive; none: no place is assumed. */
+            ui_location?: string | null;
+            /** @description The theme the user picked, `auto`, `light` or `dark`; none: `auto`. */
+            ui_theme?: string | null;
             /** Format: int64 */
             verify_max_secs: number;
+        };
+        Span: {
+            /** Format: int64 */
+            card: number;
+            cause?: components["schemas"]["EndCause"] | null;
+            /**
+             * Format: int64
+             * @description None while it runs.
+             */
+            end?: number | null;
+            kind: components["schemas"]["RunKind"];
+            outcome?: components["schemas"]["Outcome"] | null;
+            /** Format: int64 */
+            run: number;
+            /** Format: int64 */
+            start: number;
+            /** @description `<role>-<instance>`, or `merge`. */
+            who: string;
         };
         /**
          * @description The column of a card.
@@ -1319,6 +1572,15 @@ export interface components {
             input_tokens: number;
             /** Format: int64 */
             output_tokens: number;
+        };
+        /**
+         * @description A card to validate: `lead_validates` is the reason's `delegation` — the lead may validate **this
+         *     card** (plan §10.1) —, copied, never computed.
+         */
+        Validation: {
+            approved_by: string;
+            card: components["schemas"]["CardLine"];
+            lead_validates: boolean;
         };
         /** @enum {string} */
         Verdict: "approve" | "changes";
@@ -2773,6 +3035,8 @@ export interface operations {
             path: {
                 after: number | null;
                 limit: number | null;
+                /** @description The last n events, ascending (at most 1000); not with `after`. */
+                tail: number | null;
             };
             cookie?: never;
         };
@@ -2873,6 +3137,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    home: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The home page's data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Home"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -3093,6 +3395,339 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    logbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 12, 24 or 72; 24 by default. */
+                hours: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The window's spans and marks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Logbook"];
+                };
+            };
+            /** @description Invalid window */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    read_mentions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadMentionsBody"];
+            };
+        };
+        responses: {
+            /** @description How many were read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadMentionsReply"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such card */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Only the notes still open. */
+                open: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"][];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewNote"];
+            };
+        };
+        responses: {
+            /** @description The note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    promote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Note id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoteNote"];
+            };
+        };
+        responses: {
+            /** @description The card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Card"];
+                };
+            };
+            /** @description Invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The note is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Note id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The closed note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The note is closed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
