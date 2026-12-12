@@ -38,7 +38,7 @@ fn t09d_a_created_card_is_on_a_webkit_page_within_seconds() {
     // name of a socket is 107 bytes at most).
     let runtime = tempfile::Builder::new().prefix("wzdr-").tempdir().unwrap();
     let mut view = Command::new("python3")
-        .args([VIEW, &format!("{}/#token={}", rig.url(), rig.token()), "120"])
+        .args([VIEW, &format!("{}/board#token={}", rig.url(), rig.token()), "120"])
         .env_clear()
         .env("PATH", "/usr/local/bin:/usr/bin:/bin")
         .env("HOME", rig.root.join("user"))

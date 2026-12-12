@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Card, DispatcherStatus, Project } from '../api/types';
 import { setStoredToken } from '../shell/browser';
@@ -155,5 +155,76 @@ describe('Board drag-and-drop error recovery', () => {
       expect(restored).not.toBeNull();
       expect(inTodo).toBeNull();
     });
+  });
+});
+
+describe('The board\'s address', () => {
+  const detail = { ...cardInBacklog, id: 7, title: 'Seven', running: null, comment_count: 0, sub_cards: [] };
+
+  beforeEach(() => {
+    setStoredToken('user-token');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        const json = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), { status });
+        if (url.pathname === '/api/projects') return json([project]);
+        if (url.pathname === '/api/cards/7') return json(detail);
+        if (url.pathname === '/api/cards/7/why') {
+          return json({ why: { code: 'waiting' }, sentence: 'waiting' });
+        }
+        if (url.pathname === '/api/cards/99') {
+          return json({ error: { status: 404, code: 'not_found', message: 'no card 99' } }, 404);
+        }
+        if (url.pathname === '/api/cards') return json([cardInBacklog]);
+        if (url.pathname === '/api/dispatcher') return json(dispatcherStatus);
+        return json([]);
+      }),
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  function board(address: string) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[address]}>
+          <Board actor={{ type: 'human' }} />
+          <Where />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  function Where() {
+    const location = useLocation();
+    return <span data-testid="where">{`${location.pathname}${location.search}`}</span>;
+  }
+
+  it('t08_a_card_in_the_address_opens_its_panel_and_closing_it_leaves_the_board', async () => {
+    board('/board?card=7');
+    await screen.findByRole('heading', { name: 'Seven' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Seven' })).toBeNull());
+    expect(screen.getByTestId('where').textContent).toBe('/board');
+  });
+
+  it('t08_clicking_a_tile_puts_the_card_in_the_address', async () => {
+    board('/board');
+    fireEvent.click(await screen.findByText('Move me'));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/board?card=4'));
+  });
+
+  it('t08_an_id_that_is_no_card_shows_the_board_and_a_sentence', async () => {
+    board('/board?card=99');
+    const sentence = await screen.findByRole('status');
+    expect(sentence.textContent).toBe('Card 99 does not exist.');
+    expect(await screen.findByText('Move me')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { assertNoHorizontalOverflow, attachPageGuards, Rig } from './support';
+import { expect } from '@playwright/test';
+import { assertNoHorizontalOverflow, attachPageGuards, Rig, test } from './support';
 
 interface CreatedCard {
   id: number;
@@ -9,7 +9,7 @@ test('6: a card created and moved by the command line appears without a reload',
   const rig = await Rig.create({ withProject: true });
   const guards = attachPageGuards(page);
   try {
-    await page.goto(rig.url(true));
+    await page.goto(rig.url());
     await expect(page.locator('[data-column="backlog"]')).toBeVisible();
 
     const card = rig.wzdrJson<CreatedCard>([
@@ -54,7 +54,7 @@ test('7: drag a card to todo; fake harness shows running then sits in review', a
       'backlog',
     ]);
 
-    await page.goto(rig.url(true));
+    await page.goto(rig.url());
     const source = page.locator(`[data-column="backlog"] [data-card-id="${card.id}"]`);
     await expect(source).toBeVisible();
 
@@ -76,7 +76,7 @@ test('7: drag a card to todo; fake harness shows running then sits in review', a
 test('10: opened without a token asks for it; wrong token says so', async ({ page }) => {
   const rig = await Rig.create();
   try {
-    await page.goto(rig.url(false));
+    await page.goto(rig.url('/board', false));
     await expect(page.getByText('Enter your access token to open the board.')).toBeVisible();
 
     await page.getByLabel('Access token').fill('wrong-token');
@@ -105,7 +105,7 @@ test('11: board does not overflow horizontally at 1280px or 390px', async ({ pag
       'backlog',
     ]);
 
-    await page.goto(rig.url(true));
+    await page.goto(rig.url());
     await expect(page.locator('[data-column="backlog"]')).toBeVisible();
 
     await assertNoHorizontalOverflow(page, [1280, 390]);

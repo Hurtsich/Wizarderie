@@ -26,7 +26,7 @@ export function Lead() {
           </p>
           <div>
             <Link
-              to="/"
+              to="/board"
               className="inline-block px-3 py-1.5 text-sm font-medium"
               style={{
                 backgroundColor: 'var(--wz-accent)',

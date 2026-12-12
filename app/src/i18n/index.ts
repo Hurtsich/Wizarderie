@@ -1,6 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import en from './en.json';
+import enDeliverables from './en/deliverables.json';
+import enHome from './en/home.json';
+import enMine from './en/mine.json';
+import enRequest from './en/request.json';
+import enTheme from './en/theme.json';
 import fr from './fr.json';
+import frDeliverables from './fr/deliverables.json';
+import frHome from './fr/home.json';
+import frMine from './fr/mine.json';
+import frRequest from './fr/request.json';
+import frTheme from './fr/theme.json';
 
 export type Locale = 'en' | 'fr';
 
@@ -9,7 +19,23 @@ export const LOCALES: readonly Locale[] = ['en', 'fr'];
 /** The browser's copy of the choice: the screen that asks for the token has no server to read. */
 const STORAGE_KEY = 'wzdr.locale';
 
-const catalogues: Record<Locale, Record<string, string>> = { en, fr };
+/**
+ * The catalogue of a language: `<lang>.json` and one file per area of I2's pages (`<lang>/<area>.json`), which a
+ * page's card fills alone. `i18n.test.ts` refuses a key written in two of them.
+ */
+export const CATALOGUE_FILES: Record<Locale, Record<string, Record<string, string>>> = {
+  en: { base: en, home: enHome, request: enRequest, mine: enMine, deliverables: enDeliverables, theme: enTheme },
+  fr: { base: fr, home: frHome, request: frRequest, mine: frMine, deliverables: frDeliverables, theme: frTheme },
+};
+
+export function mergeCatalogue(files: Record<string, Record<string, string>>): Record<string, string> {
+  return Object.assign({}, ...Object.values(files));
+}
+
+const catalogues: Record<Locale, Record<string, string>> = {
+  en: mergeCatalogue(CATALOGUE_FILES.en),
+  fr: mergeCatalogue(CATALOGUE_FILES.fr),
+};
 
 function isLocale(value: unknown): value is Locale {
   return value === 'en' || value === 'fr';

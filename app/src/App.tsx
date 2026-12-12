@@ -2,13 +2,19 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router';
 import { ApiError } from './api/client';
-import { queryKeys, useSetLanguage, useSettings, useWhoami } from './api/hooks';
+import { queryKeys, useBoardStream, useHome, useSetLanguage, useSettings, useWhoami } from './api/hooks';
 import type { Actor } from './api/types';
 import { followServer, LOCALES, setLocale, t, useLocale, type Locale } from './i18n';
+import { ThemeSwitch } from './components/ThemeSwitch';
 import { Board } from './pages/Board';
+import { Deliverables } from './pages/Deliverables';
+import { Home } from './pages/Home';
 import { Lead } from './pages/Lead';
+import { Mine } from './pages/Mine';
+import { RequestPage } from './pages/RequestPage';
 import { getShell } from './shell';
 import { clearStoredToken, setStoredToken } from './shell/browser';
+import { followServerTheme } from './theme';
 
 function formatActor(actor: Actor): string {
   switch (actor.type) {
@@ -21,6 +27,16 @@ function formatActor(actor: Actor): string {
     case 'agent':
       return t('auth.actorAgent', { role: actor.role, instance: actor.instance });
   }
+}
+
+const NAV_CLASS = 'inline-flex items-center gap-1.5 px-2.5 py-1 font-medium';
+
+function navStyle({ isActive }: { isActive: boolean }) {
+  return {
+    backgroundColor: isActive ? 'var(--wz-accent-soft)' : 'transparent',
+    color: isActive ? 'var(--wz-accent)' : 'var(--wz-text-muted)',
+    borderRadius: 'var(--wz-radius)',
+  };
 }
 
 function AppShell() {
@@ -57,10 +73,23 @@ function AppShell() {
   const saveLanguage = useSetLanguage();
   const isUser = whoami.data?.type === 'human';
   const serverLanguage = settings.data ? (settings.data.ui_language ?? null) : undefined;
+  const serverTheme = settings.data ? (settings.data.ui_theme ?? null) : undefined;
+
+  // One stream for every page, opened when the token is accepted.
+  useBoardStream(Boolean(whoami.data));
+
+  // An agent has no home page: it is asked for the user's and the lead's only.
+  const hasHome = whoami.data?.type === 'human' || whoami.data?.type === 'lead';
+  const home = useHome(hasHome);
+  const waiting = hasHome ? (home.data?.count ?? 0) : 0;
 
   useEffect(() => {
     if (serverLanguage !== undefined) followServer(serverLanguage, isUser);
   }, [serverLanguage, isUser]);
+
+  useEffect(() => {
+    if (serverTheme !== undefined) followServerTheme(serverTheme, isUser);
+  }, [serverTheme, isUser]);
 
   const chooseLanguage = (next: Locale) => {
     setLocale(next);
@@ -155,6 +184,12 @@ function AppShell() {
     );
   }
 
+  const boardLink = (
+    <NavLink to="/board" className={NAV_CLASS} style={navStyle}>
+      {t('nav.board')}
+    </NavLink>
+  );
+
   return (
     <div className="flex min-h-screen flex-col">
       <header
@@ -168,28 +203,37 @@ function AppShell() {
           <h1 className="text-lg font-semibold" style={{ color: 'var(--wz-text)' }}>
             {t('app.name')}
           </h1>
-          <nav aria-label={t('board.title')} className="flex items-center gap-2 text-sm">
-            <NavLink
-              to="/"
-              end
-              className="px-2.5 py-1 font-medium"
-              style={({ isActive }) => ({
-                backgroundColor: isActive ? 'var(--wz-accent-soft)' : 'transparent',
-                color: isActive ? 'var(--wz-accent)' : 'var(--wz-text-muted)',
-                borderRadius: 'var(--wz-radius)',
-              })}
-            >
-              {t('nav.board')}
+          <nav aria-label={t('app.name')} className="flex items-center gap-2 text-sm">
+            {hasHome ? null : boardLink}
+            <NavLink to="/" end className={NAV_CLASS} style={navStyle}>
+              {t('nav.home')}
+              {waiting > 0 ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="px-1.5 text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--wz-accent)',
+                      color: 'var(--wz-text-inverse)',
+                      borderRadius: 'var(--wz-radius-sm)',
+                    }}
+                  >
+                    {waiting}
+                  </span>
+                  <span className="sr-only">
+                    {waiting === 1 ? t('nav.waitingOne') : t('nav.waiting', { count: waiting })}
+                  </span>
+                </>
+              ) : null}
             </NavLink>
-            <NavLink
-              to="/lead"
-              className="px-2.5 py-1 font-medium"
-              style={({ isActive }) => ({
-                backgroundColor: isActive ? 'var(--wz-accent-soft)' : 'transparent',
-                color: isActive ? 'var(--wz-accent)' : 'var(--wz-text-muted)',
-                borderRadius: 'var(--wz-radius)',
-              })}
-            >
+            {hasHome ? boardLink : null}
+            <NavLink to="/mine" className={NAV_CLASS} style={navStyle}>
+              {t('nav.mine')}
+            </NavLink>
+            <NavLink to="/deliverables" className={NAV_CLASS} style={navStyle}>
+              {t('nav.deliverables')}
+            </NavLink>
+            <NavLink to="/lead" className={NAV_CLASS} style={navStyle}>
               {t('nav.lead')}
             </NavLink>
           </nav>
@@ -215,6 +259,7 @@ function AppShell() {
               </button>
             ))}
           </div>
+          <ThemeSwitch isUser={isUser} />
           <span
             className="px-2 py-0.5 font-medium"
             style={{
@@ -237,9 +282,13 @@ function AppShell() {
       </header>
 
       <Routes>
-        <Route path="/" element={<Board actor={whoami.data} />} />
+        <Route path="/" element={<Home actor={whoami.data} />} />
+        <Route path="/board" element={<Board actor={whoami.data} />} />
+        <Route path="/mine" element={<Mine actor={whoami.data} />} />
+        <Route path="/requests/:id" element={<RequestPage actor={whoami.data} />} />
+        <Route path="/deliverables" element={<Deliverables />} />
         <Route path="/lead" element={<Lead />} />
-        <Route path="*" element={<Board actor={whoami.data} />} />
+        <Route path="*" element={<Home actor={whoami.data} />} />
       </Routes>
     </div>
   );

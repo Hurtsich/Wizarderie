@@ -1,12 +1,12 @@
-import { expect, test } from '@playwright/test';
-import { assertNoHorizontalOverflow, attachPageGuards, Rig } from './support';
+import { expect } from '@playwright/test';
+import { assertNoHorizontalOverflow, attachPageGuards, pinTheme, Rig, test } from './support';
 
 test('11: one click puts the board in French, and the server keeps the choice', async ({ page, browser }) => {
   const rig = await Rig.create({ withProject: true });
   const guards = attachPageGuards(page);
   try {
     rig.wzdr(['card', 'create', 'A card to look at', '--priority', 'urgent', '--assignee', 'user']);
-    await page.goto(rig.url(true));
+    await page.goto(rig.url());
     await expect(page.getByRole('region', { name: 'To do' })).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
@@ -19,9 +19,10 @@ test('11: one click puts the board in French, and the server keeps the choice', 
 
     // Another browser, in English and with nothing stored, reads the server's choice.
     const context = await browser.newContext({ locale: 'en-US' });
+    await pinTheme(context);
     const other = await context.newPage();
     const otherGuards = attachPageGuards(other);
-    await other.goto(rig.url(true));
+    await other.goto(rig.url());
     await expect(other.getByRole('region', { name: 'À faire' })).toBeVisible();
 
     await other.getByRole('button', { name: 'A card to look at' }).click();

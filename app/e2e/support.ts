@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -149,8 +149,9 @@ export class Rig {
     throw new Error('Timed out waiting for wzdr serve to become healthy');
   }
 
-  url(withToken = true): string {
-    const base = `http://127.0.0.1:${this.port}/`;
+  /** The address of a page: the board's by default, with the token the page keeps and strips. */
+  url(path = '/board', withToken = true): string {
+    const base = `http://127.0.0.1:${this.port}${path}`;
     return withToken ? `${base}#token=${this.userToken}` : base;
   }
 
@@ -224,3 +225,28 @@ export async function assertNoHorizontalOverflow(
     expect(dims.scrollWidth, `overflow at width ${width}px`).toBeLessThanOrEqual(dims.clientWidth);
   }
 }
+
+/**
+ * Writes `light` under the theme's key before every page of the context opens, **when the key holds
+ * nothing**: no suite depends on the hour it runs at, a spec that sets a mode keeps it, and so does a page that
+ * saved one before a reload (plan §12.5).
+ */
+export async function pinTheme(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    try {
+      if (window.localStorage.getItem('wzdr.theme') === null) {
+        window.localStorage.setItem('wzdr.theme', 'light');
+      }
+    } catch {
+      // A page with no storage (about:blank) has no theme to pin.
+    }
+  });
+}
+
+/** Playwright's `test`, with every context pinned to the light theme. */
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    await pinTheme(context);
+    await use(context);
+  },
+});

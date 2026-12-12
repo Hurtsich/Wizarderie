@@ -12,15 +12,23 @@ import type {
   Comment,
   CommentBody,
   CreateCardBody,
+  Deliverable,
   DispatcherStatus,
   FreezeCardBody,
+  Home,
+  Logbook,
   MessageRunBody,
   MessageRunResponse,
   MoveCardBody,
+  NewNote,
   NewRequest,
+  Note,
   OkResponse,
   Project,
+  PromoteNote,
   ProposalBody,
+  ReadMentionsBody,
+  ReadMentionsReply,
   Request,
   RequestAnswer,
   ReviewCardBody,
@@ -46,6 +54,12 @@ export const queryKeys = {
   cardWhy: (id: number) => ['card', id, 'why'] as const,
   runLog: (id: number) => ['run', id, 'log'] as const,
   requests: (openOnly: boolean) => ['requests', openOnly] as const,
+  home: ['home'] as const,
+  logbook: (hours: number) => ['logbook', hours] as const,
+  notes: ['notes'] as const,
+  myCards: ['cards', 'mine'] as const,
+  deliverables: (project: string | null, all: boolean) =>
+    ['deliverables', project ?? 'all', all] as const,
 };
 
 export function useWhoami(enabled = true) {
@@ -89,6 +103,105 @@ export function useSetLanguage() {
     onSuccess: (settings) => {
       qc.setQueryData(queryKeys.settings, settings);
     },
+  });
+}
+
+/** Changes one setting; only the user may. The reply is the whole of the settings. */
+export function useSetSetting() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, value }: { key: string; value: string }) =>
+      api<Settings>('PUT', `/api/settings/${encodeURIComponent(key)}`, { value }),
+    onSuccess: (settings) => {
+      qc.setQueryData(queryKeys.settings, settings);
+      void qc.invalidateQueries({ queryKey: queryKeys.home });
+    },
+  });
+}
+
+/** What waits for the user: asked of the user's and the lead's pages only (an agent has no home). */
+export function useHome(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.home,
+    queryFn: () => api<Home>('GET', '/api/home'),
+    enabled,
+  });
+}
+
+export function useLogbook(hours: 12 | 24 | 72) {
+  return useQuery({
+    queryKey: queryKeys.logbook(hours),
+    queryFn: () => api<Logbook>('GET', `/api/logbook?hours=${hours}`),
+  });
+}
+
+export function useNotes() {
+  return useQuery({
+    queryKey: queryKeys.notes,
+    queryFn: () => api<Note[]>('GET', '/api/notes?open=true'),
+  });
+}
+
+export function useAddNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: NewNote) => api<Note>('POST', '/api/notes', body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.notes });
+    },
+  });
+}
+
+export function usePromoteNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: PromoteNote }) =>
+      api<Note>('POST', `/api/notes/${id}/card`, body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.notes });
+      void qc.invalidateQueries({ queryKey: ['cards'] });
+    },
+  });
+}
+
+export function useDiscardNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api<Note>('POST', `/api/notes/${id}/discard`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.notes });
+    },
+  });
+}
+
+/** Marks the mentions of a card (or all of them) as read. */
+export function useReadMentions() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ReadMentionsBody) =>
+      api<ReadMentionsReply>('POST', '/api/mentions/read', body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.home });
+    },
+  });
+}
+
+/** The cards held by the user: assigned to them, or waiting for their review. */
+export function useMyCards() {
+  return useQuery({
+    queryKey: queryKeys.myCards,
+    queryFn: () => api<Card[]>('GET', '/api/cards?holder=user'),
+  });
+}
+
+export function useDeliverables(project: string | null, all: boolean) {
+  const params = new URLSearchParams();
+  if (project) params.set('project', project);
+  if (all) params.set('all', '1');
+  const qs = params.size > 0 ? `?${params.toString()}` : '';
+  return useQuery({
+    queryKey: queryKeys.deliverables(project, all),
+    queryFn: () => api<Deliverable[]>('GET', `/api/deliverables${qs}`),
   });
 }
 
@@ -421,7 +534,29 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     });
   };
 
+  // What waits for the user is made of cards, runs, requests, mentions and settings.
+  const invalidateHome = () => {
+    void qc.invalidateQueries({ queryKey: queryKeys.home });
+  };
+
+  if (kind.startsWith('note.')) {
+    // A note's text is in no event (GC18): the list is read again, nothing else moves.
+    void qc.invalidateQueries({ queryKey: queryKeys.notes });
+    return;
+  }
+
+  if (kind.startsWith('mention.')) {
+    invalidateHome();
+    return;
+  }
+
+  if (kind.startsWith('deliverable.')) {
+    void qc.invalidateQueries({ queryKey: ['deliverables'] });
+    return;
+  }
+
   if (kind.startsWith('card.') || kind.startsWith('proposal.')) {
+    invalidateHome();
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
     invalidateOpenCardsAndWhy();
@@ -432,6 +567,7 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
   }
 
   if (kind.startsWith('run.')) {
+    invalidateHome();
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: queryKeys.activeRuns });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
@@ -449,6 +585,7 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
   }
 
   if (kind.startsWith('request.')) {
+    invalidateHome();
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: ['requests'] });
     void qc.invalidateQueries({ queryKey: ['request'] });
@@ -474,6 +611,8 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     return;
   }
 
+  // `setting.*` and the rest: the lead's button and the count follow `delegation` and `review.cross_harness`.
+  invalidateHome();
   void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
   void qc.invalidateQueries({ queryKey: queryKeys.settings });
   void qc.invalidateQueries({ queryKey: ['cards'] });
@@ -491,16 +630,13 @@ export function useBoardStream(enabled: boolean): void {
     let stopStream: (() => void) | null = null;
 
     const start = async () => {
+      // The journal's last event is the point to follow from: one small read, never a walk through the journal.
       let after = 0;
       try {
-        while (!cancelled) {
-          const batch = await api<BoardEvent[]>('GET', `/api/events?after=${after}&limit=1000`);
-          if (batch.length === 0) break;
-          after = batch[batch.length - 1].id;
-          if (batch.length < 1000) break;
-        }
+        const last = await api<BoardEvent[]>('GET', '/api/events?tail=1');
+        after = last.length > 0 ? last[last.length - 1].id : 0;
       } catch {
-        // Start from 0 if initial cursor lookup fails; stream will handle auth/reconnect.
+        // Start from 0 if the cursor lookup fails; the stream handles auth and reconnection.
       }
       if (cancelled) return;
       stopStream = follow(after, (event) => {

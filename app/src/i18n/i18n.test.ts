@@ -1,9 +1,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import en from './en.json';
 import fr from './fr.json';
-import { actorName, dateLocale, followServer, getLocale, setLocale, t } from './index';
+import {
+  actorName,
+  CATALOGUE_FILES,
+  dateLocale,
+  followServer,
+  getLocale,
+  mergeCatalogue,
+  setLocale,
+  t,
+} from './index';
+
+/** The merged catalogue of each language: every file of the language, one after the other. */
+const en = mergeCatalogue(CATALOGUE_FILES.en);
+const frMerged = mergeCatalogue(CATALOGUE_FILES.fr);
+
+/** Keys written in more than one file of a language. */
+function duplicates(files: Record<string, Record<string, string>>): string[] {
+  const seen = new Map<string, number>();
+  for (const file of Object.values(files)) {
+    for (const key of Object.keys(file)) seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+  return [...seen].filter(([, count]) => count > 1).map(([key]) => key);
+}
 
 const places = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
 
@@ -18,15 +39,28 @@ afterEach(() => {
 
 describe('catalogues', () => {
   it('hold the same keys', () => {
-    const missing = Object.keys(en).filter((key) => !Object.hasOwn(fr, key));
-    const extra = Object.keys(fr).filter((key) => !Object.hasOwn(en, key));
+    const missing = Object.keys(en).filter((key) => !Object.hasOwn(frMerged, key));
+    const extra = Object.keys(frMerged).filter((key) => !Object.hasOwn(en, key));
     expect({ missing, extra }).toEqual({ missing: [], extra: [] });
   });
 
+  it('t04_hold_the_same_keys_in_each_area_file', () => {
+    for (const area of Object.keys(CATALOGUE_FILES.en)) {
+      expect(Object.keys(CATALOGUE_FILES.fr[area] ?? {}).sort(), area).toEqual(
+        Object.keys(CATALOGUE_FILES.en[area]).sort(),
+      );
+    }
+  });
+
+  it('t04_refuse_a_key_written_in_two_files_of_one_language', () => {
+    for (const files of Object.values(CATALOGUE_FILES)) expect(duplicates(files)).toEqual([]);
+    // The check can fail: the same key in two files is named.
+    expect(duplicates({ base: { 'a.b': 'x' }, home: { 'a.b': 'y', 'c.d': 'z' } })).toEqual(['a.b']);
+  });
+
   it('fill the same places in each text', () => {
-    const french: Record<string, string> = fr;
     for (const [key, text] of Object.entries(en)) {
-      expect(places(french[key] ?? ''), key).toEqual(places(text));
+      expect(places(frMerged[key] ?? ''), key).toEqual(places(text));
     }
   });
 

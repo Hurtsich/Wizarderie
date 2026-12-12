@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { attachPageGuards, Rig } from './support';
+import { expect } from '@playwright/test';
+import { attachPageGuards, Rig, test } from './support';
 
 interface CreatedCard {
   id: number;
@@ -17,7 +17,7 @@ test('8: panel of a held card shows why; freezing shows badge and reason', async
       'todo',
     ]);
 
-    await page.goto(rig.url(true));
+    await page.goto(rig.url());
     const tile = page.locator(`[data-card-id="${card.id}"]`);
     await expect(tile).toBeVisible();
 
@@ -68,7 +68,7 @@ test('9: validate an approved card; it reaches done and shows merged when the qu
       'todo',
     ]);
 
-    await page.goto(rig.url(true));
+    await page.goto(rig.url());
     const inReview = page.locator(`[data-column="review"] [data-card-id="${card.id}"]`);
     await expect(inReview).toBeVisible({ timeout: 15_000 });
 

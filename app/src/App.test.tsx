@@ -1,12 +1,114 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { ESLint } from 'eslint';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { t } from './i18n';
+import type { Actor } from './api/types';
+import { setLocale, t } from './i18n';
 import en from './i18n/en.json';
+import fr from './i18n/fr.json';
+
+beforeEach(() => {
+  setLocale('en');
+});
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
+  window.localStorage.clear();
+  window.history.pushState(null, '', '/');
+  vi.unstubAllGlobals();
+});
+
+/** The app as `actor` sees it, at `path`, with `count` things waiting; returns the requests it made. */
+function open(actor: Actor, path = '/', count = 3): string[] {
+  const requests: string[] = [];
+  window.sessionStorage.setItem('wzdr.token', 'token');
+  window.history.pushState(null, '', path);
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    requests.push(`${init?.method ?? 'GET'} ${url.pathname}`);
+    if (url.pathname === '/api/stream') return new Response(new ReadableStream({ start() {} }));
+    if (url.pathname === '/api/dispatcher') return new Response('{}', { status: 503 });
+    const body =
+      url.pathname === '/api/whoami'
+        ? actor
+        : url.pathname === '/api/settings'
+          ? { delegation: true, ui_language: null, ui_theme: null }
+          : url.pathname === '/api/home'
+            ? { count, answers: [], sessions: [], last_event: 0, awaiting: {} }
+            : [];
+    return new Response(JSON.stringify(body), { status: 200 });
+  });
+  render(<App />);
+  return requests;
+}
+
+describe('the shell', () => {
+  it('t01_renders_the_five_links_and_the_users_count', async () => {
+    const requests = open({ type: 'human' });
+    await screen.findByRole('link', { name: new RegExp(`^${en['nav.home']}`) });
+    for (const key of ['nav.board', 'nav.mine', 'nav.deliverables', 'nav.lead'] as const) {
+      expect(screen.getByRole('link', { name: en[key] })).toBeTruthy();
+    }
+    expect(requests.filter((request) => request === 'GET /api/events').length).toBe(1);
+    const home = await screen.findByRole('link', { name: /3 things wait for you/ });
+    expect(home.getAttribute('href')).toBe('/');
+    expect(screen.getByRole('link', { name: en['nav.board'] }).getAttribute('href')).toBe('/board');
+  });
+
+  it('t01_shows_no_count_when_nothing_waits', async () => {
+    const requests = open({ type: 'human' }, '/', 0);
+    await waitFor(() => expect(requests).toContain('GET /api/home'));
+    expect(screen.getByRole('link', { name: en['nav.home'] })).toBeTruthy();
+  });
+
+  it('t01_an_agents_token_sees_the_board_first_and_no_count', async () => {
+    const requests = open({
+      type: 'agent',
+      role: 'worker',
+      instance: 1,
+      run: 3,
+      card: 10,
+      kind: 'work',
+      harness: 'fake',
+    });
+    await screen.findByRole('link', { name: en['nav.board'] });
+    const links = screen.getAllByRole('link').map((link) => link.textContent);
+    expect(links[0]).toBe(en['nav.board']);
+    expect(links).toContain(en['nav.home']);
+    await waitFor(() => expect(requests).toContain('GET /api/settings'));
+    expect(requests).not.toContain('GET /api/home');
+    expect(screen.queryByText(/wait for you/)).toBeNull();
+  });
+});
+
+describe('the pages', () => {
+  const pages: Array<[string, string, string]> = [
+    ['/', 'home', 'nav.home'],
+    ['/mine', 'mine', 'nav.mine'],
+    ['/deliverables', 'deliverables', 'nav.deliverables'],
+    ['/requests/12', 'request', 'page.request'],
+    ['/nowhere', 'home', 'nav.home'],
+  ];
+
+  for (const language of ['en', 'fr'] as const) {
+    it(`t05_each_stub_page_renders_its_title_in_${language}`, async () => {
+      const catalogue: Record<string, string> = language === 'en' ? en : fr;
+      for (const [path, page, key] of pages) {
+        setLocale(language);
+        open({ type: 'human' }, path);
+        const main = await waitFor(() => {
+          const found = document.querySelector(`main[data-page="${page}"]`);
+          expect(found, path).not.toBeNull();
+          return found as HTMLElement;
+        });
+        expect(main.querySelector('h2')?.textContent, path).toBe(catalogue[key]);
+        cleanup();
+        window.sessionStorage.clear();
+        vi.unstubAllGlobals();
+      }
+    });
+  }
 });
 
 describe('App and i18n rules', () => {

@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { ApiError } from '../api/client';
 import {
   useActiveRuns,
-  useBoardStream,
+  useCard,
   useCards,
   useCreateCard,
   useDispatcher,
@@ -32,8 +33,6 @@ interface PendingMove {
 }
 
 export function Board({ actor }: BoardProps) {
-  useBoardStream(true);
-
   const { data: projects = [] } = useProjects();
   const { data: roles = [] } = useRoles();
   const { data: dispatcher } = useDispatcher();
@@ -57,7 +56,30 @@ export function Board({ actor }: BoardProps) {
   const moveCard = useMoveCard();
   const resumeHarness = useResumeHarness();
 
-  const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
+  // The address names the open card: `/board?card=<id>`. Closing the panel removes the parameter.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const cardParam = searchParams.get('card');
+  const cardNumber = cardParam !== null && /^\d+$/.test(cardParam) ? Number(cardParam) : null;
+  const cardLookup = useCard(cardNumber);
+  const cardMissing =
+    cardParam !== null &&
+    (cardNumber === null ||
+      (cardLookup.error instanceof ApiError && cardLookup.error.status === 404));
+  const selectedCardId = cardMissing ? null : cardNumber;
+  const setSelectedCardId = useCallback(
+    (id: number | null) => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (id === null) next.delete('card');
+          else next.set('card', String(id));
+          return next;
+        },
+        { replace: id === null },
+      );
+    },
+    [setSearchParams],
+  );
   const [newCardOpen, setNewCardOpen] = useState(false);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [resumingId, setResumingId] = useState<string | null>(null);
@@ -189,7 +211,12 @@ export function Board({ actor }: BoardProps) {
         ) : null}
       </div>
 
-      <main className="flex-1 px-4 pb-4">
+      <main data-page="board" className="flex-1 px-4 pb-4">
+        {cardMissing ? (
+          <p role="status" className="pb-2 text-sm" style={{ color: 'var(--wz-danger)' }}>
+            {t('board.cardNotFound', { id: cardParam ?? '' })}
+          </p>
+        ) : null}
         {cardsError ? (
           <p className="text-sm" style={{ color: 'var(--wz-danger)' }}>
             {t('board.loadError', {

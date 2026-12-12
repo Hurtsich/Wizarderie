@@ -1,10 +1,10 @@
 // Two of the nine scenarios of the plan's review focus (§18), as the user sees them in the page:
 // nothing here reloads it. The nine are played whole, with what the page does not show — the
 // repository, the journal, the sandbox — by `crates/wzdr/tests/e2e_scenarios.rs`.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { attachPageGuards, Rig } from './support';
+import { attachPageGuards, Rig, test } from './support';
 
 interface Card {
   id: number;
@@ -38,7 +38,7 @@ test('S1: the whole loop — a card dragged to todo is worked, reviewed, validat
     const tile = page.locator(`[data-card-id="${id}"]`);
     const column = (name: string) => page.locator(`[data-column="${name}"] [data-card-id="${id}"]`);
 
-    await page.goto(rig.url(true));
+    await page.goto(rig.url());
     await expect(column('backlog')).toBeVisible();
 
     // Put in « to do »: an agent takes it.
@@ -107,7 +107,7 @@ test('S7: a chain of freezes — a card waits for another one, merged, and for a
       page.locator(`[data-column="${name}"] [data-card-id="${id}"]`);
     const frozen = tile(b).locator('[data-badge="frozen"]');
 
-    await page.goto(rig.url(true));
+    await page.goto(rig.url());
     await expect(column('todo', b)).toBeVisible();
     await expect(frozen).toHaveAttribute('title', reason);
 
