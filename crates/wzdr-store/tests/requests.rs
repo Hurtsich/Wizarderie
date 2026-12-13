@@ -222,11 +222,13 @@ fn a_request_and_a_gesture_asked_with_a_freeze_both_hold_the_card_in_either_orde
     for gesture_first in [false, true] {
         let (store, card, _) = board();
         let entries = store.card(card).unwrap().entry_seq;
+        let mut ask = decision(true);
+        ask.text = "Which palette?".into();
         let (request, gesture) = if gesture_first {
             let gesture = store.ask_gesture(&Actor::Lead, card, &plug(), 3).unwrap();
-            (store.ask(&Actor::Lead, card, &decision(true), 4).unwrap(), gesture)
+            (store.ask(&Actor::Lead, card, &ask, 4).unwrap(), gesture)
         } else {
-            let request = store.ask(&Actor::Lead, card, &decision(true), 3).unwrap();
+            let request = store.ask(&Actor::Lead, card, &ask, 3).unwrap();
             (request, store.ask_gesture(&Actor::Lead, card, &plug(), 4).unwrap())
         };
         let frozen = store.card(card).unwrap().frozen.unwrap();
