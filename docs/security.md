@@ -229,6 +229,13 @@ The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP r
   the exact `Origin` in `Access-Control-Allow-Origin` (never `*`) along with `Vary: Origin`. This blocks
   cross-origin requests from browser tabs and DNS rebinding while letting the desktop shell reach the API.
 
+## Links in a written text
+
+A link written in Markdown (`MarkdownText`) or in a form (`RequestView`) opens outside the page
+(`target="_blank"`, `rel="noreferrer noopener"`) and only an `http` or `https` address is one (GC19): a `mailto:`,
+a `file:`, a relative path or any other scheme is drawn as plain text, so a click never makes the desktop
+shell's window leave the application. An image is drawn as such a link, never fetched.
+
 ## The lead
 
 The lead's terminal lives inside the desktop shell (`wzdr-app` + `wzdr-pty`), never on a network socket or

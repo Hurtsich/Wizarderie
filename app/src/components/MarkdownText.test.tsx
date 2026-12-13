@@ -22,4 +22,19 @@ describe('MarkdownText', () => {
     expect(pic.getAttribute('target')).toBe('_blank');
     expect(screen.getByText('ok').tagName.toLowerCase()).toBe('strong');
   });
+
+  it('t10_a_link_opens_outside_the_page_and_only_in_http_or_https', () => {
+    render(
+      <MarkdownText
+        text={'[site](https://example.org/x) [mail](mailto:a@example.org) [file](file:///etc/passwd) [rel](/x)'}
+      />,
+    );
+    const site = screen.getByText('site') as HTMLAnchorElement;
+    expect(site.getAttribute('href')).toBe('https://example.org/x');
+    expect(site.getAttribute('target')).toBe('_blank');
+    expect(site.getAttribute('rel')).toBe('noreferrer noopener');
+    for (const label of ['mail', 'file', 'rel']) {
+      expect(screen.getByText(label).closest('a')).toBeNull();
+    }
+  });
 });
