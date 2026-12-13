@@ -6,8 +6,8 @@ mod support;
 use support::{Rig, git, sandbox, send, wait};
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Choice, EndCause, Field, FieldKind, FieldValue, NewRequest, Outcome, RequestAnswer,
-    RequestForm, RequestKind, RunKind, SandboxMode, Status, Verdict,
+    Actor, Choice, EndCause, Field, FieldKind, FieldValue, NewGesture, NewRequest, Outcome,
+    RequestAnswer, RequestForm, RequestKind, RunKind, SandboxMode, Status, Verdict,
 };
 use wzdr_core::ports::EnginePort;
 
@@ -76,6 +76,38 @@ async fn t3_a_request_asked_ends_the_run_asked() {
     let run = rig.ended(run.id).await;
     assert_eq!((run.outcome, run.cause), (Some(Outcome::Succeeded), Some(EndCause::Asked)));
     engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_frozen_gesture_ends_the_run_asked_and_its_being_done_launches_again() {
+    let rig = Rig::new();
+    let card = rig.card();
+    rig.harness.then(card, "started s-gesture; read go; turn; hold");
+    rig.harness.then(card, "started; hold");
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    let gesture = NewGesture {
+        title: "Plug the cable".into(),
+        description: "Plug it in; unplug it to undo.".into(),
+        freeze: true,
+    };
+    let gesture = rig.store.ask_gesture(&rig.agent(&run), card, &gesture, 5).unwrap();
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Succeeded), Some(EndCause::Asked)));
+
+    // After the run ended, by the real clock the engine reads.
+    let later = 4_000_000_000_000;
+    rig.store.move_card(&Actor::Human, gesture.id, Status::Done, None, None, later).unwrap();
+    let again = rig.run(card, 1).await;
+    let launch = wait("the second launch", || rig.harness.launched(again.id).pop()).await;
+    engine.shutdown().await;
+    assert_eq!(launch.resume.as_deref(), Some("s-gesture"));
+    assert!(
+        launch.first_message.contains("The gesture « Plug the cable » is done."),
+        "{}",
+        launch.first_message
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -605,7 +605,9 @@ fn s13_a_gesture_three_ways() {
         "{gesture}"
     );
     assert_eq!(gesture["created_by"], "worker-1");
-    worked(&rig, asker, 1);
+    // The run that posted it left a frozen gesture and nothing else: it ends `asked`.
+    let first = worked(&rig, asker, 1).remove(0);
+    assert_eq!((&first["outcome"], &first["cause"]), (&"succeeded".into(), &"asked".into()));
     let frozen = rig.card(asker)["frozen"].clone();
     assert_eq!(
         (&frozen["until_cards"], &frozen["reason"], &frozen["by"]),
@@ -643,8 +645,12 @@ fn s13_a_gesture_three_ways() {
         (&"card.unfrozen".into(), &"system".into(), &asker.into()),
         "{next}"
     );
-    pause(&rig, false);
+    // The gesture done is news: the asking card asks for a run again, and the agent goes on.
+    assert_eq!(rig.card(asker)["entry_seq"], 2);
     assert_eq!(home(&rig)["awaiting"]["gestures"], json!([]));
+    pause(&rig, false);
+    let second = worked(&rig, asker, 2).remove(1);
+    assert_eq!(second["resumed_from"], first["id"], "{second}");
 
     // Asked without a freeze, by a card that goes on: it is validated and merged while the gesture
     // is open. A gesture is not a sub-card.

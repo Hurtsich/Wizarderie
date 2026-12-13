@@ -23,7 +23,7 @@ use wzdr_harness::{
     ExitInfo, Harness, ParseState, RoleSpec, RunContext, SessionEnd, SessionEvent, Steer,
 };
 use wzdr_sandbox::{SandboxSpec, wrap};
-use wzdr_store::{Claimed, RunEnding};
+use wzdr_store::{CardFilter, Claimed, RunEnding};
 
 use crate::ctx::{Ctx, create_dir, lock};
 use crate::prompt::{SkillRef, first_message};
@@ -572,6 +572,15 @@ fn since_last(ctx: &Ctx, claimed: &Claimed) -> Result<Option<String>, Error> {
             wzdr_core::text::answer_words(&request)
         )));
     }
+    // A gesture the user did after the run ended: the thing the agent waited for.
+    let filter = CardFilter { status: Some(Status::Done), ..Default::default() };
+    let done =
+        ctx.store.cards(&filter)?.into_iter().rev().find(|g| {
+            g.gesture_for == Some(card.id) && g.validated_at.is_some_and(|at| at >= ended)
+        });
+    if let Some(gesture) = done {
+        return Ok(Some(format!("The gesture « {} » is done.", gesture.title)));
+    }
     Ok(previous.cause.map(|cause| cause.sentence().to_owned()))
 }
 
@@ -584,17 +593,23 @@ fn handed_over(ctx: &Ctx, claimed: &Claimed, since: EventId) -> Result<Option<En
         RunKind::Work | RunKind::Merge => (card.status == Status::Review, "card.moved"),
     };
     // The card may have moved on since: what the run did is in the journal.
-    let did = || -> Result<bool, Error> {
-        let events = ctx.store.events_after(since, usize::MAX)?;
-        Ok(events
-            .iter()
-            .any(|e| e.run_id == Some(run) && e.card_id == Some(id) && e.kind == done_by_us))
-    };
-    if there || did()? {
+    let events = ctx.store.events_after(since, usize::MAX)?;
+    let did = events
+        .iter()
+        .any(|e| e.run_id == Some(run) && e.card_id == Some(id) && e.kind == done_by_us);
+    if there || did {
         return Ok(Some(EndCause::Delivered));
     }
     let asked = ctx.store.requests(Some(id), true)?.iter().any(|r| r.run_id == Some(run));
-    Ok(asked.then_some(EndCause::Asked))
+    // A gesture this run posted and the card now waits for is an ask like any other.
+    let waits_for = card.frozen.as_ref().map(|f| f.until_cards.as_slice()).unwrap_or_default();
+    let gestured = events.iter().any(|e| {
+        e.run_id == Some(run)
+            && e.kind == "card.created"
+            && e.card_id.is_some_and(|g| waits_for.contains(&g))
+            && e.data["gesture_for"] == id
+    });
+    Ok((asked || gestured).then_some(EndCause::Asked))
 }
 
 /// The card is no longer where a run of this kind is wanted. Freezing is not that.

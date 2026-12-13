@@ -77,7 +77,7 @@ Whatever the act:
 | out of `done` | the validation, the verdict and the merge (`merged_sha`, `merged_at`) are cleared: validated again, the card is merged again. The journal keeps `card.merged` |
 | to the card's own column | only its position changes |
 
-A « changes » verdict, a relaunch and the answer to the request a card is frozen on give a new entry too.
+A « changes » verdict, a relaunch and the answer to the request, or the gesture done, a card is frozen on give a new entry too.
 Changing a card's reviewer clears the verdict in force.
 
 ## Review
@@ -223,10 +223,12 @@ so the freeze lifts in the call that validates it. The lead cannot close it (it 
 The card and the freeze stay whatever the end of the run that asked. The user's own cards, gestures
 included, are `wzdr board --mine` (`GET /api/cards?holder=user`).
 
-Two things differ from a request asked with a freeze. A run that ends its turn on a frozen gesture and
-nothing else ends `no_delivery`: `asked` is said of a run that left an open request. And the thaw of a
-gesture gives the asking card no new entry, where an answer does: a card whose run already ended for its
-entry is thawed and starts nothing until it is relaunched (`wzdr card relaunch`).
+A run that ends its turn on a gesture its card waits for ends `asked`, as it does on an open request: the board
+reads « the run left something the user must do » in the journal (the gesture's creation by that run), not only in
+the open requests. And the thaw of a gesture gives the asking card a new entry, as an answer does: the user's
+move to `done` thaws the card and asks for a run again, which resumes the session and is told « The gesture
+« … » is done. » (`wzdr card relaunch` is for the rest). A gesture asked without a freeze changes none of this:
+the card was never held and the run's end is its own.
 
 ## How a run ends
 
@@ -235,7 +237,7 @@ alone, never the card.
 
 | End | Class | Causes |
 |---|---|---|
-| `succeeded` | `ok` | `delivered` (the card reached `review`, or a verdict was given), `asked` (the agent asked a request and stopped), `merged`, `nothing_to_merge` |
+| `succeeded` | `ok` | `delivered` (the card reached `review`, or a verdict was given), `asked` (the agent asked a request, or a frozen gesture, and stopped), `merged`, `nothing_to_merge` |
 | `failed` | `harness_wide` | `harness_auth`, `harness_limit` |
 | `failed` | `machine` | `harness_error`, `sandbox_unavailable`, `workspace`, `launch`, `timeout`, `main_moved`, `internal` |
 | `failed` | `agent` | `no_delivery` (the session ended, the card neither moved nor asks), `blocked` (a tool the session needed was refused; the run's note names it), `rebase_conflict`, `verify_failed`, `dirty_worktree`, `sha_mismatch` |

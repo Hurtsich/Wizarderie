@@ -379,8 +379,16 @@ pub(crate) fn thaw_met(tx: &mut crate::record::Tx<'_>, now: Timestamp) -> Result
             None => false,
         };
         card.frozen = None;
+        // A gesture done is news too: the agent that asked for it goes on from there.
+        let gestured = {
+            let mut done = false;
+            for id in &frozen.until_cards {
+                done |= find(&tx.db, *id)?.is_some_and(|g| g.gesture_for == Some(card.id));
+            }
+            done
+        };
         // The answer is news for whoever works on the card: it asks for a run again.
-        if answered {
+        if answered || gestured {
             new_entry(&mut card, now);
         }
         save(&tx.db, &mut card, now)?;

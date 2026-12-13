@@ -109,7 +109,7 @@ fn t12_the_user_closing_a_gesture_thaws_its_asker_without_a_merge() {
     store.move_card(&USER, gesture.id, Status::Done, None, None, 5).unwrap();
     let after = store.card(asker).unwrap();
     assert!(after.frozen.is_none(), "thawed in that call");
-    assert_eq!(after.entry_seq, entries, "no answer, no new entry");
+    assert_eq!(after.entry_seq, entries + 1, "the gesture done is news: a new entry");
     assert_eq!(kinds_since(&store, before), ["card.validated", "card.unfrozen"]);
     let thaw = store.events_after(before, 100).unwrap().pop().unwrap();
     assert_eq!((thaw.actor.as_str(), thaw.card_id), ("system", Some(asker)));
