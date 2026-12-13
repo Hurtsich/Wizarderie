@@ -45,6 +45,14 @@ afterEach(() => {
 });
 
 describe('startTheme', () => {
+  it('t08_leaves_a_background_unpainted_when_the_page_has_no_base_for_it', () => {
+    instant = new Date(2026, 5, 21, 18, 45);
+    const root = document.createElement('div');
+    const env: ThemeEnv = { root, now: () => instant, baseOf: () => '', transition: (update) => update() };
+    stop = startTheme(env);
+    for (const name of MOVING) expect(inline(root, name)).toBe('');
+  });
+
   it('t08_paints_the_ten_backgrounds_at_a_turn_and_none_outside_it', () => {
     instant = new Date(2026, 5, 21, 18, 45);
     const root = start();

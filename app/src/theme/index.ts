@@ -89,7 +89,9 @@ function apply(byClock: boolean): void {
     root.dataset.theme = sky.scheme;
     if (sky.turn > 0) {
       for (const name of MOVING) {
-        root.style.setProperty(`--wz-${name}`, painted(current.baseOf(name), sky.scheme, sky.turn));
+        // A root with no style sheet (a test page, a failed load) has no base to drift from: leave it unpainted.
+        const base = current.baseOf(name);
+        if (base) root.style.setProperty(`--wz-${name}`, painted(base, sky.scheme, sky.turn));
       }
     }
   };
