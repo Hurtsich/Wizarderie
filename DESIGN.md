@@ -53,6 +53,18 @@ typography:
     fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: 1.4
+  markdown-h2:
+    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 600
+  markdown-h3:
+    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 600
+  markdown-code:
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    fontSize: "0.8125rem"
+    fontWeight: 400
 rounded:
   sm: "0.25rem"
   md: "0.375rem"
@@ -190,7 +202,8 @@ shipped or fetched.
 - **Mono** (0.75 rem): ids, versions, times, and the terminal (13 px).
 
 The type scale in use is Tailwind's `text-xs`, `text-sm`, `text-base`, `text-lg`, `text-xl`, `text-2xl`: six steps.
-The one exception is rendered Markdown (`.wz-markdown`): headings 1.125 / 1 / 0.9375 rem and inline code 0.8125 rem,
+The one exception is rendered Markdown (`.wz-markdown`): headings 1.125 (the Title step) / 1 / 0.9375 rem and inline code 0.8125 rem — the last
+three named `markdown-h2`, `markdown-h3` and `markdown-code` in the front matter —
 sized to sit inside body text.
 
 ## Layout
