@@ -23,5 +23,5 @@ the gesture not done.
   first `since`, and the event says `joined: true` beside the `replaced` it still carries.
 - **One request only**: a freeze holds one `until_request`; a second request asked with a freeze takes its
   place. Holding several would change the table, and no scenario asks two in one run.
-- **The thaw is unchanged**: all triggers met; a new entry when the request was answered. A gesture alone still
-  gives none (a later card).
+- **The thaw is unchanged**: all triggers met; a new entry when the request was answered, and when the
+  gesture it waited for is done.

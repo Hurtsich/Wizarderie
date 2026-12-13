@@ -77,7 +77,7 @@ Whatever the act:
 | out of `done` | the validation, the verdict and the merge (`merged_sha`, `merged_at`) are cleared: validated again, the card is merged again. The journal keeps `card.merged` |
 | to the card's own column | only its position changes |
 
-A « changes » verdict, a relaunch and the answer to the request, or the gesture done, a card is frozen on give a new entry too.
+A « changes » verdict, a relaunch, the answer to the request a card is frozen on, and the gesture it waits for done, give a new entry too.
 Changing a card's reviewer clears the verdict in force.
 
 ## Review
