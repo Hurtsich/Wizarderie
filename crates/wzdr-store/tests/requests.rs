@@ -216,7 +216,7 @@ fn plug() -> NewGesture {
     NewGesture { title: "Plug the cable".into(), description: "plug it in".into(), freeze: true }
 }
 
-/// A freeze asked with a request or a gesture joins the one the card has; it never replaces it.
+/// a freeze asked with a request or a gesture joins the one the card has; it never replaces it.
 #[test]
 fn a_request_and_a_gesture_asked_with_a_freeze_both_hold_the_card_in_either_order() {
     for gesture_first in [false, true] {

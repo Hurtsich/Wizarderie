@@ -24,4 +24,4 @@ the gesture not done.
 - **One request only**: a freeze holds one `until_request`; a second request asked with a freeze takes its
   place. Holding several would change the table, and no scenario asks two in one run.
 - **The thaw is unchanged**: all triggers met; a new entry when the request was answered. A gesture alone still
-  gives none.
+  gives none (a later card).
