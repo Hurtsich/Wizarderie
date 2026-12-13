@@ -89,7 +89,7 @@ impl Store {
                     until_cards: Vec::new(),
                     until_request: Some(request.id),
                 };
-                cards::freeze(tx, actor, &mut card, &freeze, now)?;
+                cards::freeze(tx, actor, &mut card, &freeze, cards::Meets::Join, now)?;
             }
             Ok(request)
         })

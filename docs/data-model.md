@@ -156,7 +156,7 @@ and `card.moved` for the column.
 | `card.reopened` | `{to, was_validated_by}` |
 | `card.reviewed` | `{verdict, sha, harness}`; `mentions` as `card.commented` when the verdict's comment names somebody |
 | `card.returned` | `{cause, run}` |
-| `card.frozen` | `{reason, until_cards, until_request, replaced}` |
+| `card.frozen` | `{reason, until_cards, until_request, replaced, joined}` |
 | `card.unfrozen` | `{auto, how}` — `how`: `hand`, `validated`, `cards`, `request`, `cards_and_request` |
 | `card.relaunched` | `{entry_seq}` |
 | `card.merged` | `{sha, files}` |

@@ -268,12 +268,22 @@ fn triggers_met(
     }
 }
 
+/// How a freeze meets the one the card already has.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Meets {
+    /// A hand's freeze: it replaces the reason and the triggers.
+    Replace,
+    /// A request or a gesture asked with `freeze`: its trigger joins the ones the card waits for.
+    Join,
+}
+
 /// Freezes `card` inside a mutation: the gesture itself, or a request asked with `freeze`.
 pub(crate) fn freeze(
     tx: &mut crate::record::Tx<'_>,
     actor: &Actor,
     card: &mut Card,
     new: &NewFreeze,
+    meets: Meets,
     now: Timestamp,
 ) -> Result<(), Error> {
     let met = triggers_met(&tx.db, &new.until_cards, new.until_request)?;
@@ -292,19 +302,49 @@ pub(crate) fn freeze(
     let replaced = card.frozen.as_ref().map(|f| {
         json!({"reason": f.reason, "until_cards": f.until_cards, "until_request": f.until_request})
     });
-    card.frozen = Some(Freeze {
-        by: actor.label(),
-        reason: new.reason.clone(),
-        since: now,
-        until_cards: new.until_cards.clone(),
-        until_request: new.until_request,
-    });
+    // A freeze that waits for a hand holds nothing to join: it is replaced, whoever freezes.
+    let held = match (meets, card.frozen.clone()) {
+        (Meets::Join, Some(f)) if !f.until_cards.is_empty() || f.until_request.is_some() => Some(f),
+        _ => None,
+    };
+    let joined = held.is_some();
+    let frozen = match held {
+        Some(old) => {
+            let mut until_cards = old.until_cards.clone();
+            for id in &new.until_cards {
+                if !until_cards.contains(id) {
+                    until_cards.push(*id);
+                }
+            }
+            Freeze {
+                by: actor.label(),
+                reason: format!("{}; {}", old.reason, new.reason)
+                    .chars()
+                    .take(MAX_REASON)
+                    .collect(),
+                since: old.since,
+                until_cards,
+                until_request: new.until_request.or(old.until_request),
+            }
+        }
+        None => Freeze {
+            by: actor.label(),
+            reason: new.reason.clone(),
+            since: now,
+            until_cards: new.until_cards.clone(),
+            until_request: new.until_request,
+        },
+    };
+    let (until_cards, until_request) = (frozen.until_cards.clone(), frozen.until_request);
+    let reason = frozen.reason.clone();
+    card.frozen = Some(frozen);
     save(&tx.db, card, now)?;
     let data = json!({
-        "reason": new.reason,
-        "until_cards": new.until_cards,
-        "until_request": new.until_request,
+        "reason": reason,
+        "until_cards": until_cards,
+        "until_request": until_request,
         "replaced": replaced,
+        "joined": joined,
     });
     record_card(tx, actor, "card.frozen", card, data, now)
 }
@@ -456,7 +496,7 @@ impl Store {
                     until_cards: vec![gesture.id],
                     until_request: None,
                 };
-                freeze(tx, actor, &mut asker, &waiting, now)?;
+                freeze(tx, actor, &mut asker, &waiting, Meets::Join, now)?;
             }
             Ok(gesture)
         })
@@ -740,7 +780,7 @@ impl Store {
     ) -> Result<Card, Error> {
         self.mutate(|tx| {
             let mut card = load(&tx.db, id)?;
-            freeze(tx, actor, &mut card, new, now)?;
+            freeze(tx, actor, &mut card, new, Meets::Replace, now)?;
             Ok(card)
         })
     }

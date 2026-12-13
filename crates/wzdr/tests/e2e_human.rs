@@ -747,12 +747,10 @@ fn s14_the_asking_run_ends_three_ways() {
         for undone in ["request.withdrawn", "card.unfrozen", "card.archived"] {
             assert!(!about.iter().any(|kind| kind == undone), "{title}: {about:?}");
         }
-        // The card is frozen, and nothing runs on it. Of « both freezes hold », what is asserted is
-        // the gesture's: the freeze asked last replaced the request's (finding 2 of
-        // `docs/plans/i2/acceptance.md`); the request still holds the card through its own reason
-        // only where the run ended `asked`.
+        // The card is frozen on both: the freeze asked last joined the request's.
         let frozen = rig.card(asker)["frozen"].clone();
         assert_eq!(frozen["until_cards"], json!([gesture]), "{title}: {frozen}");
+        assert_eq!(frozen["until_request"], request["id"], "{title}: {frozen}");
         assert_eq!(why(&rig, asker)["code"], "frozen", "{title}");
         let page = home(&rig)["awaiting"].clone();
         assert!(ids(&page["requests"]).contains(&request["id"].as_i64().unwrap()), "{title}");

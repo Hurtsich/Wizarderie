@@ -137,9 +137,11 @@ optionally what thaws it: a list of cards, a request, or both. Nothing is launch
 is told, not killed. It thaws by hand (user, lead, or the agent on its own card), or by itself once every
 card of the list is `done` and merged (a gesture: `done` is enough, « Gestures »), and the request is answered
 or withdrawn. Freezing a card for something that already happened is refused (409). Freezing a frozen card
-replaces its reason and triggers — a request or a gesture asked with a freeze from a card that is already
-frozen does so too: the card then waits for the last one asked, and what the first freeze waited for no
-longer holds it.
+replaces its reason and triggers. A request or a gesture asked with a freeze from a card that is already
+frozen on a trigger **joins** it instead: the card waits for the cards of both and for the request, thaws
+once every fact has happened, and the answer gives it its new entry. Two requests asked with a freeze keep
+the last one (a freeze holds one request); a freeze that waits for a hand has no trigger to join and is
+replaced. The reasons are joined with `; ` (300 characters at most).
 Reopening a merged card freezes nothing again: what its merge thawed stays thawed, and a freeze set after the
 reopening waits for the next merge. A card reopened while it was being merged is not marked merged by that
 run: `card.merged` is journaled, and what waits for the card waits for its next merge.

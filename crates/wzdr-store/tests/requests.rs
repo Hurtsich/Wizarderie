@@ -3,7 +3,8 @@
 
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, CardId, Choice, NewCard, NewProject, NewRequest, RequestAnswer, RequestForm, RequestKind,
+    Actor, CardId, Choice, NewCard, NewGesture, NewProject, NewRequest, RequestAnswer, RequestForm,
+    RequestKind, Status,
 };
 use wzdr_store::Store;
 
@@ -209,4 +210,65 @@ fn t23_a_request_outlives_the_run_that_asked_it_whatever_its_end() {
         let frozen = store.card(card).unwrap().frozen;
         assert_eq!(frozen.and_then(|f| f.until_request), Some(request.id), "{cause:?}");
     }
+}
+
+fn plug() -> NewGesture {
+    NewGesture { title: "Plug the cable".into(), description: "plug it in".into(), freeze: true }
+}
+
+/// A freeze asked with a request or a gesture joins the one the card has; it never replaces it.
+#[test]
+fn a_request_and_a_gesture_asked_with_a_freeze_both_hold_the_card_in_either_order() {
+    for gesture_first in [false, true] {
+        let (store, card, _) = board();
+        let entries = store.card(card).unwrap().entry_seq;
+        let (request, gesture) = if gesture_first {
+            let gesture = store.ask_gesture(&Actor::Lead, card, &plug(), 3).unwrap();
+            (store.ask(&Actor::Lead, card, &decision(true), 4).unwrap(), gesture)
+        } else {
+            let request = store.ask(&Actor::Lead, card, &decision(true), 3).unwrap();
+            (request, store.ask_gesture(&Actor::Lead, card, &plug(), 4).unwrap())
+        };
+        let frozen = store.card(card).unwrap().frozen.unwrap();
+        let held = (frozen.until_request, frozen.until_cards.clone());
+        assert_eq!(held, (Some(request.id), vec![gesture.id]), "gesture first: {gesture_first}");
+        assert!(frozen.reason.contains("Plug the cable"), "{}", frozen.reason);
+
+        // The first fact alone thaws nothing, whichever it is...
+        let answer_first = !gesture_first;
+        if answer_first {
+            store.answer(&USER, request.id, &picked("yes"), 5).unwrap();
+        } else {
+            store.move_card(&USER, gesture.id, Status::Done, None, None, 5).unwrap();
+        }
+        assert!(store.card(card).unwrap().frozen.is_some(), "one fact of two thaws nothing");
+        // ...the second does, and the answer gives the card its new entry.
+        if answer_first {
+            store.move_card(&USER, gesture.id, Status::Done, None, None, 6).unwrap();
+        } else {
+            store.answer(&USER, request.id, &picked("yes"), 6).unwrap();
+        }
+        let thawed = store.card(card).unwrap();
+        assert!(thawed.frozen.is_none());
+        assert_eq!(thawed.entry_seq, entries + 1, "gesture first: {gesture_first}");
+    }
+}
+
+#[test]
+fn a_freeze_by_hand_still_replaces_and_a_hand_freeze_is_not_joined() {
+    let (store, card, _) = board();
+    let request = store.ask(&Actor::Lead, card, &decision(true), 3).unwrap();
+    let by_hand = wzdr_core::model::NewFreeze {
+        reason: "waits".into(),
+        until_cards: Vec::new(),
+        until_request: None,
+    };
+    store.freeze_card(&USER, card, &by_hand, 4).unwrap();
+    let frozen = store.card(card).unwrap().frozen.unwrap();
+    assert_eq!((frozen.until_request, frozen.reason.as_str()), (None, "waits"), "replaced");
+    // Nothing to join: a freeze that waits for a hand is replaced by the next request's.
+    let again = store.ask(&Actor::Lead, card, &decision(true), 5).unwrap();
+    let frozen = store.card(card).unwrap().frozen.unwrap();
+    assert_eq!((frozen.until_request, frozen.reason.contains("waits")), (Some(again.id), false));
+    assert_ne!(request.id, again.id);
 }
