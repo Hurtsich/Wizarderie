@@ -891,8 +891,13 @@ fn s16_an_agent_reaches_for_what_is_the_users() {
     for (path, body, expected) in reaches {
         assert_eq!(forbidden(&rig, &agent, path, body), expected, "{path}");
     }
-    // Nor does it write a note.
+    // Nor does it write a note, make a card of one or discard it; nor read a run's log — its own —
+    // or the lead's inbox.
     forbidden(&rig, &agent, "/api/notes", Some(json!({"text": "mine"})));
+    forbidden(&rig, &agent, "/api/notes/1/card", Some(json!({"project": "repo"})));
+    forbidden(&rig, &agent, "/api/notes/1/discard", Some(json!({})));
+    forbidden(&rig, &agent, &format!("/api/runs/{run}/log"), None);
+    forbidden(&rig, &agent, "/api/lead/inbox", None);
 
     // Nothing changed: no event, the request open, the answer to apply, the mention unread.
     assert_eq!(events(&rig).len(), before);

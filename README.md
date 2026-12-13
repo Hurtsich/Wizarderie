@@ -6,17 +6,21 @@ Each agent works in its own git worktree, in a sandbox; a merge queue is the onl
 It aims to be sober and complete: it works for as many cases as possible, with few settings, on purpose.
 It is meant to be easy to extend, and to upgrade without breaking what you have.
 One binary, `wzdr`, is both the server (API, live stream, dispatcher, merge queue) and the command line.
-A desktop application (Tauri 2) shows the board and hosts the lead's terminal.
+A desktop application (Tauri 2) shows the pages and hosts the lead's terminal.
+You stay in the loop: a home page opens on what waits for you, and an agent that needs you asks.
 The board speaks English and French (the page fully; the API's refusals on request).
 Everything runs locally: the server listens on `127.0.0.1` only.
 
-**State.** The first increment, the kernel, is built: the board and its cards, roles, the dispatcher, a
-worktree and a sandbox for each agent, review and validation by delegation, the merge queue, freezes and
-requests, deliverables, the Claude Code adapter, and the desktop application with the lead's terminal and
-its watch. **Linux** is where it was built and run. **macOS is experimental, not verified**: its sandbox
+**State.** Two increments are built. The first is the kernel: the board and its cards, roles, the
+dispatcher, a worktree and a sandbox for each agent, review and validation by delegation, the merge queue,
+freezes, deliverables, the Claude Code adapter, and the desktop application with the lead's terminal and
+its watch. The second puts the human in the loop: the home page — what waits for you, the answers you gave,
+your notes, the sessions at work, a logbook —, requests with their page and their form (a decision, a trial,
+a validation), gestures and a board of your own cards, mentions, and a theme that follows the sun.
+**Linux** is where it was built and run. **macOS is experimental, not verified**: its sandbox
 was written without a Mac ([`docs/macos.md`](docs/macos.md) is the checklist that will change that). Not
-there yet: the home page and the pages of requests, projects as swimlanes, the Hermes and Antigravity
-adapters, the settings and operations pages. The tool has no final name: its command line is `wzdr`.
+there yet: projects as swimlanes, the Hermes and Antigravity adapters, the settings and operations pages.
+The tool has no final name: its command line is `wzdr`.
 
 ## The first run
 
@@ -30,9 +34,11 @@ repository, five commands:
     wzdr init                                    # run it in the main checkout of a repository of yours
     echo "http://127.0.0.1:7717/#token=$(wzdr token)"
 
-The last one prints the address of the board: open it in a browser. The page keeps the token for the tab's
-session and removes it from the address. `wzdr init` registers the repository of the folder you are in as a
-project; add `--verify '<command>'` to give the merge queue the check it must pass (your tests).
+The last one prints the address of the page: open it in a browser. It opens on the **home page**, which
+says « Nothing waits for you » on a new board; « Board » in its header shows the cards. The page keeps the
+token for the tab's session and removes it from the address. `wzdr init` registers the repository of the
+folder you are in as a project; add `--verify '<command>'` to give the merge queue the check it must pass
+(your tests).
 
 Then, before the first agent:
 
@@ -50,6 +56,14 @@ A card put in `todo` starts by itself: an agent of its role takes it, works in
 sends it back; you validate it — in its panel on the board, or `wzdr card move <id> done` — and the merge queue
 rebases it, runs the project's check and fast-forwards your main branch. `wzdr stop` stops the server.
 
+The home page follows all of it without a reload: the session at work and its bar in the logbook, then the
+approved card — under « To validate » when only you can validate it, apart when the lead may do it for you
+(the setting `delegation`, on by default). When an agent needs you it does not guess: it asks a **request** —
+a decision among options, a trial to run, something to look at —, which you answer in its own page, or hands
+you a **gesture**, a card of yours for what only a human can do (`wzdr board --mine`). Both wait at the top
+of the home page and are counted beside « Home »; `wzdr awaiting` prints the same list. A note typed there
+becomes a card when you say so.
+
 The desktop application is run from the repository for now: `cd app && npm run tauri dev` (on Linux it
 needs Tauri's system libraries, see [`CONTRIBUTING.md`](CONTRIBUTING.md)). Its terminal hosts the lead: an
 interactive session of your harness that is told what happens on the board and validates approved cards in
@@ -59,9 +73,9 @@ your place, by delegation.
 
 | | |
 |---|---|
-| [`docs/workflow.md`](docs/workflow.md) | who may do what on a card, how a run ends, why a card starts or does not |
+| [`docs/workflow.md`](docs/workflow.md) | who may do what on a card, how a run ends, why a card starts or does not; requests, gestures, mentions and what the home page counts |
 | [`docs/cli.md`](docs/cli.md) | every command |
-| [`docs/security.md`](docs/security.md) | what an agent sees, and what the sandbox leaves open — read it before giving agents the network |
+| [`docs/security.md`](docs/security.md) | what an agent sees, what the sandbox leaves open, what an agent can show you — read it before giving agents the network |
 | [`docs/upgrading.md`](docs/upgrading.md) | what a new version does to your database, configuration and skills |
 | [`docs/architecture.md`](docs/architecture.md) | what runs and which crate holds what |
 | [`docs/README.md`](docs/README.md) | the map of the documentation |

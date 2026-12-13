@@ -1,7 +1,8 @@
 # Architecture
 
-What runs, which crate holds what, and where things are on disk. The design and its reasons are the plan of
-the first increment ([`plans/I1.md`](plans/I1.md), §3 and after); this page is what was built.
+What runs, which crate holds what, and where things are on disk. The design and its reasons are the plans of
+the two increments ([`plans/I1.md`](plans/I1.md), §3 and after, for the kernel; [`plans/I2.md`](plans/I2.md)
+for the human in the loop); this page is what was built.
 
 ## One server, a thin shell
 
@@ -39,7 +40,7 @@ does no other.
 
 | Crate | Holds | Does I/O on | Depends on |
 |---|---|---|---|
-| `wzdr-core` | the model, the rules (`rules`), the dispatcher's decision (`dispatch`), what the lead is told (`lead`, `notice`), the configuration's shape, the sentences (`text`), the port the server asks the engine through (`ports`) | nothing: no clock, no file, no process — the time is an argument | — |
+| `wzdr-core` | the model, the rules (`rules`) and their French patterns (`refusals`), the dispatcher's decision (`dispatch`), what the lead is told (`lead`, `notice`), who a comment names (`mentions`), what waits for the user and the sessions (`home`), the logbook's window (`logbook`), the configuration's shape, the sentences (`text`), the port the server asks the engine through (`ports`) | nothing: no clock, no file, no process — the time is an argument | — |
 | `wzdr-store` | the schema and its migrations, every mutation with its event, the reads | the database file, the backups | `wzdr-core` |
 | `wzdr-git` | worktrees, a card's private object store, rebase, import, fast-forward, clean-up | `git` as a child process; the repository | — |
 | `wzdr-sandbox` | a specification turned into a bubblewrap command or a seatbelt profile; detection and self-test | starting the sandbox program | — |
@@ -95,7 +96,8 @@ value. `startTheme()` runs before React renders, writes the backgrounds as inlin
 (`painted()`, base read from the style sheet), ticks each minute and on `visibilitychange`; a root with no
 `data-theme` follows `prefers-color-scheme`. The clock is injected: `localStorage`'s `wzdr.clock` (an ISO date)
 replaces the system's, which the browser suites use. `theme/cycle.test.ts` reads `tokens.css` and measures the forty
-steps of the hour: text pairs at 4.5:1, a state's word on its soft fill at 3:1 (4.5:1 from the design pass).
+steps of the hour: the eleven text pairs and a state's word on its soft fill, all at 4.5:1; scenario S17 of
+`app/e2e/human.spec.ts` measures the same pairs on the page itself while its clock passes a sunset.
 The browser suites pin `wzdr.theme` to `light` when it holds nothing (`app/e2e/support.ts`), so none depends on the
 hour it runs at.
 
@@ -133,8 +135,30 @@ server derives who acts from the token alone ([`security.md`](security.md)), ans
 and pumps the store's events to the page (`GET /api/stream`, server-sent events) and to the lead's
 watch (`GET /api/lead/wait`, a long poll). A refusal is a `wzdr_core::Error`, which has one HTTP status.
 
+**What the home page shows is computed once, in the core.** What waits for the user (`home::awaiting`, its
+count), the answers given, the sessions and the logbook's window are pure functions of `wzdr-core` over the
+board as the dispatcher sees it; `GET /api/home` and `GET /api/logbook` serve their result, `wzdr awaiting`
+and `wzdr logbook` print the same, and the page computes none of it. Who may validate an approved card is
+one rule, `rules::lead_may_validate`: the refusal, the card's reason, the lead's notice, the count and the
+panel's button all read it ([`workflow.md`](workflow.md), « Validation by delegation »). A request's page is
+drawn by the application from the stored form: no page is written by an agent
+([`security.md`](security.md)).
+
 The binary's `serve` opens the store (migrating it first, see [`upgrading.md`](upgrading.md)), starts the
 engine, then listens. Every other command is one request to that server ([`cli.md`](cli.md)).
+
+## The suites
+
+`make check` plays the unit and integration tests of each crate and of the front; `make e2e` builds the page
+and the release binary, then plays two suites on them, with the fake harness in place of a model:
+
+| Suite | Files | Plays |
+|---|---|---|
+| `core` | `crates/wzdr/tests/e2e_*.rs` | the nineteen hostile scenarios of the two plans' review focus — S1 to S9 (`e2e_scenarios.rs`), S10 to S19 (`e2e_human.rs`) — with the real sandbox, the real git mounts and the merge queue; a first-run smoke; the live stream in a WebKit view |
+| `ui` | `app/e2e/*.spec.ts` | the pages in a browser, each page's own tests and six of the scenarios without a reload (`scenarios.spec.ts`, `human.spec.ts`) |
+
+What each closing ran beside them, a real harness included, is [`plans/i1/acceptance.md`](plans/i1/acceptance.md)
+and [`plans/i2/acceptance.md`](plans/i2/acceptance.md).
 
 ## Git
 

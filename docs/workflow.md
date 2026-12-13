@@ -37,13 +37,18 @@ A card's column is its `status`: `backlog`, `todo`, `in_progress`, `review` or `
 | Relaunch | yes | yes | no |
 | Stop a run, message a run | yes | yes | no |
 | Ask a request | yes | yes | on its own card |
+| Ask the user a gesture (a card assigned to them) | yes | yes | from its own card |
 | Deliver a file | yes | yes | for its own card |
 | Answer a request | yes | no | no |
+| Say what was done with an answer (« applied ») | yes | yes | a request of its own card |
 | Withdraw a request | yes | yes | one its run asked |
 | Accept or dismiss a proposal | yes | yes | no |
 | Archive a card | yes | a card that is not `done` | no |
 | Change roles, settings, projects; lift a harness's suspension | yes | no | no |
-| Read anything | yes | yes | yes |
+| Read the board: cards, comments, requests, runs, the journal | yes | yes | yes |
+| Read what waits for the user, the logbook, a run's log, the lead's inbox | yes | yes | no |
+| Use the notepad | yes | yes | no |
+| Mark the mentions of the user read | yes | no | no |
 
 ## Refusals
 
@@ -130,8 +135,11 @@ whose branch moved: the merge then takes exactly the commit that was validated.
 A frozen card stays in its column with a reason (1 to 300 characters), who froze it, since when, and
 optionally what thaws it: a list of cards, a request, or both. Nothing is launched on it; a run already going
 is told, not killed. It thaws by hand (user, lead, or the agent on its own card), or by itself once every
-card of the list is `done` and merged, and the request is answered or withdrawn. Freezing a card for
-something that already happened is refused (409). Freezing a frozen card replaces its reason and triggers.
+card of the list is `done` and merged (a gesture: `done` is enough, « Gestures »), and the request is answered
+or withdrawn. Freezing a card for something that already happened is refused (409). Freezing a frozen card
+replaces its reason and triggers — a request or a gesture asked with a freeze from a card that is already
+frozen does so too: the card then waits for the last one asked, and what the first freeze waited for no
+longer holds it.
 Reopening a merged card freezes nothing again: what its merge thawed stays thawed, and a freeze set after the
 reopening waits for the next merge. A card reopened while it was being merged is not marked merged by that
 run: `card.merged` is journaled, and what waits for the card waits for its next merge.
@@ -195,7 +203,8 @@ discarded, and a closed note is refused (409).
 
 The lead's inbox also lists the answers still to apply: one reminder line each after the digest of
 `wzdr inbox` and `wzdr wait`, until somebody says what was done (`wzdr request applied`). They are not
-notices: acknowledging the inbox does not silence them, and they never wake the lead by themselves.
+notices: acknowledging the inbox does not silence them, and they never wake the lead by themselves. The
+digest the lead's stop hook hands over does not carry them: they come with the next `wzdr wait`.
 
 ## Gestures
 
@@ -211,6 +220,11 @@ moment the user moves it to `done`: it has nothing to merge, and no merge runs o
 so the freeze lifts in the call that validates it. The lead cannot close it (it was never approved in review).
 The card and the freeze stay whatever the end of the run that asked. The user's own cards, gestures
 included, are `wzdr board --mine` (`GET /api/cards?holder=user`).
+
+Two things differ from a request asked with a freeze. A run that ends its turn on a frozen gesture and
+nothing else ends `no_delivery`: `asked` is said of a run that left an open request. And the thaw of a
+gesture gives the asking card no new entry, where an answer does: a card whose run already ended for its
+entry is thawed and starts nothing until it is relaunched (`wzdr card relaunch`).
 
 ## How a run ends
 

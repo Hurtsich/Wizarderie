@@ -229,6 +229,56 @@ The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP r
   the exact `Origin` in `Access-Control-Allow-Origin` (never `*`) along with `Vary: Origin`. This blocks
   cross-origin requests from browser tabs and DNS rebinding while letting the desktop shell reach the API.
 
+## What an agent can show you, and what it cannot read
+
+The page holds your token, and what it draws comes in part from agents: a card's comments, a request's form.
+Two rules keep the first from the second.
+
+**No page is written by an agent.** What an agent or the lead sends is data — a comment, a request's form —
+and the application draws it. Nobody writes HTML, and nothing an agent wrote runs in the page: a page of its
+own served by the board would run where your token is kept, and one shown in a frame could not be given the
+header that token travels in. So a request's page is the same component for every request, drawn from the
+stored form.
+
+What a form may hold (`RequestForm`, checked when the request is asked, refused once with every problem):
+
+| Part | What it is | Limits |
+|---|---|---|
+| the question | one line of text | 300 characters |
+| the context, the reason of a recommendation | Markdown | 20 000 characters each |
+| options of a decision | an id, a label, what it implies, pros, cons, « recommended » | 2 to 5, exactly one recommended; the id `none` is the board's |
+| steps, criteria, pros, cons | lists of text | 12 items a list, 500 characters an item |
+| fields | an id, a label and a kind: `text`, `long`, `number`, `check`, `choice` (2 to 8 options) | 12 fields |
+| links | a text and an address that starts with `http://` or `https://` | 8 links |
+
+No file, no image, no script, no style. Markdown — a form's context, a card's description, a comment — is
+drawn without raw HTML (a tag is shown as text), a `javascript:` address is dropped, and an image is shown as
+a link: the page fetches nothing an agent named. Every link — a form's `links` or one written in Markdown — opens outside the page,
+with no referrer, and only an `http` or `https` address is one (« Links in a written text », below). An answer names the form's own ids:
+an option or a field the form does not have is refused (400), never ignored.
+
+**What is yours is not served to an agent.** A run's token reads the board — cards, comments, requests, runs,
+the journal of events — and is refused (403) what is the user's and the lead's alone:
+
+| | A run's token |
+|---|---|
+| the home page's data (`GET /api/home`): what waits for you, the answers given, the sessions | 403 |
+| the logbook (`GET /api/logbook`) | 403 |
+| the notepad (`/api/notes`): reading, writing, making a card of a note, discarding | 403 |
+| marking mentions read (`POST /api/mentions/read`) | 403: the user alone |
+| answering a request | 403: the user alone, the agent that asked it included |
+| marking an answer applied | its own card's requests only |
+| asking a request or a gesture | from its own card only |
+| a run's log, its own included; the lead's inbox | 403 |
+
+**A note is never in the journal.** Agents may read the journal (`GET /api/events`), so an event about a note
+carries the note's id and no word of it; the page reads the notes again instead of patching them from the
+stream. One thing follows from what a note is for: **a note you make a card of becomes that card's title and
+description**, which every agent reads like any card's. A comment that names you (`@user`) leaves a row with
+its first 200 characters for the home page; the comment itself was already readable by every agent.
+
+Scenario S16 of `crates/wzdr/tests/e2e_human.rs` plays the refusals with the token of a run at work.
+
 ## Links in a written text
 
 A link written in Markdown (`MarkdownText`) or in a form (`RequestView`) opens outside the page

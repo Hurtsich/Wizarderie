@@ -8,7 +8,8 @@
 | who may do what on a card, how a run ends, why a card starts or does not | [`workflow.md`](workflow.md) |
 | every command | [`cli.md`](cli.md) |
 | where a card's final files go, and `wzdr deliver` | [`deliverables.md`](deliverables.md) |
-| what an agent sees, and what the sandbox leaves open | [`security.md`](security.md) |
+| what waits for you, and how an agent asks: requests, gestures, mentions | [`workflow.md`](workflow.md) (« Requests », « Gestures », « Mentions », « The home page ») |
+| what an agent sees, what the sandbox leaves open, what a request's form may hold | [`security.md`](security.md) |
 | how Claude Code is logged in for the agents, and what a session is allowed | [`harnesses/claude-code.md`](harnesses/claude-code.md) |
 | what a new version does to your database, configuration and skills | [`upgrading.md`](upgrading.md) |
 | what is not verified on a Mac, and how to verify it | [`macos.md`](macos.md) |
@@ -27,7 +28,7 @@ A change updates the page that owns what it changes, in the same commit.
 | an adapter | `harnesses/<id>.md` | review |
 | a crate's boundary, a process | [`architecture.md`](architecture.md) | review |
 | the deliverables' layout or rules | [`deliverables.md`](deliverables.md) | review |
-| what an upgrade does | [`upgrading.md`](upgrading.md) | `crates/wzdr/tests/e2e_scenarios.rs` (scenario S9) |
+| what an upgrade does | [`upgrading.md`](upgrading.md) | `crates/wzdr/tests/e2e_scenarios.rs` (scenario S9), `crates/wzdr/tests/e2e_human.rs` (S18) |
 | a choice | `decisions/<date>-<slug>.md` | review |
 
 The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), and what runs where in
@@ -46,5 +47,7 @@ The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), an
 
 | | |
 |---|---|
-| [`plans/I2.md`](plans/I2.md) | its plan: the human in the loop — the home page, requests with their page and form, gestures, mentions, day and night; §14 settles what the first increment left |
+| [`plans/I2.md`](plans/I2.md) | its plan: the human in the loop — the home page, requests with their page and form, gestures, mentions, day and night; §14 settles what the first increment left; the ten scenarios its closing replays (§18) |
 | [`plans/i2/measures.md`](plans/i2/measures.md) | what was run before that plan was written |
+| [`plans/i2/acceptance.md`](plans/i2/acceptance.md) | what was run at its closing: the ten scenarios clause by clause, what they showed, the two trials with a real harness and a real user |
+| [`decisions/2026-12-12-requests-carry-their-form.md`](decisions/2026-12-12-requests-carry-their-form.md), [`decisions/2026-12-12-day-and-night.md`](decisions/2026-12-12-day-and-night.md) | how its two open points were settled |
