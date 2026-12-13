@@ -547,13 +547,16 @@ fn s12_an_answer_with_nobody_behind_it() {
     let now = i64::try_from(since.as_millis()).unwrap();
     assert!(old["answered_at"].as_i64().unwrap() < now - ANSWERS_DAYS * DAY_MS, "{old}");
 
-    // The lead comes back: the digest it gets ends with the reminder.
+    // The lead comes back: its first stop hands it the digest, which ends with the reminder — and
+    // acknowledges it, without applying anything. The reminder is no notice, and is not silenced.
     let line = reminder(request, asker);
-    let told = lead(&rig, &["inbox"]).ok();
+    let mut hook = rig.command(&["lead", "hook", "stop"]);
+    hook.env("WZDR_TOKEN", rig.lead_token());
+    let handed: Value = serde_json::from_str(&rig.feed(hook, "{}").ok()).unwrap();
+    let told = handed["reason"].as_str().unwrap();
+    assert_eq!(handed["decision"], "block");
     assert!(told.contains(&format!("the user answered request {request}")), "{told}");
     assert_eq!(told.lines().last(), Some(line.as_str()), "{told}");
-    // It acknowledges its inbox without applying: the reminder is not a notice, and is not silenced.
-    lead(&rig, &["inbox", "--ack"]).ok();
     let after = inbox(&rig);
     assert_eq!(
         (after["notices"].as_array().unwrap().len(), ids(&after["unapplied"])),

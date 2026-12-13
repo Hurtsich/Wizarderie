@@ -201,10 +201,10 @@ either the oldest are dropped and the reply says so. The user's notepad is `wzdr
 user and the lead read and write it, an agent's token is refused; a note becomes a card of the backlog or is
 discarded, and a closed note is refused (409).
 
-The lead's inbox also lists the answers still to apply: one reminder line each after the digest of
-`wzdr inbox` and `wzdr wait`, until somebody says what was done (`wzdr request applied`). They are not
-notices: acknowledging the inbox does not silence them, and they never wake the lead by themselves. The
-digest the lead's stop hook hands over does not carry them: they come with the next `wzdr wait`.
+The lead's inbox also lists the answers still to apply: one reminder line each after every digest the lead
+receives — `wzdr inbox`, `wzdr wait`, and the one its stop hook hands over when it comes back —, until
+somebody says what was done (`wzdr request applied`). They are not notices: acknowledging the inbox does not
+silence them, and they never wake the lead by themselves.
 
 ## Gestures
 

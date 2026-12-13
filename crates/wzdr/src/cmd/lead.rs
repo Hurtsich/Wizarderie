@@ -121,7 +121,8 @@ fn stop_hook(context: &Context) -> Option<String> {
     let inbox = call("/api/lead/inbox", None)?;
     if pending(&inbox) {
         call("/api/lead/inbox/ack", Some(&json!({"cursor": inbox["cursor"]})))?;
-        return Some(field(&inbox, "digest"));
+        // The digest a returning lead gets is this one: it ends with the reminders like the others.
+        return Some(told(&inbox));
     }
     let status = call("/api/dispatcher", None)?;
     (status["lead"]["armed"] == false).then(|| START_WATCH.to_owned())

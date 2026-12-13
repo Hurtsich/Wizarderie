@@ -84,8 +84,8 @@ Being told:
 | Command | |
 |---|---|
 | `wzdr wait [--timeout <s>]` | the lead: return with what there is to know, and acknowledge it; exit 4 after 1800 s (at most 3600) |
-| `wzdr inbox [--ack]` | what has not been told yet; `--ack` (the lead) marks it told. After a digest, `inbox` and `wait` print a line for each answer still to apply (`wzdr request applied`): they are not notices, acknowledging does not silence them |
-| `wzdr lead hook stop` | the lead's stop hook: reads its JSON, prints at most one `{"decision":"block",…}`, never fails |
+| `wzdr inbox [--ack]` | what has not been told yet; `--ack` (the lead) marks it told. After a digest, `inbox`, `wait` and the stop hook print a line for each answer still to apply (`wzdr request applied`): they are not notices, acknowledging does not silence them |
+| `wzdr lead hook stop` | the lead's stop hook: reads its JSON, prints at most one `{"decision":"block",…}`, never fails; the digest it hands over ends with the answers still to apply |
 
 Cards:
 

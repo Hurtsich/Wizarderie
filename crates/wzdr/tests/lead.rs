@@ -93,6 +93,30 @@ fn t11_the_stop_hook_hands_over_arms_the_watch_or_says_nothing() {
     assert_eq!((alone.code, alone.out.as_str(), alone.err.as_str()), (0, "", ""));
 }
 
+/// The digest a lead gets when it comes back is the stop hook's: it ends with the reminders like the
+/// two others (plan of I2, §7.2: « every digest the lead receives »; found by its closing, S12).
+#[test]
+fn the_stop_hook_s_digest_ends_with_the_answers_still_to_apply() {
+    let rig = Rig::with_project();
+    news(&rig);
+    let reason = block(hook(&rig, "{}"));
+    assert!(reason.contains("the user answered request 1"), "{reason}");
+    let last = reason.lines().last().unwrap();
+    assert!(last.contains("request 1 (card 1) was answered and is not applied yet"), "{reason}");
+    // Handed over, and acknowledged: with no digest to ride on, the reminder wakes nobody.
+    assert_eq!(pending(&rig), 0);
+    let next = block(hook(&rig, "{}"));
+    assert!(next.contains("`wzdr wait`") && !next.contains("not applied yet"), "{next}");
+    // The next digest carries it again, until somebody says what was done.
+    rig.run(&["card", "comment", "1", "@lead and the answer?"]).ok();
+    let again = block(hook(&rig, "{}"));
+    assert!(again.contains("names you") && again.contains("not applied yet"), "{again}");
+    rig.run_as(&rig.lead_token(), &["request", "applied", "1", "-m", "done"]).ok();
+    rig.run(&["card", "comment", "1", "@lead thank you"]).ok();
+    let after = block(hook(&rig, "{}"));
+    assert!(after.contains("names you") && !after.contains("not applied yet"), "{after}");
+}
+
 #[test]
 fn t17_the_inbox_ends_with_the_answers_still_to_apply() {
     let rig = Rig::with_project();
