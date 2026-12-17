@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { assertNoHorizontalOverflow, attachPageGuards, Rig, test } from './support';
+import { assertNoHorizontalOverflow, attachPageGuards, gotoWithStream, Rig, test } from './support';
 
 interface CreatedCard {
   id: number;
@@ -9,7 +9,7 @@ test('6: a card created and moved by the command line appears without a reload',
   const rig = await Rig.create({ withProject: true });
   const guards = attachPageGuards(page);
   try {
-    await page.goto(rig.url());
+    await gotoWithStream(page, rig.url());
     await expect(page.locator('[data-column="backlog"]')).toBeVisible();
 
     const card = rig.wzdrJson<CreatedCard>([
@@ -105,7 +105,7 @@ test('11: board does not overflow horizontally at 1280px or 390px', async ({ pag
       'backlog',
     ]);
 
-    await page.goto(rig.url());
+    await gotoWithStream(page, rig.url());
     await expect(page.locator('[data-column="backlog"]')).toBeVisible();
 
     await assertNoHorizontalOverflow(page, [1280, 390]);

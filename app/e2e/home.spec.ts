@@ -1,6 +1,6 @@
 // The home page as the user sees it (plan §10, C22): everything arrives by the stream, nothing reloads.
 import { expect } from '@playwright/test';
-import { assertNoHorizontalOverflow, attachPageGuards, Rig, test } from './support';
+import { assertNoHorizontalOverflow, attachPageGuards, gotoWithStream, Rig, test } from './support';
 
 interface Created {
   id: number;
@@ -13,7 +13,7 @@ test('t06_a_request_asked_by_the_command_line_appears_and_is_counted', async ({ 
   const guards = attachPageGuards(page);
   try {
     const card = rig.wzdrJson<Created>(['card', 'create', 'Asks', '--status', 'backlog']);
-    await page.goto(rig.url('/'));
+    await gotoWithStream(page, rig.url('/'));
     await expect(page.getByText('Nothing waits for you')).toBeVisible();
     const asked = rig.wzdrJson<Created>([
       'request',
@@ -39,7 +39,7 @@ test('t07_a_gesture_appears_and_leaves_when_done', async ({ page }) => {
   const guards = attachPageGuards(page);
   try {
     const card = rig.wzdrJson<Created>(['card', 'create', 'Needs a hand', '--status', 'backlog']);
-    await page.goto(rig.url('/'));
+    await gotoWithStream(page, rig.url('/'));
     const gesture = rig.wzdrJson<Created>([
       'gesture',
       String(card.id),
@@ -81,7 +81,7 @@ test('t09_a_card_in_todo_is_a_session_while_it_runs_and_a_bar_after', async ({ p
   const rig = await Rig.create({ withProject: true, fakeHarness: true });
   const guards = attachPageGuards(page);
   try {
-    await page.goto(rig.url('/'));
+    await gotoWithStream(page, rig.url('/'));
     const description =
       'What to do.\n\nfake:\nsleep 2500\ncommit notes/h.txt hi\ncomment done\nmove review\n';
     rig.wzdrJson<Created>([

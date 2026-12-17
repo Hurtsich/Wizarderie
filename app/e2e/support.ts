@@ -247,6 +247,19 @@ export async function pinTheme(context: BrowserContext): Promise<void> {
   });
 }
 
+/**
+ * Navigates to `url` and waits until the page's live SSE stream (`/api/stream`) has
+ * responded 200 — meaning `GET /api/events?tail=1` finished and the server subscribed
+ * to broadcasts, so any `rig.wzdr(...)` mutation run afterwards cannot be missed.
+ */
+export async function gotoWithStream(page: Page, url: string): Promise<void> {
+  const streamReady = page.waitForResponse(
+    (res) => res.url().includes('/api/stream') && res.status() === 200,
+  );
+  await page.goto(url);
+  await streamReady;
+}
+
 /** Playwright's `test`, with every context pinned to the light theme. */
 export const test = base.extend({
   context: async ({ context }, use) => {

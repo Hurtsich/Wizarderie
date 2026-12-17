@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { attachPageGuards, Rig, test } from './support';
+import { attachPageGuards, gotoWithStream, Rig, test } from './support';
 
 interface Created {
   id: number;
@@ -40,7 +40,7 @@ test('t06_each_link_leads_to_its_page_and_the_stream_is_the_shells', async ({ pa
 
     // The board is visited first, so that its cards are cached; then the home page is open while a card
     // is created by the command line. The stream is the shell's: the board shows it with no reload.
-    await page.goto(rig.url());
+    await gotoWithStream(page, rig.url());
     await expect(page.locator('[data-column="backlog"]')).toBeVisible();
     await nav.getByRole('link', { name: /^Home/ }).click();
     await expect(page.locator('[data-page="home"]')).toBeVisible();
@@ -69,7 +69,7 @@ test('t06b_a_cards_address_opens_its_panel_and_a_request_asked_from_the_command_
     await expect(page).toHaveURL(/\/board$/);
 
     // Nothing waits for the user yet: the link has no count.
-    await page.goto(rig.url('/'));
+    await gotoWithStream(page, rig.url('/'));
     const home = page.getByRole('navigation').getByRole('link', { name: /^Home/ });
     await expect(home).toHaveText('Home');
     rig.wzdr(['request', 'ask', String(card.id), 'which way?', '--kind', 'validation']);

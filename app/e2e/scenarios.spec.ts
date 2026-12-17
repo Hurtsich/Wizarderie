@@ -4,7 +4,7 @@
 import { expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { attachPageGuards, Rig, test } from './support';
+import { attachPageGuards, gotoWithStream, Rig, test } from './support';
 
 interface Card {
   id: number;
@@ -107,7 +107,7 @@ test('S7: a chain of freezes — a card waits for another one, merged, and for a
       page.locator(`[data-column="${name}"] [data-card-id="${id}"]`);
     const frozen = tile(b).locator('[data-badge="frozen"]');
 
-    await page.goto(rig.url());
+    await gotoWithStream(page, rig.url());
     await expect(column('todo', b)).toBeVisible();
     await expect(frozen).toHaveAttribute('title', reason);
 
