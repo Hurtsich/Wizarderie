@@ -2918,6 +2918,254 @@
         }
       }
     },
+    "/api/projects/{slug}/spec": {
+      "get": {
+        "summary": "The project's current specification: version 0, empty, when it has none (anyone with a token).",
+        "operationId": "spec",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Project slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current specification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spec"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save a version of the specification, from the version it was written from (the user, the lead).",
+        "operationId": "save_spec",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Project slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The saved version, or the current one when the text is unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spec"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The base is not the current version, or the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/spec/versions": {
+      "get": {
+        "summary": "Every version, newest first: number, author, instant, note — never a text (anyone with a token).",
+        "operationId": "spec_versions",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Project slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpecVersion"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/spec/versions/{version}": {
+      "get": {
+        "summary": "One version of the specification, with its text (anyone with a token).",
+        "operationId": "spec_version",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Project slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spec"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{slug}/unarchive": {
       "post": {
         "summary": "Bring an archived project back (user only).",
@@ -3830,6 +4078,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/setup": {
+      "get": {
+        "summary": "The six steps of an installation, each done or not (the user, the lead). Reading it runs each\nharness's own status command: the actor is judged before the engine is asked.",
+        "operationId": "state",
+        "responses": {
+          "200": {
+            "description": "The state of the installation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupState"
                 }
               }
             }
@@ -5127,7 +5413,8 @@
           "args",
           "env",
           "cwd",
-          "resumed"
+          "resumed",
+          "assistant"
         ],
         "properties": {
           "args": {
@@ -5135,6 +5422,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "assistant": {
+            "type": "boolean",
+            "description": "The command is the installation's assistant, not the lead's session."
           },
           "cwd": {
             "type": "string"
@@ -5460,6 +5751,27 @@
           },
           "kind": {
             "$ref": "#/components/schemas/RequestKind"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "NewSpec": {
+        "type": "object",
+        "description": "A specification saved from the version it was written from.",
+        "required": [
+          "text",
+          "base_version"
+        ],
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string"
           },
           "text": {
             "type": "string"
@@ -6392,6 +6704,48 @@
           }
         }
       },
+      "SetupState": {
+        "type": "object",
+        "required": [
+          "complete",
+          "steps"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupStep"
+            }
+          }
+        }
+      },
+      "SetupStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "done",
+          "detail",
+          "fix"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "fix": {
+            "type": "string",
+            "description": "What to do when the step is not done; empty when it is."
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "Span": {
         "type": "object",
         "required": [
@@ -6448,6 +6802,68 @@
           "who": {
             "type": "string",
             "description": "`<role>-<instance>`, or `merge`."
+          }
+        }
+      },
+      "Spec": {
+        "type": "object",
+        "description": "One version of a project's specification, whole. Version 0 is « none yet »: empty, no author.",
+        "required": [
+          "project",
+          "version",
+          "text",
+          "note",
+          "author",
+          "created_at"
+        ],
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SpecVersion": {
+        "type": "object",
+        "description": "A version in the history: never its text.",
+        "required": [
+          "version",
+          "note",
+          "author",
+          "created_at"
+        ],
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },

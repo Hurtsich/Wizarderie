@@ -542,3 +542,53 @@ async fn t10_the_parse_state_carries_the_clock_of_the_engine() {
         "{clock:?} not in {before}..{after}"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t13_a_run_finds_the_current_specification_in_its_context_folder() {
+    let rig = Rig::new();
+    let engine = rig.start();
+    let save = |text: &str, base: u32| {
+        let new =
+            wzdr_core::model::NewSpec { text: text.into(), base_version: base, note: "n".into() };
+        rig.store.save_spec(&Actor::Human, "demo", &new, 5).unwrap();
+    };
+    let context = |run: &wzdr_core::model::Run| rig.home.join(format!("runs/{}/context", run.id));
+
+    // A project with no version: no file, no section.
+    let first = rig.card();
+    rig.harness.then(first, "started; hold");
+    let none = rig.run(first, 0).await;
+    let launched = wait("the first launch", || rig.harness.launched(none.id).pop()).await;
+    assert!(!context(&none).join("spec.md").exists());
+    assert!(!launched.first_message.contains("## Context"), "{}", launched.first_message);
+    // The worker runs two at a time: this one makes room.
+    engine.stop_run(none.id).unwrap();
+    rig.ended(none.id).await;
+
+    // A version: the file holds its text, the message names it.
+    save("# Version one", 0);
+    let second = rig.card();
+    rig.harness.then(second, "started; hold");
+    engine.poke();
+    let run = rig.run(second, 0).await;
+    let launched = wait("the second launch", || rig.harness.launched(run.id).pop()).await;
+    let path = context(&run).join("spec.md");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "# Version one");
+    let line =
+        format!("- The project's specification, version 1: `{}`. Read it when", path.display());
+    assert!(launched.first_message.contains(&line), "{}", launched.first_message);
+    let at = |needle: &str| launched.first_message.find(needle).unwrap();
+    assert!(at("## Context") < at("## Skills"), "{}", launched.first_message);
+    engine.stop_run(run.id).unwrap();
+    rig.ended(run.id).await;
+
+    // A run started after a new version finds the new one.
+    save("# Version two", 1);
+    let third = rig.card();
+    rig.harness.then(third, "started; hold");
+    engine.poke();
+    let run = rig.run(third, 0).await;
+    wait("the third launch", || rig.harness.launched(run.id).pop()).await;
+    assert_eq!(std::fs::read_to_string(context(&run).join("spec.md")).unwrap(), "# Version two");
+    engine.shutdown().await;
+}

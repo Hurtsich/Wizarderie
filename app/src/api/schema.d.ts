@@ -627,6 +627,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{slug}/spec": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The project's current specification: version 0, empty, when it has none (anyone with a token). */
+        get: operations["spec"];
+        /** Save a version of the specification, from the version it was written from (the user, the lead). */
+        put: operations["save_spec"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{slug}/spec/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every version, newest first: number, author, instant, note — never a text (anyone with a token). */
+        get: operations["spec_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{slug}/spec/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One version of the specification, with its text (anyone with a token). */
+        get: operations["spec_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{slug}/unarchive": {
         parameters: {
             query?: never;
@@ -875,6 +927,26 @@ export interface paths {
         get?: never;
         /** Change a single setting (user only). */
         put: operations["set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The six steps of an installation, each done or not (the user, the lead). Reading it runs each
+         *     harness's own status command: the actor is judged before the engine is asked.
+         */
+        get: operations["state"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1242,6 +1314,8 @@ export interface components {
         /** @description How to start the lead's interactive session. */
         LeadLaunch: {
             args: string[];
+            /** @description The command is the installation's assistant, not the lead's session. */
+            assistant: boolean;
             cwd: string;
             env: [
                 string,
@@ -1334,6 +1408,13 @@ export interface components {
             form?: components["schemas"]["RequestForm"];
             freeze?: boolean;
             kind: components["schemas"]["RequestKind"];
+            text: string;
+        };
+        /** @description A specification saved from the version it was written from. */
+        NewSpec: {
+            /** Format: int32 */
+            base_version: number;
+            note?: string;
             text: string;
         };
         /** @description A line of the user's notepad (plan §10.2). Its text is in no event (GC18). */
@@ -1600,6 +1681,17 @@ export interface components {
             /** Format: int64 */
             verify_max_secs: number;
         };
+        SetupState: {
+            complete: boolean;
+            steps: components["schemas"]["SetupStep"][];
+        };
+        SetupStep: {
+            detail: string;
+            done: boolean;
+            /** @description What to do when the step is not done; empty when it is. */
+            fix: string;
+            id: string;
+        };
         Span: {
             /** Format: int64 */
             card: number;
@@ -1617,6 +1709,26 @@ export interface components {
             start: number;
             /** @description `<role>-<instance>`, or `merge`. */
             who: string;
+        };
+        /** @description One version of a project's specification, whole. Version 0 is « none yet »: empty, no author. */
+        Spec: {
+            author: string;
+            /** Format: int64 */
+            created_at: number;
+            note: string;
+            project: string;
+            text: string;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @description A version in the history: never its text. */
+        SpecVersion: {
+            author: string;
+            /** Format: int64 */
+            created_at: number;
+            note: string;
+            /** Format: int32 */
+            version: number;
         };
         /**
          * @description The column of a card.
@@ -4182,6 +4294,203 @@ export interface operations {
             };
         };
     };
+    spec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current specification */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spec"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_spec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSpec"];
+            };
+        };
+        responses: {
+            /** @description The saved version, or the current one when the text is unchanged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spec"];
+                };
+            };
+            /** @description Invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The base is not the current version, or the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    spec_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecVersion"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    spec_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project slug */
+                slug: string;
+                /** @description Version number */
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spec"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     unarchive: {
         parameters: {
             query?: never;
@@ -4914,6 +5223,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the installation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupState"];
                 };
             };
             /** @description Unauthorized */

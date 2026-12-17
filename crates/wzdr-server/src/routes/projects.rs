@@ -4,7 +4,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use wzdr_core::error::Error;
-use wzdr_core::model::{NewProject, Project, ProjectPatch};
+use wzdr_core::model::{NewProject, NewSpec, Project, ProjectPatch, Spec, SpecVersion};
 use wzdr_core::rules;
 
 use crate::auth::CurrentActor;
@@ -214,4 +214,86 @@ pub(crate) async fn unlink(
     let timestamp = now();
     let project = state.store(move |s| s.unlink_project(&actor, &slug, &to, timestamp)).await?;
     Ok(Json(project))
+}
+
+/// The project's current specification: version 0, empty, when it has none (anyone with a token).
+#[utoipa::path(
+    get,
+    path = "/api/projects/{slug}/spec",
+    params(("slug" = String, Path, description = "Project slug")),
+    responses(
+        (status = 200, description = "The current specification", body = Spec),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn spec(
+    State(state): State<ServerState>,
+    ApiPath(slug): ApiPath<String>,
+) -> Result<Json<Spec>, ReplyError> {
+    Ok(Json(state.store(move |s| s.spec(&slug)).await?))
+}
+
+/// Save a version of the specification, from the version it was written from (the user, the lead).
+#[utoipa::path(
+    put,
+    path = "/api/projects/{slug}/spec",
+    params(("slug" = String, Path, description = "Project slug")),
+    request_body = NewSpec,
+    responses(
+        (status = 200, description = "The saved version, or the current one when the text is unchanged", body = Spec),
+        (status = 400, description = "Invalid", body = crate::reply::ErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 403, description = "Forbidden", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+        (status = 409, description = "The base is not the current version, or the project is archived", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn save_spec(
+    State(state): State<ServerState>,
+    CurrentActor(actor): CurrentActor,
+    ApiPath(slug): ApiPath<String>,
+    ApiJson(new): ApiJson<NewSpec>,
+) -> Result<Json<Spec>, ReplyError> {
+    let timestamp = now();
+    Ok(Json(state.store(move |s| s.save_spec(&actor, &slug, &new, timestamp)).await?))
+}
+
+/// Every version, newest first: number, author, instant, note — never a text (anyone with a token).
+#[utoipa::path(
+    get,
+    path = "/api/projects/{slug}/spec/versions",
+    params(("slug" = String, Path, description = "Project slug")),
+    responses(
+        (status = 200, description = "The versions", body = Vec<SpecVersion>),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn spec_versions(
+    State(state): State<ServerState>,
+    ApiPath(slug): ApiPath<String>,
+) -> Result<Json<Vec<SpecVersion>>, ReplyError> {
+    Ok(Json(state.store(move |s| s.spec_versions(&slug)).await?))
+}
+
+/// One version of the specification, with its text (anyone with a token).
+#[utoipa::path(
+    get,
+    path = "/api/projects/{slug}/spec/versions/{version}",
+    params(
+        ("slug" = String, Path, description = "Project slug"),
+        ("version" = u32, Path, description = "Version number"),
+    ),
+    responses(
+        (status = 200, description = "The version", body = Spec),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn spec_version(
+    State(state): State<ServerState>,
+    ApiPath((slug, version)): ApiPath<(String, u32)>,
+) -> Result<Json<Spec>, ReplyError> {
+    Ok(Json(state.store(move |s| s.spec_at(&slug, version)).await?))
 }

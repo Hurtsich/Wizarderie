@@ -12,6 +12,7 @@ use wzdr_core::model::{CardId, EndCause, RunId, RunKind};
 use wzdr_core::ports::{
     DeliverRequest, Deliverable, EnginePort, EngineStatus, HarnessInfo, LeadLaunch,
 };
+use wzdr_core::setup::{self, SetupFacts, SetupState};
 use wzdr_core::snapshot::Snapshot;
 use wzdr_harness::{LeadContext, Steer, steer};
 use wzdr_sandbox::backend_name;
@@ -41,48 +42,7 @@ impl EnginePort for EngineHandle {
     }
 
     fn status(&self) -> EngineStatus {
-        let ctx = &self.ctx;
-        let facts = ctx.store.dispatch_facts().ok();
-        let harnesses = ctx
-            .harnesses
-            .ids()
-            .into_iter()
-            .filter_map(|id| {
-                let probe = ctx.probe(id)?;
-                let facts = facts.as_ref()?;
-                let state = wzdr_core::snapshot::HarnessState {
-                    id: id.to_owned(),
-                    available: probe.available,
-                    detail: probe.detail.clone(),
-                    needs_network: ctx.harnesses.get(id)?.capabilities().needs_network,
-                    recent: facts
-                        .recent_by_harness
-                        .iter()
-                        .find(|(name, _)| name == id)
-                        .map(|(_, runs)| runs.clone())
-                        .unwrap_or_default(),
-                    resumed_at: facts
-                        .resumed_at
-                        .iter()
-                        .find(|(name, _)| name == id)
-                        .map(|(_, at)| *at),
-                };
-                Some(HarnessInfo {
-                    id: id.to_owned(),
-                    available: probe.available,
-                    version: probe.version,
-                    detail: probe.detail,
-                    needs_network: state.needs_network,
-                    suspension: suspension(&state, ctx.now()),
-                })
-            })
-            .collect();
-        EngineStatus {
-            harnesses,
-            sandbox_backend: backend_name(&ctx.backend).to_owned(),
-            sandbox: ctx.sandbox_state(),
-            running: u32::try_from(lock(&ctx.live).len()).unwrap_or(u32::MAX),
-        }
+        Self::status_of(&self.ctx)
     }
 
     fn branch_tip(&self, card: CardId) -> Result<Option<String>, Error> {
@@ -145,8 +105,19 @@ impl EnginePort for EngineHandle {
         Ok(lines.into_iter().skip(skipped).collect())
     }
 
+    fn setup(&self) -> Result<SetupState, Error> {
+        setup_state(&self.ctx)
+    }
+
     fn lead_launch(&self) -> Result<LeadLaunch, Error> {
         let ctx = &self.ctx;
+        // Until the installation has a lead and a project, the lead's tab is the assistant's: the
+        // user's own command, with the board's address and no token (plan I3 §12.1).
+        let state = setup_state(ctx)?;
+        let undone = |id: &str| state.steps.iter().any(|step| step.id == id && !step.done);
+        if undone("lead") || undone("project") {
+            return Ok(assistant_launch(ctx));
+        }
         let settings = ctx.store.settings()?;
         let projects = ctx.store.projects()?;
         let mut open = projects.iter().filter(|p| p.archived_at.is_none());
@@ -199,6 +170,7 @@ impl EnginePort for EngineHandle {
             env: spec.env,
             cwd: project.repo.clone(),
             resumed: spec.resumed,
+            assistant: false,
         })
     }
 
@@ -207,11 +179,99 @@ impl EnginePort for EngineHandle {
     }
 }
 
+/// What the installation holds, read where the dispatcher's status reads its own: the sandbox, the
+/// harnesses' probes, the roles and the projects, and whether `git` runs.
+fn setup_state(ctx: &Ctx) -> Result<SetupState, Error> {
+    let status = EngineHandle::status_of(ctx);
+    let roles = ctx.store.roles()?;
+    let projects = ctx.store.projects()?;
+    // The one `git` run outside `wzdr-git`, as `wzdr doctor` does: whether the program is there.
+    let git = match std::process::Command::new("git").arg("--version").output() {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_owned()),
+        Err(e) => Err(format!("cannot run `git`: {e}")),
+    };
+    Ok(setup::state(&SetupFacts {
+        sandbox: &status.sandbox,
+        git,
+        harnesses: &status.harnesses,
+        lead_harness: &ctx.config.lead.harness,
+        roles: &roles,
+        projects: &projects,
+    }))
+}
+
+/// The assistant's launch: this binary and `setup`, in the user's home folder.
+fn assistant_launch(ctx: &Ctx) -> LeadLaunch {
+    let cwd = std::env::var("HOME")
+        .ok()
+        .filter(|home| !home.is_empty())
+        .unwrap_or_else(|| ctx.home.display().to_string());
+    LeadLaunch {
+        program: ctx.host.self_exe.display().to_string(),
+        args: vec!["setup".to_owned()],
+        env: vec![
+            ("WZDR_URL".to_owned(), ctx.server_url()),
+            ("WZDR_HOME".to_owned(), ctx.home.display().to_string()),
+        ],
+        cwd,
+        resumed: false,
+        assistant: true,
+    }
+}
+
 /// A path as one word of a shell line: the hook is a command line.
 fn quoted(path: &std::path::Path) -> String {
     let text = path.display().to_string();
     let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+".contains(c);
     if text.chars().all(plain) { text } else { format!("'{}'", text.replace('\'', r"'\''")) }
+}
+
+impl EngineHandle {
+    /// The harnesses' state and the sandbox's, as `status` answers them.
+    fn status_of(ctx: &Ctx) -> EngineStatus {
+        let facts = ctx.store.dispatch_facts().ok();
+        let harnesses = ctx
+            .harnesses
+            .ids()
+            .into_iter()
+            .filter_map(|id| {
+                let probe = ctx.probe(id)?;
+                let facts = facts.as_ref()?;
+                let state = wzdr_core::snapshot::HarnessState {
+                    id: id.to_owned(),
+                    available: probe.available,
+                    detail: probe.detail.clone(),
+                    needs_network: ctx.harnesses.get(id)?.capabilities().needs_network,
+                    recent: facts
+                        .recent_by_harness
+                        .iter()
+                        .find(|(name, _)| name == id)
+                        .map(|(_, runs)| runs.clone())
+                        .unwrap_or_default(),
+                    resumed_at: facts
+                        .resumed_at
+                        .iter()
+                        .find(|(name, _)| name == id)
+                        .map(|(_, at)| *at),
+                };
+                Some(HarnessInfo {
+                    id: id.to_owned(),
+                    available: probe.available,
+                    version: probe.version,
+                    detail: probe.detail,
+                    needs_network: state.needs_network,
+                    suspension: suspension(&state, ctx.now()),
+                })
+            })
+            .collect();
+        EngineStatus {
+            harnesses,
+            sandbox_backend: backend_name(&ctx.backend).to_owned(),
+            sandbox: ctx.sandbox_state(),
+            running: u32::try_from(lock(&ctx.live).len()).unwrap_or(u32::MAX),
+        }
+    }
 }
 
 impl EngineHandle {

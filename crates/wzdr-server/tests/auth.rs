@@ -9,7 +9,9 @@ use std::net::TcpStream;
 
 use serde_json::json;
 use support::{FIXED_NOW, TestServer, create_project};
-use wzdr_core::model::{Actor, CardId, EndCause, NewCard, RequestKind, RunKind, Status, Usage};
+use wzdr_core::model::{
+    Actor, CardId, EndCause, NewCard, NewSpec, RequestKind, RunKind, Status, Usage,
+};
 use wzdr_core::snapshot::Launch;
 use wzdr_server::{ROUTES, bind};
 
@@ -241,6 +243,15 @@ async fn t04_who_table_of_section_13_2() {
     // for the one that registers a project (the route resolves the path it is given).
     create_project(&srv, "spare");
     let repo = tempfile::tempdir().unwrap();
+    // A first version of `demo`'s specification, for the routes that read one.
+    srv.store
+        .save_spec(
+            &Actor::Human,
+            "demo",
+            &NewSpec { text: "# Demo".into(), base_version: 0, note: "first".into() },
+            FIXED_NOW,
+        )
+        .unwrap();
 
     // Card 1: work card claimed by worker-1.
     let work_card = srv
@@ -585,6 +596,51 @@ async fn t04_who_table_of_section_13_2() {
         Row {
             route: ("DELETE", "/api/projects/{slug}/links/{to}"),
             path: "/api/projects/demo/links/spare".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Forbid,
+        },
+        Row {
+            route: ("GET", "/api/projects/{slug}/spec"),
+            path: "/api/projects/demo/spec".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Ok,
+        },
+        Row {
+            route: ("PUT", "/api/projects/{slug}/spec"),
+            path: "/api/projects/demo/spec".into(),
+            body: Some(json!({"text": "# Demo, again", "base_version": 1}).to_string()),
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Forbid,
+        },
+        Row {
+            route: ("GET", "/api/projects/{slug}/spec/versions"),
+            path: "/api/projects/demo/spec/versions".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Ok,
+        },
+        Row {
+            route: ("GET", "/api/projects/{slug}/spec/versions/{version}"),
+            path: "/api/projects/demo/spec/versions/1".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Ok,
+        },
+        Row {
+            route: ("GET", "/api/setup"),
+            path: "/api/setup".into(),
             body: None,
             agent_tok: aw.clone(),
             user: Ok,
@@ -1064,6 +1120,7 @@ async fn t04_who_table_of_section_13_2() {
                     | ("POST", "/api/notes/{id}/discard")
                     | ("PUT", "/api/projects/{slug}/links/{to}")
                     | ("DELETE", "/api/projects/{slug}/links/{to}")
+                    | ("PUT", "/api/projects/{slug}/spec")
             ) && who != "agent"
             {
                 continue;
@@ -1093,6 +1150,14 @@ async fn t04_who_table_of_section_13_2() {
         assert_eq!(link.status, 200, "{who} links: {}", link.body);
         let unlink = srv.http("DELETE", "/api/projects/demo/links/spare", Some(tok), None);
         assert_eq!(unlink.status, 200, "{who} unlinks: {}", unlink.body);
+    }
+
+    // A specification saved from the version that is current, once for each of the lead and the user
+    // (the same base twice is a 409: the first save moved the version).
+    for (who, tok, base) in [("lead", &l, 1), ("user", &u, 2)] {
+        let body = json!({"text": format!("# Demo {who}"), "base_version": base}).to_string();
+        let saved = srv.http("PUT", "/api/projects/demo/spec", Some(tok), Some(&body));
+        assert_eq!(saved.status, 200, "{who} saves: {}", saved.body);
     }
 
     // The notepad's two single-use routes, on a fresh note for each of the lead and the user.

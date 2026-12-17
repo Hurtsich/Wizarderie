@@ -45,6 +45,10 @@ unless noted), `—` none.
 | `POST /api/projects/{slug}/unarchive` | U | — | `Project` |
 | `PUT /api/projects/{slug}/links/{to}` | U L | — | `Project`: `slug` builds on `to` (400 to itself or in a cycle or past 16 links, 409 twice or on an archived end) |
 | `DELETE /api/projects/{slug}/links/{to}` | U L | — | `Project` |
+| `GET /api/projects/{slug}/spec` | U L A | — | `Spec`: the current version; version 0, empty, when the project has none |
+| `PUT /api/projects/{slug}/spec` | U L | `NewSpec` `{text, base_version, note?}` | `Spec`, the version saved on top of the current one; **409** when `base_version` is not the current version (the sentence holds both numbers) or the project is archived; 400 over 200 000 characters or on a note of several lines or over 300 characters; a text equal to the current one (its end trimmed) writes nothing and answers the current `Spec` |
+| `GET /api/projects/{slug}/spec/versions` | U L A | — | `[SpecVersion]` `{version, note, author, created_at}`, newest first — never a text |
+| `GET /api/projects/{slug}/spec/versions/{version}` | U L A | — | `Spec`; 404 on a version the project never had |
 | `GET /api/roles` | U L A | — | `[Role]` |
 | `PUT /api/roles/{name}` | U | `SaveRoleBody` | `Role` (`active` is a field) |
 | `GET /api/settings` | U L A | — | `Settings` |
@@ -84,7 +88,8 @@ unless noted), `—` none.
 | `POST /api/lead/inbox/ack` | L | `{cursor}` | `{cursor}` (never backwards) |
 | `GET /api/lead/wait` | L | `?timeout=<s>` | `{notices, digest, cursor, unapplied}` or `204` (max 3 600 s) |
 | `POST /api/lead/session` | L | `{harness, session}` | `{present}` |
-| `GET /api/lead/spec` | U L | — | `LeadLaunch` |
+| `GET /api/lead/spec` | U L | — | `LeadLaunch` — `assistant: true` while the step `lead` or `project` of the installation is not done: the command is `wzdr setup`, the folder the user's home, the environment names the board's address and the tool's home and carries **no token** |
+| `GET /api/setup` | U L | — | `SetupState` `{complete, steps: [{id, done, detail, fix}]}`, the six steps `sandbox`, `git`, `lead`, `agents`, `roles`, `project` in this order. The actor is judged **before** the engine runs each harness's status command: an agent gets a 403 that starts no probe |
 | `GET /api/home` | U L | — | `Home`: `{awaiting: {requests, validations, reviews, gestures, mentions}, count, answers, sessions, last_event}` — one projection, the page computes none of it |
 | `GET /api/logbook` | U L | `?hours=12\|24\|72` (24 by default; 400 otherwise) | `Logbook`: `{from, to, spans, marks, truncated}` |
 | `GET /api/notes` | U L | `?open=` | `[Note]`, newest first |

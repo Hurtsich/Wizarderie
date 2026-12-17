@@ -12,6 +12,7 @@ use wzdr_core::model::{Actor, CardId, RunId, Timestamp};
 use wzdr_core::ports::{
     DeliverRequest, Deliverable, EnginePort, EngineStatus, HarnessInfo, LeadLaunch,
 };
+use wzdr_core::setup::{self, SetupFacts, SetupState};
 use wzdr_core::snapshot::{HarnessState, SandboxState, Snapshot};
 use wzdr_server::{AppState, LeadWatch, bind, now, serve};
 use wzdr_store::Store;
@@ -31,6 +32,7 @@ struct FakeInner {
     harnesses: Option<Vec<HarnessInfo>>,
     sandbox_ok: Option<bool>,
     lead_launch_error: Option<String>,
+    setup_calls: usize,
 }
 
 pub struct FakeEngine {
@@ -65,6 +67,12 @@ impl FakeEngine {
 
     pub fn fail_lead_launch(&self, message: impl Into<String>) {
         self.inner.lock().unwrap().lead_launch_error = Some(message.into());
+    }
+
+    /// How many times the server asked the engine for the state of the installation: a request
+    /// the route refuses must not count (plan I3 §12.1).
+    pub fn setup_calls(&self) -> usize {
+        self.inner.lock().unwrap().setup_calls
     }
 
     pub fn pokes(&self) -> usize {
@@ -201,6 +209,24 @@ impl EnginePort for FakeEngine {
         Ok(lines[start..].to_vec())
     }
 
+    fn setup(&self) -> Result<SetupState, Error> {
+        let (harnesses, sandbox_ok) = {
+            let mut inner = self.inner.lock().unwrap();
+            inner.setup_calls += 1;
+            (inner.harnesses.clone().unwrap_or_else(Self::default_harnesses), inner.sandbox_ok)
+        };
+        let sandbox =
+            SandboxState { ok: sandbox_ok.unwrap_or(true), detail: "fake sandbox".into() };
+        Ok(setup::state(&SetupFacts {
+            sandbox: &sandbox,
+            git: Ok(()),
+            harnesses: &harnesses,
+            lead_harness: "claude-code",
+            roles: &self.store.roles()?,
+            projects: &self.store.projects()?,
+        }))
+    }
+
     fn lead_launch(&self) -> Result<LeadLaunch, Error> {
         if let Some(msg) = &self.inner.lock().unwrap().lead_launch_error {
             return Err(Error::Internal(msg.clone()));
@@ -211,6 +237,7 @@ impl EnginePort for FakeEngine {
             env: vec![("WZDR_URL".into(), "http://127.0.0.1:7717".into())],
             cwd: "/tmp/repo".into(),
             resumed: false,
+            assistant: false,
         })
     }
 

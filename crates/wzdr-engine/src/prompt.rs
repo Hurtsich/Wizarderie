@@ -13,6 +13,16 @@ pub struct SkillRef {
     pub read: String,
 }
 
+/// A file of the run's context folder that is not a skill: what it holds, where, and when to read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContextFile {
+    /// « The project's specification, version 3 ».
+    pub what: String,
+    pub path: String,
+    /// What follows « Read it »: « when the card refers to it ».
+    pub read: String,
+}
+
 /// Who you are, the card and its comments, how to act, the skills by path, and for a resumed
 /// session what happened since.
 pub fn first_message(
@@ -21,6 +31,7 @@ pub fn first_message(
     role: &Role,
     kind: RunKind,
     skills: &[SkillRef],
+    context: &[ContextFile],
     resumed: Option<&str>,
 ) -> String {
     let mut text = String::new();
@@ -79,6 +90,13 @@ pub fn first_message(
          skill says which one and how."
     );
     text.push_str("\nEnd your turn only once the card is handed over, or a request is asked.\n");
+
+    if !context.is_empty() {
+        text.push_str("\n## Context\n\n");
+        for file in context {
+            let _ = writeln!(text, "- {}: `{}`. Read it {}.", file.what, file.path, file.read);
+        }
+    }
 
     if !skills.is_empty() {
         text.push_str("\n## Skills\n\n");

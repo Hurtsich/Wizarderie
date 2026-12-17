@@ -26,7 +26,7 @@ use wzdr_sandbox::{Access, Mount, SandboxSpec, wrap};
 use wzdr_store::{CardFilter, Claimed, RunEnding};
 
 use crate::ctx::{Ctx, create_dir, lock};
-use crate::prompt::{SkillRef, first_message};
+use crate::prompt::{ContextFile, SkillRef, first_message};
 use crate::spec::{SpecInput, prefix_path, sandbox_spec, upsert};
 use crate::{NUDGES, STOP_GRACE_MS, skills};
 
@@ -467,7 +467,9 @@ fn prepare(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>) -> Result<Prepared,
     let skills = copy_skills(ctx, &role, &context_dir).map_err(internal)?;
     let comments = ctx.store.comments(card.id).map_err(internal)?;
     let resumed = since_last(ctx, claimed).map_err(internal)?;
-    let message = first_message(&card, &comments, &role, run.kind, &skills, resumed.as_deref());
+    let files = spec_file(ctx, &project.slug, &context_dir).map_err(internal)?;
+    let message =
+        first_message(&card, &comments, &role, run.kind, &skills, &files, resumed.as_deref());
     fs::write(context_dir.join("prompt.md"), &message)
         .map_err(|e| Ending::because(EndCause::Internal, e))?;
 
@@ -527,6 +529,24 @@ fn review_tree(repo: &Repo, card: i64, at: &Path) -> Result<wzdr_git::Detached, 
     let tip = repo.tip(card).map_err(|e| e.to_string())?;
     let tip = tip.ok_or_else(|| format!("card {card} has no branch to review"))?;
     repo.detach(at, &tip).map_err(|e| e.to_string())
+}
+
+/// The project's current specification as `spec.md` in the context folder, named to the session; none
+/// when the project has no version (plan I3 §8). An agent reads it, never writes it.
+fn spec_file(ctx: &Ctx, slug: &str, context: &Path) -> Result<Vec<ContextFile>, Error> {
+    let spec = ctx.store.spec(slug)?;
+    if spec.version == 0 {
+        return Ok(Vec::new());
+    }
+    let path = context.join("spec.md");
+    fs::write(&path, &spec.text)
+        .map_err(|e| Error::Internal(format!("cannot write {}: {e}", path.display())))?;
+    Ok(vec![ContextFile {
+        what: format!("The project's specification, version {}", spec.version),
+        path: path.display().to_string(),
+        read: "when the card refers to it, or when two readings of the card are possible"
+            .to_owned(),
+    }])
 }
 
 /// The role's skills of its duty, copied into the context folder. A role that names none gets all of

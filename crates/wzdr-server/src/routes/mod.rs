@@ -13,6 +13,7 @@ pub mod requests;
 pub mod roles;
 pub mod runs;
 pub mod settings;
+pub mod setup;
 
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -33,6 +34,11 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/projects/{slug}/unarchive"),
     ("PUT", "/api/projects/{slug}/links/{to}"),
     ("DELETE", "/api/projects/{slug}/links/{to}"),
+    ("GET", "/api/projects/{slug}/spec"),
+    ("PUT", "/api/projects/{slug}/spec"),
+    ("GET", "/api/projects/{slug}/spec/versions"),
+    ("GET", "/api/projects/{slug}/spec/versions/{version}"),
+    ("GET", "/api/setup"),
     ("GET", "/api/roles"),
     ("PUT", "/api/roles/{name}"),
     ("GET", "/api/settings"),
@@ -95,6 +101,10 @@ pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
         .routes(routes!(projects::archive))
         .routes(routes!(projects::unarchive))
         .routes(routes!(projects::link, projects::unlink))
+        .routes(routes!(projects::spec, projects::save_spec))
+        .routes(routes!(projects::spec_versions))
+        .routes(routes!(projects::spec_version))
+        .routes(routes!(setup::state))
         .routes(routes!(roles::list))
         .routes(routes!(roles::save))
         .routes(routes!(settings::get))

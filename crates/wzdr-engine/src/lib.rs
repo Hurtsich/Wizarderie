@@ -30,7 +30,7 @@ use wzdr_sandbox::detect;
 use wzdr_store::Store;
 
 pub use ctx::Ctx;
-pub use prompt::{SkillRef, first_message};
+pub use prompt::{ContextFile, SkillRef, first_message};
 pub use skills::{SyncReport, lead_prompt, role_prompt, sync};
 pub use spec::{SpecInput, sandbox_spec};
 pub use supervisor::{Finished, capture_sandboxed, run_sandboxed};

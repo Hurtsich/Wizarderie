@@ -83,6 +83,38 @@ async fn t_a_refusal_speaks_the_language_asked() {
     assert_eq!(english.json()["error"]["message"], "a project cannot build on itself");
     let french = srv.http_headers("PUT", link, Some(&u), &[("Accept-Language", "fr")], None);
     assert_eq!(french.json()["error"]["message"], "un projet ne peut pas s'appuyer sur lui-même");
+
+    // A refusal of C31: a specification saved from a version that is not the current one.
+    let spec = "/api/projects/demo/spec";
+    let first = json!({"text": "one", "base_version": 0}).to_string();
+    assert_eq!(srv.http("PUT", spec, Some(&u), Some(&first)).status, 200);
+    let stale = json!({"text": "two", "base_version": 0}).to_string();
+    let english = srv.http("PUT", spec, Some(&u), Some(&stale));
+    assert_eq!(english.status, 409, "{}", english.body);
+    assert_eq!(
+        english.json()["error"]["message"],
+        "the specification changed since version 0 (it is at version 1): read it again, carry your \
+         edit over, save again"
+    );
+    let french =
+        srv.http_headers("PUT", spec, Some(&u), &[("Accept-Language", "fr")], Some(&stale));
+    assert_eq!(
+        french.json()["error"]["message"],
+        "le cahier des charges a changé depuis la version 0 (il est à la version 1) : relisez-le, \
+         reportez votre modification, enregistrez à nouveau"
+    );
+    let missing = srv.http_headers(
+        "GET",
+        "/api/projects/demo/spec/versions/9",
+        Some(&u),
+        &[("Accept-Language", "fr")],
+        None,
+    );
+    assert_eq!(missing.status, 404);
+    assert_eq!(
+        missing.json()["error"]["message"],
+        "il n'y a pas de version 9 du cahier des charges du projet `demo`"
+    );
 }
 
 /// A trial asked on a new card of `demo`; its number.

@@ -4,7 +4,7 @@
 use wzdr_core::model::{
     Card, Comment, Duty, Network, Priority, Role, RunKind, SandboxMode, Status,
 };
-use wzdr_engine::{SkillRef, first_message};
+use wzdr_engine::{ContextFile, SkillRef, first_message};
 
 fn card() -> Card {
     Card {
@@ -61,7 +61,7 @@ fn role(duty: Duty) -> Role {
 
 #[test]
 fn t46_a_sessions_prompt_names_the_ways_of_asking() {
-    let text = first_message(&card(), &[], &role(Duty::Work), RunKind::Work, &[], None);
+    let text = first_message(&card(), &[], &role(Duty::Work), RunKind::Work, &[], &[], None);
     for held in [
         "`wzdr request ask 42 --source <file> --freeze`",
         "`wzdr request ask 42 <text> --kind decision|validation --option <label>... --recommend <n> --freeze`",
@@ -95,7 +95,8 @@ fn t17_the_first_message_holds_the_card_its_comments_the_commands_and_the_skills
             read: "when ready to hand over".into(),
         },
     ];
-    let text = first_message(&card(), &[comment], &role(Duty::Work), RunKind::Work, &skills, None);
+    let text =
+        first_message(&card(), &[comment], &role(Duty::Work), RunKind::Work, &skills, &[], None);
     for held in [
         "the `worker` role, working on card #42: Add the flag",
         "A `--quiet` flag.",
@@ -117,6 +118,7 @@ fn t17_the_first_message_holds_the_card_its_comments_the_commands_and_the_skills
         &role(Duty::Review),
         RunKind::Review,
         &[],
+        &[],
         Some("The run ended: the server stopped."),
     );
     assert!(text.contains("reviewing card #42"), "{text}");
@@ -126,4 +128,35 @@ fn t17_the_first_message_holds_the_card_its_comments_the_commands_and_the_skills
         text.contains("## Since your last session\n\nThe run ended: the server stopped.\n"),
         "{text}"
     );
+}
+
+#[test]
+fn t12_a_context_file_has_its_section_before_the_skills_and_none_otherwise() {
+    let skills = [SkillRef {
+        name: "board".into(),
+        path: "/c/skills/board/SKILL.md".into(),
+        read: "always".into(),
+    }];
+    let file = ContextFile {
+        what: "The project's specification, version 3".into(),
+        path: "/c/spec.md".into(),
+        read: "when the card refers to it, or when two readings of the card are possible".into(),
+    };
+    let text = first_message(
+        &card(),
+        &[],
+        &role(Duty::Work),
+        RunKind::Work,
+        &skills,
+        std::slice::from_ref(&file),
+        None,
+    );
+    let line = "- The project's specification, version 3: `/c/spec.md`. Read it when the card \
+                refers to it, or when two readings of the card are possible.";
+    assert!(text.contains(&format!("## Context\n\n{line}\n")), "{text}");
+    let (context, skills_at) = (text.find("## Context").unwrap(), text.find("## Skills").unwrap());
+    assert!(context < skills_at, "{text}");
+
+    let text = first_message(&card(), &[], &role(Duty::Work), RunKind::Work, &skills, &[], None);
+    assert!(!text.contains("## Context"), "{text}");
 }
