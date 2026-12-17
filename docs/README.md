@@ -51,3 +51,10 @@ The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), an
 | [`plans/i2/measures.md`](plans/i2/measures.md) | what was run before that plan was written |
 | [`plans/i2/acceptance.md`](plans/i2/acceptance.md) | what was run at its closing: the ten scenarios clause by clause, what they showed, the two trials with a real harness and a real user |
 | [`decisions/2026-12-12-requests-carry-their-form.md`](decisions/2026-12-12-requests-carry-their-form.md), [`decisions/2026-12-12-day-and-night.md`](decisions/2026-12-12-day-and-night.md) | how its two open points were settled |
+
+## The third increment
+
+| | |
+|---|---|
+| [`plans/I3.md`](plans/I3.md) | its plan: the organisation and the harnesses — projects as lanes of the board, a versioned specification, the Hermes and Antigravity adapters, the installation assistant, what a session is told; §14 settles what the second increment left; the ten scenarios its closing replays (§18) |
+| [`plans/i3/measures.md`](plans/i3/measures.md) | what was run before that plan was written: the table of projects made again, and each of the two new harnesses started inside the sandbox |
