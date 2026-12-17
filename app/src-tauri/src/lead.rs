@@ -1,6 +1,7 @@
 //! Lead PTY session management for the desktop shell.
 
 use std::collections::VecDeque;
+use std::ffi::OsString;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -95,8 +96,9 @@ impl LeadManager {
         }
 
         let spec = get_spec()?;
-        let cmd =
-            PtyCommand { program: spec.program, args: spec.args, env: spec.env, cwd: spec.cwd };
+        // The application's terminal is a terminal of the user's session (plan I3 §11, Q5).
+        let env = launch_env(std::env::vars_os(), &spec.env);
+        let cmd = PtyCommand { program: spec.program, args: spec.args, env, cwd: spec.cwd };
 
         let output_slot = Arc::new(Mutex::new(OutputState {
             scrollback: VecDeque::with_capacity(SCROLLBACK_BYTES),
@@ -161,6 +163,23 @@ impl LeadManager {
             active.pty.close();
         }
     }
+}
+
+/// What the terminal's command starts with: `inherited` — the environment as the system gives it,
+/// `std::env::vars_os()` — without `WZDR_TOKEN` and without any variable whose name or value is not
+/// UTF-8, then `launch` over it: the launch wins on a name both have, and its `WZDR_TOKEN` is the only
+/// one there is (measured, Q10). This is the one place where the system's strings become text; the
+/// reading that returns text, `std::env::vars()`, panics on a variable that is not.
+pub fn launch_env(
+    inherited: impl Iterator<Item = (OsString, OsString)>,
+    launch: &[(String, String)],
+) -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = inherited
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+        .filter(|(name, _)| name != "WZDR_TOKEN" && !launch.iter().any(|(set, _)| set == name))
+        .collect();
+    env.extend(launch.iter().cloned());
+    env
 }
 
 /// Fetches `GET /api/lead/spec` from the running server using the user token.

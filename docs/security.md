@@ -299,3 +299,13 @@ local WebSocket: PTY bytes and keystrokes travel exclusively over Tauri IPC (`le
 - **CSP and token delivery.** The user token from `<home>/token` is passed to the page over IPC by
   `server_info`; `app/src-tauri/tauri.conf.json` restricts `connect-src` to `'self'`, Tauri IPC, and
   `http://127.0.0.1:*`.
+- **The environment of the terminal.** The terminal is a terminal of the user's session: its command starts
+  in the application's own environment — the user's `PATH`, `HOME`, and the harnesses' own variables —,
+  with the launch's variables set over it (`launch_env`, `app/src-tauri/src/lead.rs`). A variable whose
+  name or value is not text is left out. **The only token there is the launch's**: `WZDR_TOKEN` is never
+  inherited from the application's environment, so the lead's session carries the lead's token and the
+  assistant none — the assistant is the user's command and reads the user's token in the tool's home, as
+  any command typed in a terminal does. `wzdr-pty` still gives its child exactly what it is handed; what it
+  is handed is built in the shell, by that one function, and nothing of it crosses the API.
+- **Reading the installation.** `GET /api/setup` runs each harness's own status command (an exit code, never
+  a credential), so the route judges the actor first: an agent gets a 403 and no probe starts.

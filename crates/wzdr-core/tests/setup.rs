@@ -159,6 +159,6 @@ fn t07_the_lead_installed_and_not_logged_in_for_agents() {
     w.roles = vec![];
     let state = read(&w);
     assert_eq!(undone(&state), ["agents"]);
-    assert_eq!(state.steps[2].done, true);
+    assert!(state.steps[2].done);
     assert_eq!(state.steps[3].fix, "wzdr harness login claude-code");
 }

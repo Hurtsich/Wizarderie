@@ -47,6 +47,9 @@ A card's column is its `status`: `backlog`, `todo`, `in_progress`, `review` or `
 | Change roles, settings; lift a harness's suspension; create a project, change its name, branch or check command, archive it | yes | no | no |
 | Change a project's description, or its status between `scoping` and `active`; link projects, unlink them | yes | yes | no |
 | Move a project's status to `done`, or out of it | yes | no | no |
+| Save a version of a project's specification, restore one | yes | yes | no |
+| Read a specification and its versions | yes | yes | yes |
+| Read the state of the installation | yes | yes | no |
 | Read the board: cards, comments, requests, runs, the journal | yes | yes | yes |
 | Read what waits for the user, the logbook, a run's log, the lead's inbox | yes | yes | no |
 | Use the notepad | yes | yes | no |
@@ -77,6 +80,47 @@ A card has one project and never changes it.
   mounted at two places, and a project registered before this rule through a link (its text stays as it
   was sent). A project made straight in the store is not resolved.
 - An archived project refuses a new card before the card's own rules are read (409).
+
+## The specification
+
+One Markdown text a project, every version kept whole (`project_specs`). A version is a number from 1, the
+text, a note (one line), its author (`user` or `lead`) and its instant. A project with none reads as version
+0, empty, so that a first save names `base_version` 0 like any other.
+
+- **Saving** is the user's or the lead's, on a project that is not archived. Refused, in this order: the
+  actor (403), an archived project (409), **a base that is not the current version (409: « the specification
+  changed since version B (it is at version C): read it again, carry your edit over, save again »)**, a text
+  over 200 000 characters (400), a note of several lines or over 300 characters (400). Two writers who read
+  the same version cannot overwrite each other: the second reads the 409.
+- The text is trimmed at its end. **A text equal to the current one writes nothing**: no version, no event,
+  the current version is answered.
+- **Restoring** version N is saving its text on the current version with the note « restores version N »: a
+  new version on top, through the same rule.
+- **An agent reads it, never writes it.** At a run's start the engine writes the current text as `spec.md` in
+  the run's context folder and the first message names it under « Context »; a project with no version has
+  neither. A run started after a new version finds the new one. What changed between two versions is
+  computed by the page, not the server.
+- The journal's `project.spec_revised` holds the slug, the version and the note — never the text.
+
+## The installation
+
+`setup::state` reads six steps, in this order, from facts the engine gathers — the sandbox's self-test, whether
+`git` runs, each harness's own status command, the roles, the projects. Nothing is stored: an installation is
+complete because it is, and a login that expires makes `agents` undone again.
+
+| Step | Done when |
+|---|---|
+| `sandbox` | the self-test passes, or no active role asks for a sandbox |
+| `git` | `git` runs |
+| `lead` | the harness of `[lead] harness` is installed (its own login is the user's) |
+| `agents` | at least one harness is available for the tool's agents (installed, recent enough, logged in) |
+| `roles` | every active role names an available harness |
+| `project` | a project that is not archived exists |
+
+`GET /api/setup` is the user's and the lead's; **the actor is judged before the engine is asked**, because
+reading it runs each harness's status command. `wzdr setup --status` prints it and exits 1 while it is not
+complete. While the step `lead` or `project` is not done, the lead's tab (`GET /api/lead/spec`) answers
+`assistant: true`: the command `wzdr setup`, in the user's home, with the board's address and no token.
 
 ## Refusals
 
