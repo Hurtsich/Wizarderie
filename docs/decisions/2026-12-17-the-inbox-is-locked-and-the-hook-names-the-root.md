@@ -18,12 +18,13 @@ not the root one) » without saying how the payload names it; no payload of `agy
   file is still the one at the path; otherwise it opens again. `steer::drain` locks the renamed file before
   it reads it, so it waits for a writer that holds it. A reader in another language (Hermes's plug-in,
   Python) does the same with `fcntl.flock`. No dependency.
-- The agy hook reads a payload as a root call unless it carries a non-empty `parentConversationId` (or
-  `parent_conversation_id`). A payload that is not a JSON object is nothing. X3 replays the hook on a real
-  session; if the payload names its root otherwise, only `is_root` in `crates/wzdr/src/cmd/hook.rs` changes.
+- The agy hook reads a payload as a root call when `rootConversationId` is absent, empty or equal to
+  `conversationId`; a call whose two differ is a sub-agent's and prints `{}` with the inbox left alone. Measured
+  by X3 (`docs/plans/i3/agy.md`, T8): a sub-agent's payload names **no** parent — the first version of this
+  decision read `parentConversationId`, a key the program never sends, and a sub-agent took the root's message.
+  A payload that is not a JSON object is nothing. Only `is_root` in `crates/wzdr/src/cmd/hook.rs` carries the rule.
 
 ## Consequences
 
 A message is never lost to a rename, and taken once between two readers (test 2 of C30 hammers it). The
-sub-agent rule is a guess until X3 sees a payload: the failure mode is a message handed to a sub-agent
-instead of the root, never a lost one.
+sub-agent rule is measured on six real payloads; a payload that names no root is read as the root's, so the failure mode stays a message handed to a sub-agent, never a lost one.

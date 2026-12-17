@@ -58,11 +58,14 @@ pub fn steer_output(format: Format, input: &mut dyn std::io::Read) -> Option<Str
     }
 }
 
-/// A sub-agent's call names the conversation it was started from: its messages are the root's.
+/// A sub-agent's call carries its own `conversationId` and the root's `rootConversationId`; it names no
+/// parent (measured, `docs/plans/i3/agy.md`). The root's call has the two equal, or no root at all.
 fn is_root(payload: &Value) -> bool {
-    ["parentConversationId", "parent_conversation_id"]
-        .iter()
-        .all(|key| payload[*key].as_str().is_none_or(str::is_empty))
+    let id = |key: &str| payload[key].as_str().filter(|text| !text.is_empty());
+    match (id("conversationId"), id("rootConversationId")) {
+        (Some(conversation), Some(root)) => conversation == root,
+        _ => true,
+    }
 }
 
 fn agy(input: &mut dyn std::io::Read) -> Value {

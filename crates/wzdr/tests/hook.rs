@@ -54,13 +54,19 @@ fn t13_the_agy_format_injects_the_block_and_prints_nothing_otherwise() {
 
     // A sub-agent's call leaves the messages to the root's.
     append(&inbox, "kept").unwrap();
-    for payload in [
-        r#"{"conversationId":"c-2","parentConversationId":"c-1"}"#,
-        r#"{"conversationId":"c-2","parent_conversation_id":"c-1"}"#,
-    ] {
+    for payload in [r#"{"conversationId":"c-2","rootConversationId":"c-1"}"#] {
         assert_eq!(hook("agy", payload, Some(&inbox)), (0, "{}\n".to_owned()), "{payload}");
     }
     assert_eq!(std::fs::read_to_string(&inbox).unwrap().lines().count(), 1, "the inbox was taken");
+
+    // A call that names no root, or an empty one, is the root's and takes the message.
+    let (_dir2, other) = inbox_with(&["mine"]);
+    for payload in
+        [r#"{"conversationId":"c-1"}"#, r#"{"conversationId":"c-1","rootConversationId":""}"#]
+    {
+        assert_ne!(hook("agy", payload, Some(&other)).1, "{}\n", "{payload}");
+        append(&other, "mine").unwrap();
+    }
 
     // No variable, and an input that is no JSON object: nothing, and the inbox stays.
     assert_eq!(hook("agy", ROOT, None), (0, "{}\n".to_owned()));
