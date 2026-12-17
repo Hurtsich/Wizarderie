@@ -408,24 +408,23 @@ fn t06_harness_trait_object_safe_and_send_sync() {
 fn c30_t04_the_stubs_say_not_built_yet_and_the_oneshot_is_told_by_a_file() {
     let host = sample_host();
     let set = HarnessSet::standard(true);
-    for id in ["agy"] {
-        let stub = set.get(id).unwrap();
-        let probe = stub.probe(&host);
-        assert_eq!(
-            (probe.available, probe.version, probe.detail.as_str()),
-            (false, None, "not built yet")
-        );
-        let capabilities = stub.capabilities();
-        assert_eq!(
-            (capabilities.steer, capabilities.resume, capabilities.usage),
-            (Steer::None, false, false)
-        );
-        assert!(capabilities.needs_network);
-        let launched = stub.launch(&sample_run(None, false), &host);
-        assert!(matches!(launched, Err(HarnessError::Unsupported(_))), "{id}: {launched:?}");
-        assert!(matches!(stub.lead(&lead_context(), &host), Err(HarnessError::Unsupported(_))));
-        assert!(stub.login(&host).is_none());
-    }
+    let id = "agy";
+    let stub = set.get(id).unwrap();
+    let probe = stub.probe(&host);
+    assert_eq!(
+        (probe.available, probe.version, probe.detail.as_str()),
+        (false, None, "not built yet")
+    );
+    let capabilities = stub.capabilities();
+    assert_eq!(
+        (capabilities.steer, capabilities.resume, capabilities.usage),
+        (Steer::None, false, false)
+    );
+    assert!(capabilities.needs_network);
+    let launched = stub.launch(&sample_run(None, false), &host);
+    assert!(matches!(launched, Err(HarnessError::Unsupported(_))), "{id}: {launched:?}");
+    assert!(matches!(stub.lead(&lead_context(), &host), Err(HarnessError::Unsupported(_))));
+    assert!(stub.login(&host).is_none());
     let oneshot = set.get("fake-oneshot").unwrap();
     assert_eq!(oneshot.capabilities().steer, Steer::InboxFile);
     assert!(oneshot.capabilities().resume);

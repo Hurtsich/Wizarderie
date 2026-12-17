@@ -11,6 +11,7 @@
 | what waits for you, and how an agent asks: requests, gestures, mentions | [`workflow.md`](workflow.md) (« Requests », « Gestures », « Mentions », « The home page ») |
 | what an agent sees, what the sandbox leaves open, what a request's form may hold | [`security.md`](security.md) |
 | how Claude Code is logged in for the agents, and what a session is allowed | [`harnesses/claude-code.md`](harnesses/claude-code.md) |
+| how Hermes is run for the agents: its home a card, its login, a message, a session cut | [`harnesses/hermes.md`](harnesses/hermes.md) |
 | what a new version does to your database, configuration and skills | [`upgrading.md`](upgrading.md) |
 | what is not verified on a Mac, and how to verify it | [`macos.md`](macos.md) |
 
