@@ -241,3 +241,30 @@ fn t09_the_server_is_not_started_again_while_a_run_is_active() {
     assert!(status.out.contains("[ ] lead"), "{}", status.out);
     assert_eq!(rig.get("/api/dispatcher")["running"], 1);
 }
+
+#[test]
+fn t08_with_one_harness_only_nothing_is_proposed_about_another_one() {
+    // `claude` is installed and logged in; no fake harness; the review role sits on one that is not there.
+    let rig = Rig::bare();
+    let program = rig.root.join("claude-stub");
+    write_executable(&program, "#!/bin/sh\necho '2.0.0 (stub)'\n");
+    fresh(&rig, &format!("\n[harness.claude-code]\nprogram = \"{}\"\n", program.display()));
+    let state = rig.home.join("harness/claude-code");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(state.join(".credentials.json"), "{}").unwrap();
+    let plain = |args: &[&str]| {
+        let mut command = rig.command(args);
+        command.env_remove("WZDR_FAKE_HARNESS");
+        command
+    };
+    let started: Ran = plain(&["serve", "--detach"]).output().unwrap().into();
+    started.ok();
+    let role: Ran = plain(&["role", "set", "qc", "--harness", "hermes"]).output().unwrap().into();
+    role.ok();
+
+    let ran: Ran = plain(&["setup", "--yes"]).output().unwrap().into();
+    assert!(ran.err.contains("Run the role `qc` (review) on claude-code?"), "{}", ran.err);
+    assert!(!ran.err.contains("review.cross_harness"), "{}", ran.err);
+    assert_eq!(role_harness(&rig, "qc"), "claude-code");
+    assert_eq!(rig.get("/api/settings")["cross_harness"], "prefer");
+}
