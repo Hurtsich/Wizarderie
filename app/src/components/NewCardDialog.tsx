@@ -5,6 +5,7 @@ import { t } from '../i18n';
 interface NewCardDialogProps {
   open: boolean;
   projectSlug: string;
+  projectName?: string;
   actor: Actor;
   roles: Role[];
   onClose: () => void;
@@ -17,6 +18,7 @@ const PRIORITIES: Priority[] = ['low', 'medium', 'high', 'urgent'];
 export function NewCardDialog({
   open,
   projectSlug,
+  projectName,
   actor,
   roles,
   onClose,
@@ -82,10 +84,17 @@ export function NewCardDialog({
           boxShadow: 'var(--wz-shadow-md)',
         }}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 id="new-card-title" className="text-base font-semibold">
-            {isAgent ? t('newCard.proposalTitle') : t('newCard.title')}
-          </h2>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h2 id="new-card-title" className="text-base font-semibold">
+              {isAgent ? t('newCard.proposalTitle') : t('newCard.title')}
+            </h2>
+            {projectName ? (
+              <span className="truncate text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+                {projectName}
+              </span>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={onClose}

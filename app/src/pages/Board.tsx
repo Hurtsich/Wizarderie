@@ -1,10 +1,10 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ApiError } from '../api/client';
 import {
   useActiveRuns,
+  useAllCards,
   useCard,
-  useCards,
   useCreateCard,
   useDispatcher,
   useMoveCard,
@@ -14,6 +14,8 @@ import {
   useRoles,
 } from '../api/hooks';
 import type { Actor, Card, Run, Status } from '../api/types';
+import { Lane } from '../components/board/Lane';
+import { foldedLanes, lanesOf, setFolded } from '../components/board/lanes';
 import { CardPanel } from '../components/CardPanel';
 import { ProjectLabelContext } from '../components/CardTile';
 import { Column } from '../components/Column';
@@ -24,7 +26,7 @@ import { t } from '../i18n';
 
 interface BoardProps {
   actor: Actor;
-  /** `project`: one project's cards with the picker (the board); `mine`: the user's cards of every project. */
+  /** `project`: the projects' lanes (the board); `mine`: the user's cards of every project. */
   scope?: 'project' | 'mine';
 }
 
@@ -64,25 +66,16 @@ function MineBoard({ actor }: { actor: Actor }) {
 }
 
 function ProjectBoard({ actor }: { actor: Actor }) {
-  const { data: projects = [] } = useProjects();
-  const [selectedSlug, setSelectedSlug] = useState<string>('');
-  const activeProjectSlug = useMemo(() => {
-    if (selectedSlug && projects.some((p) => p.slug === selectedSlug)) {
-      return selectedSlug;
-    }
-    return projects[0]?.slug ?? '';
-  }, [projects, selectedSlug]);
-  const cards = useCards(activeProjectSlug || undefined);
+  const all = useAllCards();
   return (
     <BoardView
       actor={actor}
       scope="project"
       shown={{
-        cards: cards.data ?? [],
-        loading: cards.isLoading,
-        error: cards.error,
+        cards: all.data ?? [],
+        loading: all.isLoading,
+        error: all.error,
       }}
-      picker={{ slug: activeProjectSlug, onChange: setSelectedSlug }}
     />
   );
 }
@@ -91,16 +84,14 @@ interface BoardViewProps {
   actor: Actor;
   scope: 'project' | 'mine';
   shown: Shown;
-  picker?: { slug: string; onChange: (slug: string) => void };
 }
 
-function BoardView({ actor, scope, shown, picker }: BoardViewProps) {
+function BoardView({ actor, scope, shown }: BoardViewProps) {
   const { data: projects = [] } = useProjects();
   const { data: roles = [] } = useRoles();
   const { data: dispatcher } = useDispatcher();
   const { data: activeRuns = [] } = useActiveRuns();
 
-  const activeProjectSlug = picker?.slug ?? '';
   const { cards, loading: cardsLoading, error: cardsError } = shown;
 
   // On the user's board a tile names its project when it is not the first one's.
@@ -140,10 +131,12 @@ function BoardView({ actor, scope, shown, picker }: BoardViewProps) {
     },
     [setSearchParams],
   );
-  const [newCardOpen, setNewCardOpen] = useState(false);
+
+  const [newCardProject, setNewCardProject] = useState<{ slug: string; name: string } | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [resumingId, setResumingId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [foldedIds, setFoldedIds] = useState<Set<number>>(() => foldedLanes());
 
   const pushToast = useCallback((text: string, tone: 'error' | 'info' = 'error') => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -167,6 +160,48 @@ function BoardView({ actor, scope, shown, picker }: BoardViewProps) {
     );
   }, [cards, pendingMove]);
 
+  const lanes = useMemo(
+    () => (scope === 'project' ? lanesOf(projects, displayedCards) : []),
+    [scope, projects, displayedCards],
+  );
+  const multiLane = scope === 'project' && lanes.length > 1;
+  const singleLane = scope === 'project' && lanes.length === 1 ? lanes[0] : null;
+
+  const laneParam = searchParams.get('lane');
+  const laneTargetId = useMemo(
+    () => (laneParam ? (lanes.find((p) => p.slug === laneParam)?.id ?? null) : null),
+    [laneParam, lanes],
+  );
+  const cardTargetProjectId = useMemo(() => {
+    if (selectedCardId === null) return null;
+    return (
+      cardLookup.data?.project_id ??
+      cards.find((c) => c.id === selectedCardId)?.project_id ??
+      null
+    );
+  }, [selectedCardId, cardLookup.data, cards]);
+
+  useEffect(() => {
+    const toOpen = [laneTargetId, cardTargetProjectId].filter(
+      (id): id is number => id !== null,
+    );
+    if (toOpen.length === 0) return;
+    let changed = false;
+    for (const id of toOpen) {
+      if (foldedLanes().has(id)) {
+        setFolded(id, false);
+        changed = true;
+      }
+    }
+    if (changed) setFoldedIds(foldedLanes());
+  }, [laneTargetId, cardTargetProjectId]);
+
+  const handleToggleFold = useCallback((projectId: number) => {
+    const next = !foldedLanes().has(projectId);
+    setFolded(projectId, next);
+    setFoldedIds(foldedLanes());
+  }, []);
+
   const cardsByColumn = useMemo(() => {
     const map = new Map<Status, Card[]>();
     for (const status of COLUMNS) {
@@ -177,6 +212,31 @@ function BoardView({ actor, scope, shown, picker }: BoardViewProps) {
     }
     return map;
   }, [displayedCards]);
+
+  const cardsByLane = useMemo(() => {
+    const map = new Map<number, Card[]>();
+    for (const lane of lanes) {
+      map.set(lane.id, []);
+    }
+    for (const card of displayedCards) {
+      map.get(card.project_id)?.push(card);
+    }
+    return map;
+  }, [lanes, displayedCards]);
+
+  const boardCountsByColumn = useMemo(() => {
+    const counts = new Map<Status, number>();
+    for (const status of COLUMNS) {
+      counts.set(status, 0);
+    }
+    const laneIds = new Set(lanes.map((l) => l.id));
+    for (const card of displayedCards) {
+      if (laneIds.has(card.project_id)) {
+        counts.set(card.status, (counts.get(card.status) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [lanes, displayedCards]);
 
   const activeRunsByCard = useMemo(() => {
     const map = new Map<number, Run>();
@@ -218,44 +278,29 @@ function BoardView({ actor, scope, shown, picker }: BoardViewProps) {
     [pushToast, resumeHarness],
   );
 
+  const showTopBar =
+    scope === 'project' && (projects.length === 0 || lanes.length === 0 || singleLane !== null);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {scope === 'project' ? (
+      {showTopBar ? (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex flex-wrap items-center gap-3">
-            {projects.length > 0 ? (
-              <label className="flex items-center gap-2 text-xs font-medium">
-                <span style={{ color: 'var(--wz-text-muted)' }}>{t('board.projectLabel')}</span>
-                <select
-                  aria-label={t('board.projectLabel')}
-                  value={activeProjectSlug}
-                  onChange={(e) => picker?.onChange(e.target.value)}
-                  className="px-2.5 py-1 text-sm font-normal"
-                  style={{
-                    backgroundColor: 'var(--wz-surface)',
-                    color: 'var(--wz-text)',
-                    border: '1px solid var(--wz-border)',
-                    borderRadius: 'var(--wz-radius)',
-                  }}
-                >
-                  {projects.map((project) => (
-                    <option key={project.id} value={project.slug}>
-                      {project.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
+            {projects.length === 0 ? (
               <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
                 {t('board.noProjects')}
               </p>
-            )}
+            ) : lanes.length === 0 ? (
+              <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+                {t('lanes.none')}
+              </p>
+            ) : null}
           </div>
 
-          {activeProjectSlug ? (
+          {singleLane ? (
             <button
               type="button"
-              onClick={() => setNewCardOpen(true)}
+              onClick={() => setNewCardProject({ slug: singleLane.slug, name: singleLane.name })}
               className="cursor-pointer px-3 py-1.5 text-xs font-semibold"
               style={{
                 backgroundColor: 'var(--wz-accent)',
@@ -269,7 +314,10 @@ function BoardView({ actor, scope, shown, picker }: BoardViewProps) {
         </div>
       ) : null}
 
-      <main data-page={scope === 'mine' ? 'mine' : 'board'} className="flex-1 px-4 pb-4">
+      <main
+        data-page={scope === 'mine' ? 'mine' : 'board'}
+        className={`flex-1 px-4 pb-4 ${!showTopBar && scope === 'project' ? 'pt-3' : ''}`}
+      >
         {scope === 'mine' ? <h2 className="py-3 text-lg font-semibold">{t('nav.mine')}</h2> : null}
         <ProjectLabelContext.Provider value={projectLabel}>
           {cardMissing ? (
@@ -287,6 +335,50 @@ function BoardView({ actor, scope, shown, picker }: BoardViewProps) {
             <p className="text-sm" style={{ color: 'var(--wz-text-muted)' }}>
               {t('board.loading')}
             </p>
+          ) : multiLane ? (
+            <div className="flex flex-col gap-3">
+              <div
+                data-board-header=""
+                className="hidden grid-cols-5 gap-3 px-2.5 lg:grid"
+              >
+                {COLUMNS.map((status) => (
+                  <div
+                    key={status}
+                    data-board-column-header={status}
+                    className="flex items-center justify-between gap-2 px-1"
+                  >
+                    <h2 className="text-sm font-semibold" style={{ color: 'var(--wz-text)' }}>
+                      {t(`status.${status}`)}
+                    </h2>
+                    <span
+                      data-board-column-count={status}
+                      className="px-1.5 py-0.5 font-mono text-xs"
+                      style={{
+                        backgroundColor: 'var(--wz-surface)',
+                        color: 'var(--wz-text-muted)',
+                        borderRadius: 'var(--wz-radius-sm)',
+                      }}
+                    >
+                      {boardCountsByColumn.get(status) ?? 0}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {lanes.map((lane) => (
+                <Lane
+                  key={lane.id}
+                  project={lane}
+                  cards={cardsByLane.get(lane.id) ?? []}
+                  activeRunsByCard={activeRunsByCard}
+                  folded={foldedIds.has(lane.id)}
+                  onToggleFold={() => handleToggleFold(lane.id)}
+                  onNewCard={() => setNewCardProject({ slug: lane.slug, name: lane.name })}
+                  onSelectCard={setSelectedCardId}
+                  onMoveCard={(cardId, to, position) => void handleMoveCard(cardId, to, position)}
+                />
+              ))}
+            </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
               {COLUMNS.map((status) => (
@@ -323,11 +415,12 @@ function BoardView({ actor, scope, shown, picker }: BoardViewProps) {
       ) : null}
 
       <NewCardDialog
-        open={newCardOpen}
-        projectSlug={activeProjectSlug}
+        open={newCardProject !== null}
+        projectSlug={newCardProject?.slug ?? ''}
+        projectName={newCardProject?.name}
         actor={actor}
         roles={roles}
-        onClose={() => setNewCardOpen(false)}
+        onClose={() => setNewCardProject(null)}
         onCreate={async (body) => {
           try {
             await createCard.mutateAsync(body);

@@ -233,3 +233,223 @@ describe('The board\'s address', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+describe('Board lanes', () => {
+  const alpha: Project = {
+    ...project,
+    id: 1,
+    slug: 'alpha',
+    name: 'Alpha',
+    description: 'First project line',
+    status: 'active',
+  };
+  const beta: Project = {
+    ...project,
+    id: 2,
+    slug: 'beta',
+    name: 'Beta',
+    description: 'Second project line',
+    status: 'scoping',
+  };
+  const alphaCard: Card = {
+    ...cardInBacklog,
+    id: 11,
+    project_id: 1,
+    title: 'Alpha task',
+    status: 'backlog',
+  };
+  const betaCard: Card = {
+    ...cardInBacklog,
+    id: 22,
+    project_id: 2,
+    title: 'Beta task',
+    status: 'todo',
+  };
+  const betaDoneCard: Card = {
+    ...cardInBacklog,
+    id: 23,
+    project_id: 2,
+    title: 'Beta done',
+    status: 'done',
+  };
+
+  let movedCalls: Array<{ id: number; body: unknown }> = [];
+  let createdCalls: Array<unknown> = [];
+
+  function mockBoard(projectsList: Project[], cardsList: Card[]) {
+    movedCalls = [];
+    createdCalls = [];
+    setStoredToken('user-token');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        const method = init?.method ?? 'GET';
+        const json = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), { status });
+
+        if (url.pathname === '/api/stream') {
+          return new Response(new ReadableStream({ start() {} }), { status: 200 });
+        }
+        if (url.pathname === '/api/projects') return json(projectsList);
+        if (url.pathname === '/api/cards' && method === 'GET') return json(cardsList);
+        if (url.pathname === '/api/cards' && method === 'POST') {
+          const body = JSON.parse(String(init?.body ?? '{}'));
+          createdCalls.push(body);
+          return json({ ...cardInBacklog, id: 99, project_id: 2, title: body.title }, 201);
+        }
+        const moveMatch = url.pathname.match(/^\/api\/cards\/(\d+)\/move$/);
+        if (moveMatch && method === 'POST') {
+          const id = Number(moveMatch[1]);
+          const body = JSON.parse(String(init?.body ?? '{}'));
+          movedCalls.push({ id, body });
+          return json({ ok: true });
+        }
+        if (url.pathname === '/api/cards/22') {
+          return json({ ...betaCard, running: null, comment_count: 0, sub_cards: [] });
+        }
+        if (url.pathname === '/api/cards/22/why') {
+          return json({ why: { code: 'waiting' }, sentence: 'waiting' });
+        }
+        if (url.pathname === '/api/dispatcher') return json(dispatcherStatus);
+        return json([]);
+      }),
+    );
+  }
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  function renderBoard(address = '/board') {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[address]}>
+          <Board actor={{ type: 'human' }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('t02_one_project_renders_no_lane_header_and_no_picker', async () => {
+    mockBoard([alpha], [alphaCard]);
+    const { container } = renderBoard();
+    await screen.findByText('Alpha task');
+    expect(container.querySelector('[data-lane-header]')).toBeNull();
+    expect(screen.queryByLabelText('Project')).toBeNull();
+    expect(container.querySelectorAll('[data-column]')).toHaveLength(5);
+  });
+
+  it('t03_two_projects_render_two_lanes_and_board_header_counts', async () => {
+    mockBoard([beta, alpha], [alphaCard, betaCard, betaDoneCard]);
+    const { container } = renderBoard();
+    await screen.findByText('Alpha task');
+    await screen.findByText('Beta task');
+
+    const lanes = container.querySelectorAll('[data-component="lane"]');
+    expect(lanes).toHaveLength(2);
+    expect(lanes[0].getAttribute('data-lane')).toBe('alpha');
+    expect(lanes[1].getAttribute('data-lane')).toBe('beta');
+
+    expect(container.querySelectorAll('[data-lane="alpha"] [data-column]')).toHaveLength(5);
+    expect(container.querySelectorAll('[data-lane="beta"] [data-column]')).toHaveLength(5);
+
+    expect(container.querySelector('[data-board-column-count="backlog"]')?.textContent).toBe('1');
+    expect(container.querySelector('[data-board-column-count="todo"]')?.textContent).toBe('1');
+    expect(container.querySelector('[data-board-column-count="in_progress"]')?.textContent).toBe('0');
+    expect(container.querySelector('[data-board-column-count="review"]')?.textContent).toBe('0');
+    expect(container.querySelector('[data-board-column-count="done"]')?.textContent).toBe('1');
+
+    const alphaHeader = container.querySelector('[data-lane-header="alpha"]') as HTMLElement;
+    expect(alphaHeader.querySelector('[data-lane-status="active"]')?.textContent).toContain('Active');
+    expect(alphaHeader.querySelector('[data-lane-description]')?.textContent).toBe('First project line');
+    expect(alphaHeader.querySelector('[data-lane-count]')?.textContent).toBe('1 open');
+
+    const betaHeader = container.querySelector('[data-lane-header="beta"]') as HTMLElement;
+    expect(betaHeader.querySelector('[data-lane-status="scoping"]')?.textContent).toContain('Scoping');
+    expect(betaHeader.querySelector('[data-lane-count]')?.textContent).toBe('1 open');
+  });
+
+  it('t04_folded_lane_persists_across_mounts_and_query_params_open_it', async () => {
+    mockBoard([alpha, beta], [alphaCard, betaCard]);
+    const first = renderBoard('/board');
+    await screen.findByText('Beta task');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fold Beta' }));
+    await waitFor(() => expect(screen.queryByText('Beta task')).toBeNull());
+    expect(first.container.querySelectorAll('[data-lane="beta"] [data-column]')).toHaveLength(0);
+    first.unmount();
+
+    const second = renderBoard('/board');
+    await screen.findByText('Alpha task');
+    expect(second.container.querySelectorAll('[data-lane="beta"] [data-column]')).toHaveLength(0);
+    second.unmount();
+
+    const byLane = renderBoard('/board?lane=beta');
+    await screen.findByText('Beta task');
+    expect(byLane.container.querySelectorAll('[data-lane="beta"] [data-column]')).toHaveLength(5);
+    byLane.unmount();
+
+    const refold = renderBoard('/board');
+    fireEvent.click(await screen.findByRole('button', { name: 'Fold Beta' }));
+    await waitFor(() => expect(screen.queryByText('Beta task')).toBeNull());
+    refold.unmount();
+
+    renderBoard('/board?card=22');
+    await screen.findByText('Beta task');
+    await screen.findByRole('heading', { name: 'Beta task' });
+  });
+
+  it('t05_drop_moves_within_same_lane_and_ignores_other_lane', async () => {
+    mockBoard([alpha, beta], [alphaCard, betaCard]);
+    const { container } = renderBoard('/board');
+    await screen.findByText('Alpha task');
+
+    const cardEl = container.querySelector('[data-card-id="11"]') as HTMLElement;
+    const alphaTodo = container.querySelector('[data-lane="alpha"] [data-column="todo"]') as HTMLElement;
+    const betaTodo = container.querySelector('[data-lane="beta"] [data-column="todo"]') as HTMLElement;
+
+    const store = new Map<string, string>();
+    const dataTransfer = {
+      setData: (type: string, val: string) => store.set(type, val),
+      getData: (type: string) => store.get(type) ?? '',
+      effectAllowed: 'move',
+      dropEffect: 'move',
+    };
+
+    fireEvent.dragStart(cardEl, { dataTransfer });
+    fireEvent.dragOver(betaTodo, { dataTransfer });
+    fireEvent.drop(betaTodo, { dataTransfer });
+    expect(movedCalls).toHaveLength(0);
+
+    fireEvent.dragStart(cardEl, { dataTransfer });
+    fireEvent.dragOver(alphaTodo, { dataTransfer });
+    fireEvent.drop(alphaTodo, { dataTransfer });
+    await waitFor(() => expect(movedCalls).toHaveLength(1));
+    expect(movedCalls[0]).toEqual({ id: 11, body: { to: 'todo', position: undefined } });
+  });
+
+  it('t06_new_card_from_lane_plus_creates_in_that_lane_project', async () => {
+    mockBoard([alpha, beta], [alphaCard, betaCard]);
+    renderBoard('/board');
+    await screen.findByText('Beta task');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New card in Beta' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Beta');
+
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'Created in Beta' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(createdCalls).toHaveLength(1));
+    expect(createdCalls[0]).toMatchObject({
+      project: 'beta',
+      title: 'Created in Beta',
+    });
+  });
+});
