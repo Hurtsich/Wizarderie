@@ -29,6 +29,8 @@ function open(actor: Actor, path = '/', count = 3): string[] {
     requests.push(`${init?.method ?? 'GET'} ${url.pathname}`);
     if (url.pathname === '/api/stream') return new Response(new ReadableStream({ start() {} }));
     if (url.pathname === '/api/dispatcher') return new Response('{}', { status: 503 });
+    // No project is registered here: a project's own address is a 404, as the server answers it.
+    if (url.pathname.startsWith('/api/projects/')) return new Response('{}', { status: 404 });
     const body =
       url.pathname === '/api/whoami'
         ? actor
@@ -93,7 +95,7 @@ describe('the projects', () => {
     expect(screen.getByRole('link', { name: en['nav.projects'] }).getAttribute('href')).toBe('/projects');
   });
 
-  it('t01_the_two_addresses_render_their_stubs_and_an_unknown_slug_says_so', async () => {
+  it('t01_the_two_addresses_render_their_pages_and_an_unknown_slug_says_so', async () => {
     open({ type: 'human' }, '/projects');
     const list = await waitFor(() => {
       const found = document.querySelector('main[data-page="projects"]');
@@ -111,7 +113,9 @@ describe('the projects', () => {
       return found as HTMLElement;
     });
     expect(page.querySelector('h2')?.textContent).toBe('no-such-project');
-    expect(page.querySelector('[role="status"]')?.textContent).toBe(t('projects.notFound'));
+    await waitFor(() =>
+      expect(page.querySelector('[role="status"]')?.textContent).toBe(t('projects.notFound')),
+    );
   });
 });
 
