@@ -73,7 +73,7 @@ function Tile({ project, counts }: { project: Project; counts: Record<Status, nu
               <dd className="text-sm font-semibold" style={counts[column] === 0 ? muted : undefined}>
                 {counts[column]}
               </dd>
-              <dt className="truncate" style={muted} title={t(`status.${column}`)}>
+              <dt style={{ ...muted, overflowWrap: 'anywhere', lineHeight: 1.2 }}>
                 {t(`status.${column}`)}
               </dt>
             </div>
