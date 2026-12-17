@@ -152,6 +152,7 @@ describe('App and i18n rules', () => {
     expect(t('missing.key')).toBe('missing.key');
   });
 
+  // ESLint over all `src/**/*.tsx` exceeds Vitest's 5 s default under parallel load (~1-2 s alone, ~6-10 s loaded).
   it('t05_no_component_holds_literal_user_facing_string', async () => {
     const eslint = new ESLint();
 
@@ -186,5 +187,5 @@ describe('App and i18n rules', () => {
         .map((m) => `${r.filePath}:${m.line}:${m.message}`),
     );
     expect(violations).toEqual([]);
-  });
+  }, 30_000);
 });
