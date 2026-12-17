@@ -26,24 +26,41 @@ The tool has no final name: its command line is `wzdr`.
 
 You need Rust through `rustup`, Node 24 or later, git, and on Linux
 [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`) for the sandbox. From a clone of this
-repository, five commands:
+repository, three commands:
 
     make build                                   # the page, then the binary
     cargo install --path crates/wzdr --locked    # `wzdr` on your PATH
-    wzdr serve --detach                          # the server, on 127.0.0.1:7717
-    wzdr init                                    # run it in the main checkout of a repository of yours
+    wzdr setup                                   # the assistant: run it in a repository of yours
+
+`wzdr setup` is a conversation: one question at a time, each with its default in brackets (an empty answer
+takes it), each step ending on the line that proves it. **It starts the server first**, as `wzdr serve
+--detach` does, when none runs on this home (a new home has neither a server nor a token) — it starts none
+when you gave an address, or when it has nobody to ask. Then it asks which of the harnesses on your machine
+is your own, the lead's — a change of `config.toml` that the server reads only at its start, so it offers to
+start it again, on the same port, unless a run is active —, offers the logins of the harnesses that are
+installed and not logged in, gives each role a harness (the review on another one when there is one, and
+`review.cross_harness = require`), and registers the repository of the folder you are in as a project (or
+asks for the path of one). It ends on the six steps of the installation, the address of the page and, when
+your lead is Hermes, the three lines to add to Hermes's own configuration. `wzdr setup --yes` takes every
+default; `wzdr setup --status` only reads. Run it again whenever a login expires: it says what is left, or
+that nothing is.
+
+By hand, the same in five commands:
+
+    wzdr serve --detach                # the server, on 127.0.0.1:7717
+    wzdr init                          # run it in the main checkout of a repository of yours
     echo "http://127.0.0.1:7717/#token=$(wzdr token)"
 
-The last one prints the address of the page: open it in a browser. It opens on the **home page**, which
-says « Nothing waits for you » on a new board; « Board » in its header shows the cards. The page keeps the
-token for the tab's session and removes it from the address. `wzdr init` registers the repository of the
-folder you are in as a project; add `--verify '<command>'` to give the merge queue the check it must pass
-(your tests).
-
-Then, before the first agent:
+and, before the first agent:
 
     wzdr doctor                        # the sandbox and its self-test, git, each harness
     wzdr harness login claude-code     # a login of Claude Code for the tool's agents, apart from your own
+
+The address the last `echo` prints is the page: open it in a browser. It opens on the **home page**, which
+says « Nothing waits for you » on a new board; « Board » in its header shows the cards. The page keeps the
+token for the tab's session and removes it from the address. `wzdr init` registers the repository of the
+folder you are in as a project; add `--verify '<command>'` to give the merge queue the check it must pass
+(your tests). `wzdr skills` says what every session of the tool is told to read.
 
 And the first card, from the repository's folder:
 

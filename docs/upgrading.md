@@ -81,6 +81,9 @@ So an upgrade never overwrites an edit, and never leaves an old skill in place w
 the new text, compare the two files, keep what you want in `SKILL.md`, and delete `SKILL.md.new`.
 `<home>/skills/manifest.json` is the tool's memory of what it last offered: leave it alone.
 
+`wzdr skills` shows where each stands: a line a skill, with `edited` when the installed text is not the one this
+version offers and `newer text beside it` when a `SKILL.md.new` waits. It needs no server.
+
 ## What is not upgraded for you
 
 - **The desktop application** is run from the repository in this increment: rebuild it with the binary.

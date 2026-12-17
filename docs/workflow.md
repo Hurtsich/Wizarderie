@@ -122,6 +122,35 @@ reading it runs each harness's status command. `wzdr setup --status` prints it a
 complete. While the step `lead` or `project` is not done, the lead's tab (`GET /api/lead/spec`) answers
 `assistant: true`: the command `wzdr setup`, in the user's home, with the board's address and no token.
 
+**The assistant** (`wzdr setup`, without `--status`) is a conversation that does what each undone step says,
+in order, through the routes of the commands it names and with the user's token — so every change is the
+user's in the journal, and no rule of the board changes for it. It reads the state again before each step.
+
+- **A server first.** On a new home there is neither a server nor a token. When no address is given
+  (`--url`, `WZDR_URL`) and none answers, an assistant that will ask — an input that is a terminal, a pipe or
+  a file, or `--yes` — starts one by `wzdr serve --detach`'s own function and prints its line. A reading
+  (`--status`, or no input and no `--yes`) starts none; nor does an address given.
+- **The lead's harness** is written to `[lead] harness` of `config.toml` with the private-file writer of
+  `serve`. A server reads that file at its start: the assistant stops it and starts it again **on the port it
+  had**, and the step's proof is read from the new one — never while a run is active (it prints
+  `wzdr stop` and `wzdr serve --detach` for later, and the step stays as the running server sees it).
+- **A login** is the adapter's own, in the foreground; the assistant never sees what is typed there. `--yes`
+  runs one only for the harnesses `--agents` names.
+- **The roles**: each active role without an available harness is proposed one — work on the lead's harness,
+  review on **another** when there is one, and then `review.cross_harness = require`. A no leaves the role
+  and the setting as they were.
+- Run on a complete installation it says so, asks nothing and writes no event.
+
+## What a session is told
+
+`wzdr skills` lists the skills installed under `<home>/skills` — name, duty, when it is read, size, `edited`
+when the text is not the one this version offers, `newer text beside it` when a `SKILL.md.new` waits — and
+says, last, when a skill passes `MAX_SKILL_BYTES` (8 000) or the `always` skills of a duty pass
+`MAX_ALWAYS_BYTES` (12 000): a test holds both for the embedded set, and for a skill of the user's own the run
+is told anyway. `wzdr skills --role <name>` prints the lines that run of the role finds under « Skills » in
+its first message: `skills::for_role` chooses them (the skills of the role's duty, all of them when it names
+none) and `prompt::skills_section` writes them, the same two functions a run uses.
+
 ## Refusals
 
 A refusal is `invalid` (400, the request is wrong), `forbidden` (403, this actor may not),
