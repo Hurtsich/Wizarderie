@@ -1,5 +1,4 @@
 {
-  "projects.stub": "Projects",
   "projects.notFound": "No such project.",
   "projects.loading": "Loading…",
   "projects.loadError": "Could not load the projects: {message}",
