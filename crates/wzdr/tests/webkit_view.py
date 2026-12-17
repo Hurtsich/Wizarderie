@@ -4,8 +4,9 @@
 Starts a `broadwayd` of its own in `$XDG_RUNTIME_DIR` (the caller gives a private one: no display
 number and no port to share), opens `<url>` in a WebKit view on it, and prints one line per card
 whose title `wk-<n>-<ms since epoch>` comes on the page: `seen <n> <ms between the title's time and
-its coming>`. `stream` is printed once the page's request to `/api/stream` has its response: from
-there on its stream is open. It ends after `<seconds>`, or as soon as its
+its coming>`. `theme <mode> <background>` is printed when the root's `data-theme` or the body's
+computed background colour changes. `stream` is printed once the page's request to `/api/stream` has
+its response: from there on its stream is open. It ends after `<seconds>`, or as soon as its
 standard input closes. Exit code 3 and a line `missing …`: WebKitGTK 4.1 for Python or `broadwayd` is
 not installed. Exit code 4 and a line `failed …`: the display did not start (a socket's name is 107
 bytes at most: `$XDG_RUNTIME_DIR` has to be short).
@@ -21,7 +22,17 @@ import time
 OBSERVER = """
 (() => {
   const seen = new Set();
+  let lastTheme = '';
   const post = (line) => window.webkit.messageHandlers.wzdr.postMessage(line);
+  const checkTheme = () => {
+    if (!document.body) return;
+    const theme = document.documentElement.dataset.theme || 'unset';
+    const bg = getComputedStyle(document.body).backgroundColor;
+    const key = theme + '|' + bg;
+    if (key === lastTheme) return;
+    lastTheme = key;
+    post('theme ' + theme + ' ' + bg);
+  };
   const scan = () => {
     const text = document.body ? document.body.textContent : '';
     for (const match of text.matchAll(/wk-(\\d+)-(\\d{13})/g)) {
@@ -29,8 +40,16 @@ OBSERVER = """
       seen.add(match[1]);
       post('seen ' + match[1] + ' ' + (Date.now() - Number(match[2])));
     }
+    checkTheme();
   };
-  new MutationObserver(scan).observe(document, {childList: true, subtree: true, characterData: true});
+  new MutationObserver(scan).observe(document, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['data-theme'],
+  });
+  document.addEventListener('DOMContentLoaded', checkTheme);
   // The page's own fetch, untouched: only the moment its stream opens is told.
   const fetch = window.fetch;
   window.fetch = async (...args) => {
