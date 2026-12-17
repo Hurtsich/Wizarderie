@@ -4,8 +4,11 @@
 //! harness and **how to read** its output, while the engine's supervisor owns processes, pipes,
 //! sandboxing, and run termination.
 
+pub mod agy;
 pub mod claude;
 pub mod fake;
+pub mod hermes;
+pub mod steer;
 
 use std::path::PathBuf;
 
@@ -95,6 +98,8 @@ pub struct ParseState {
     pub limit_reset_at: Option<Timestamp>,
     pub turns: u32,
     pub scratch: serde_json::Value,
+    /// The engine's clock at the line being parsed, for a harness that says « in 38 minutes ».
+    pub now: Timestamp,
 }
 
 impl ParseState {
@@ -222,6 +227,20 @@ pub trait Harness: Send + Sync {
 
     /// Foreground command to log the harness in for agent runs, or `None` if not applicable.
     fn login(&self, host: &HostEnv) -> Option<CommandSpec>;
+
+    /// What this run needs: `sandbox_needs`, and what is this run's own. May write under `run.run_dir` and
+    /// under the harness's own folder; called before each process of the run, with or without a sandbox
+    /// (the variables apply either way, the mounts only in one).
+    fn run_needs(&self, run: &RunContext, host: &HostEnv) -> Result<SandboxNeeds, HarnessError> {
+        let _ = run;
+        Ok(self.sandbox_needs(host))
+    }
+
+    /// The folder the harness keeps for a card, removed when the card is cleaned up.
+    fn card_state(&self, card: CardId, host: &HostEnv) -> Option<PathBuf> {
+        let _ = (card, host);
+        None
+    }
 }
 
 /// Ordered registry of available harness adapters.
@@ -230,11 +249,19 @@ pub struct HarnessSet {
 }
 
 impl HarnessSet {
-    /// Standard adapters: `claude-code`, plus `fake` when `fake` is `true`.
+    /// Standard adapters: `claude-code`, `hermes` and `agy`, plus `fake` and `fake-oneshot` when `fake`
+    /// is `true`.
     pub fn standard(fake: bool) -> HarnessSet {
-        let mut set = HarnessSet { harnesses: vec![Box::new(claude::ClaudeCode)] };
+        let mut set = HarnessSet {
+            harnesses: vec![
+                Box::new(claude::ClaudeCode),
+                Box::new(hermes::Hermes),
+                Box::new(agy::Agy),
+            ],
+        };
         if fake {
             set.harnesses.push(Box::new(fake::FakeHarness));
+            set.harnesses.push(Box::new(fake::FakeOneShot));
         }
         set
     }

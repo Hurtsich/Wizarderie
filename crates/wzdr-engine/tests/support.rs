@@ -8,6 +8,7 @@
 //! fail, unless `WZDR_ALLOW_NO_SANDBOX=1`: the roles then have none, and the tests that are about the
 //! sandbox say that they are skipped.
 
+use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ use std::time::{Duration, Instant};
 use wzdr_core::config::Config;
 use wzdr_core::model::{
     Actor, Card, CardId, NewCard, NewProject, Role, Run, RunId, RunKind, SandboxMode, Status,
+    Timestamp,
 };
 use wzdr_core::ports::{EnginePort, HarnessInfo};
 use wzdr_engine::{Engine, EngineConfig, EngineHandle};
@@ -36,12 +38,43 @@ started() { say "{\"event\":\"started\",\"session\":\"${1:-s-$WZDR_RUN}\"}"; }
 turn() { say '{"event":"turn_ended"}'; }
 usage() { say "{\"event\":\"usage\",\"input_tokens\":$1}"; }
 hold() { while read -r _; do :; done; }
+# What the board wrote in the inbox since the last time, one JSON line a message.
+inbox_take() {
+  [ -n "$WZDR_INBOX" ] || return 0
+  mv "$WZDR_INBOX" "$WZDR_INBOX.taken" 2>/dev/null || return 0
+  : > "$WZDR_INBOX"
+  cat "$WZDR_INBOX.taken"
+  rm -f "$WZDR_INBOX.taken"
+}
+# Waits until the inbox has something to take, then says it.
+inbox_wait() {
+  local got
+  for _ in $(seq 1 600); do
+    got=$(inbox_take)
+    [ -n "$got" ] && { printf '%s\n' "$got"; return 0; }
+    sleep 0.05
+  done
+  return 1
+}
 "#;
+
+/// The id of the harness told through a file.
+pub const INBOX_ID: &str = "script-inbox";
 
 const WAIT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Default)]
 pub struct ScriptHarness {
+    /// A harness that takes its messages from the inbox file and not on its input (`script-inbox`).
+    inbox: bool,
+    /// Asked of `run_needs`, as the run and the session it was asked for.
+    pub needs_calls: Arc<Mutex<Vec<(RunId, Option<String>)>>>,
+    /// What `run_needs` adds to `sandbox_needs`.
+    pub extra_needs: Arc<Mutex<Option<SandboxNeeds>>>,
+    /// The engine's clock at each line `parse` was given.
+    pub clock: Arc<Mutex<Vec<Timestamp>>>,
+    /// What `card_state` names, by card.
+    pub card_states: Arc<Mutex<HashMap<CardId, PathBuf>>>,
     /// The scripts of a card's processes, in the order they are started.
     scripts: Arc<Mutex<HashMap<CardId, VecDeque<String>>>>,
     /// What each process was launched with.
@@ -49,6 +82,11 @@ pub struct ScriptHarness {
 }
 
 impl ScriptHarness {
+    /// The adapter of a harness that is told through a file.
+    pub fn with_inbox() -> ScriptHarness {
+        ScriptHarness { inbox: true, ..ScriptHarness::default() }
+    }
+
     pub fn then(&self, card: CardId, script: impl Into<String>) {
         self.scripts.lock().unwrap().entry(card).or_default().push_back(script.into());
     }
@@ -60,7 +98,7 @@ impl ScriptHarness {
 
 impl Harness for ScriptHarness {
     fn id(&self) -> &'static str {
-        "script"
+        if self.inbox { INBOX_ID } else { "script" }
     }
 
     fn probe(&self, _host: &HostEnv) -> Probe {
@@ -68,11 +106,26 @@ impl Harness for ScriptHarness {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities { steer: Steer::Stdin, resume: true, usage: true, needs_network: false }
+        let steer = if self.inbox { Steer::InboxFile } else { Steer::Stdin };
+        Capabilities { steer, resume: true, usage: true, needs_network: false }
     }
 
     fn sandbox_needs(&self, _host: &HostEnv) -> SandboxNeeds {
         SandboxNeeds { mounts: Vec::new(), env: Vec::new(), network: false }
+    }
+
+    fn run_needs(&self, run: &RunContext, host: &HostEnv) -> Result<SandboxNeeds, HarnessError> {
+        self.needs_calls.lock().unwrap().push((run.run, run.resume.clone()));
+        let mut needs = self.sandbox_needs(host);
+        if let Some(extra) = self.extra_needs.lock().unwrap().clone() {
+            needs.mounts.extend(extra.mounts);
+            needs.env.extend(extra.env);
+        }
+        Ok(needs)
+    }
+
+    fn card_state(&self, card: CardId, _host: &HostEnv) -> Option<PathBuf> {
+        self.card_states.lock().unwrap().get(&card).cloned()
     }
 
     fn inject(&self, _run: &RunContext) -> Result<(), HarnessError> {
@@ -96,6 +149,7 @@ impl Harness for ScriptHarness {
     }
 
     fn parse(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent> {
+        self.clock.lock().unwrap().push(state.now);
         FakeHarness.parse(line, state)
     }
 
@@ -138,6 +192,9 @@ pub struct Rig {
     pub repo: PathBuf,
     pub store: Arc<Store>,
     pub harness: ScriptHarness,
+    /// The same adapter told through a file; registered once `use_inbox` is called.
+    pub inbox: ScriptHarness,
+    use_inbox: Cell<bool>,
     pub lead_token: String,
 }
 
@@ -182,6 +239,8 @@ impl Rig {
             repo,
             store,
             harness: ScriptHarness::default(),
+            inbox: ScriptHarness::with_inbox(),
+            use_inbox: Cell::new(false),
             lead_token,
         };
         for name in ["worker", "qc"] {
@@ -196,15 +255,29 @@ impl Rig {
     pub fn role(&self, name: &str, change: impl FnOnce(&mut Role)) {
         let mut role = self.store.roles().unwrap().into_iter().find(|r| r.name == name).unwrap();
         change(&mut role);
-        let script = HarnessInfo {
-            id: "script".into(),
+        let known = |id: &str| HarnessInfo {
+            id: id.into(),
             available: true,
             version: None,
             detail: String::new(),
             needs_network: false,
             suspension: None,
         };
-        self.store.save_role(&Actor::Human, &role, &[script], 2).unwrap();
+        let known = [known("script"), known(INBOX_ID)];
+        self.store.save_role(&Actor::Human, &role, &known, 2).unwrap();
+    }
+
+    /// The roles run on the harness that is told through a file. Call it before `start`.
+    pub fn use_inbox(&self) {
+        self.use_inbox.set(true);
+        for name in ["worker", "qc"] {
+            self.role(name, |role| role.harness = INBOX_ID.into());
+        }
+    }
+
+    /// The adapter the roles run on.
+    pub fn scripts(&self) -> &ScriptHarness {
+        if self.use_inbox.get() { &self.inbox } else { &self.harness }
     }
 
     pub fn setting(&self, key: &str, value: &str) {
@@ -225,7 +298,10 @@ impl Rig {
             tick_ms: 100,
             version: "test",
         };
-        let harnesses = HarnessSet::standard(false).with(Box::new(self.harness.clone()));
+        let mut harnesses = HarnessSet::standard(false).with(Box::new(self.harness.clone()));
+        if self.use_inbox.get() {
+            harnesses = harnesses.with(Box::new(self.inbox.clone()));
+        }
         Engine::start_with(self.store.clone(), config, harnesses).unwrap()
     }
 

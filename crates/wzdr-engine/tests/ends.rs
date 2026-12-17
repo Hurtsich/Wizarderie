@@ -302,3 +302,67 @@ async fn a_card_handed_over_in_spite_of_a_refusal_is_delivered() {
     assert_eq!(rig.ended(run.id).await.cause, Some(EndCause::Delivered));
     engine.shutdown().await;
 }
+
+/// Whether a process of the group `pgid` is still there.
+fn group_is_there(pgid: &str) -> bool {
+    std::process::Command::new("kill")
+        .args(["-0", "--", &format!("-{pgid}")])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t8_a_message_after_the_last_step_is_journaled_not_delivered_whatever_the_end() {
+    // The script after its last step the agent takes, the cause, and whether the test hands over.
+    let ends = [
+        ("turn", EndCause::Delivered, true),
+        (
+            r#"say '{"event":"error","kind":"auth","detail":"no"}'; exit 1"#,
+            EndCause::HarnessAuth,
+            false,
+        ),
+        ("sleep 600", EndCause::ByHuman, false),
+    ];
+    for (then, cause, delivers) in ends {
+        let rig = Rig::new();
+        rig.use_inbox();
+        let card = rig.card();
+        let (up, gate) = (rig.work(card).join("up"), rig.work(card).join("gate"));
+        let wait_gate = if cause == EndCause::ByHuman {
+            String::new()
+        } else {
+            format!("while [ ! -f {} ]; do sleep 0.05; done;", gate.display())
+        };
+        rig.scripts()
+            .then(card, format!("started; echo up > {}; {wait_gate} {then}", up.display()));
+        let engine = rig.start();
+        let run = rig.run(card, 0).await;
+        rig.read(&up).await;
+        let pgid = wait("the process's identity", || {
+            std::fs::read_to_string(rig.home.join(format!("runs/{}/pid", run.id))).ok()
+        })
+        .await;
+        let pgid = pgid.split_whitespace().next().unwrap().to_owned();
+        if delivers {
+            rig.deliver(&run);
+        }
+        // Nothing of the agent's takes it: it is past its last step.
+        send(&engine, run.id, "too late for you").await;
+        if cause == EndCause::ByHuman {
+            engine.stop_run(run.id).unwrap();
+        } else {
+            std::fs::write(&gate, "open").unwrap();
+        }
+        let run = rig.ended(run.id).await;
+        assert_eq!(run.cause, Some(cause), "{cause:?}");
+        let events = rig.store.events_after(0, usize::MAX).unwrap();
+        let said: Vec<_> =
+            events.iter().filter(|e| e.run_id == Some(run.id) && e.kind == "run.message").collect();
+        assert_eq!(said.len(), 1, "{cause:?}: {said:?}");
+        assert_eq!(said[0].data["delivered"], false, "{cause:?}");
+        assert!(!group_is_there(&pgid), "{cause:?}: a process of the run's group is left");
+        engine.shutdown().await;
+    }
+}

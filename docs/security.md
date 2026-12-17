@@ -21,6 +21,7 @@ nothing is renamed, except the temporary folder, the home, and the two programs 
 | the other cards' object stores (`<home>/objects`) | read | their commits can be read, never written (below) |
 | the run's context folder | read | the prompt and the skills |
 | the run's temporary folder | read-write, as `/tmp` | removed when the run ends |
+| the run's `steer` folder, for a harness that is told through a file | read-write, at its own path | the one folder of a run its session may write: the inbox the board appends to, which the session's plug-in renames in (`docs/harnesses/README.md`) |
 | the card's work folder | read-write | |
 | the project's deliverables | read | |
 | `/opt/wzdr/bin/wzdr` | read | the command line, first in `PATH` |

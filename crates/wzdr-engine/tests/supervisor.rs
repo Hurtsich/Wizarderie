@@ -6,10 +6,11 @@ mod support;
 use support::{Rig, git, sandbox, send, wait};
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, Choice, EndCause, Field, FieldKind, FieldValue, NewGesture, NewRequest, Outcome,
-    RequestAnswer, RequestForm, RequestKind, RunKind, SandboxMode, Status, Verdict,
+    Actor, Choice, EndCause, Field, FieldKind, FieldValue, NewFreeze, NewGesture, NewRequest,
+    Outcome, RequestAnswer, RequestForm, RequestKind, RunKind, SandboxMode, Status, Verdict,
 };
 use wzdr_core::ports::EnginePort;
+use wzdr_sandbox::{Access, Mount, SandboxNeeds};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t1_a_todo_card_is_claimed_runs_in_its_worktree_and_is_delivered() {
@@ -408,4 +409,136 @@ async fn t17_a_run_resumed_after_an_answer_is_told_the_labels_and_the_text() {
     let said = "Your request « Which width? » was answered: Go to 12 mm — Needed by: Friday — \
                 Print them on the grey filament.";
     assert!(launch.first_message.contains(said), "{}", launch.first_message);
+}
+
+/// A script's line that writes what it was told, as a file of the card's kitchen.
+fn hears(work: &std::path::Path, name: &str) -> String {
+    format!("inbox_wait > {}/{name}", work.display())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t5_a_session_told_through_a_file_has_the_inbox_the_mount_and_the_variable() {
+    let rig = Rig::new();
+    rig.use_inbox();
+    let card = rig.card();
+    let work = rig.work(card);
+    rig.scripts().then(
+        card,
+        format!(
+            "started; [ -f \"$WZDR_INBOX\" ] && echo yes > {0}/there; echo \"$WZDR_INBOX\" > {0}/var; \
+             touch \"$(dirname \"$WZDR_INBOX\")/probe\" && echo yes > {0}/writable; echo up > {0}/up; \
+             {1}; turn; hold",
+            work.display(),
+            hears(&work, "got"),
+        ),
+    );
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    rig.read(&work.join("up")).await;
+    let steer = rig.home.join(format!("runs/{}/steer", run.id));
+    assert_eq!(rig.read(&work.join("there")).await.trim(), "yes", "no inbox before the process");
+    assert_eq!(rig.read(&work.join("var")).await.trim(), steer.join("inbox").to_str().unwrap());
+    // The folder is mounted read-write at its own path, or the process runs on the host.
+    assert_eq!(rig.read(&work.join("writable")).await.trim(), "yes");
+    assert!(steer.join("probe").is_file());
+
+    // Handed over before the message that lets the script end its turn.
+    rig.deliver(&run);
+    send(&engine, run.id, "look at the other file").await;
+    let got = rig.read(&work.join("got")).await;
+    assert!(got.contains(r#"{"text":"look at the other file"}"#), "{got}");
+    let run = rig.ended(run.id).await;
+    assert_eq!(run.cause, Some(EndCause::Delivered));
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t6_a_freeze_is_told_to_a_session_told_through_a_file() {
+    let rig = Rig::new();
+    rig.use_inbox();
+    let card = rig.card();
+    let work = rig.work(card);
+    rig.scripts().then(
+        card,
+        format!("started; echo up > {}/up; {}; turn; hold", work.display(), hears(&work, "told")),
+    );
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    rig.read(&work.join("up")).await;
+    rig.deliver(&run);
+    let freeze = NewFreeze { reason: "wait".into(), until_cards: Vec::new(), until_request: None };
+    rig.store.freeze_card(&Actor::Lead, card, &freeze, 6).unwrap();
+    let told = rig.read(&work.join("told")).await;
+    assert!(told.contains("The card was frozen by lead: wait"), "{told}");
+    assert_eq!(rig.ended(run.id).await.cause, Some(EndCause::Delivered));
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t9_what_a_run_needs_is_asked_for_each_process_with_or_without_a_sandbox() {
+    for mode in [SandboxMode::Off, SandboxMode::Enforced] {
+        if mode == SandboxMode::Enforced && !sandbox() {
+            continue;
+        }
+        let rig = Rig::with(mode);
+        let shared = rig.root.join("shared");
+        std::fs::create_dir_all(&shared).unwrap();
+        *rig.harness.extra_needs.lock().unwrap() = Some(SandboxNeeds {
+            mounts: vec![Mount {
+                host: shared.clone(),
+                guest: shared.clone(),
+                access: Access::ReadWrite,
+            }],
+            env: vec![("WZDR_PROOF".into(), "of the run".into())],
+            network: false,
+        });
+        let card = rig.card();
+        let work = rig.work(card);
+        // The first process ends its turn with nothing delivered: the session is resumed once.
+        rig.harness.then(
+            card,
+            format!("started s-1; echo \"$WZDR_PROOF\" > {}/proof; turn", work.display()),
+        );
+        rig.harness.then(
+            card,
+            format!(
+                "started s-1; echo \"$WZDR_PROOF\" > {0}/proof2; echo mounted > {1}/seen; turn",
+                work.display(),
+                shared.display()
+            ),
+        );
+        let engine = rig.start();
+        let run = rig.run(card, 0).await;
+        let run = rig.ended(run.id).await;
+        assert_eq!(run.cause, Some(EndCause::NoDelivery), "{mode:?}");
+        assert_eq!(rig.read(&work.join("proof")).await.trim(), "of the run", "{mode:?}");
+        assert_eq!(rig.read(&work.join("proof2")).await.trim(), "of the run", "{mode:?}");
+        assert_eq!(std::fs::read_to_string(shared.join("seen")).unwrap().trim(), "mounted");
+        let calls = rig.harness.needs_calls.lock().unwrap().clone();
+        assert_eq!(calls, [(run.id, None), (run.id, Some("s-1".to_owned()))], "{mode:?}");
+        engine.shutdown().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t10_the_parse_state_carries_the_clock_of_the_engine() {
+    let rig = Rig::new();
+    let card = rig.card();
+    rig.harness.then(card, "started; usage 3; turn");
+    let before =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()
+            as i64;
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    rig.ended(run.id).await;
+    let after =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()
+            as i64;
+    engine.shutdown().await;
+    let clock = rig.harness.clock.lock().unwrap().clone();
+    assert!(clock.len() >= 3, "{clock:?}");
+    assert!(
+        clock.iter().all(|at| (before..=after).contains(at)),
+        "{clock:?} not in {before}..{after}"
+    );
 }

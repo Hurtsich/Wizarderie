@@ -111,7 +111,7 @@ async fn t19_the_status_and_the_snapshot_say_what_the_server_asks() {
 
     let status = engine.status();
     let ids: Vec<&str> = status.harnesses.iter().map(|h| h.id.as_str()).collect();
-    assert_eq!(ids.len(), 2, "{ids:?}");
+    assert_eq!(ids.len(), 4, "{ids:?}");
     let script = status.harnesses.iter().find(|h| h.id == "script").unwrap();
     assert_eq!((script.available, script.version.as_deref()), (true, Some("1")));
     assert!(script.suspension.is_some());

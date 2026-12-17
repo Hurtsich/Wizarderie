@@ -2,9 +2,9 @@
 
 A harness adapter (`crates/wzdr-harness`) tells the engine **how to start** an AI agent CLI and **how to read** its output stream. It never spawns processes, opens pipes, or builds sandboxes on its own — the engine's supervisor owns all process management, sandboxing, and termination.
 
-Every adapter implements `wzdr_harness::Harness` (`Send + Sync`) and is registered in `HarnessSet` (`HarnessSet::standard` holds `claude-code`, plus `fake` when enabled).
+Every adapter implements `wzdr_harness::Harness` (`Send + Sync`) and is registered in `HarnessSet` (`HarnessSet::standard` holds `claude-code`, `hermes` and `agy` — the last two are stubs until their own adapters are written —, plus `fake` and `fake-oneshot` when enabled).
 
-## The eleven methods of `Harness`
+## The eleven methods of `Harness`, and two with a default
 
 Below is each method of `Harness` in declaration order, walked through with `FakeHarness` (`crates/wzdr-harness/src/fake.rs`, `id = "fake"`) as the reference example.
 
@@ -47,7 +47,7 @@ In `FakeHarness`: returns `Ok(())` without creating extra files.
 
 Builds the headless `CommandSpec { program, args, env, stdin }` for a fresh run (`run.resume == None`) or a resumed run (`run.resume == Some(session)`). Note:
 
-- `stdin` is written once at startup, and the pipe stays open for follow-up steer messages and nudges.
+- `stdin` is written once at startup. For `Steer::Stdin` the pipe then stays open for follow-up steer messages and nudges; for any other transport it is closed at once: a program that reads its input to its end must not wait for ever.
 - When `run.sandboxed` is `true`, `program` must be the guest path visible inside the sandbox (not an unmounted host path).
 
 In `FakeHarness`: runs `/opt/wzdr/bin/wzdr` when `run.sandboxed` is `true` and `host.self_exe` when `false`, with arguments `["fake-agent"]` (plus `["--resume", session]` when `run.resume` is `Some`), `run.env`, and empty initial `stdin`.
@@ -92,6 +92,40 @@ In `FakeHarness`: returns `sh` echoing `lead.prompt` with `lead.env`, no extra `
 Returns the foreground command run by `wzdr harness login <id>` to authenticate the tool's dedicated harness state directory, or `None` when the harness has no interactive login flow.
 
 In `FakeHarness`: returns `None`.
+
+## Two methods with a default
+
+Both have a default body, so an adapter that needs neither says nothing. The `FakeHarness` leaves both.
+
+### `fn run_needs(&self, run: &RunContext, host: &HostEnv) -> Result<SandboxNeeds, HarnessError>`
+
+What *this* run needs: `sandbox_needs`, and what is the run's own — the folder of a card's state, the file the command names. The default returns `sandbox_needs(host)`. The supervisor calls it **before each process** of the run (twice for a run that is resumed), **before `launch`**, and for a run without a sandbox too: its variables are applied there, its mounts are ignored. It may write under `run.run_dir` and under the harness's own folder (`<home>/harness/<id>`); `RunContext::first_message` is the prompt of *this* process, the nudge for a resumed one, while `inject` is called once.
+
+### `fn card_state(&self, card: CardId, host: &HostEnv) -> Option<PathBuf>`
+
+The folder the harness keeps for a card (a session, a home of its own). The default is `None`. The engine removes it where it removes the card's worktree and private object store (the card is merged, or archived with nothing left to lose), never while the card may run again, and **only if the path is under `<home>/harness`**: any other path an adapter names is refused and logged.
+
+## The line the parser reads, and its clock
+
+`ParseState::now` is the engine's clock at the line being parsed (set before each `parse`; an adapter reads no clock of its own). A harness that says « resets in 38m3s » adds the duration to it.
+
+## The inbox of a run
+
+A harness whose `capabilities().steer` is `Steer::InboxFile` is not told on its input: the board appends each message to a file, and a plug-in of the harness takes them before its next call of the model (`crates/wzdr-harness/src/steer.rs`).
+
+- **The file** is `<run>/steer/inbox` (`steer::INBOX`), one JSON line a message, `{"text": …}`, made 0600. The supervisor makes it before the first process, mounts `<run>/steer` **read-write at its own path** in the sandbox, and names the file in `WZDR_INBOX` (`steer::INBOX_VAR`), with or without a sandbox. It is a folder because the plug-in takes the messages by **renaming the file and making an empty one at once**, so a line appended meanwhile lands in the new file.
+- **Three writers, one function**: the user's or the lead's message (`message_run`) and the engine's own two sentences — « The card was frozen… », « The card left the state this run was for… » — all call `steer::append`. It writes under a lock, and only to the file that is still the inbox once the lock is held; a reader in another language takes the same lock on the renamed file (`flock`) before it reads, or it can miss a line whose writer had the file open.
+- **`steer::drain`** takes every message, oldest first (rename, make an empty file, read, remove); a file that is not there holds nothing. **`steer::block`** is what a session is handed: `steer::HEADER` (« [From the board, while you work] »), a line, the messages a blank line apart; nothing for none.
+- **What was never taken** is seen at the run's end (the file is not empty) and journaled as `run.message` with `delivered: false`.
+- **Two hidden commands** make a plug-in a few lines: `wzdr hook steer --format agy` reads the hook's payload on its input and prints `{"injectSteps":[{"userMessage":"<block>"}]}`, or `{}` for nothing, for no `WZDR_INBOX`, for an input that is not a JSON object, and for a sub-agent's call (the payload names a `parentConversationId`: its messages are the root's, the inbox is left alone); `--format text` prints the block alone. Both exit 0 whatever happens: a hook that fails costs the session nothing.
+
+## The second fake harness
+
+`fake-oneshot` (`FakeOneShot`, `crates/wzdr-harness/src/fake.rs`) has `Steer::InboxFile` and `resume: true`, and its events are `fake`'s. Its process is `wzdr fake-agent --oneshot`: it reads its input to its end (and says `input: <n> bytes`), plays **one turn** of the script — a turn ends at each `turn` action — draining `WZDR_INBOX` at each step and printing what it read as an `activity`, ends the turn and leaves. The turns played are counted in a file of the run's temporary folder, which the processes of a run share: a process started with `--resume` plays the turn after the last one counted, and one started without it starts the script over. So a run on it is delivered across two processes when the first ends its turn with nothing handed over — the nudge is the second process's first message.
+
+## The two stubs
+
+`hermes` and `agy` are registered so that a role can name them; their cards fill them in. Until then the probe is `available: false`, « not built yet », `capabilities` is `Steer::None`, no resume, no usage, `needs_network: true`, `launch` and `lead` are `HarnessError::Unsupported`, and `login` is none. `wzdr harness list` shows them as unavailable.
 
 ## Adding a new adapter
 

@@ -160,3 +160,51 @@ fn t20_the_form_the_gesture_and_the_mark_of_the_fake_agent() {
     let marked = rig.get(&format!("/api/requests/{asked}"));
     assert_eq!(marked["applied_by"], "worker-1", "{marked}");
 }
+
+/// A rig whose workers are the one-shot fake agent, which takes its messages from a file and leaves
+/// after each turn.
+fn oneshot_rig() -> Option<Rig> {
+    if !sandbox() {
+        return None;
+    }
+    let rig = Rig::with_project();
+    rig.run(&["role", "set", "worker", "--harness", "fake-oneshot"]).ok();
+    Some(rig)
+}
+
+#[test]
+fn t15_the_oneshot_agent_plays_a_turn_and_leaves_and_the_next_process_the_next() {
+    let Some(rig) = oneshot_rig() else { return };
+    let id = card(&rig, "comment first turn\nturn\ncomment second turn\nmove review");
+    let run = ended(&rig, id);
+    assert_eq!(run["cause"], "delivered", "{run}");
+    let comments = rig.get(&format!("/api/cards/{id}/comments"));
+    let bodies: Vec<&str> =
+        comments.as_array().unwrap().iter().filter_map(|c| c["body"].as_str()).collect();
+    assert_eq!(bodies, ["first turn", "second turn"], "{comments}");
+    let log = rig.run(&["run", "log", &run["id"].to_string()]).ok();
+    // Two processes, each said its session and found its input closed.
+    assert_eq!(log.matches("\"event\":\"started\"").count(), 2, "{log}");
+    assert_eq!(log.matches("input: 0 bytes").count(), 2, "{log}");
+    assert_eq!(log.matches("\"event\":\"turn_ended\"").count(), 2, "{log}");
+}
+
+#[test]
+fn t15_a_message_reaches_the_oneshot_agent_by_its_inbox() {
+    let Some(rig) = oneshot_rig() else { return };
+    let id = card(&rig, "sleep 1500\ncomment woke\nmove review");
+    let run =
+        wait("the run", || rig.get(&format!("/api/cards/{id}/runs"))[0]["id"].as_i64()).to_string();
+    wait("the message to be taken", || {
+        let sent = rig.run(&["--json", "run", "message", &run, "are you there?"]);
+        (sent.json()["delivered"] == true).then_some(())
+    });
+    let ended = ended(&rig, id);
+    assert_eq!(ended["cause"], "delivered", "{ended}");
+    let log = rig.run(&["run", "log", &run]).ok();
+    assert!(log.contains("message: [From the board, while you work]"), "{log}");
+    assert!(log.contains("are you there?"), "{log}");
+    let journal = rig.get("/api/events?after=0&limit=1000");
+    let said = journal.as_array().unwrap().iter().find(|e| e["kind"] == "run.message");
+    assert_eq!(said.map(|e| e["data"]["delivered"].clone()), Some(true.into()), "{journal}");
+}

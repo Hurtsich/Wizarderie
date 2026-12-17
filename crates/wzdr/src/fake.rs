@@ -7,7 +7,7 @@
 //! As with a harness, nothing happens between two turns: `turn` ends one and the script goes on at
 //! the next message. A message received during a turn is heard and starts none.
 
-use std::io::{BufRead as _, Write as _};
+use std::io::{BufRead as _, Read as _, Write as _};
 use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
@@ -15,6 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 use wzdr_harness::fake::FAKE_EVENT_PREFIX;
+use wzdr_harness::steer;
 
 use crate::client::{CliError, Client};
 use crate::cmd::Context;
@@ -259,6 +260,81 @@ pub fn run(context: &Context, resume: Option<&str>) -> Result<(), CliError> {
     while messages.recv().is_ok() {
         turn_ended();
     }
+    Ok(())
+}
+
+/// Where the turns played by the processes of a run are counted: its temporary folder, which they
+/// share.
+fn turns_file() -> std::path::PathBuf {
+    let run = std::env::var("WZDR_RUN").unwrap_or_default();
+    std::env::temp_dir().join(format!("wzdr-fake-turns-{run}"))
+}
+
+/// What the inbox holds, said as an activity.
+fn hear(inbox: &Option<std::path::PathBuf>) {
+    let heard = inbox.as_deref().and_then(|path| steer::drain(path).ok()).unwrap_or_default();
+    if !heard.is_empty() {
+        activity(&format!("message: {}", steer::block(&heard)));
+    }
+}
+
+/// `fake-agent --oneshot`: one turn of the script, then the process leaves, as Hermes and `agy` do.
+/// The turn is the one after the last that was played, counted in a file of the run's temporary
+/// folder; a process that is not a resumed one starts the run's script over.
+pub fn oneshot(context: &Context, resume: Option<&str>) -> Result<(), CliError> {
+    let variable = |name: &str| std::env::var(name).unwrap_or_default();
+    let card: i64 = variable("WZDR_CARD")
+        .parse()
+        .map_err(|_| CliError::Usage("`fake-agent` is started by a run: no `WZDR_CARD`".into()))?;
+    let review = variable("WZDR_KIND") == "review";
+    let session = resume.map_or_else(|| format!("fake-{}", variable("WZDR_RUN")), str::to_owned);
+    say(&json!({"event": "started", "session": session}));
+
+    // A harness that is not told on its input finds it closed: read to its end, at once.
+    let mut input = Vec::new();
+    let _ = std::io::stdin().lock().read_to_end(&mut input);
+    activity(&format!("input: {} bytes", input.len()));
+
+    let counted = turns_file();
+    let played: usize = match resume {
+        Some(_) => std::fs::read_to_string(&counted).ok().and_then(|n| n.trim().parse().ok()),
+        None => None,
+    }
+    .unwrap_or(0);
+    let inbox = std::env::var_os(steer::INBOX_VAR).map(std::path::PathBuf::from);
+
+    let client = context.client()?;
+    let description = client.get(&format!("/api/cards/{card}"))?["description"].clone();
+    let mut turn = 0;
+    for step in script(description.as_str().unwrap_or_default()) {
+        if matches!(step, Ok(Action::Turn)) {
+            turn += 1;
+            continue;
+        }
+        match turn.cmp(&played) {
+            std::cmp::Ordering::Less => continue,
+            std::cmp::Ordering::Greater => break,
+            std::cmp::Ordering::Equal => {}
+        }
+        hear(&inbox);
+        let outcome = match &step {
+            Ok(action) => {
+                activity(&format!("{action:?}"));
+                perform(action, &client, card, review)
+            }
+            Err(line) => Err(format!("`{line}` is no action")),
+        };
+        match outcome {
+            Ok(Next::On) => {}
+            Ok(Next::Leave(0)) => return Ok(()),
+            Ok(Next::Leave(code)) => std::process::exit(code),
+            Err(reason) => activity(&format!("refused: {reason}")),
+        }
+    }
+    hear(&inbox);
+    std::fs::write(&counted, (played + 1).to_string())
+        .map_err(|e| CliError::Usage(format!("cannot count the turn: {e}")))?;
+    turn_ended();
     Ok(())
 }
 

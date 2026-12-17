@@ -13,7 +13,7 @@ use wzdr_core::ports::{
     DeliverRequest, Deliverable, EnginePort, EngineStatus, HarnessInfo, LeadLaunch,
 };
 use wzdr_core::snapshot::Snapshot;
-use wzdr_harness::{LeadContext, Steer};
+use wzdr_harness::{LeadContext, Steer, steer};
 use wzdr_sandbox::backend_name;
 
 use crate::ctx::{Ctx, create_dir, lock};
@@ -119,15 +119,8 @@ impl EnginePort for EngineHandle {
         match adapter.capabilities().steer {
             Steer::None => Ok(false),
             Steer::InboxFile => {
-                let line = serde_json::json!({ "text": text }).to_string();
-                let inbox = ctx.run_dir(run).join("inbox");
-                let written = fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .mode(0o600)
-                    .open(&inbox)
-                    .and_then(|mut file| writeln!(file, "{line}"));
-                Ok(written.is_ok())
+                let inbox = ctx.run_dir(run).join(steer::INBOX);
+                Ok(steer::append(&inbox, text).is_ok())
             }
             Steer::Stdin => {
                 let bytes = adapter.encode_message(text);

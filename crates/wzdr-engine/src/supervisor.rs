@@ -20,9 +20,9 @@ use wzdr_core::model::{
 };
 use wzdr_git::{GitMounts, Repo};
 use wzdr_harness::{
-    ExitInfo, Harness, ParseState, RoleSpec, RunContext, SessionEnd, SessionEvent, Steer,
+    ExitInfo, Harness, ParseState, RoleSpec, RunContext, SessionEnd, SessionEvent, Steer, steer,
 };
-use wzdr_sandbox::{SandboxSpec, wrap};
+use wzdr_sandbox::{Access, Mount, SandboxSpec, wrap};
 use wzdr_store::{CardFilter, Claimed, RunEnding};
 
 use crate::ctx::{Ctx, create_dir, lock};
@@ -461,6 +461,9 @@ fn prepare(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>) -> Result<Prepared,
     let run_dir = ctx.run_dir(run.id);
     let context_dir = run_dir.join("context");
     create_dir(&context_dir).map_err(internal)?;
+    if adapter.capabilities().steer == Steer::InboxFile {
+        make_inbox(&run_dir).map_err(internal)?;
+    }
     let skills = copy_skills(ctx, &role, &context_dir).map_err(internal)?;
     let comments = ctx.store.comments(card.id).map_err(internal)?;
     let resumed = since_last(ctx, claimed).map_err(internal)?;
@@ -503,6 +506,21 @@ fn prepare(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>) -> Result<Prepared,
     };
     adapter.inject(&context).map_err(|e| Ending::because(EndCause::Launch, e))?;
     Ok(Prepared { project, card, role, git, context, since })
+}
+
+/// The folder the session's plug-in renames in, and the inbox in it, empty or as it is.
+fn make_inbox(run_dir: &Path) -> Result<(), Error> {
+    let inbox = run_dir.join(steer::INBOX);
+    if let Some(folder) = inbox.parent() {
+        create_dir(folder)?;
+    }
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(&inbox)
+        .map(drop)
+        .map_err(|e| Error::Internal(format!("cannot make {}: {e}", inbox.display())))
 }
 
 fn review_tree(repo: &Repo, card: i64, at: &Path) -> Result<wzdr_git::Detached, String> {
@@ -643,10 +661,19 @@ struct Session<'a> {
 
 impl Session<'_> {
     fn tell(&self, text: &str) {
-        if self.adapter.capabilities().steer == Steer::Stdin
-            && let Some(stdin) = lock(&self.stdin).as_ref()
-        {
-            stdin.send(self.adapter.encode_message(text));
+        match self.adapter.capabilities().steer {
+            Steer::Stdin => {
+                if let Some(stdin) = lock(&self.stdin).as_ref() {
+                    stdin.send(self.adapter.encode_message(text));
+                }
+            }
+            Steer::InboxFile => {
+                let inbox = self.prepared.context.run_dir.join(steer::INBOX);
+                if let Err(error) = steer::append(&inbox, text) {
+                    tracing::warn!(run = self.claimed.run.id, "the inbox is not written: {error}");
+                }
+            }
+            Steer::None => {}
         }
     }
 
@@ -807,6 +834,17 @@ fn process_of(
 ) -> Result<(Command, Vec<u8>), Ending> {
     let host = ctx.host_for(adapter.id());
     let context = &prepared.context;
+    // What this process needs, asked before its command: the adapter may write the file that names.
+    let mut needs =
+        adapter.run_needs(context, &host).map_err(|e| Ending::because(EndCause::Launch, e))?;
+    if adapter.capabilities().steer == Steer::InboxFile {
+        let folder = context.run_dir.join("steer");
+        needs.mounts.push(Mount { host: folder.clone(), guest: folder, access: Access::ReadWrite });
+        needs.env.push((
+            steer::INBOX_VAR.to_owned(),
+            context.run_dir.join(steer::INBOX).display().to_string(),
+        ));
+    }
     let spec = adapter.launch(context, &host).map_err(|e| {
         let cause = match e {
             wzdr_harness::HarnessError::NotLoggedIn(_) => EndCause::HarnessAuth,
@@ -815,12 +853,11 @@ fn process_of(
         Ending::because(cause, e)
     })?;
     let mut env = context.env.clone();
-    for (name, value) in &spec.env {
+    for (name, value) in needs.env.iter().chain(&spec.env) {
         upsert(&mut env, name, value);
     }
     let command = if claimed.run.sandboxed {
         let unavailable = |e: Error| Ending::because(EndCause::SandboxUnavailable, e);
-        let needs = adapter.sandbox_needs(&host);
         let sandbox = sandbox_spec(
             ctx,
             &SpecInput {
@@ -896,12 +933,15 @@ async fn session(
     let identity = format!("{} {}\n", process.pid, process.start.as_deref().unwrap_or("-"));
     fs::write(prepared.context.run_dir.join("pid"), identity)
         .map_err(|e| Ending::because(EndCause::Internal, e))?;
-    *lock(&stdin_slot) = process.stdin.take().map(|pipe| {
+    let kept = adapter.capabilities().steer == Steer::Stdin;
+    *lock(&stdin_slot) = process.stdin.take().and_then(|pipe| {
         let stdin = Stdin::new(pipe);
         if !first.is_empty() {
             stdin.send(first);
         }
-        stdin
+        // A harness that is not told on its input sees it end once what the command holds is written:
+        // the writer's thread drops the pipe when the last sender is gone.
+        kept.then_some(stdin)
     });
 
     let mut this = Session {
@@ -936,6 +976,7 @@ async fn session(
                 };
                 log.write_all(&bytes)
                     .map_err(|e| Ending::because(EndCause::Internal, e))?;
+                state.now = ctx.now();
                 for event in adapter.parse(&String::from_utf8_lossy(&bytes), &mut state) {
                     match event {
                         SessionEvent::Started { session } => {
@@ -1026,7 +1067,7 @@ fn finish(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>, ending: Ending) {
         Err(error) => tracing::warn!(run, "no repository at the end of the run: {error}"),
     }
     let run_dir = ctx.run_dir(run);
-    if fs::metadata(run_dir.join("inbox")).is_ok_and(|m| m.len() > 0) {
+    if fs::metadata(run_dir.join(steer::INBOX)).is_ok_and(|m| m.len() > 0) {
         let data = json!({"comment_id": null, "delivered": false});
         if let Err(error) = ctx.store.note_run(run, "run.message", data, ctx.now()) {
             tracing::warn!(run, "{error}");

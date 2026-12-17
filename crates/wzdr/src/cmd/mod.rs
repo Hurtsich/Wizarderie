@@ -9,6 +9,7 @@ pub mod deliver;
 pub mod gesture;
 pub mod harness;
 pub mod home;
+pub mod hook;
 pub mod lead;
 pub mod note;
 pub mod project;
@@ -94,7 +95,13 @@ pub enum Command {
     FakeAgent {
         #[arg(long)]
         resume: Option<String>,
+        /// Play one turn of the script and leave, as a harness that takes its messages from a file
+        #[arg(long)]
+        oneshot: bool,
     },
+    /// What a plug-in of a harness runs
+    #[command(subcommand, hide = true)]
+    Hook(hook::HookCommand),
 }
 
 /// What every command works with.
@@ -156,7 +163,9 @@ pub fn run(context: &Context, command: Command) -> Result<(), CliError> {
         Command::Note(command) => note::run(context, command),
         Command::Logbook(args) => home::logbook(context, &args),
         Command::Deliver(args) => deliver::deliver(&context.client()?, &context.out, &args),
-        Command::FakeAgent { resume } => fake::run(context, resume.as_deref()),
+        Command::FakeAgent { resume, oneshot: false } => fake::run(context, resume.as_deref()),
+        Command::FakeAgent { resume, oneshot: true } => fake::oneshot(context, resume.as_deref()),
+        Command::Hook(command) => hook::run(&command),
     }
 }
 

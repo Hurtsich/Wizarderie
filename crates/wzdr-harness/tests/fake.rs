@@ -288,13 +288,13 @@ fn t04_launch_resume_argument() {
 #[test]
 fn t05_harness_set_standard_and_with() {
     let with_fake = HarnessSet::standard(true);
-    assert_eq!(with_fake.ids(), vec!["claude-code", "fake"]);
+    assert_eq!(with_fake.ids(), vec!["claude-code", "hermes", "agy", "fake", "fake-oneshot"]);
     assert!(with_fake.get("claude-code").is_some());
     assert!(with_fake.get("fake").is_some());
     assert!(with_fake.get("unknown").is_none());
 
     let without_fake = HarnessSet::standard(false);
-    assert_eq!(without_fake.ids(), vec!["claude-code"]);
+    assert_eq!(without_fake.ids(), vec!["claude-code", "hermes", "agy"]);
     assert!(without_fake.get("fake").is_none());
 
     let host = sample_host();
@@ -345,7 +345,10 @@ fn t05_harness_set_standard_and_with() {
 
     // `with` adds a new id and replaces an existing id in place.
     let replaced = with_fake.with(Box::new(CustomStub("extra"))).with(Box::new(CustomStub("fake")));
-    assert_eq!(replaced.ids(), vec!["claude-code", "fake", "extra"]);
+    assert_eq!(
+        replaced.ids(),
+        vec!["claude-code", "hermes", "agy", "fake", "fake-oneshot", "extra"]
+    );
     assert_eq!(replaced.get("fake").unwrap().probe(&host).detail, "custom");
 }
 
@@ -397,4 +400,54 @@ fn t06_harness_trait_object_safe_and_send_sync() {
     assert_eq!(lead_spec.program, PathBuf::from("sh"));
     assert!(lead_spec.resumed);
     assert_eq!(lead_spec.env, vec![("WZDR_TOKEN".to_owned(), "tok".to_owned())]);
+}
+
+/// The two harnesses to come are registered as stubs, and the second fake one takes its messages from
+/// the inbox (plan §10.1, test 4 of C30).
+#[test]
+fn c30_t04_the_stubs_say_not_built_yet_and_the_oneshot_is_told_by_a_file() {
+    let host = sample_host();
+    let set = HarnessSet::standard(true);
+    for id in ["hermes", "agy"] {
+        let stub = set.get(id).unwrap();
+        let probe = stub.probe(&host);
+        assert_eq!(
+            (probe.available, probe.version, probe.detail.as_str()),
+            (false, None, "not built yet")
+        );
+        let capabilities = stub.capabilities();
+        assert_eq!(
+            (capabilities.steer, capabilities.resume, capabilities.usage),
+            (Steer::None, false, false)
+        );
+        assert!(capabilities.needs_network);
+        let launched = stub.launch(&sample_run(None, false), &host);
+        assert!(matches!(launched, Err(HarnessError::Unsupported(_))), "{id}: {launched:?}");
+        assert!(matches!(stub.lead(&lead_context(), &host), Err(HarnessError::Unsupported(_))));
+        assert!(stub.login(&host).is_none());
+    }
+    let oneshot = set.get("fake-oneshot").unwrap();
+    assert_eq!(oneshot.capabilities().steer, Steer::InboxFile);
+    assert!(oneshot.capabilities().resume);
+    let spec = oneshot.launch(&sample_run(None, false), &host).unwrap();
+    assert!(spec.args.iter().any(|arg| arg == "--oneshot"), "{:?}", spec.args);
+    assert_eq!(spec.args[0], "fake-agent");
+    // The first fake harness names no such flag.
+    let first = set.get("fake").unwrap().launch(&sample_run(None, false), &host).unwrap();
+    assert!(!first.args.iter().any(|arg| arg == "--oneshot"));
+    // Its events are the first one's.
+    let mut state = ParseState::new();
+    let line = r#"wzdr-fake {"event":"turn_ended"}"#;
+    assert_eq!(oneshot.parse(line, &mut state), vec![SessionEvent::TurnEnded { ok: true }]);
+}
+
+fn lead_context() -> LeadContext {
+    LeadContext {
+        home: PathBuf::from("/tmp/wzdr-home"),
+        cwd: PathBuf::from("/tmp/repo"),
+        prompt: "Lead prompt".to_owned(),
+        resume: None,
+        env: Vec::new(),
+        hook_command: "wzdr lead hook stop".to_owned(),
+    }
 }

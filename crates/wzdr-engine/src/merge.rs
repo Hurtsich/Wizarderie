@@ -6,7 +6,7 @@ mod steps;
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::runtime::{Builder, Handle};
@@ -125,7 +125,36 @@ fn finish_card(ctx: &Ctx, repo: &Repo, project: &Project, id: CardId) -> Result<
     }
     // An archived card's branch stays, with its objects imported.
     repo.cleanup(&ws, false).map_err(git_error)?;
+    remove_card_state(ctx, id);
     Ok(true)
+}
+
+/// Removes what each adapter keeps for the card (`Harness::card_state`), once the card cannot run
+/// again. Only a folder under `<home>/harness` goes: any other path an adapter names is refused and
+/// logged.
+fn remove_card_state(ctx: &Ctx, card: CardId) {
+    let base = ctx.home.join("harness");
+    for id in ctx.harnesses.ids() {
+        let Some(adapter) = ctx.harnesses.get(id) else { continue };
+        let Some(path) = adapter.card_state(card, &ctx.host_for(id)) else { continue };
+        let inside = path.starts_with(&base)
+            && path != base
+            && !path.components().any(|part| matches!(part, Component::ParentDir));
+        if !inside {
+            tracing::warn!(
+                card,
+                harness = id,
+                "{} is not under the harness folder: left alone",
+                path.display()
+            );
+            continue;
+        }
+        if let Err(error) = fs::remove_dir_all(&path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(card, harness = id, "{} stays: {error}", path.display());
+        }
+    }
 }
 
 /// Removes a merged card's worktree, store and branch, unless something is there that the merge did
@@ -142,6 +171,7 @@ fn remove_merged(
         Ok(true) => {
             let ws = repo.workspace(card.id, &ctx.objects_root());
             repo.cleanup(&ws, true).map_err(git_error)?;
+            remove_card_state(ctx, card.id);
             return Ok(true);
         }
         Ok(false) => {}

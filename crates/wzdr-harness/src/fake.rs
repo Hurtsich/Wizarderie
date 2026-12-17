@@ -197,6 +197,59 @@ impl Harness for FakeHarness {
     }
 }
 
+/// The second fake harness (plan §10.2): it takes its messages from the run's inbox file and leaves
+/// after each turn, as Hermes and `agy` do. Its events are the first one's.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FakeOneShot;
+
+impl Harness for FakeOneShot {
+    fn id(&self) -> &'static str {
+        "fake-oneshot"
+    }
+
+    fn probe(&self, host: &HostEnv) -> Probe {
+        FakeHarness.probe(host)
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { steer: Steer::InboxFile, resume: true, usage: true, needs_network: false }
+    }
+
+    fn sandbox_needs(&self, host: &HostEnv) -> SandboxNeeds {
+        FakeHarness.sandbox_needs(host)
+    }
+
+    fn inject(&self, run: &RunContext) -> Result<(), HarnessError> {
+        FakeHarness.inject(run)
+    }
+
+    fn launch(&self, run: &RunContext, host: &HostEnv) -> Result<CommandSpec, HarnessError> {
+        let mut spec = FakeHarness.launch(run, host)?;
+        spec.args.insert(1, "--oneshot".to_owned());
+        Ok(spec)
+    }
+
+    fn encode_message(&self, text: &str) -> Vec<u8> {
+        FakeHarness.encode_message(text)
+    }
+
+    fn parse(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent> {
+        FakeHarness.parse(line, state)
+    }
+
+    fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd {
+        FakeHarness.end(state, exit)
+    }
+
+    fn lead(&self, lead: &LeadContext, host: &HostEnv) -> Result<LeadSpec, HarnessError> {
+        FakeHarness.lead(lead, host)
+    }
+
+    fn login(&self, host: &HostEnv) -> Option<CommandSpec> {
+        FakeHarness.login(host)
+    }
+}
+
 fn default_true() -> bool {
     true
 }
