@@ -121,7 +121,7 @@ A harness whose `capabilities().steer` is `Steer::InboxFile` is not told on its 
 
 ## The second fake harness
 
-`fake-oneshot` (`FakeOneShot`, `crates/wzdr-harness/src/fake.rs`) has `Steer::InboxFile` and `resume: true`, and its events are `fake`'s. Its process is `wzdr fake-agent --oneshot`: it reads its input to its end (and says `input: <n> bytes`), plays **one turn** of the script — a turn ends at each `turn` action — draining `WZDR_INBOX` at each step and printing what it read as an `activity`, ends the turn and leaves. The turns played are counted in a file of the run's temporary folder, which the processes of a run share: a process started with `--resume` plays the turn after the last one counted, and one started without it starts the script over. So a run on it is delivered across two processes when the first ends its turn with nothing handed over — the nudge is the second process's first message.
+`fake-oneshot` (`FakeOneShot`, `crates/wzdr-harness/src/fake.rs`) has `Steer::InboxFile` and `resume: true`, and its events are `fake`'s. Its process is `wzdr fake-agent --oneshot`: it reads its input to its end (and says `input: <n> bytes`), plays **one turn** of the script — a turn ends at each `turn` action — draining `WZDR_INBOX` at each step and printing what it read as an `activity`, ends the turn and leaves. The turns played are counted in a file of the run's temporary folder, which the processes of a run share: a process started with `--resume` plays the turn after the last one counted, and one started without it starts the launch's part over. So a run on it is delivered across two processes when the first ends its turn with nothing handed over — the nudge is the second process's first message.
 
 ## The two stubs
 

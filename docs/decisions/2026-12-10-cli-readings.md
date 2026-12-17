@@ -39,11 +39,13 @@ foreground, as §13.3 asks, though GC2 names only `wzdr-engine` and `wzdr-app` a
 
 **The fake agent's script** (§10.5).
 
-- It is the lines after a line `fake:`, until a blank one.
+- It is the lines after a line `fake:`, until a blank one. A line `next` cuts the script in parts: launch
+  `n` of a card plays part `n`, and the last part again beyond; a script without `next` is one part.
 - One script serves both duties of a card: a work run skips `review`, a review run skips `commit` and `move`.
 - `turn` ends the turn and the script goes on at the next message, as a harness does. A message received
   during a turn is heard and starts none.
 - `ask` asks a `validation` and freezes the card.
 - An action the server refuses is said and the script goes on.
-- A resumed session (`--resume`) plays the whole script again from its first line: a comment is posted a
-  second time and a commit appends a second line. A scenario that restarts the server has to expect it.
+- Without `next`, a resumed session (`--resume`) plays the whole script again from its first line (a
+  comment is posted a second time and a commit appends a second line; a scenario that restarts the server
+  has to expect it). With `next`, each launch plays its own part, and repeats the last one beyond.
