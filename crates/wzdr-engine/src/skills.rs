@@ -11,12 +11,18 @@ use rust_embed::RustEmbed;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use wzdr_core::error::Error;
+use wzdr_core::model::{Duty, Role};
 
 #[derive(RustEmbed)]
 #[folder = "../../skills"]
 struct Embedded;
 
 const MANIFEST: &str = "manifest.json";
+
+/// The largest `SKILL.md` an embedded skill may be (plan I3 §5, measured: the largest is 3 873).
+pub const MAX_SKILL_BYTES: usize = 8_000;
+/// What the `read: always` skills of one duty may add up to: what a run reads before it starts.
+pub const MAX_ALWAYS_BYTES: usize = 12_000;
 
 /// What a start changed under `<home>/skills`, as paths relative to it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -113,6 +119,89 @@ pub(crate) struct Skill {
     pub text: Vec<u8>,
 }
 
+/// A skill as `wzdr skills` shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SkillInfo {
+    pub name: String,
+    /// `work`, `review` or `any`.
+    pub duty: String,
+    /// `always` or `when <case>`.
+    pub read: String,
+    pub bytes: usize,
+    /// The installed text is not the one this version of the tool offers.
+    pub edited: bool,
+    /// A newer text waits beside it, as `SKILL.md.new`.
+    pub newer: bool,
+}
+
+/// Every installed skill, by name.
+pub fn listing(home: &Path) -> Result<Vec<SkillInfo>, Error> {
+    let dir = home.join("skills");
+    let mut infos = Vec::new();
+    for skill in installed(home)? {
+        let offered = Embedded::get(&format!("{}/SKILL.md", skill.name));
+        // A skill of the user's own, that this version does not offer, is not an edited one.
+        let edited = offered.is_some_and(|file| file.data.as_ref() != skill.text.as_slice());
+        let newer = dir.join(&skill.name).join("SKILL.md.new").is_file();
+        infos.push(SkillInfo {
+            bytes: skill.text.len(),
+            name: skill.name,
+            duty: skill.duty,
+            read: skill.read,
+            edited,
+            newer,
+        });
+    }
+    Ok(infos)
+}
+
+/// The skills a run of `role` is told: those of its duty, and only the ones it names when it names any.
+pub(crate) fn selected(home: &Path, role: &Role) -> Result<Vec<Skill>, Error> {
+    let duty = match role.duty {
+        Duty::Work => "work",
+        Duty::Review => "review",
+    };
+    let wanted = |skill: &Skill| {
+        (role.skills.is_empty() || role.skills.contains(&skill.name))
+            && (skill.duty == duty || skill.duty == "any")
+    };
+    Ok(installed(home)?.into_iter().filter(wanted).collect())
+}
+
+/// The skills a run of `role` is told, as `wzdr skills` lists them.
+pub fn for_role(home: &Path, role: &Role) -> Result<Vec<SkillInfo>, Error> {
+    let names: Vec<String> = selected(home, role)?.into_iter().map(|skill| skill.name).collect();
+    Ok(listing(home)?.into_iter().filter(|info| names.contains(&info.name)).collect())
+}
+
+/// What is over a size the tool holds, one sentence each; empty when nothing is.
+pub fn oversize(skills: &[SkillInfo]) -> Vec<String> {
+    let mut lines: Vec<String> = skills
+        .iter()
+        .filter(|skill| skill.bytes > MAX_SKILL_BYTES)
+        .map(|skill| {
+            format!(
+                "`{}` is {} bytes, over the {MAX_SKILL_BYTES} a skill may be",
+                skill.name, skill.bytes
+            )
+        })
+        .collect();
+    for duty in ["work", "review"] {
+        let always: usize = skills
+            .iter()
+            .filter(|skill| skill.read == "always" && (skill.duty == duty || skill.duty == "any"))
+            .map(|skill| skill.bytes)
+            .sum();
+        if always > MAX_ALWAYS_BYTES {
+            lines.push(format!(
+                "the skills read at the start of a {duty} run add up to {always} bytes, over the \
+                 {MAX_ALWAYS_BYTES} they may"
+            ));
+        }
+    }
+    lines
+}
+
 /// The skills installed under `<home>/skills` — the user's edits included — by name.
 pub(crate) fn installed(home: &Path) -> Result<Vec<Skill>, Error> {
     let dir = home.join("skills");
@@ -185,6 +274,77 @@ mod tests {
             assert!(read == "always" || read.starts_with("when "), "{path}: {read}");
             assert!(["work", "review", "any"].contains(&front["duty"].as_str()), "{path}");
         }
+    }
+
+    fn sync_into(home: &Path) {
+        sync(home, "test").unwrap();
+    }
+
+    #[test]
+    fn t01_the_embedded_set_holds_its_sizes() {
+        let home = tempfile::tempdir().unwrap();
+        sync_into(home.path());
+        let skills = listing(home.path()).unwrap();
+        assert!(skills.len() >= 4, "{skills:?}");
+        assert_eq!(oversize(&skills), Vec::<String>::new());
+        // The duties' sums are those of the whole set, not of one skill.
+        for duty in ["work", "review"] {
+            let always: usize = skills
+                .iter()
+                .filter(|s| s.read == "always" && (s.duty == duty || s.duty == "any"))
+                .map(|s| s.bytes)
+                .sum();
+            assert!(always <= MAX_ALWAYS_BYTES, "{duty}: {always}");
+        }
+        assert!(skills.iter().all(|s| s.bytes <= MAX_SKILL_BYTES));
+    }
+
+    #[test]
+    fn t01_a_skill_over_a_size_is_named() {
+        let at = |name: &str, duty: &str, bytes| SkillInfo {
+            name: name.to_owned(),
+            duty: duty.to_owned(),
+            read: "always".to_owned(),
+            bytes,
+            edited: false,
+            newer: false,
+        };
+        let big = at("big", "work", MAX_SKILL_BYTES + 1);
+        assert!(oversize(&[big])[0].contains("`big`"));
+        // Three skills each within a skill's size, over the duty's together.
+        let each = MAX_ALWAYS_BYTES / 2 + 1;
+        let lines = oversize(&[at("a", "work", each), at("b", "any", each)]);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("work run"), "{lines:?}");
+        assert!(oversize(&[at("a", "work", each), at("b", "review", each)]).is_empty());
+    }
+
+    #[test]
+    fn t02_edited_and_newer_are_each_their_own() {
+        let home = tempfile::tempdir().unwrap();
+        sync_into(home.path());
+        let dir = home.path().join("skills");
+        let plain = listing(home.path()).unwrap();
+        assert!(plain.iter().all(|s| !s.edited && !s.newer), "{plain:?}");
+
+        let mut mine = fs::read_to_string(dir.join("board/SKILL.md")).unwrap();
+        mine.push_str("\nMine.\n");
+        fs::write(dir.join("board/SKILL.md"), &mine).unwrap();
+        fs::write(dir.join("asking/SKILL.md.new"), "a newer text").unwrap();
+        // A skill of the user's own is not an edited one.
+        fs::create_dir_all(dir.join("mine")).unwrap();
+        fs::write(dir.join("mine/SKILL.md"), "---\nname: mine\n---\n").unwrap();
+
+        let by = |name: &str| {
+            let list = listing(home.path()).unwrap();
+            list.into_iter().find(|s| s.name == name).unwrap()
+        };
+        let board = by("board");
+        assert_eq!((board.edited, board.newer, board.bytes), (true, false, mine.len()));
+        let asking = by("asking");
+        assert_eq!((asking.edited, asking.newer), (false, true));
+        let own = by("mine");
+        assert_eq!((own.edited, own.newer, own.duty.as_str()), (false, false, "any"));
     }
 
     #[test]

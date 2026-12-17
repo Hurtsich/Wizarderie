@@ -15,9 +15,7 @@ use serde_json::json;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until};
 use wzdr_core::error::Error;
-use wzdr_core::model::{
-    Card, Duty, EndCause, EventId, Project, Role, RunKind, Status, Timestamp, Usage,
-};
+use wzdr_core::model::{Card, EndCause, EventId, Project, Role, RunKind, Status, Timestamp, Usage};
 use wzdr_git::{GitMounts, Repo};
 use wzdr_harness::{
     ExitInfo, Harness, ParseState, RoleSpec, RunContext, SessionEnd, SessionEvent, Steer, steer,
@@ -549,19 +547,10 @@ fn spec_file(ctx: &Ctx, slug: &str, context: &Path) -> Result<Vec<ContextFile>, 
     }])
 }
 
-/// The role's skills of its duty, copied into the context folder. A role that names none gets all of
-/// them.
+/// The role's skills of its duty (`skills::for_role`'s choice), copied into the context folder.
 fn copy_skills(ctx: &Ctx, role: &Role, context: &Path) -> Result<Vec<SkillRef>, Error> {
-    let duty = match role.duty {
-        Duty::Work => "work",
-        Duty::Review => "review",
-    };
     let mut named = Vec::new();
-    for skill in skills::installed(&ctx.home)? {
-        let wanted = role.skills.is_empty() || role.skills.contains(&skill.name);
-        if !wanted || (skill.duty != duty && skill.duty != "any") {
-            continue;
-        }
+    for skill in skills::selected(&ctx.home, role)? {
         let dir = context.join("skills").join(&skill.name);
         create_dir(&dir)?;
         let path = dir.join("SKILL.md");

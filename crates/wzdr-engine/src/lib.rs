@@ -9,9 +9,9 @@ pub mod deliver;
 mod dispatcher;
 pub mod merge;
 mod port;
-mod prompt;
+pub mod prompt;
 mod recover;
-mod skills;
+pub mod skills;
 mod spec;
 mod supervisor;
 
@@ -30,7 +30,7 @@ use wzdr_sandbox::detect;
 use wzdr_store::Store;
 
 pub use ctx::Ctx;
-pub use prompt::{ContextFile, SkillRef, first_message};
+pub use prompt::{ContextFile, SkillRef, first_message, skills_section};
 pub use skills::{SyncReport, lead_prompt, role_prompt, sync};
 pub use spec::{SpecInput, sandbox_spec};
 pub use supervisor::{Finished, capture_sandboxed, run_sandboxed};

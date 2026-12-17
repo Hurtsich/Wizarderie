@@ -100,13 +100,21 @@ pub fn first_message(
 
     if !skills.is_empty() {
         text.push_str("\n## Skills\n\n");
-        for skill in skills {
-            let when = match skill.read.strip_prefix("when ") {
-                Some(case) => format!("Read it when {case}, not before."),
-                None => "Read it now, before you start.".to_owned(),
-            };
-            let _ = writeln!(text, "- {}: `{}`. {when}", skill.name, skill.path);
-        }
+        text.push_str(&skills_section(skills));
+    }
+    text
+}
+
+/// The lines under « Skills », to the end of the message; empty when there is no skill.
+/// `wzdr skills --role` prints the same text for the skills installed in the tool's home.
+pub fn skills_section(skills: &[SkillRef]) -> String {
+    let mut text = String::new();
+    for skill in skills {
+        let when = match skill.read.strip_prefix("when ") {
+            Some(case) => format!("Read it when {case}, not before."),
+            None => "Read it now, before you start.".to_owned(),
+        };
+        let _ = writeln!(text, "- {}: `{}`. {when}", skill.name, skill.path);
     }
     text
 }

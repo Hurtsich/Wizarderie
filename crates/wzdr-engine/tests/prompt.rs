@@ -4,7 +4,7 @@
 use wzdr_core::model::{
     Card, Comment, Duty, Network, Priority, Role, RunKind, SandboxMode, Status,
 };
-use wzdr_engine::{ContextFile, SkillRef, first_message};
+use wzdr_engine::{ContextFile, SkillRef, first_message, skills_section};
 
 fn card() -> Card {
     Card {
@@ -159,4 +159,25 @@ fn t12_a_context_file_has_its_section_before_the_skills_and_none_otherwise() {
 
     let text = first_message(&card(), &[], &role(Duty::Work), RunKind::Work, &skills, &[], None);
     assert!(!text.contains("## Context"), "{text}");
+}
+
+#[test]
+fn t03_the_skills_section_is_what_the_first_message_holds_under_skills() {
+    let skills = vec![
+        SkillRef { name: "board".into(), path: "/c/board/SKILL.md".into(), read: "always".into() },
+        SkillRef {
+            name: "asking".into(),
+            path: "/c/asking/SKILL.md".into(),
+            read: "when you need the user".into(),
+        },
+    ];
+    let text = first_message(&card(), &[], &role(Duty::Work), RunKind::Work, &skills, &[], None);
+    let section = skills_section(&skills);
+    let (_, under) = text.split_once("## Skills\n\n").unwrap();
+    assert_eq!(under, section);
+    assert_eq!(section.lines().count(), 2, "{section}");
+    // None: no heading, no section.
+    assert_eq!(skills_section(&[]), "");
+    let text = first_message(&card(), &[], &role(Duty::Work), RunKind::Work, &[], &[], None);
+    assert!(!text.contains("## Skills"), "{text}");
 }
