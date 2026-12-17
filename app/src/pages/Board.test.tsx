@@ -452,4 +452,23 @@ describe('Board lanes', () => {
       title: 'Created in Beta',
     });
   });
+
+  it('t07_single_and_zero_lanes_hide_unlaned_done_project_cards', async () => {
+    const doneZeta: Project = { ...beta, id: 3, slug: 'zeta', name: 'Zeta', status: 'done' };
+    const zetaDoneCard: Card = { ...betaCard, id: 33, project_id: 3, title: 'Zeta done', status: 'done' };
+    const alphaDone = { ...alpha, status: 'done' as const };
+    const alphaDoneCard: Card = { ...alphaCard, title: 'Alpha done', status: 'done' };
+
+    mockBoard([alpha, doneZeta], [alphaCard, zetaDoneCard]);
+    const single = renderBoard('/board');
+    await screen.findByText('Alpha task');
+    expect(screen.queryByText('Zeta done')).toBeNull();
+    single.unmount();
+
+    mockBoard([alphaDone, doneZeta], [alphaDoneCard, zetaDoneCard]);
+    renderBoard('/board');
+    await screen.findByText('No active project lane.');
+    expect(screen.queryByText('Alpha done')).toBeNull();
+    expect(screen.queryByText('Zeta done')).toBeNull();
+  });
 });

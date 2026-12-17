@@ -75,6 +75,13 @@ test('t07: two lanes, fold persists across reload, and new card from second lane
     await page.getByRole('button', { name: 'Create' }).click();
 
     await expect(page.locator('[data-lane="zebra"]').getByText('Created in zebra')).toBeVisible();
+
+    const longName = 'Wizarderie — le jeu de rôle en ligne, édition Collector avec extension complète';
+    execFileSync(WZDR_BIN, ['project', 'set', 'zebra', '--name', longName], { cwd: betaDir, env });
+    await page.reload();
+    await expect(page.locator('[data-lane-header="zebra"]').getByText(longName)).toBeVisible();
+    await assertNoHorizontalOverflow(page, [1280, 390]);
+
     guards.assertClean();
   } finally {
     await rig.stop();

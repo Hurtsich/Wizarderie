@@ -207,11 +207,17 @@ function BoardView({ actor, scope, shown }: BoardViewProps) {
     for (const status of COLUMNS) {
       map.set(status, []);
     }
-    for (const card of displayedCards) {
+    const sourceCards =
+      scope === 'project'
+        ? singleLane
+          ? displayedCards.filter((c) => c.project_id === singleLane.id)
+          : []
+        : displayedCards;
+    for (const card of sourceCards) {
       map.get(card.status)?.push(card);
     }
     return map;
-  }, [displayedCards]);
+  }, [scope, singleLane, displayedCards]);
 
   const cardsByLane = useMemo(() => {
     const map = new Map<number, Card[]>();

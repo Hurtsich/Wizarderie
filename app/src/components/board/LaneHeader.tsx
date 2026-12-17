@@ -63,7 +63,8 @@ export function LaneHeader({
 
         <Link
           to={`/projects/${project.slug}`}
-          className="shrink-0 text-sm font-semibold hover:underline"
+          title={project.name}
+          className="min-w-0 max-w-full truncate text-sm font-semibold hover:underline"
           style={{ color: 'var(--wz-text)' }}
         >
           {project.name}
