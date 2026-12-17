@@ -46,6 +46,8 @@ interface Rig {
 let rig: Rig;
 let client: QueryClient;
 
+const fetchedPaths = () =>
+  vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input)).pathname);
 const current = () => rig.versions[rig.versions.length - 1] ?? spec(0, '');
 
 function draw(actor: Actor = { type: 'human' }) {
@@ -210,9 +212,12 @@ describe('ProjectPage header', () => {
   });
 
   it('t03_an_unknown_project_says_so', async () => {
-    rig.refuse['GET /api/projects/alpha'] = [404, 'no such project'];
+    // The list holds no `alpha`: nothing is asked of its own address.
+    rig.project = project({ id: 7, slug: 'elsewhere', name: 'Elsewhere' });
     draw();
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('No such project.'));
+    expect(fetchedPaths()).not.toContain('/api/projects/alpha');
+    expect(fetchedPaths()).not.toContain('/api/projects/alpha/spec');
   });
 });
 

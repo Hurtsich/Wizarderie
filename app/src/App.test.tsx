@@ -29,8 +29,6 @@ function open(actor: Actor, path = '/', count = 3): string[] {
     requests.push(`${init?.method ?? 'GET'} ${url.pathname}`);
     if (url.pathname === '/api/stream') return new Response(new ReadableStream({ start() {} }));
     if (url.pathname === '/api/dispatcher') return new Response('{}', { status: 503 });
-    // No project is registered here: a project's own address is a 404, as the server answers it.
-    if (url.pathname.startsWith('/api/projects/')) return new Response('{}', { status: 404 });
     const body =
       url.pathname === '/api/whoami'
         ? actor
