@@ -2618,7 +2618,7 @@
         }
       },
       "patch": {
-        "summary": "Update a project (user only).",
+        "summary": "Update a project (the user; the lead for its description and its status between `scoping` and `active`).",
         "operationId": "update",
         "parameters": [
           {
@@ -2684,6 +2684,298 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/archive": {
+      "post": {
+        "summary": "Archive a project (user only, and none of its cards open).",
+        "operationId": "archive",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Project slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Archived project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/links/{to}": {
+      "put": {
+        "summary": "Say that a project builds on another (the user, the lead).",
+        "operationId": "link",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Project slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "path",
+            "description": "Slug of the project it builds on",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a link (the user, the lead).",
+        "operationId": "unlink",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Project slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "path",
+            "description": "Slug of the project it no longer builds on",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/unarchive": {
+      "post": {
+        "summary": "Bring an archived project back (user only).",
+        "operationId": "unarchive",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Project slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -5307,7 +5599,12 @@
           "name",
           "repo",
           "main_branch",
-          "created_at"
+          "created_at",
+          "description",
+          "status",
+          "spec_version",
+          "builds_on",
+          "used_by"
         ],
         "properties": {
           "archived_at": {
@@ -5317,9 +5614,20 @@
             ],
             "format": "int64"
           },
+          "builds_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slugs of the projects this one builds on."
+          },
           "created_at": {
             "type": "integer",
             "format": "int64"
+          },
+          "description": {
+            "type": "string",
+            "description": "One line, shown on the project's lane."
           },
           "id": {
             "type": "integer",
@@ -5337,6 +5645,22 @@
           "slug": {
             "type": "string"
           },
+          "spec_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The current version of the specification, 0 for none.",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProjectStatus"
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slugs of the projects that build on this one: never stored, filled at each read."
+          },
           "verify_cmd": {
             "type": [
               "string",
@@ -5348,6 +5672,12 @@
       "ProjectPatch": {
         "type": "object",
         "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "main_branch": {
             "type": [
               "string",
@@ -5360,6 +5690,16 @@
               "null"
             ]
           },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProjectStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verify_cmd": {
             "type": [
               "string",
@@ -5368,6 +5708,15 @@
             "description": "`Some(\"\")` clears it."
           }
         }
+      },
+      "ProjectStatus": {
+        "type": "string",
+        "description": "Where a project stands. It starts and stops nothing: the dispatcher never reads it.",
+        "enum": [
+          "scoping",
+          "active",
+          "done"
+        ]
       },
       "PromoteNote": {
         "type": "object",

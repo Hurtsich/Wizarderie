@@ -5,8 +5,9 @@
 use crate::error::Error;
 use crate::model::{
     Actor, Card, CardId, CardPatch, CrossHarness, Duty, FieldKind, FieldValue, Network, NewCard,
-    NewFreeze, NewGesture, NewRequest, Note, Proposal, Request, RequestAnswer, RequestKind,
-    ReviewState, Role, RunKind, Settings, Status, Verdict,
+    NewFreeze, NewGesture, NewRequest, Note, Project, ProjectId, ProjectPatch, ProjectStatus,
+    Proposal, Request, RequestAnswer, RequestKind, ReviewState, Role, RunKind, Settings, Status,
+    Verdict,
 };
 use crate::ports::HarnessInfo;
 
@@ -24,7 +25,11 @@ pub const MAX_ITEM: usize = 500;
 /// Items of a list of a form, and fields of a form.
 pub const MAX_LIST: usize = 12;
 /// Links of a form.
-pub const MAX_LINKS: usize = 8;
+pub const MAX_FORM_LINKS: usize = 8;
+/// A project's description: one line, shown on its lane.
+pub const MAX_SUMMARY: usize = 200;
+/// Projects one project builds on.
+pub const MAX_LINKS: usize = 16;
 /// A note of the user's notepad.
 pub const MAX_NOTE: usize = 2_000;
 /// The word for « none of these »: reserved, no option may have this id.
@@ -662,9 +667,11 @@ pub fn form_problems(new: &NewRequest) -> Vec<String> {
         }
     }
     // 7. The links.
-    if form.links.len() > MAX_LINKS {
-        problems
-            .push(format!("links: at most {MAX_LINKS} links, this one has {}", form.links.len()));
+    if form.links.len() > MAX_FORM_LINKS {
+        problems.push(format!(
+            "links: at most {MAX_FORM_LINKS} links, this one has {}",
+            form.links.len()
+        ));
     }
     for (i, link) in form.links.iter().enumerate() {
         if !(link.url.starts_with("http://") || link.url.starts_with("https://")) {
@@ -851,6 +858,131 @@ pub fn check_admin(actor: &Actor) -> Result<(), Error> {
         Actor::Human => Ok(()),
         _ => Err(forbidden("only the user changes the board's configuration")),
     }
+}
+
+/// An archived project takes no new card.
+pub fn project_open(project: &Project) -> Result<(), Error> {
+    match project.archived_at {
+        Some(_) => Err(conflict(format!(
+            "project `{}` is archived: bring it back with `wzdr project unarchive {}`",
+            project.slug, project.slug
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The user changes anything of a project; the lead its description and its status between `scoping`
+/// and `active`.
+pub fn check_project_patch(
+    actor: &Actor,
+    project: &Project,
+    patch: &ProjectPatch,
+) -> Result<(), Error> {
+    let status_moves = patch.status.is_some_and(|to| to != project.status);
+    let leaves_or_enters_done = status_moves
+        && (patch.status == Some(ProjectStatus::Done) || project.status == ProjectStatus::Done);
+    match actor {
+        Actor::Human => {}
+        Actor::Lead => {
+            if patch.name.is_some() || patch.main_branch.is_some() || patch.verify_cmd.is_some() {
+                return Err(forbidden(
+                    "only the user changes a project's name, branch or check command",
+                ));
+            }
+            if leaves_or_enters_done {
+                return Err(forbidden("only the user moves a project to `done`, or out of it"));
+            }
+        }
+        _ => {
+            return Err(forbidden("only the user or the lead may change a project"));
+        }
+    }
+    project_open(project)?;
+    if let Some(text) = &patch.description {
+        if text.contains(['\n', '\r']) {
+            return Err(invalid("a project's description is one line: remove the line breaks"));
+        }
+        check_length("a project's description", text, MAX_SUMMARY)?;
+    }
+    Ok(())
+}
+
+/// Archive a project: the user alone, and only when no card of it is open.
+pub fn check_project_archive(
+    actor: &Actor,
+    project: &Project,
+    open_cards: u32,
+) -> Result<(), Error> {
+    check_admin(actor)?;
+    project_open(project)?;
+    if open_cards > 0 {
+        return Err(conflict(format!(
+            "project `{}` still has {open_cards} open card(s): archive them or finish them first",
+            project.slug
+        )));
+    }
+    Ok(())
+}
+
+/// Bring an archived project back.
+pub fn check_project_unarchive(actor: &Actor, project: &Project) -> Result<(), Error> {
+    check_admin(actor)?;
+    match project.archived_at {
+        Some(_) => Ok(()),
+        None => Err(conflict(format!("project `{}` is not archived", project.slug))),
+    }
+}
+
+/// `from` builds on `to`. `edges` are the links that exist, `(from, to)` by id.
+pub fn check_link(
+    actor: &Actor,
+    from: &Project,
+    to: &Project,
+    edges: &[(ProjectId, ProjectId)],
+) -> Result<(), Error> {
+    user_or_lead(actor, "link projects")?;
+    if from.archived_at.is_some() || to.archived_at.is_some() {
+        let which = if from.archived_at.is_some() { from } else { to };
+        return Err(conflict(format!(
+            "project `{}` is archived: bring it back before linking it",
+            which.slug
+        )));
+    }
+    if from.id == to.id {
+        return Err(invalid("a project cannot build on itself"));
+    }
+    if edges.contains(&(from.id, to.id)) {
+        return Err(conflict(format!("project `{}` already builds on `{}`", from.slug, to.slug)));
+    }
+    // A cycle: `to` already builds on `from`, directly or through others.
+    let mut seen = vec![to.id];
+    let mut next = vec![to.id];
+    while let Some(at) = next.pop() {
+        for (_, step) in edges.iter().filter(|(source, _)| *source == at) {
+            if *step == from.id {
+                return Err(invalid(format!(
+                    "project `{}` already builds on `{}`, directly or through others: \
+                     a link would make a cycle",
+                    to.slug, from.slug
+                )));
+            }
+            if !seen.contains(step) {
+                seen.push(*step);
+                next.push(*step);
+            }
+        }
+    }
+    if edges.iter().filter(|(source, _)| *source == from.id).count() >= MAX_LINKS {
+        return Err(invalid(format!(
+            "a project builds on at most {MAX_LINKS} projects: unlink one first"
+        )));
+    }
+    Ok(())
+}
+
+/// Remove a link.
+pub fn check_unlink(actor: &Actor, _from: &Project) -> Result<(), Error> {
+    user_or_lead(actor, "unlink projects")
 }
 
 /// Stop a run, or send it a message.

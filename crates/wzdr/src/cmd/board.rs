@@ -3,7 +3,7 @@
 use clap::Args;
 use serde_json::Value;
 
-use super::{Context, card_line, encoded};
+use super::{Context, card_line, encoded, field};
 use crate::client::CliError;
 
 const COLUMNS: [&str; 5] = ["backlog", "todo", "in_progress", "review", "done"];
@@ -30,18 +30,58 @@ pub fn board(context: &Context, args: &BoardArgs) -> Result<(), CliError> {
         true => "/api/cards".to_owned(),
         false => format!("/api/cards?{}", query.join("&")),
     };
-    context.get(&path, &columns)
+    let client = context.client()?;
+    let projects = client.get("/api/projects")?;
+    let body = client.get_raw(&path)?;
+    context.out.body(&body, &|cards| blocks(&projects, cards, args))
 }
 
-fn columns(cards: &Value) -> String {
+/// A card that is not open: `done` and merged.
+fn is_open(card: &Value) -> bool {
+    !(card["status"] == "done" && !card["merged_sha"].is_null())
+}
+
+/// A block a project that has a lane (not archived, and not `done` with no open card), by name — or the
+/// columns alone when there is one lane.
+fn blocks(projects: &Value, cards: &Value, args: &BoardArgs) -> String {
+    let cards: Vec<&Value> = cards.as_array().into_iter().flatten().collect();
+    let mut lanes: Vec<(&Value, Vec<&Value>)> = Vec::new();
+    for project in projects.as_array().into_iter().flatten() {
+        let held: Vec<&Value> =
+            cards.iter().copied().filter(|card| card["project_id"] == project["id"]).collect();
+        let open = held.iter().filter(|card| is_open(card)).count();
+        let named = args.project.as_deref().is_none_or(|slug| project["slug"] == slug);
+        let drawn = project["archived_at"].is_null()
+            && (project["status"] != "done" || open > 0)
+            && (!args.mine || !held.is_empty());
+        if named && drawn {
+            lanes.push((project, held));
+        }
+    }
+    match lanes.as_slice() {
+        [] => "The board is empty.".to_owned(),
+        [(_, held)] => columns(held),
+        _ => lanes
+            .iter()
+            .map(|(project, held)| {
+                let open = held.iter().filter(|card| is_open(card)).count();
+                format!(
+                    "== {} [{}] {} ({open})\n{}",
+                    field(project, "slug"),
+                    field(project, "status"),
+                    field(project, "name"),
+                    columns(held)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+    }
+}
+
+fn columns(cards: &[&Value]) -> String {
     let mut text = Vec::new();
     for column in COLUMNS {
-        let held: Vec<&Value> = cards
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|card| card["status"] == column)
-            .collect();
+        let held: Vec<&&Value> = cards.iter().filter(|card| card["status"] == column).collect();
         if held.is_empty() {
             continue;
         }

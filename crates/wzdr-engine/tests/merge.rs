@@ -77,8 +77,13 @@ fn validated(rig: &Rig, file: &str) -> CardId {
 }
 
 fn verify(rig: &Rig, command: &str) {
-    let patch =
-        ProjectPatch { name: None, main_branch: None, verify_cmd: Some(command.to_owned()) };
+    let patch = ProjectPatch {
+        name: None,
+        main_branch: None,
+        verify_cmd: Some(command.to_owned()),
+        description: None,
+        status: None,
+    };
     rig.store.update_project(&Actor::Human, "demo", &patch, 7).unwrap();
 }
 

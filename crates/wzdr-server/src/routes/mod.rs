@@ -29,6 +29,10 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/projects"),
     ("GET", "/api/projects/{slug}"),
     ("PATCH", "/api/projects/{slug}"),
+    ("POST", "/api/projects/{slug}/archive"),
+    ("POST", "/api/projects/{slug}/unarchive"),
+    ("PUT", "/api/projects/{slug}/links/{to}"),
+    ("DELETE", "/api/projects/{slug}/links/{to}"),
     ("GET", "/api/roles"),
     ("PUT", "/api/roles/{name}"),
     ("GET", "/api/settings"),
@@ -88,6 +92,9 @@ pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
         .routes(routes!(events::stream))
         .routes(routes!(projects::list, projects::create))
         .routes(routes!(projects::get, projects::update))
+        .routes(routes!(projects::archive))
+        .routes(routes!(projects::unarchive))
+        .routes(routes!(projects::link, projects::unlink))
         .routes(routes!(roles::list))
         .routes(routes!(roles::save))
         .routes(routes!(settings::get))

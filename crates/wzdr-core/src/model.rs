@@ -224,6 +224,34 @@ impl Actor {
     }
 }
 
+/// Where a project stands. It starts and stops nothing: the dispatcher never reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectStatus {
+    Scoping,
+    Active,
+    Done,
+}
+
+impl ProjectStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ProjectStatus::Scoping => "scoping",
+            ProjectStatus::Active => "active",
+            ProjectStatus::Done => "done",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<ProjectStatus> {
+        match text {
+            "scoping" => Some(ProjectStatus::Scoping),
+            "active" => Some(ProjectStatus::Active),
+            "done" => Some(ProjectStatus::Done),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Project {
     #[schema(value_type = i64)]
@@ -237,6 +265,15 @@ pub struct Project {
     pub created_at: Timestamp,
     #[schema(value_type = Option<i64>)]
     pub archived_at: Option<Timestamp>,
+    /// One line, shown on the project's lane.
+    pub description: String,
+    pub status: ProjectStatus,
+    /// The current version of the specification, 0 for none.
+    pub spec_version: u32,
+    /// Slugs of the projects this one builds on.
+    pub builds_on: Vec<String>,
+    /// Slugs of the projects that build on this one: never stored, filled at each read.
+    pub used_by: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -254,6 +291,8 @@ pub struct ProjectPatch {
     pub main_branch: Option<String>,
     /// `Some("")` clears it.
     pub verify_cmd: Option<String>,
+    pub description: Option<String>,
+    pub status: Option<ProjectStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]

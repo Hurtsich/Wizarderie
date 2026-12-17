@@ -114,7 +114,13 @@ fn t5_one_mutation_one_event() {
     let twice = s.create_project(&USER, &p, 1);
     assert!(matches!(twice, Err(Error::Conflict(m)) if m.contains("`demo`")));
     refused(s, || s.create_project(&USER, &project("../up"), 1));
-    let patch = ProjectPatch { name: Some("New".into()), main_branch: None, verify_cmd: None };
+    let patch = ProjectPatch {
+        name: Some("New".into()),
+        main_branch: None,
+        verify_cmd: None,
+        description: None,
+        status: None,
+    };
     writes(s, &["project.updated"], || s.update_project(&USER, "demo", &patch, 1));
     writes(s, &[], || s.update_project(&USER, "demo", &patch, 1));
     refused(s, || s.update_project(&LEAD, "demo", &patch, 1));
@@ -122,6 +128,8 @@ fn t5_one_mutation_one_event() {
         name: None,
         main_branch: Some(branch.into()),
         verify_cmd: Some(command.into()),
+        description: None,
+        status: None,
     };
     let set = writes(s, &["project.updated"], || {
         s.update_project(&USER, "demo", &checked("make check", "trunk"), 1)

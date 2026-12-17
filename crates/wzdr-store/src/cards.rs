@@ -417,6 +417,7 @@ pub(crate) fn create_in(
 ) -> Result<Card, Error> {
     let project = projects::load(&tx.db, &new.project)?;
     let parent = new.parent_id.map(|id| find(&tx.db, id)).transpose()?.flatten();
+    rules::project_open(&project)?;
     rules::check_create(actor, new, parent.as_ref(), &roles::all(&tx.db)?)?;
     if let Some(parent) = &parent
         && parent.project_id != project.id

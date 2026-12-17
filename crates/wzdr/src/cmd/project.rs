@@ -36,7 +36,21 @@ pub enum ProjectCommand {
         /// The check command; an empty one clears it
         #[arg(long, value_name = "CMD")]
         verify: Option<String>,
+        /// One line, shown on the project's lane; an empty one clears it (the user or the lead)
+        #[arg(long, value_name = "TEXT")]
+        description: Option<String>,
+        /// `scoping`, `active` or `done` (the lead may move between the first two)
+        #[arg(long, value_name = "STATUS")]
+        status: Option<String>,
     },
+    /// Set a project apart, when none of its cards is open (the user)
+    Archive { slug: String },
+    /// Bring an archived project back (the user)
+    Unarchive { slug: String },
+    /// Say that a project builds on another (the user or the lead)
+    Link { slug: String, to: String },
+    /// Say that a project no longer builds on another (the user or the lead)
+    Unlink { slug: String, to: String },
 }
 
 /// The folder of the repository around the current one: the first that holds a `.git` folder.
@@ -120,18 +134,61 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
         }
         ProjectCommand::Show { slug } => {
             context.get(&format!("/api/projects/{}", encoded(&slug)), &|project| {
-                let names = ["repo", "main_branch", "verify_cmd", "created_at", "archived_at"];
+                let names = [
+                    "status",
+                    "description",
+                    "repo",
+                    "main_branch",
+                    "verify_cmd",
+                    "spec_version",
+                    "builds_on",
+                    "used_by",
+                    "created_at",
+                    "archived_at",
+                ];
                 format!("{}\n{}", line(project), fields(project, &names))
             })
         }
-        ProjectCommand::Set { slug, name, main_branch, verify } => {
+        ProjectCommand::Set { slug, name, main_branch, verify, description, status } => {
             let verify = verify.as_deref().map(text_or_stdin).transpose()?;
-            let body = json!({"name": name, "main_branch": main_branch, "verify_cmd": verify});
+            let body = json!({
+                "name": name,
+                "main_branch": main_branch,
+                "verify_cmd": verify,
+                "description": description,
+                "status": status,
+            });
             context.send("PATCH", &format!("/api/projects/{}", encoded(&slug)), &body, &line)
+        }
+        ProjectCommand::Archive { slug } => {
+            let path = format!("/api/projects/{}/archive", encoded(&slug));
+            context.send("POST", &path, &json!({}), &line)
+        }
+        ProjectCommand::Unarchive { slug } => {
+            let path = format!("/api/projects/{}/unarchive", encoded(&slug));
+            context.send("POST", &path, &json!({}), &line)
+        }
+        ProjectCommand::Link { slug, to } => {
+            let path = format!("/api/projects/{}/links/{}", encoded(&slug), encoded(&to));
+            context.send("PUT", &path, &json!({}), &line)
+        }
+        ProjectCommand::Unlink { slug, to } => {
+            let path = format!("/api/projects/{}/links/{}", encoded(&slug), encoded(&to));
+            context.send("DELETE", &path, &json!({}), &line)
         }
     }
 }
 
 fn line(project: &Value) -> String {
-    format!("{} · {} · {}", field(project, "slug"), field(project, "name"), field(project, "repo"))
+    let mut line = format!(
+        "{} · {} · {} · {}",
+        field(project, "slug"),
+        field(project, "name"),
+        field(project, "status"),
+        field(project, "repo")
+    );
+    if let Some(text) = project["description"].as_str().filter(|text| !text.is_empty()) {
+        line.push_str(&format!(" · {text}"));
+    }
+    line
 }

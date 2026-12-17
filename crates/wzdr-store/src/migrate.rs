@@ -29,6 +29,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../migrations/0003_requests.sql"),
     },
     Migration { version: 4, name: "home", sql: include_str!("../migrations/0004_home.sql") },
+    Migration {
+        version: 5,
+        name: "projects",
+        sql: include_str!("../migrations/0005_projects.sql"),
+    },
 ];
 
 const TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (

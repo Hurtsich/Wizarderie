@@ -49,6 +49,65 @@ const PATTERNS: &[(&str, &str)] = &[
         "only the user archives a card that is `done`",
         "seul l'utilisateur archive une carte qui est `done`",
     ),
+    (
+        "project `{slug}` is archived: bring it back with `wzdr project unarchive {again}`",
+        "le projet `{slug}` est archivé : rétablissez-le avec `wzdr project unarchive {again}`",
+    ),
+    (
+        "only the user changes a project's name, branch or check command",
+        "seul l'utilisateur change le nom, la branche ou la commande de contrôle d'un projet",
+    ),
+    (
+        "only the user moves a project to `done`, or out of it",
+        "seul l'utilisateur passe un projet à `done`, ou l'en sort",
+    ),
+    (
+        "only the user or the lead may change a project",
+        "seuls l'utilisateur ou le lead peuvent modifier un projet",
+    ),
+    (
+        "a project's description is one line: remove the line breaks",
+        "la description d'un projet tient sur une ligne : retirez les retours à la ligne",
+    ),
+    (
+        "a project's description holds at most {max} characters: shorten it",
+        "la description d'un projet : {max} caractères au plus ; raccourcissez-la",
+    ),
+    (
+        "project `{slug}` still has {count} open card(s): archive them or finish them first",
+        "le projet `{slug}` a encore {count} carte(s) ouverte(s) : archivez-les ou terminez-les d'abord",
+    ),
+    ("project `{slug}` is not archived", "le projet `{slug}` n'est pas archivé"),
+    (
+        "project `{slug}` is archived: bring it back before linking it",
+        "le projet `{slug}` est archivé : rétablissez-le avant de le lier",
+    ),
+    ("a project cannot build on itself", "un projet ne peut pas s'appuyer sur lui-même"),
+    ("project `{from}` already builds on `{to}`", "le projet `{from}` s'appuie déjà sur `{to}`"),
+    (
+        "project `{to}` already builds on `{from}`, directly or through others: a link would make a cycle",
+        "le projet `{to}` s'appuie déjà sur `{from}`, directement ou par d'autres : un lien ferait un cycle",
+    ),
+    (
+        "a project builds on at most {max} projects: unlink one first",
+        "un projet s'appuie sur {max} projets au plus : déliez-en un d'abord",
+    ),
+    (
+        "only the user or the lead may link projects",
+        "seuls l'utilisateur ou le lead peuvent lier des projets",
+    ),
+    (
+        "only the user or the lead may unlink projects",
+        "seuls l'utilisateur ou le lead peuvent délier des projets",
+    ),
+    (
+        "`{path}` is already the repository of project `{slug}`: a repository is one project's",
+        "`{path}` est déjà le dépôt du projet `{slug}` : un dépôt n'est qu'à un projet",
+    ),
+    (
+        "`{path}` is already the repository of project `{slug}`: a repository is one project's; bring it back with `wzdr project unarchive {again}`",
+        "`{path}` est déjà le dépôt du projet `{slug}` : un dépôt n'est qu'à un projet ; rétablissez-le avec `wzdr project unarchive {again}`",
+    ),
     ("only the user answers a request", "seul l'utilisateur répond à une demande"),
     ("only the user reads the mentions", "seul l'utilisateur lit les mentions"),
     ("a note is not empty: write something", "une note n'est pas vide : écrivez quelque chose"),
