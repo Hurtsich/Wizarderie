@@ -205,6 +205,11 @@ fn t15_a_message_reaches_the_oneshot_agent_by_its_inbox() {
     assert!(log.contains("message: [From the board, while you work]"), "{log}");
     assert!(log.contains("are you there?"), "{log}");
     let journal = rig.get("/api/events?after=0&limit=1000");
-    let said = journal.as_array().unwrap().iter().find(|e| e["kind"] == "run.message");
-    assert_eq!(said.map(|e| e["data"]["delivered"].clone()), Some(true.into()), "{journal}");
+    // The first tries may come before the inbox is made: the one that was taken says so.
+    let taken = journal
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["kind"] == "run.message" && e["data"]["delivered"] == true);
+    assert!(taken, "{journal}");
 }
