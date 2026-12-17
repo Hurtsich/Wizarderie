@@ -3,9 +3,7 @@
 
 mod support;
 
-use std::os::unix::fs::PermissionsExt;
-
-use support::{Rig, sandbox, wait};
+use support::{Rig, sandbox, wait, write_executable};
 use wzdr_core::model::RunKind;
 use wzdr_core::snapshot::Launch;
 use wzdr_store::Store;
@@ -103,8 +101,7 @@ fn t10_from_its_sandbox_an_agent_delivers_and_writes_nothing_itself() {
 "#,
         folder = deliverables.display()
     );
-    std::fs::write(&hook, script).unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_executable(&hook, &script);
 
     let script = "fake:\ncommit hello.txt hello\nmove review";
     let id = card(&rig, &["deliver", "-d", script, "--assignee", "worker"]);

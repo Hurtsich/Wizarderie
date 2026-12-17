@@ -4,9 +4,10 @@
 pub mod server;
 
 use std::fs;
+use std::io::Write;
 use std::net::TcpListener;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use server::ServerManager;
@@ -63,8 +64,20 @@ httpd.serve_forever()
         log = log.display(),
         home_repr = serde_json::to_string(&home.to_string_lossy().to_string()).unwrap(),
     );
-    fs::write(&script, body).unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    // Write and chmod in a short-lived child process so the multi-threaded test
+    // process never holds a writable fd to this inode across another thread's
+    // fork() -> execve() window (which causes ETXTBSY / "Text file busy").
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg("cat > \"$1\" && chmod 755 \"$1\"")
+        .arg("_")
+        .arg(&script)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(body.as_bytes()).unwrap();
+    let status = child.wait().unwrap();
+    assert!(status.success(), "failed to write fake wzdr: {status}");
     script
 }
 

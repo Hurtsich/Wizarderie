@@ -3,8 +3,10 @@
 //! The Claude Code adapter, offline: hand-written stream lines in the shapes of M4–M6 and M14.
 
 use std::fs;
-use std::os::unix::fs::{PermissionsExt as _, symlink};
+use std::io::Write as _;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -547,8 +549,17 @@ fn t21_a_later_clean_turn_recovers_from_an_api_error() {
 fn t19_probe_says_what_is_missing() {
     // The program is run: it must sit where executing is allowed.
     let mut m = machine_in(TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap());
-    fs::write(&m.program, "#!/bin/sh\necho \"2.1.341 (Claude Code)\"\n").unwrap();
-    fs::set_permissions(&m.program, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg("cat > \"$1\" && chmod 755 \"$1\"")
+        .arg("_")
+        .arg(&m.program)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"#!/bin/sh\necho \"2.1.341 (Claude Code)\"\n").unwrap();
+    let status = child.wait().unwrap();
+    assert!(status.success(), "failed to write fake claude: {status}");
 
     let probe = ClaudeCode.probe(&m.host);
     assert!(!probe.available);

@@ -11,7 +11,6 @@
 
 mod support;
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -204,8 +203,7 @@ fn commit_on_main(rig: &Rig, file: &str, text: &str) -> String {
 }
 
 fn executable(path: &Path, text: &str) {
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    support::write_executable(path, text);
 }
 
 fn stop(rig: &mut Rig) {

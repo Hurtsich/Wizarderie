@@ -2,9 +2,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs;
+use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use wzdr_git::{Detached, FfOutcome, GitError, RebaseOutcome, Repo, Workspace};
 
@@ -369,8 +370,18 @@ fn the_engine_runs_no_hook() {
         ["post-checkout", "post-merge", "pre-rebase", "post-rewrite", "reference-transaction"]
     {
         let script = f.root.join(".git/hooks").join(hook);
-        fs::write(&script, format!("#!/bin/sh\necho {hook} >> '{}'\n", marker.display())).unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let body = format!("#!/bin/sh\necho {hook} >> '{}'\n", marker.display());
+        let mut child = Command::new("sh")
+            .arg("-c")
+            .arg("cat > \"$1\" && chmod 755 \"$1\"")
+            .arg("_")
+            .arg(&script)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(body.as_bytes()).unwrap();
+        let status = child.wait().unwrap();
+        assert!(status.success(), "failed to write hook {hook}: {status}");
     }
     f.git(&f.root, &["switch", "-q", "main"]);
     assert!(marker.exists(), "the premise: a plain git runs them");

@@ -6,9 +6,9 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use support::{Rig, git, sandbox, wait};
@@ -625,8 +625,18 @@ async fn t14_a_stop_during_the_check_is_replayed_at_the_next_start() {
 /// A program git would run as a file monitor; it leaves `marker`.
 fn marker_script(rig: &Rig) -> (PathBuf, PathBuf) {
     let (script, marker) = (rig.root.join("monitor.sh"), rig.root.join("marker"));
-    fs::write(&script, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let body = format!("#!/bin/sh\ntouch '{}'\n", marker.display());
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg("cat > \"$1\" && chmod 755 \"$1\"")
+        .arg("_")
+        .arg(&script)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(body.as_bytes()).unwrap();
+    let status = child.wait().unwrap();
+    assert!(status.success(), "failed to write monitor script: {status}");
     (script, marker)
 }
 

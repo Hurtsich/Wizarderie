@@ -299,3 +299,19 @@ fn pass(mut client: TcpStream, upstream: &str, seen: &Mutex<Vec<String>>) {
     server.write_all(&body).unwrap();
     let _ = std::io::copy(&mut server, &mut client);
 }
+
+/// Writes an executable script via a child process so the multi-threaded test process never holds
+/// a writable fd to its inode across another thread's `fork()` -> `execve()` window (`ETXTBSY`).
+pub fn write_executable(path: &Path, body: &str) {
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg("cat > \"$1\" && chmod 755 \"$1\"")
+        .arg("_")
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(body.as_bytes()).unwrap();
+    let status = child.wait().unwrap();
+    assert!(status.success(), "write_executable failed for {}: {status}", path.display());
+}
