@@ -118,12 +118,12 @@ fn texts(list: &[(&str, &str)]) -> Vec<(String, String)> {
 #[test]
 fn t20_the_terminal_starts_in_the_users_environment_with_the_launch_over_it() {
     let inherited =
-        vec![pair("PATH", "/usr/bin"), pair("HOME", "/home/u"), pair("WZDR_TOKEN", "inherited")];
+        vec![pair("PATH", "/usr/bin"), pair("HOME", "/srv/user"), pair("WZDR_TOKEN", "inherited")];
 
     // A variable of the inherited environment is kept; the inherited token is gone.
     let env = launch_env(inherited.clone().into_iter(), &texts(&[("WZDR_URL", "http://x")]));
     assert!(env.contains(&("PATH".into(), "/usr/bin".into())), "{env:?}");
-    assert!(env.contains(&("HOME".into(), "/home/u".into())), "{env:?}");
+    assert!(env.contains(&("HOME".into(), "/srv/user".into())), "{env:?}");
     assert!(env.iter().all(|(name, _)| name != "WZDR_TOKEN"), "{env:?}");
     assert_eq!(env.last(), Some(&("WZDR_URL".into(), "http://x".into())));
 

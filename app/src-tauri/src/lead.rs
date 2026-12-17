@@ -169,7 +169,7 @@ impl LeadManager {
 /// `std::env::vars_os()` — without `WZDR_TOKEN` and without any variable whose name or value is not
 /// UTF-8, then `launch` over it: the launch wins on a name both have, and its `WZDR_TOKEN` is the only
 /// one there is (measured, Q10). This is the one place where the system's strings become text; the
-/// reading that returns text, `std::env::vars()`, panics on a variable that is not.
+/// reading that returns text panics on a variable that is not.
 pub fn launch_env(
     inherited: impl Iterator<Item = (OsString, OsString)>,
     launch: &[(String, String)],
