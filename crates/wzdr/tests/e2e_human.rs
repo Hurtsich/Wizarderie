@@ -596,7 +596,12 @@ fn s13_a_gesture_three_ways() {
     );
 
     // Asked with a freeze, by an agent from its own card.
-    let asker = card(&rig, "needs a cable", "gesture Plug the cable", BY_HAND);
+    let asker = card(
+        &rig,
+        "needs a cable",
+        "gesture Plug the cable\nnext\ncommit cable.txt plugged\nmove review",
+        BY_HAND,
+    );
     let gesture = gesture_of(&rig, asker);
     let plug = gesture["id"].as_i64().unwrap();
     assert_eq!(
@@ -651,6 +656,10 @@ fn s13_a_gesture_three_ways() {
     pause(&rig, false);
     let second = worked(&rig, asker, 2).remove(1);
     assert_eq!(second["resumed_from"], first["id"], "{second}");
+    assert_eq!(second["cause"], "delivered", "{second}");
+    assert_eq!(home(&rig)["awaiting"]["gestures"], json!([]));
+    assert_eq!(rig.card(asker)["status"], "review");
+    assert_eq!(git(&rig.repo, &["show", &format!("card/{asker}:cable.txt")]), "plugged");
 
     // Asked without a freeze, by a card that goes on: it is validated and merged while the gesture
     // is open. A gesture is not a sub-card.

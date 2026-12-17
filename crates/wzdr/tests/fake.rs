@@ -43,6 +43,14 @@ fn ended(rig: &Rig, card: i64) -> Value {
     })
 }
 
+fn ended_count(rig: &Rig, card: i64, count: usize) {
+    wait("the runs to end", || {
+        let runs = rig.get(&format!("/api/cards/{card}/runs"));
+        let done = runs.as_array().unwrap().iter().filter(|run| !run["ended_at"].is_null()).count();
+        (done >= count).then_some(())
+    });
+}
+
 #[test]
 fn t12_the_fake_agent_commits_comments_and_hands_over() {
     let Some(rig) = rig() else { return };
@@ -212,4 +220,42 @@ fn t15_a_message_reaches_the_oneshot_agent_by_its_inbox() {
         .iter()
         .any(|e| e["kind"] == "run.message" && e["data"]["delivered"] == true);
     assert!(taken, "{journal}");
+}
+
+#[test]
+fn t40_a_script_cut_by_next_plays_the_part_of_each_launch() {
+    let Some(rig) = rig() else { return };
+    let answer_latest = |card_id: i64| {
+        let requests = rig.get(&format!("/api/cards/{card_id}/requests"));
+        let req_id = requests.as_array().unwrap().last().unwrap()["id"].as_i64().unwrap();
+        rig.run(&["request", "answer", &req_id.to_string(), "--choice", "approved"]).ok();
+    };
+    let comment_bodies = |card_id: i64| -> Vec<String> {
+        rig.get(&format!("/api/cards/{card_id}/comments"))
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|c| c["body"].as_str().map(str::to_owned))
+            .collect()
+    };
+
+    let three_parts = card(
+        &rig,
+        "comment first\nask first?\nnext\ncomment second\nask second?\nnext\ncomment third\nask \
+         third?",
+    );
+    ended_count(&rig, three_parts, 1);
+    answer_latest(three_parts);
+    ended_count(&rig, three_parts, 2);
+    answer_latest(three_parts);
+    ended_count(&rig, three_parts, 3);
+    answer_latest(three_parts);
+    ended_count(&rig, three_parts, 4);
+    assert_eq!(comment_bodies(three_parts), ["first", "second", "third", "third"]);
+
+    let whole = card(&rig, "comment whole\nask whole?");
+    ended_count(&rig, whole, 1);
+    answer_latest(whole);
+    ended_count(&rig, whole, 2);
+    assert_eq!(comment_bodies(whole), ["whole", "whole"]);
 }

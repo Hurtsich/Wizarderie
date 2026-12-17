@@ -1,8 +1,10 @@
 //! `wzdr fake-agent` (plan §10.5): the agent of the tests. It does what its card's description says,
 //! with the run's token, and prints the lines the fake harness reads.
 //!
-//! The script is one action a line after a line `fake:`, until a blank line. One script serves both
-//! duties of a card: a work run skips `review`, a review run skips `commit` and `move`.
+//! The script is one action a line after a line `fake:`, until a blank line. A line `next` cuts
+//! the script in parts: launch `n` of a card plays part `n`, and the last part again beyond; a
+//! script without `next` is one part. One script serves both duties of a card: a work run skips
+//! `review`, a review run skips `commit` and `move`.
 //!
 //! As with a harness, nothing happens between two turns: `turn` ends one and the script goes on at
 //! the next message. A message received during a turn is heard and starts none.
@@ -72,16 +74,30 @@ fn action(line: &str) -> Option<Action> {
     })
 }
 
-/// The actions of a description; a line that is none is returned as it is.
-fn script(description: &str) -> Vec<Result<Action, String>> {
+/// The actions of a description for launch `launch` (1-based); a line that is none is returned as
+/// it is.
+fn script_for_launch(description: &str, launch: usize) -> Vec<Result<Action, String>> {
     let mut lines = description.lines().map(str::trim);
     if !lines.any(|line| line == "fake:") {
         return Vec::new();
     }
-    lines
-        .take_while(|line| !line.is_empty())
-        .map(|line| action(line).ok_or_else(|| line.to_owned()))
-        .collect()
+    let mut parts: Vec<Vec<Result<Action, String>>> = vec![Vec::new()];
+    for line in lines.take_while(|line| !line.is_empty()) {
+        if line == "next" {
+            parts.push(Vec::new());
+        } else if let Some(part) = parts.last_mut() {
+            part.push(action(line).ok_or_else(|| line.to_owned()));
+        }
+    }
+    let index = launch.saturating_sub(1).min(parts.len().saturating_sub(1));
+    parts.swap_remove(index)
+}
+
+fn card_script(client: &Client, card: i64) -> Result<Vec<Result<Action, String>>, CliError> {
+    let description = client.get(&format!("/api/cards/{card}"))?["description"].clone();
+    let runs = client.get(&format!("/api/cards/{card}/runs"))?;
+    let launch = runs.as_array().map_or(1, Vec::len);
+    Ok(script_for_launch(description.as_str().unwrap_or_default(), launch))
 }
 
 fn say(event: &Value) {
@@ -230,8 +246,7 @@ pub fn run(context: &Context, resume: Option<&str>) -> Result<(), CliError> {
     let messages = listen();
 
     let client = context.client()?;
-    let description = client.get(&format!("/api/cards/{card}"))?["description"].clone();
-    for step in script(description.as_str().unwrap_or_default()) {
+    for step in card_script(&client, card)? {
         let outcome = match &step {
             Ok(action) => {
                 activity(&format!("{action:?}"));
@@ -304,9 +319,8 @@ pub fn oneshot(context: &Context, resume: Option<&str>) -> Result<(), CliError> 
     let inbox = std::env::var_os(steer::INBOX_VAR).map(std::path::PathBuf::from);
 
     let client = context.client()?;
-    let description = client.get(&format!("/api/cards/{card}"))?["description"].clone();
     let mut turn = 0;
-    for step in script(description.as_str().unwrap_or_default()) {
+    for step in card_script(&client, card)? {
         if matches!(step, Ok(Action::Turn)) {
             turn += 1;
             continue;
@@ -342,6 +356,10 @@ pub fn oneshot(context: &Context, resume: Option<&str>) -> Result<(), CliError> 
 mod tests {
     use super::*;
 
+    fn script(description: &str) -> Vec<Result<Action, String>> {
+        script_for_launch(description, 1)
+    }
+
     #[test]
     fn a_script_is_the_lines_after_fake_until_a_blank_one() {
         let description = "Do this.\n\nfake:\n  commit a.txt hello world\n  review changes not \
@@ -372,5 +390,19 @@ mod tests {
                 Err("gesture".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn next_cuts_a_script_in_parts_and_repeats_the_last_beyond() {
+        let description =
+            "fake:\n  comment first\n  next\n  comment second\n  next\n  comment third\n";
+        assert_eq!(script_for_launch(description, 1), [Ok(Action::Comment("first".into()))]);
+        assert_eq!(script_for_launch(description, 2), [Ok(Action::Comment("second".into()))]);
+        assert_eq!(script_for_launch(description, 3), [Ok(Action::Comment("third".into()))]);
+        assert_eq!(script_for_launch(description, 4), [Ok(Action::Comment("third".into()))]);
+
+        let whole = "fake:\n  comment only\n";
+        assert_eq!(script_for_launch(whole, 1), [Ok(Action::Comment("only".into()))]);
+        assert_eq!(script_for_launch(whole, 2), [Ok(Action::Comment("only".into()))]);
     }
 }
