@@ -141,7 +141,7 @@ fn set(context: &Context, args: SetArgs) -> Result<(), CliError> {
     save(context, &args.name, &role)
 }
 
-fn line(role: &Value) -> String {
+pub(super) fn line(role: &Value) -> String {
     let active = if role["active"] == true { "" } else { " · disabled" };
     format!(
         "{} · {} on {} · at most {} · network {} · sandbox {}{active}",

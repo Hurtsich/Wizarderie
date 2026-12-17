@@ -18,6 +18,7 @@ pub mod role;
 pub mod run;
 pub mod setting;
 pub mod setup;
+pub mod skills;
 pub mod status;
 
 use std::io::Read as _;
@@ -79,6 +80,8 @@ pub enum Command {
     Inbox(lead::InboxArgs),
     /// The state of the installation: six steps, each done or not
     Setup(setup::SetupArgs),
+    /// What the sessions of the tool are told to read
+    Skills(skills::SkillsArgs),
     /// What the lead's harness calls
     #[command(subcommand)]
     Lead(lead::LeadCommand),
@@ -156,6 +159,7 @@ pub fn run(context: &Context, command: Command) -> Result<(), CliError> {
         Command::Setting(command) => setting::run(context, command),
         Command::Harness(command) => harness::run(context, command),
         Command::Setup(args) => setup::run(context, &args),
+        Command::Skills(args) => skills::run(context, &args),
         Command::Wait(args) => lead::wait(context, &args),
         Command::Inbox(args) => lead::inbox(context, &args),
         Command::Lead(command) => {

@@ -78,7 +78,7 @@ fn io(what: &str, path: &Path, error: std::io::Error) -> CliError {
     CliError::refused(format!("cannot {what} {}: {error}", path.display()))
 }
 
-fn failed(error: Error) -> CliError {
+pub(crate) fn failed(error: Error) -> CliError {
     CliError::Refused {
         status: error.status(),
         code: error.code().to_owned(),
@@ -174,6 +174,32 @@ pub(crate) fn read_config() -> Result<Config, CliError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::initial()),
         Err(e) => Err(io("read", &path, e)),
     }
+}
+
+/// Whether a server answers on this home: `server.json` names a port and `/api/health` answers there.
+pub(crate) fn answers() -> bool {
+    server_info().is_some_and(|info| healthy(info.port))
+}
+
+/// `wzdr serve --detach` from inside another command: the same function, the same line, the same
+/// refusals. `port` is the one to take, else the one of `config.toml`.
+pub(crate) fn start_detached(port: Option<u16>) -> Result<(), CliError> {
+    let home = home();
+    make_home(&home)?;
+    detach(&home, port)
+}
+
+/// `wzdr stop`, then a start on `port`: a server reads `config.toml` only at its start.
+pub(crate) fn restart(port: Option<u16>) -> Result<(), CliError> {
+    stop()?;
+    start_detached(port)
+}
+
+/// `config.toml`, replaced whole by the writer of private files.
+pub(crate) fn write_config(config: &Config) -> Result<(), CliError> {
+    let home = home();
+    make_home(&home)?;
+    write_private(&home.join("config.toml"), &config.to_toml())
 }
 
 pub fn run(args: &ServeArgs) -> Result<(), CliError> {

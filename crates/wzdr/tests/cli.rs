@@ -729,3 +729,68 @@ fn t16_setup_status_prints_the_six_steps_and_exits_with_the_state() {
     assert!(!nobody.home.join("server.json").exists());
     assert!(!nobody.home.join("token").exists());
 }
+
+/// `- name: `path`. Read it …` as `- name: Read it …`: the path differs, the words must not.
+fn without_paths(section: &str) -> Vec<String> {
+    let line = |line: &str| match (line.find(" `"), line.find("`. ")) {
+        (Some(from), Some(to)) => format!("{}{}", &line[..from], &line[to + 1..]),
+        _ => line.to_owned(),
+    };
+    section.lines().map(line).collect()
+}
+
+#[test]
+fn t10_skills_lists_what_is_installed_and_a_role_prints_what_a_review_run_reads() {
+    let rig = Rig::with_project();
+    let listing = rig.run(&["skills"]).ok();
+    for name in ["asking", "board", "git-in-a-card", "handing-over", "reviewing"] {
+        let size = std::fs::metadata(rig.home.join("skills").join(name).join("SKILL.md")).unwrap();
+        let line = listing.lines().find(|line| line.starts_with(&format!("{name} · "))).unwrap();
+        assert!(line.contains(&format!("{} bytes", size.len())), "{line}");
+        assert!(!line.contains("edited") && !line.contains("newer"), "{line}");
+    }
+    assert!(!listing.contains("over the"), "{listing}");
+    let json = rig.run(&["--json", "skills"]).json();
+    assert_eq!(json.as_array().unwrap().len(), 5, "{json}");
+
+    // The user's edit and a text beside it are said, each on its own.
+    let board = rig.home.join("skills/board/SKILL.md");
+    std::fs::write(&board, format!("{}\nMine.\n", std::fs::read_to_string(&board).unwrap()))
+        .unwrap();
+    std::fs::write(rig.home.join("skills/asking/SKILL.md.new"), "newer").unwrap();
+    let listing = rig.run(&["skills"]).ok();
+    let find = |name: &str| listing.lines().find(|l| l.starts_with(&format!("{name} · "))).unwrap();
+    assert!(find("board").ends_with(" · edited"), "{listing}");
+    assert!(find("asking").ends_with(" · newer text beside it"), "{listing}");
+    // A skill over the size is named in the last line.
+    let big = rig.home.join("skills/big");
+    std::fs::create_dir_all(&big).unwrap();
+    std::fs::write(big.join("SKILL.md"), format!("---\nname: big\n---\n{}", "x".repeat(8_001)))
+        .unwrap();
+    let listing = rig.run(&["skills"]).ok();
+    assert!(listing.lines().any(|l| l.starts_with("`big` is 8019")), "{listing}");
+    std::fs::remove_dir_all(&big).unwrap();
+
+    // The section of a review role is the one a review run's first message holds.
+    let section = rig.run(&["skills", "--role", "qc"]).ok();
+    assert!(section.contains("reviewing") && !section.contains("git-in-a-card"), "{section}");
+    let skills = rig.home.join("skills").display().to_string();
+    assert!(section.lines().all(|line| line.contains(&skills)), "{section}");
+    let unknown = rig.run(&["skills", "--role", "nobody"]);
+    assert_eq!(unknown.code, 1, "{}", unknown.err);
+
+    rig.run(&["role", "set", "worker", "--harness", "fake", "--sandbox", "off"]).ok();
+    rig.run(&["role", "set", "qc", "--harness", "fake", "--sandbox", "off"]).ok();
+    let script = "What to do.\n\nfake:\ncommit notes/a.txt hi\nmove review\nnext\nsleep 60000\n";
+    let args = ["--json", "card", "create", "r", "-d", script, "--assignee", "worker"];
+    let args = [&args[..], &["--reviewer", "qc", "--status", "todo"]].concat();
+    let id = rig.run(&args).json()["id"].as_i64().unwrap();
+    let run = support::wait("the review run", || {
+        let runs = rig.get(&format!("/api/cards/{id}/runs"));
+        runs.as_array().unwrap().iter().find(|run| run["kind"] == "review").cloned()
+    });
+    let prompt = rig.home.join("runs").join(run["id"].to_string()).join("context/prompt.md");
+    let message = support::wait("the first message", || std::fs::read_to_string(&prompt).ok());
+    let (_, held) = message.split_once("## Skills\n\n").unwrap();
+    assert_eq!(without_paths(held), without_paths(&section));
+}

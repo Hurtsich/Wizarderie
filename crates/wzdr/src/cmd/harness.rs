@@ -71,8 +71,15 @@ pub(super) fn host(id: &str) -> Result<HostEnv, CliError> {
     })
 }
 
+/// Whether the adapter of `id` has a login of its own to run.
+pub(super) fn has_login(id: &str) -> bool {
+    let harnesses = HarnessSet::standard(serve::fake_harness());
+    let Some(adapter) = harnesses.get(id) else { return false };
+    host(id).is_ok_and(|host| adapter.login(&host).is_some())
+}
+
 /// In the foreground, on this terminal: no server is needed.
-fn login(id: &str) -> Result<(), CliError> {
+pub(super) fn login(id: &str) -> Result<(), CliError> {
     let harnesses = HarnessSet::standard(serve::fake_harness());
     let adapter = harnesses.get(id).ok_or_else(|| {
         CliError::refused(format!(

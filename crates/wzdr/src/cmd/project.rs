@@ -76,8 +76,12 @@ pub enum ProjectCommand {
 }
 
 /// The folder of the repository around the current one: the first that holds a `.git` folder.
-fn repository() -> Option<PathBuf> {
-    let here = std::env::current_dir().ok()?;
+pub(super) fn repository() -> Option<PathBuf> {
+    repository_around(&std::env::current_dir().ok()?)
+}
+
+/// The folder of the repository around `here`.
+pub(super) fn repository_around(here: &Path) -> Option<PathBuf> {
     here.ancestors().find(|folder| folder.join(".git").is_dir()).map(Path::to_owned)
 }
 
@@ -105,17 +109,28 @@ pub fn init(context: &Context, args: &InitArgs) -> Result<(), CliError> {
     let root = repository().ok_or_else(|| {
         CliError::refused("this folder is in no git repository: run `git init` and commit first")
     })?;
-    let folder = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let name = args.name.clone().unwrap_or(folder);
     let verify = args.verify.as_deref().map(text_or_stdin).transpose()?;
+    let body = register(context, &root, args.name.clone(), verify)?;
+    context.out.body(&body, &line)
+}
+
+/// The repository at `root` registered as a project: the server's answer, as it came.
+pub(super) fn register(
+    context: &Context,
+    root: &Path,
+    name: Option<String>,
+    verify: Option<String>,
+) -> Result<String, CliError> {
+    let folder = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = name.unwrap_or(folder);
     let body = json!({
         "slug": slug(&name),
         "name": name,
         "repo": root.to_string_lossy(),
-        "main_branch": main_branch(&root)?,
+        "main_branch": main_branch(root)?,
         "verify_cmd": verify,
     });
-    context.send("POST", "/api/projects", &body, &line)
+    context.client()?.send_raw("POST", "/api/projects", &body)
 }
 
 /// The project a new card goes to when none is named: the one of the agent's card, else the one of
@@ -220,7 +235,7 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
     }
 }
 
-fn line(project: &Value) -> String {
+pub(super) fn line(project: &Value) -> String {
     let mut line = format!(
         "{} · {} · {} · {}",
         field(project, "slug"),
