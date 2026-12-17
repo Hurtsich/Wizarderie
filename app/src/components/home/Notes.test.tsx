@@ -11,6 +11,11 @@ const project = {
   repo: '',
   main_branch: 'main',
   created_at: 1,
+  description: '',
+  status: 'active',
+  spec_version: 0,
+  builds_on: [],
+  used_by: [],
 };
 
 describe('Notes', () => {

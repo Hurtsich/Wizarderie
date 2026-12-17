@@ -15,6 +15,11 @@ const project: Project = {
   verify_cmd: null,
   created_at: 1_700_000_000_000,
   archived_at: null,
+  description: '',
+  status: 'active',
+  spec_version: 0,
+  builds_on: [],
+  used_by: [],
 };
 
 const cardInBacklog: Card = {

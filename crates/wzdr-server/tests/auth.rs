@@ -237,6 +237,10 @@ enum Expect {
 async fn t04_who_table_of_section_13_2() {
     let srv = TestServer::start().await;
     create_project(&srv, "demo");
+    // Two projects with no card, for the routes that archive and link, and a folder that exists
+    // for the one that registers a project (the route resolves the path it is given).
+    create_project(&srv, "spare");
+    let repo = tempfile::tempdir().unwrap();
 
     // Card 1: work card claimed by worker-1.
     let work_card = srv
@@ -527,7 +531,7 @@ async fn t04_who_table_of_section_13_2() {
         Row {
             route: ("POST", "/api/projects"),
             path: "/api/projects".into(),
-            body: Some(json!({"slug": "other", "name": "Other", "repo": "/tmp/other"}).to_string()),
+            body: Some(json!({"slug": "other", "name": "Other", "repo": repo.path()}).to_string()),
             agent_tok: aw.clone(),
             user: Ok,
             lead: Forbid,
@@ -549,6 +553,42 @@ async fn t04_who_table_of_section_13_2() {
             agent_tok: aw.clone(),
             user: Ok,
             lead: Forbid,
+            agent: Forbid,
+        },
+        Row {
+            route: ("POST", "/api/projects/{slug}/archive"),
+            path: "/api/projects/spare/archive".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Forbid,
+            agent: Forbid,
+        },
+        Row {
+            route: ("POST", "/api/projects/{slug}/unarchive"),
+            path: "/api/projects/spare/unarchive".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Forbid,
+            agent: Forbid,
+        },
+        Row {
+            route: ("PUT", "/api/projects/{slug}/links/{to}"),
+            path: "/api/projects/demo/links/spare".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Forbid,
+        },
+        Row {
+            route: ("DELETE", "/api/projects/{slug}/links/{to}"),
+            path: "/api/projects/demo/links/spare".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
             agent: Forbid,
         },
         Row {
@@ -1022,6 +1062,8 @@ async fn t04_who_table_of_section_13_2() {
                     | ("POST", "/api/requests/{id}/applied")
                     | ("POST", "/api/notes/{id}/card")
                     | ("POST", "/api/notes/{id}/discard")
+                    | ("PUT", "/api/projects/{slug}/links/{to}")
+                    | ("DELETE", "/api/projects/{slug}/links/{to}")
             ) && who != "agent"
             {
                 continue;
@@ -1043,6 +1085,14 @@ async fn t04_who_table_of_section_13_2() {
                 ),
             }
         }
+    }
+
+    // A link and its removal, once for each of the lead and the user (the same link twice is a 409).
+    for (who, tok) in [("lead", &l), ("user", &u)] {
+        let link = srv.http("PUT", "/api/projects/demo/links/spare", Some(tok), None);
+        assert_eq!(link.status, 200, "{who} links: {}", link.body);
+        let unlink = srv.http("DELETE", "/api/projects/demo/links/spare", Some(tok), None);
+        assert_eq!(unlink.status, 200, "{who} unlinks: {}", unlink.body);
     }
 
     // The notepad's two single-use routes, on a fresh note for each of the lead and the user.

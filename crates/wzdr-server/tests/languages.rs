@@ -10,11 +10,12 @@ use support::TestServer;
 async fn t_a_refusal_speaks_the_language_asked() {
     let srv = TestServer::start().await;
     let u = srv.user_token.clone();
+    let repo = tempfile::tempdir().unwrap();
     let created = srv.http(
         "POST",
         "/api/projects",
         Some(&u),
-        Some(&json!({"slug": "demo", "name": "Demo", "repo": "/tmp/demo"}).to_string()),
+        Some(&json!({"slug": "demo", "name": "Demo", "repo": repo.path()}).to_string()),
     );
     assert_eq!(created.status, 201, "{}", created.body);
     let card = srv.http(
@@ -74,6 +75,14 @@ async fn t_a_refusal_speaks_the_language_asked() {
         french.json()["error"]["message"],
         "la demande 1 demande un `choice` : donnez l'un de `passed`, `failed`"
     );
+
+    // A refusal of C29: a project cannot build on itself.
+    let link = "/api/projects/demo/links/demo";
+    let english = srv.http("PUT", link, Some(&u), None);
+    assert_eq!(english.status, 400, "{}", english.body);
+    assert_eq!(english.json()["error"]["message"], "a project cannot build on itself");
+    let french = srv.http_headers("PUT", link, Some(&u), &[("Accept-Language", "fr")], None);
+    assert_eq!(french.json()["error"]["message"], "un projet ne peut pas s'appuyer sur lui-même");
 }
 
 /// A trial asked on a new card of `demo`; its number.

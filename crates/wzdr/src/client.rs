@@ -182,6 +182,11 @@ impl Client {
                 .header("Authorization", &bearer)
                 .header("Accept-Language", &language)
                 .call(),
+            ("DELETE", _) => agent
+                .delete(&url)
+                .header("Authorization", &bearer)
+                .header("Accept-Language", &language)
+                .call(),
             ("POST", Some(body)) => agent
                 .post(&url)
                 .header("Authorization", &bearer)

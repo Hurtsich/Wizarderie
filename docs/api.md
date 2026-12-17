@@ -38,9 +38,13 @@ unless noted), `—` none.
 | `GET /api/events` | U L A | `?after=<id>&limit=<n>`, or `?tail=<n>` | `[Event]`, ascending by id; `tail`: the last n (at most 1000), not with `after` (400) |
 | `GET /api/stream` | U L A | `?after=<id>` | SSE `Event` stream; comments trail each burst, then a 15 s keep-alive |
 | `GET /api/projects` | U L A | — | `[Project]` |
-| `POST /api/projects` | U | `NewProject` | `Project` (201) |
+| `POST /api/projects` | U | `NewProject` | `Project` (201); `repo` is resolved (links followed, no `..`, no trailing separator): 400 when it is not absolute or names no folder — **after** the actor is judged, so 403 for anyone else whatever the path —, 409 naming the project that holds it |
 | `GET /api/projects/{slug}` | U L A | — | `Project` |
-| `PATCH /api/projects/{slug}` | U | `ProjectPatch` | `Project` |
+| `PATCH /api/projects/{slug}` | U; L for `description` and for `status` between `scoping` and `active` | `ProjectPatch` | `Project`; 404 on an unknown slug whoever asks |
+| `POST /api/projects/{slug}/archive` | U | — | `Project`; 409 while a card of it is open, with the count |
+| `POST /api/projects/{slug}/unarchive` | U | — | `Project` |
+| `PUT /api/projects/{slug}/links/{to}` | U L | — | `Project`: `slug` builds on `to` (400 to itself or in a cycle or past 16 links, 409 twice or on an archived end) |
+| `DELETE /api/projects/{slug}/links/{to}` | U L | — | `Project` |
 | `GET /api/roles` | U L A | — | `[Role]` |
 | `PUT /api/roles/{name}` | U | `SaveRoleBody` | `Role` (`active` is a field) |
 | `GET /api/settings` | U L A | — | `Settings` |

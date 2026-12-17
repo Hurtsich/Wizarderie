@@ -21,9 +21,18 @@ read-only connection and sees one state of the database.
 
 ### `projects`
 
-A git repository the cards are about: `slug` (a-z, 0-9, `-`; it names the project's folder and never
-changes), `name`, `repo`, `main_branch`, `verify_cmd` (the merge queue's check; NULL: none), `created_at`,
-`archived_at`.
+A git repository the cards are about — an app, a lane of the board: `slug` (a-z, 0-9, `-`; it names the
+project's folder and never changes), `name`, `repo` (`UNIQUE`: a repository is one project's), `main_branch`,
+`verify_cmd` (the merge queue's check; NULL: none), `created_at`, `archived_at`, and, from migration 5,
+`description` (one line, 200 characters at most; empty by default), `status` (`scoping`, `active`, `done`;
+`active` by default; the dispatcher never reads it) and `spec_version` (the current version of the
+specification, 0 for none; nothing sets it before the specification exists).
+
+### `project_links`
+
+`from_id`, `to_id`, `created_by`, `created_at`; the key is `(from_id, to_id)`, and a project never links to
+itself. A row says « `from` builds on `to` »: `Project::builds_on` lists the slugs a project builds on and
+`Project::used_by` those that build on it — the second is never stored, both are filled at each read.
 
 ### `roles`
 
@@ -146,7 +155,11 @@ and `card.moved` for the column.
 | `server.recovered` | `{runs}` — runs found open at start and closed |
 | `skills.synced` | `{written, replaced, kept}` |
 | `project.created` | `{slug, name}` |
-| `project.updated` | `{<field>: {from, to}}` |
+| `project.updated` | `{<field>: {from, to}}`; `description` and `status` are fields too |
+| `project.archived` | `{slug}` |
+| `project.unarchived` | `{slug}` |
+| `project.linked` | `{slug, to}` |
+| `project.unlinked` | `{slug, to}` |
 | `role.saved` | `{name, changes: {<field>: {from, to}}, created}` |
 | `setting.changed` | `{key, from, to}` |
 | `card.created` | `{title, status, proposal}`; a gesture adds `gesture_for` (the asking card) |

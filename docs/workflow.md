@@ -44,11 +44,39 @@ A card's column is its `status`: `backlog`, `todo`, `in_progress`, `review` or `
 | Withdraw a request | yes | yes | one its run asked |
 | Accept or dismiss a proposal | yes | yes | no |
 | Archive a card | yes | a card that is not `done` | no |
-| Change roles, settings, projects; lift a harness's suspension | yes | no | no |
+| Change roles, settings; lift a harness's suspension; create a project, change its name, branch or check command, archive it | yes | no | no |
+| Change a project's description, or its status between `scoping` and `active`; link projects, unlink them | yes | yes | no |
+| Move a project's status to `done`, or out of it | yes | no | no |
 | Read the board: cards, comments, requests, runs, the journal | yes | yes | yes |
 | Read what waits for the user, the logbook, a run's log, the lead's inbox | yes | yes | no |
 | Use the notepad | yes | yes | no |
 | Mark the mentions of the user read | yes | no | no |
+
+## Projects
+
+```text
+scoping ⇄ active → done          archived: apart, and the only one that closes anything
+```
+
+A project is an app: a lane of the board over the cards of its repository. A **status** starts and stops
+nothing — the dispatcher never reads it —; the board hides the lane of a `done` project with no open card.
+A card has one project and never changes it.
+
+- **Archive**: the user alone, refused (409, with the count) while a card of the project is open — a card
+  that is not archived and not both `done` and merged. An archived project takes no new card (409), has no
+  lane, keeps its cards and history readable; `unarchive` brings it back as it was. **Its repository stays
+  its own**: registering it again is refused, naming the archived project and `wzdr project unarchive`.
+- **A link** says `from` builds on `to`. Refused, in this order: the actor (403), an archived end (409), itself
+  (400), the same link (409), a cycle (400), a seventeenth (400).
+- **A slug no project has is 404 whoever asks**: the store reads the project, then asks the rule, which
+  judges the actor. The two routes that read the disk — `POST /api/projects` and, later, a project's
+  repositories — judge the actor first, so anybody else reads 403 whatever the path.
+- **A repository is one project's.** `POST /api/projects` resolves the path before the store sees it —
+  links followed, no `..`, no trailing separator — and the table's `UNIQUE` refuses a second project on
+  the same text; the refusal names the first project. What the resolution does not catch: one disk
+  mounted at two places, and a project registered before this rule through a link (its text stays as it
+  was sent). A project made straight in the store is not resolved.
+- An archived project refuses a new card before the card's own rules are read (409).
 
 ## Refusals
 

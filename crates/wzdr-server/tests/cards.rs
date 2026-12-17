@@ -16,12 +16,13 @@ async fn t05_card_life_over_http() {
     let srv = TestServer::start().await;
     let u = srv.user_token.clone();
     let l = srv.lead_token.clone();
+    let repo = tempfile::tempdir().unwrap();
 
     let proj = srv.http(
         "POST",
         "/api/projects",
         Some(&u),
-        Some(&json!({"slug": "demo", "name": "Demo", "repo": "/tmp/demo"}).to_string()),
+        Some(&json!({"slug": "demo", "name": "Demo", "repo": repo.path()}).to_string()),
     );
     assert_eq!(proj.status, 201, "{}", proj.body);
 

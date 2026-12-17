@@ -580,3 +580,55 @@ fn t16_the_notepad_what_awaits_and_the_logbook() {
     assert!(book.contains(&format!("worker-1 run work on card {id}, still running")), "{book}");
     assert_eq!(rig.run(&["logbook", "--hours", "5"]).code, 1);
 }
+
+#[test]
+fn t10_a_project_is_described_linked_and_archived() {
+    let rig = Rig::with_project();
+    rig.run(&["project", "set", "repo", "--description", "A small app", "--status", "scoping"])
+        .ok();
+    let shown = rig.run(&["project", "show", "repo"]).ok();
+    for part in ["scoping", "A small app"] {
+        assert!(shown.contains(part), "`{part}` is not in:\n{shown}");
+    }
+
+    // The repository is one project's: `init` again names the project that holds it.
+    let again = rig.run(&["init", "--name", "Twin"]);
+    assert_eq!(again.code, 1, "{}", again.err);
+    assert!(
+        again
+            .err
+            .contains("is already the repository of project `repo`: a repository is one project's"),
+        "{}",
+        again.err
+    );
+
+    // A second repository, a second project: the board draws a block each.
+    let second = rig.root.join("second");
+    std::fs::create_dir_all(&second).unwrap();
+    support::git(&second, &["init", "-q", "-b", "main"]);
+    let mut init = rig.command(&["init", "--name", "Second"]);
+    init.current_dir(&second);
+    support::Ran::from(init.output().unwrap()).ok();
+    let board = rig.run(&["board"]).ok();
+    assert!(board.contains("== repo [scoping] repo (0)"), "{board}");
+    assert!(board.contains("== second [active] Second (0)"), "{board}");
+
+    rig.run(&["project", "link", "second", "repo"]).ok();
+    assert_eq!(rig.get("/api/projects/second")["builds_on"], json!(["repo"]));
+    rig.run(&["project", "unlink", "second", "repo"]).ok();
+    assert_eq!(rig.get("/api/projects/second")["builds_on"], json!([]));
+
+    // An open card keeps the project; once it is archived the project goes, and so does its block.
+    let id = rig.run(&["--json", "card", "create", "open", "--project", "second"]).json()["id"]
+        .as_i64()
+        .unwrap();
+    let refused = rig.run(&["project", "archive", "second"]);
+    assert_eq!(refused.code, 1, "{}", refused.err);
+    assert!(refused.err.contains("1 open card"), "{}", refused.err);
+    rig.run(&["card", "archive", &id.to_string()]).ok();
+    rig.run(&["project", "archive", "second"]).ok();
+    let board = rig.run(&["board"]).ok();
+    assert!(!board.contains("=="), "one project, no block's line:\n{board}");
+    rig.run(&["project", "unarchive", "second"]).ok();
+    assert!(rig.run(&["board"]).ok().contains("== second"));
+}
