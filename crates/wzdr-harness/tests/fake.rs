@@ -402,13 +402,13 @@ fn t06_harness_trait_object_safe_and_send_sync() {
     assert_eq!(lead_spec.env, vec![("WZDR_TOKEN".to_owned(), "tok".to_owned())]);
 }
 
-/// The two harnesses to come are registered as stubs, and the second fake one takes its messages from
-/// the inbox (plan §10.1, test 4 of C30).
+/// The harness still to come is registered as a stub (Hermes's own card has filled its), and the second
+/// fake one takes its messages from the inbox (plan §10.1, test 4 of C30).
 #[test]
 fn c30_t04_the_stubs_say_not_built_yet_and_the_oneshot_is_told_by_a_file() {
     let host = sample_host();
     let set = HarnessSet::standard(true);
-    for id in ["hermes", "agy"] {
+    for id in ["agy"] {
         let stub = set.get(id).unwrap();
         let probe = stub.probe(&host);
         assert_eq!(
