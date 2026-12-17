@@ -2,6 +2,7 @@
   "app.name": "wzdr",
   "nav.home": "Accueil",
   "nav.board": "Tableau",
+  "nav.projects": "Projets",
   "nav.mine": "Mes cartes",
   "nav.deliverables": "Livrables",
   "nav.lead": "Lead",

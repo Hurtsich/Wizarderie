@@ -83,6 +83,38 @@ describe('the shell', () => {
   });
 });
 
+describe('the projects', () => {
+  it('t01_the_navigation_shows_projects_between_the_board_and_mine', async () => {
+    open({ type: 'human' });
+    await screen.findByRole('link', { name: en['nav.projects'] });
+    const links = screen.getAllByRole('link').map((link) => link.textContent);
+    expect(links.indexOf(en['nav.projects'])).toBeGreaterThan(links.indexOf(en['nav.board']));
+    expect(links.indexOf(en['nav.projects'])).toBeLessThan(links.indexOf(en['nav.mine']));
+    expect(screen.getByRole('link', { name: en['nav.projects'] }).getAttribute('href')).toBe('/projects');
+  });
+
+  it('t01_the_two_addresses_render_their_stubs_and_an_unknown_slug_says_so', async () => {
+    open({ type: 'human' }, '/projects');
+    const list = await waitFor(() => {
+      const found = document.querySelector('main[data-page="projects"]');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(list.querySelector('h2')?.textContent).toBe(en['nav.projects']);
+    cleanup();
+    vi.unstubAllGlobals();
+
+    open({ type: 'human' }, '/projects/no-such-project');
+    const page = await waitFor(() => {
+      const found = document.querySelector('main[data-page="project"]');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(page.querySelector('h2')?.textContent).toBe('no-such-project');
+    expect(page.querySelector('[role="status"]')?.textContent).toBe(t('projects.notFound'));
+  });
+});
+
 describe('the pages', () => {
   const pages: Array<[string, string, string]> = [
     ['/', 'home', 'nav.home'],

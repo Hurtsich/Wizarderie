@@ -15,6 +15,7 @@ test('t06_each_link_leads_to_its_page_and_the_stream_is_the_shells', async ({ pa
     const nav = page.getByRole('navigation');
     for (const [name, path, marker] of [
       ['Board', '/board', '[data-page="board"]'],
+      ['Projects', '/projects', '[data-page="projects"]'],
       ['Mine', '/mine', '[data-page="mine"]'],
       ['Deliverables', '/deliverables', '[data-page="deliverables"]'],
       ['Lead', '/lead', 'main:has(h2)'],
@@ -31,6 +32,9 @@ test('t06_each_link_leads_to_its_page_and_the_stream_is_the_shells', async ({ pa
     await page.goto(rig.url(`/requests/${asked.id}`));
     await expect(page.locator('[data-page="request"]')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Fine?' })).toBeVisible();
+    // A project's address with no such project: the stub's sentence, never a blank page.
+    await page.goto(rig.url('/projects/nothing'));
+    await expect(page.locator('[data-page="project"]')).toContainText('No such project');
     await page.goto(rig.url('/nowhere'));
     await expect(page.locator('[data-page="home"]')).toBeVisible();
 

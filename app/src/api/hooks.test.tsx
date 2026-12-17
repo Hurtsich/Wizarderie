@@ -3,11 +3,27 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStoredToken } from '../shell/browser';
-import { invalidateForEvent, queryKeys, useBoardStream } from './hooks';
+import { ApiError } from './client';
+import {
+  invalidateForEvent,
+  queryKeys,
+  useAllCards,
+  useArchiveProject,
+  useBoardStream,
+  useCreateProject,
+  useLinkProject,
+  useProject,
+  useSaveSpec,
+  useSetup,
+  useSpec,
+  useSpecVersion,
+  useSpecVersions,
+  useUpdateProject,
+} from './hooks';
 import type { BoardEvent } from './types';
 
-function event(kind: string, cardId: number | null = null): BoardEvent {
-  return { id: 7, at: 1000, actor: 'user', kind, card_id: cardId, data: {} };
+function event(kind: string, cardId: number | null = null, data: object = {}): BoardEvent {
+  return { id: 7, at: 1000, actor: 'user', kind, card_id: cardId, data } as BoardEvent;
 }
 
 /** Every key in `keys` is cached, so that an invalidation shows on its state. */
@@ -132,5 +148,227 @@ describe('invalidateForEvent', () => {
       invalidateForEvent(qc, event(kind));
       expect(invalidated(qc, queryKeys.logbook(24)), kind).toBe(false);
     }
+  });
+});
+
+/** Every request of the hooks below: its method, its path and the body it sent. */
+function recorder(reply: (method: string, path: string) => Response) {
+  const calls: Array<{ method: string; path: string; body: unknown }> = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? 'GET';
+      calls.push({
+        method,
+        path: `${url.pathname}${url.search}`,
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      });
+      return reply(method, url.pathname);
+    }),
+  );
+  return calls;
+}
+
+function wrapper() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const Wrap = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  );
+  return { qc, Wrap };
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+describe('the projects hooks', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    setStoredToken('token');
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('t02_each_reading_hook_calls_its_route', async () => {
+    const calls = recorder(() => json({ complete: false, steps: [] }));
+    const { Wrap } = wrapper();
+    renderHook(
+      () => {
+        useProject('app');
+        useSpec('app');
+        useSpecVersions('app');
+        useSpecVersion('app', 3);
+        useSetup();
+      },
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(calls.length).toBe(5));
+    expect(calls.map((call) => `${call.method} ${call.path}`).sort()).toEqual([
+      'GET /api/projects/app',
+      'GET /api/projects/app/spec',
+      'GET /api/projects/app/spec/versions',
+      'GET /api/projects/app/spec/versions/3',
+      'GET /api/setup',
+    ]);
+  });
+
+  it('t02_a_hook_without_its_argument_asks_nothing', async () => {
+    const calls = recorder(() => json({}));
+    const { Wrap } = wrapper();
+    renderHook(
+      () => {
+        useProject(null);
+        useSpec(null);
+        useSpecVersions(null);
+        useSpecVersion('app', null);
+        useSetup(false);
+        useAllCards(false);
+      },
+      { wrapper: Wrap },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toEqual([]);
+  });
+
+  it('t02_each_writing_hook_sends_its_body_to_its_route', async () => {
+    const calls = recorder(() => json({}));
+    const { Wrap } = wrapper();
+    const { result } = renderHook(
+      () => ({
+        create: useCreateProject(),
+        update: useUpdateProject(),
+        archive: useArchiveProject(),
+        link: useLinkProject(),
+        save: useSaveSpec(),
+      }),
+      { wrapper: Wrap },
+    );
+    await result.current.create.mutateAsync({ name: 'App', slug: 'app', repo: '/r' });
+    await result.current.update.mutateAsync({ slug: 'app', patch: { description: 'd' } });
+    await result.current.archive.mutateAsync({ slug: 'app', archived: true });
+    await result.current.archive.mutateAsync({ slug: 'app', archived: false });
+    await result.current.link.mutateAsync({ slug: 'app', to: 'lib', linked: true });
+    await result.current.link.mutateAsync({ slug: 'app', to: 'lib', linked: false });
+    await result.current.save.mutateAsync({ slug: 'app', text: 'T', base_version: 2, note: 'n' });
+    expect(calls).toEqual([
+      { method: 'POST', path: '/api/projects', body: { name: 'App', slug: 'app', repo: '/r' } },
+      { method: 'PATCH', path: '/api/projects/app', body: { description: 'd' } },
+      { method: 'POST', path: '/api/projects/app/archive', body: undefined },
+      { method: 'POST', path: '/api/projects/app/unarchive', body: undefined },
+      { method: 'PUT', path: '/api/projects/app/links/lib', body: undefined },
+      { method: 'DELETE', path: '/api/projects/app/links/lib', body: undefined },
+      { method: 'PUT', path: '/api/projects/app/spec', body: { text: 'T', base_version: 2, note: 'n' } },
+    ]);
+  });
+
+  it('t02_a_stale_save_is_rejected_with_its_status_readable', async () => {
+    recorder(() =>
+      json({ error: { code: 'conflict', message: 'The specification moved.' } }, 409),
+    );
+    const { Wrap } = wrapper();
+    const { result } = renderHook(() => useSaveSpec(), { wrapper: Wrap });
+    const failure = await result.current
+      .mutateAsync({ slug: 'app', text: 'T', base_version: 1, note: '' })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).status).toBe(409);
+  });
+
+  it('t02_all_cards_leaves_out_the_cards_of_an_archived_project', async () => {
+    const card = (id: number, project_id: number) => ({ id, project_id });
+    recorder((_method, path) =>
+      path === '/api/projects'
+        ? json([
+            { id: 1, slug: 'a', archived_at: null },
+            { id: 2, slug: 'b', archived_at: 5 },
+          ])
+        : json([card(10, 1), card(11, 2)]),
+    );
+    const { Wrap } = wrapper();
+    const { result } = renderHook(() => useAllCards(), { wrapper: Wrap });
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    expect(result.current.data?.map((c) => c.id)).toEqual([10]);
+  });
+
+  it('t02_the_setup_is_read_again_every_thirty_seconds_while_it_is_not_complete', async () => {
+    recorder(() => json({ complete: false, steps: [] }));
+    const { qc, Wrap } = wrapper();
+    renderHook(() => useSetup(), { wrapper: Wrap });
+    await waitFor(() => expect(qc.getQueryData(queryKeys.setup)).toBeDefined());
+    const interval = (complete: boolean) => {
+      const query = qc.getQueryCache().find({ queryKey: queryKeys.setup });
+      query?.setData({ complete, steps: [] });
+      const options = query?.observers[0]?.options.refetchInterval;
+      return typeof options === 'function' ? options(query as never) : options;
+    };
+    expect(interval(false)).toBe(30_000);
+    expect(interval(true)).toBe(false);
+  });
+});
+
+describe('invalidateForEvent for the projects', () => {
+  const keys = (slug: string) =>
+    [
+      queryKeys.projects,
+      queryKeys.project(slug),
+      queryKeys.project('other'),
+      queryKeys.spec(slug),
+      queryKeys.specVersions(slug),
+      queryKeys.specVersion(slug, 2),
+      queryKeys.spec('other'),
+      queryKeys.setup,
+      queryKeys.cards(),
+      queryKeys.home,
+    ] as const;
+  const stale = (qc: QueryClient, slug: string) =>
+    keys(slug)
+      .filter((key) => invalidated(qc, key))
+      .map((key) => key.join('/'));
+
+  it('t03_a_project_change_invalidates_the_projects_alone', () => {
+    for (const kind of [
+      'project.updated',
+      'project.archived',
+      'project.unarchived',
+      'project.linked',
+      'project.unlinked',
+    ]) {
+      const qc = seeded(...keys('app'));
+      invalidateForEvent(qc, event(kind, null, { slug: 'app' }));
+      expect(stale(qc, 'app'), kind).toEqual(['projects', 'projects/app', 'projects/other']);
+    }
+  });
+
+  it('t03_a_revised_specification_invalidates_that_project_its_text_and_its_versions', () => {
+    const qc = seeded(...keys('app'));
+    invalidateForEvent(qc, event('project.spec_revised', null, { slug: 'app', version: 3, note: '' }));
+    expect(stale(qc, 'app')).toEqual([
+      'projects/app',
+      'spec/app',
+      'spec/app/versions',
+      'spec/app/versions/2',
+    ]);
+  });
+
+  it('t03_the_installation_follows_a_role_a_created_project_and_a_resumed_harness', () => {
+    for (const kind of ['role.saved', 'project.created', 'harness.resumed']) {
+      const qc = seeded(...keys('app'));
+      invalidateForEvent(qc, event(kind));
+      expect(invalidated(qc, queryKeys.setup), kind).toBe(true);
+      expect(invalidated(qc, queryKeys.spec('app')), kind).toBe(false);
+    }
+  });
+
+  it('t03_a_card_update_invalidates_the_cards_and_not_the_projects', () => {
+    const qc = seeded(...keys('app'), queryKeys.allCards);
+    invalidateForEvent(qc, event('card.updated', 4));
+    expect(invalidated(qc, queryKeys.cards())).toBe(true);
+    expect(invalidated(qc, queryKeys.allCards)).toBe(true);
+    expect(invalidated(qc, queryKeys.projects)).toBe(false);
+    expect(invalidated(qc, queryKeys.setup)).toBe(false);
   });
 });

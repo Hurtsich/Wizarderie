@@ -59,7 +59,7 @@ fails when either differs from the code.
 ## The front
 
 `app/src` is one page with a shell around it. The shell (`App.tsx`) holds the token, the language, the theme and
-the navigation — Home, Board, Mine, Deliverables, Lead — and opens **one** live stream for every page
+the navigation — Home, Board, Projects, Mine, Deliverables, Lead — and opens **one** live stream for every page
 (`useBoardStream`: it asks `GET /api/events?tail=1`, then follows `GET /api/stream` from that id; no page opens
 its own). The home's link carries the count of what waits for the user, asked only for the user's and the lead's
 token (`GET /api/home`); an agent's token sees the board first and no count.
@@ -68,6 +68,7 @@ token (`GET /api/home`); an agent's token sees the board first and no count.
 |---|---|
 | `/` (and any unknown address) | Home |
 | `/board` | the board; `/board?card=<id>` opens that card's panel, closing it removes the parameter, an id that is no card shows the board and a sentence |
+| `/projects`, `/projects/<slug>` | the projects' list and a project's page (stubs of the shell, C35; C38 fills them) |
 | `/mine`, `/deliverables` | the user's board, the deliverables |
 | `/requests/<id>` | a request's page |
 | `/lead` | the lead's terminal (the desktop shell only) |
@@ -75,11 +76,11 @@ token (`GET /api/home`); an agent's token sees the board first and no count.
 Data goes through `api/hooks.ts` (TanStack Query), the types only through `api/types.ts`. The stream tells the
 queries to read again (`invalidateForEvent`): `card.*`, `run.*`, `request.*`, `mention.*` and `setting.*` also
 invalidate the home; `note.*` only the notes; `request.*` the requests; a setting still invalidates the reason of
-the open card, because `delegation` and `review.cross_harness` change who may validate. A note's text is in no
+the open card, because `delegation` and `review.cross_harness` change who may validate. `project.updated`, `.archived`, `.unarchived`, `.linked` and `.unlinked` invalidate the projects; `project.spec_revised` that project, its specification and its versions (the event names the slug, never the text); `role.saved`, `project.created` and `harness.resumed` the installation's state (`useSetup`), which is also read every 30 s while it is not complete — a login is no event. `useAllCards` is the cards of the projects that are not archived. A note's text is in no
 event, so its list is read again, never patched.
 
 Every string the user reads is in `app/src/i18n/`: `en.json` and `fr.json`, and one file per area of the pages
-(`en/<area>.json`, `fr/<area>.json` for `home`, `request`, `mine`, `deliverables`, `theme`), merged by `index.ts`.
+(`en/<area>.json`, `fr/<area>.json` for `home`, `request`, `mine`, `deliverables`, `theme`, `projects`, `lanes`, `setup`), merged by `index.ts`.
 `i18n.test.ts` refuses a key missing from a language or written in two files of one. The theme is described below.
 
 ### The theme

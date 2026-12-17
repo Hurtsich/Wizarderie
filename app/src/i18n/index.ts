@@ -2,14 +2,20 @@ import { useSyncExternalStore } from 'react';
 import en from './en.json';
 import enDeliverables from './en/deliverables.json';
 import enHome from './en/home.json';
+import enLanes from './en/lanes.json';
 import enMine from './en/mine.json';
+import enProjects from './en/projects.json';
 import enRequest from './en/request.json';
+import enSetup from './en/setup.json';
 import enTheme from './en/theme.json';
 import fr from './fr.json';
 import frDeliverables from './fr/deliverables.json';
 import frHome from './fr/home.json';
+import frLanes from './fr/lanes.json';
 import frMine from './fr/mine.json';
+import frProjects from './fr/projects.json';
 import frRequest from './fr/request.json';
+import frSetup from './fr/setup.json';
 import frTheme from './fr/theme.json';
 
 export type Locale = 'en' | 'fr';
@@ -24,8 +30,28 @@ const STORAGE_KEY = 'wzdr.locale';
  * page's card fills alone. `i18n.test.ts` refuses a key written in two of them.
  */
 export const CATALOGUE_FILES: Record<Locale, Record<string, Record<string, string>>> = {
-  en: { base: en, home: enHome, request: enRequest, mine: enMine, deliverables: enDeliverables, theme: enTheme },
-  fr: { base: fr, home: frHome, request: frRequest, mine: frMine, deliverables: frDeliverables, theme: frTheme },
+  en: {
+    base: en,
+    home: enHome,
+    request: enRequest,
+    mine: enMine,
+    deliverables: enDeliverables,
+    theme: enTheme,
+    projects: enProjects,
+    lanes: enLanes,
+    setup: enSetup,
+  },
+  fr: {
+    base: fr,
+    home: frHome,
+    request: frRequest,
+    mine: frMine,
+    deliverables: frDeliverables,
+    theme: frTheme,
+    projects: frProjects,
+    lanes: frLanes,
+    setup: frSetup,
+  },
 };
 
 export function mergeCatalogue(files: Record<string, Record<string, string>>): Record<string, string> {

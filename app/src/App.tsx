@@ -11,6 +11,8 @@ import { Deliverables } from './pages/Deliverables';
 import { Home } from './pages/Home';
 import { Lead } from './pages/Lead';
 import { Mine } from './pages/Mine';
+import { ProjectPage } from './pages/ProjectPage';
+import { Projects } from './pages/Projects';
 import { RequestPage } from './pages/RequestPage';
 import { getShell } from './shell';
 import { clearStoredToken, setStoredToken } from './shell/browser';
@@ -227,6 +229,9 @@ function AppShell() {
               ) : null}
             </NavLink>
             {hasHome ? boardLink : null}
+            <NavLink to="/projects" className={NAV_CLASS} style={navStyle}>
+              {t('nav.projects')}
+            </NavLink>
             <NavLink to="/mine" className={NAV_CLASS} style={navStyle}>
               {t('nav.mine')}
             </NavLink>
@@ -284,6 +289,8 @@ function AppShell() {
       <Routes>
         <Route path="/" element={<Home actor={whoami.data} />} />
         <Route path="/board" element={<Board actor={whoami.data} />} />
+        <Route path="/projects" element={<Projects actor={whoami.data} />} />
+        <Route path="/projects/:slug" element={<ProjectPage actor={whoami.data} />} />
         <Route path="/mine" element={<Mine actor={whoami.data} />} />
         <Route path="/requests/:id" element={<RequestPage actor={whoami.data} />} />
         <Route path="/deliverables" element={<Deliverables />} />

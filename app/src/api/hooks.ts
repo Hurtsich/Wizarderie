@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import { follow } from './stream';
@@ -21,10 +21,13 @@ import type {
   MessageRunResponse,
   MoveCardBody,
   NewNote,
+  NewProject,
+  NewSpec,
   NewRequest,
   Note,
   OkResponse,
   Project,
+  ProjectPatch,
   PromoteNote,
   ProposalBody,
   ReadMentionsBody,
@@ -35,12 +38,23 @@ import type {
   Role,
   Run,
   Settings,
+  SetupState,
+  Spec,
+  SpecVersion,
   WhyResponse,
 } from './types';
 
 export const queryKeys = {
   whoami: ['whoami'] as const,
   projects: ['projects'] as const,
+  // Under `projects`: whatever reads the projects reads this one again with them.
+  project: (slug: string) => ['projects', slug] as const,
+  spec: (slug: string) => ['spec', slug] as const,
+  specVersions: (slug: string) => ['spec', slug, 'versions'] as const,
+  specVersion: (slug: string, version: number) => ['spec', slug, 'versions', version] as const,
+  setup: ['setup'] as const,
+  // Under `cards`: every card event reads it again.
+  allCards: ['cards', 'all-projects'] as const,
   roles: ['roles'] as const,
   settings: ['settings'] as const,
   dispatcher: ['dispatcher'] as const,
@@ -78,6 +92,139 @@ export function useProjects(enabled = true) {
     queryFn: () => api<Project[]>('GET', '/api/projects'),
     enabled,
   });
+}
+
+export function useProject(slug: string | null) {
+  return useQuery({
+    queryKey: queryKeys.project(slug ?? ''),
+    queryFn: () => api<Project>('GET', `/api/projects/${encodeURIComponent(slug ?? '')}`),
+    enabled: slug !== null,
+  });
+}
+
+export function useCreateProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: NewProject) => api<Project>('POST', '/api/projects', body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.projects });
+      void qc.invalidateQueries({ queryKey: queryKeys.setup });
+    },
+  });
+}
+
+export function useUpdateProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, patch }: { slug: string; patch: ProjectPatch }) =>
+      api<Project>('PATCH', `/api/projects/${encodeURIComponent(slug)}`, patch),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+  });
+}
+
+/** Archives a project, or brings it back (`archived: false`). */
+export function useArchiveProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, archived }: { slug: string; archived: boolean }) =>
+      api<Project>(
+        'POST',
+        `/api/projects/${encodeURIComponent(slug)}/${archived ? 'archive' : 'unarchive'}`,
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+  });
+}
+
+/** Says that `slug` builds on `to`, or removes the link (`linked: false`). */
+export function useLinkProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, to, linked }: { slug: string; to: string; linked: boolean }) =>
+      api<Project>(
+        linked ? 'PUT' : 'DELETE',
+        `/api/projects/${encodeURIComponent(slug)}/links/${encodeURIComponent(to)}`,
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+  });
+}
+
+/** The current specification: version 0, empty, when the project has none. */
+export function useSpec(slug: string | null) {
+  return useQuery({
+    queryKey: queryKeys.spec(slug ?? ''),
+    queryFn: () => api<Spec>('GET', `/api/projects/${encodeURIComponent(slug ?? '')}/spec`),
+    enabled: slug !== null,
+  });
+}
+
+/** Every version, newest first, never a text. */
+export function useSpecVersions(slug: string | null) {
+  return useQuery({
+    queryKey: queryKeys.specVersions(slug ?? ''),
+    queryFn: () =>
+      api<SpecVersion[]>('GET', `/api/projects/${encodeURIComponent(slug ?? '')}/spec/versions`),
+    enabled: slug !== null,
+  });
+}
+
+export function useSpecVersion(slug: string | null, version: number | null) {
+  return useQuery({
+    queryKey: queryKeys.specVersion(slug ?? '', version ?? -1),
+    queryFn: () =>
+      api<Spec>('GET', `/api/projects/${encodeURIComponent(slug ?? '')}/spec/versions/${version}`),
+    enabled: slug !== null && version !== null,
+  });
+}
+
+/** Saves a version from the one it was written from; a 409 is an `ApiError` whose `status` is 409. */
+export function useSaveSpec() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, ...body }: NewSpec & { slug: string }) =>
+      api<Spec>('PUT', `/api/projects/${encodeURIComponent(slug)}/spec`, body),
+    onSuccess: (_spec, { slug }) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.project(slug) });
+      void qc.invalidateQueries({ queryKey: queryKeys.spec(slug) });
+    },
+  });
+}
+
+/** How far the installation is. A login is no event: while it is not complete, it is read every 30 s. */
+export const SETUP_REFRESH_MS = 30_000;
+
+export function useSetup(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.setup,
+    queryFn: () => api<SetupState>('GET', '/api/setup'),
+    enabled,
+    refetchInterval: (query) => (query.state.data?.complete === false ? SETUP_REFRESH_MS : false),
+  });
+}
+
+/** The cards of every project that is not archived. */
+export function useAllCards(enabled = true) {
+  const projects = useProjects(enabled);
+  const cards = useQuery({
+    queryKey: queryKeys.allCards,
+    queryFn: () => api<Card[]>('GET', '/api/cards'),
+    enabled,
+  });
+  const data = useMemo(() => {
+    if (!projects.data || !cards.data) return undefined;
+    const kept = new Set(projects.data.filter((p) => !p.archived_at).map((p) => p.id));
+    return cards.data.filter((card) => kept.has(card.project_id));
+  }, [projects.data, cards.data]);
+  return {
+    data,
+    isLoading: projects.isLoading || cards.isLoading,
+    error: projects.error ?? cards.error,
+  };
 }
 
 export function useRoles(enabled = true) {
@@ -522,6 +669,14 @@ export function useResumeHarness() {
   });
 }
 
+const PROJECT_EVENTS: ReadonlySet<string> = new Set([
+  'project.updated',
+  'project.archived',
+  'project.unarchived',
+  'project.linked',
+  'project.unlinked',
+]);
+
 /** Invalidates only the queries concerned by an event from the SSE stream. */
 export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event: BoardEvent): void {
   const kind = event.kind;
@@ -605,10 +760,36 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     return;
   }
 
+  if (kind === 'project.spec_revised') {
+    // The event carries the slug, never the text (GC18): the project, its specification and its versions.
+    const slug = typeof (event.data as Record<string, unknown>)?.slug === 'string'
+        ? String((event.data as Record<string, unknown>).slug)
+        : null;
+    if (slug !== null) {
+      void qc.invalidateQueries({ queryKey: queryKeys.project(slug) });
+      void qc.invalidateQueries({ queryKey: queryKeys.spec(slug) });
+    } else {
+      void qc.invalidateQueries({ queryKey: queryKeys.projects });
+      void qc.invalidateQueries({ queryKey: ['spec'] });
+    }
+    return;
+  }
+
+  if (PROJECT_EVENTS.has(kind)) {
+    void qc.invalidateQueries({ queryKey: queryKeys.projects });
+    return;
+  }
+
   if (kind.startsWith('project.')) {
+    // `project.created`: the lanes and the installation's last step follow.
     void qc.invalidateQueries({ queryKey: queryKeys.projects });
     void qc.invalidateQueries({ queryKey: ['cards'] });
+    void qc.invalidateQueries({ queryKey: queryKeys.setup });
     return;
+  }
+
+  if (kind === 'role.saved') {
+    void qc.invalidateQueries({ queryKey: queryKeys.setup });
   }
 
   if (kind.startsWith('role.')) {
@@ -617,6 +798,10 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     void qc.invalidateQueries({ queryKey: ['cards'] });
     invalidateOpenCardsAndWhy();
     return;
+  }
+
+  if (kind === 'harness.resumed') {
+    void qc.invalidateQueries({ queryKey: queryKeys.setup });
   }
 
   // `setting.*` and the rest: the lead's button and the count follow `delegation` and `review.cross_harness`.
