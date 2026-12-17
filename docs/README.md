@@ -58,3 +58,5 @@ The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), an
 |---|---|
 | [`plans/I3.md`](plans/I3.md) | its plan: the organisation and the harnesses — projects as lanes of the board, a versioned specification, the Hermes and Antigravity adapters, the installation assistant, what a session is told; §14 settles what the second increment left; the ten scenarios its closing replays (§18) |
 | [`plans/i3/measures.md`](plans/i3/measures.md) | what was run before that plan was written: the table of projects made again, and each of the two new harnesses started inside the sandbox |
+| [`plans/i3/hermes.md`](plans/i3/hermes.md) | what was run on Hermes before its adapter was written (experiment X2): the four unknowns the measure had left, each settled, and what the plan did not have — a login run as a run is, a session paused by a turn that was cut, a gateway without a sandbox |
+| [`plans/i3/network.md`](plans/i3/network.md) | what was run before any design of a list of hosts for an agent's network (experiment X4): three candidates under the sandbox, with the three harnesses, and one recommendation; its cards come after this increment |
