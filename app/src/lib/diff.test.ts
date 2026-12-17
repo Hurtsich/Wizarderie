@@ -49,6 +49,17 @@ describe('diffLines', () => {
     expect(count(out, 'added')).toBe(2);
   });
 
+  it('t01_a_repeated_line_at_the_edges_is_not_counted_twice', () => {
+    expect(diffLines('x', 'x\nx')).toEqual([
+      { kind: 'same', text: 'x' },
+      { kind: 'added', text: 'x' },
+    ]);
+    expect(diffLines('x\nx', 'x')).toEqual([
+      { kind: 'same', text: 'x' },
+      { kind: 'removed', text: 'x' },
+    ]);
+  });
+
   it('t01_three_thousand_lines_with_one_changed_in_the_middle', () => {
     const lines = Array.from({ length: 3000 }, (_, i) => `line ${i}`);
     const changed = [...lines];
