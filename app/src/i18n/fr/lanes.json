@@ -1,3 +1,11 @@
 {
-  "lanes.stub": "Couloirs"
+  "lanes.status.scoping": "Cadrage",
+  "lanes.status.active": "Actif",
+  "lanes.status.done": "Terminé",
+  "lanes.openCardsOne": "1 ouverte",
+  "lanes.openCards": "{count} ouvertes",
+  "lanes.fold": "Replier {name}",
+  "lanes.unfold": "Déplier {name}",
+  "lanes.newCard": "Nouvelle carte dans {name}",
+  "lanes.none": "Aucun couloir actif."
 }

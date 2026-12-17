@@ -1,3 +1,11 @@
 {
-  "lanes.stub": "Lanes"
+  "lanes.status.scoping": "Scoping",
+  "lanes.status.active": "Active",
+  "lanes.status.done": "Done",
+  "lanes.openCardsOne": "1 open",
+  "lanes.openCards": "{count} open",
+  "lanes.fold": "Fold {name}",
+  "lanes.unfold": "Unfold {name}",
+  "lanes.newCard": "New card in {name}",
+  "lanes.none": "No active project lane."
 }
