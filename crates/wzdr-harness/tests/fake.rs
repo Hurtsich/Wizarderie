@@ -402,29 +402,12 @@ fn t06_harness_trait_object_safe_and_send_sync() {
     assert_eq!(lead_spec.env, vec![("WZDR_TOKEN".to_owned(), "tok".to_owned())]);
 }
 
-/// The harness still to come is registered as a stub (Hermes's own card has filled its), and the second
-/// fake one takes its messages from the inbox (plan §10.1, test 4 of C30).
+/// The second fake harness takes its messages from the inbox (plan §10.1, test 4 of C30; Hermes and
+/// Antigravity have since been filled by their own cards).
 #[test]
-fn c30_t04_the_stubs_say_not_built_yet_and_the_oneshot_is_told_by_a_file() {
+fn c30_t04_the_oneshot_is_told_by_a_file() {
     let host = sample_host();
     let set = HarnessSet::standard(true);
-    let id = "agy";
-    let stub = set.get(id).unwrap();
-    let probe = stub.probe(&host);
-    assert_eq!(
-        (probe.available, probe.version, probe.detail.as_str()),
-        (false, None, "not built yet")
-    );
-    let capabilities = stub.capabilities();
-    assert_eq!(
-        (capabilities.steer, capabilities.resume, capabilities.usage),
-        (Steer::None, false, false)
-    );
-    assert!(capabilities.needs_network);
-    let launched = stub.launch(&sample_run(None, false), &host);
-    assert!(matches!(launched, Err(HarnessError::Unsupported(_))), "{id}: {launched:?}");
-    assert!(matches!(stub.lead(&lead_context(), &host), Err(HarnessError::Unsupported(_))));
-    assert!(stub.login(&host).is_none());
     let oneshot = set.get("fake-oneshot").unwrap();
     assert_eq!(oneshot.capabilities().steer, Steer::InboxFile);
     assert!(oneshot.capabilities().resume);
@@ -438,15 +421,4 @@ fn c30_t04_the_stubs_say_not_built_yet_and_the_oneshot_is_told_by_a_file() {
     let mut state = ParseState::new();
     let line = r#"wzdr-fake {"event":"turn_ended"}"#;
     assert_eq!(oneshot.parse(line, &mut state), vec![SessionEvent::TurnEnded { ok: true }]);
-}
-
-fn lead_context() -> LeadContext {
-    LeadContext {
-        home: PathBuf::from("/tmp/wzdr-home"),
-        cwd: PathBuf::from("/tmp/repo"),
-        prompt: "Lead prompt".to_owned(),
-        resume: None,
-        env: Vec::new(),
-        hook_command: "wzdr lead hook stop".to_owned(),
-    }
 }
