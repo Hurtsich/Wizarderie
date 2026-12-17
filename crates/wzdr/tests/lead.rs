@@ -137,3 +137,150 @@ fn t17_the_inbox_ends_with_the_answers_still_to_apply() {
     rig.run_as(&rig.lead_token(), &["request", "applied", "1", "-m", "done"]).ok();
     assert_eq!(rig.get("/api/lead/inbox")["unapplied"], serde_json::json!([]));
 }
+
+fn hook_of(rig: &Rig, args: &[&str], input: &str) -> Ran {
+    rig.feed(as_lead(rig, args), input)
+}
+
+/// What the lead's session was last said to be: the journal's `lead.session`, newest last.
+fn session_of(rig: &Rig) -> Option<String> {
+    let events = rig.get("/api/events?limit=1000");
+    let found = events.as_array().unwrap().iter().rfind(|e| e["kind"] == "lead.session");
+    found.map(|e| e["data"]["session"].as_str().unwrap().to_owned())
+}
+
+fn said(ran: Ran) -> Value {
+    let printed = ran.ok();
+    assert_eq!(printed.lines().count(), 1, "{printed}");
+    serde_json::from_str(&printed).unwrap()
+}
+
+#[test]
+fn t19_the_stop_hook_speaks_agy() {
+    let rig = Rig::with_project();
+    let stop = ["lead", "hook", "stop", "--format", "agy"];
+
+    // Nothing pending and nobody watching: continue, with the order to arm the watch.
+    let answer = said(hook_of(&rig, &stop, r#"{"conversationId":"c-1"}"#));
+    assert_eq!(answer["decision"], "continue");
+    assert!(answer["reason"].as_str().unwrap().contains("`wzdr wait`"), "{answer}");
+    // The payload's conversation is the lead's session; Claude Code's field is not read here.
+    assert_eq!(session_of(&rig).as_deref(), Some("c-1"));
+    hook_of(&rig, &stop, r#"{"session_id":"not-this"}"#).ok();
+    assert_eq!(session_of(&rig).as_deref(), Some("c-1"));
+
+    // A notice: the digest, then the line of the answer still to apply.
+    news(&rig);
+    let answer = said(hook_of(&rig, &stop, "{}"));
+    assert_eq!(answer["decision"], "continue");
+    let reason = answer["reason"].as_str().unwrap();
+    assert!(reason.contains("the user answered request 1"), "{reason}");
+    let last = reason.lines().last().unwrap();
+    assert!(last.contains("request 1 (card 1) was answered and is not applied yet"), "{reason}");
+    assert_eq!(pending(&rig), 0);
+
+    // Nothing pending and the watch armed: `{}`.
+    let mut watch = as_lead(&rig, &["wait", "--timeout", "60"]).spawn().unwrap();
+    wait("the watch", || armed(&rig).then_some(()));
+    assert_eq!(hook_of(&rig, &stop, "{}").ok().trim(), "{}");
+    watch.kill().unwrap();
+    watch.wait().unwrap();
+
+    // The default is Claude Code's, unchanged: the explicit flag prints the same.
+    let claude = block(hook(&rig, "{}"));
+    assert!(claude.contains("`wzdr wait`"), "{claude}");
+    let explicit = hook_of(&rig, &["lead", "hook", "stop", "--format", "claude"], "{}");
+    assert_eq!(said(explicit)["decision"], "block");
+
+    // Whatever goes wrong: exit 0 and `{}`.
+    let garbled = hook_of(&rig, &stop, "not JSON");
+    assert_eq!((garbled.code, garbled.out.trim(), garbled.err.as_str()), (0, "{}", ""));
+    let nobody = Rig::bare();
+    let alone = nobody.feed(nobody.command(&stop), "{}");
+    assert_eq!((alone.code, alone.out.trim(), alone.err.as_str()), (0, "{}", ""));
+}
+
+#[test]
+fn t19_the_turn_hook_speaks_hermes() {
+    let rig = Rig::with_project();
+    let turn = ["lead", "hook", "turn", "--format", "hermes"];
+
+    // Nothing to say: no output, even when nobody watches.
+    let quiet = hook_of(&rig, &turn, r#"{"session_id":"h-1"}"#);
+    assert_eq!((quiet.code, quiet.out.as_str()), (0, ""), "{}", quiet.err);
+    // The payload's session, when it holds one, is the lead's.
+    assert_eq!(session_of(&rig).as_deref(), Some("h-1"));
+    hook_of(&rig, &turn, "{}").ok();
+    assert_eq!(
+        session_of(&rig).as_deref(),
+        Some("h-1"),
+        "no session in the payload: nothing recorded"
+    );
+
+    news(&rig);
+    let answer = said(hook_of(&rig, &turn, "{}"));
+    let context = answer["context"].as_str().unwrap();
+    assert!(context.contains("the user answered request 1"), "{context}");
+    assert!(context.lines().last().unwrap().contains("not applied yet"), "{context}");
+    assert_eq!(pending(&rig), 0, "what was said is acknowledged");
+
+    // Whatever goes wrong: exit 0 and no output.
+    let garbled = hook_of(&rig, &turn, "not JSON");
+    assert_eq!((garbled.code, garbled.out.as_str(), garbled.err.as_str()), (0, "", ""));
+    let nobody = Rig::bare();
+    let alone = nobody.feed(nobody.command(&turn), "{}");
+    assert_eq!((alone.code, alone.out.as_str(), alone.err.as_str()), (0, "", ""));
+    // The command wants its format.
+    assert_eq!(rig.run(&["lead", "hook", "turn"]).code, 2);
+}
+
+/// The server's own answer for the lead's tab, as the user asks it.
+fn launch(rig: &Rig) -> Value {
+    rig.get("/api/lead/spec")
+}
+
+fn env_of(launch: &Value, name: &str) -> Option<String> {
+    let pairs = launch["env"].as_array().unwrap();
+    let found = pairs.iter().find(|pair| pair[0] == name);
+    found.map(|pair| pair[1].as_str().unwrap().to_owned())
+}
+
+#[test]
+fn t14_the_lead_s_tab_is_the_assistant_s_until_there_is_a_lead_and_a_project() {
+    // No project: the assistant, in the user's home, with the board's address and the tool's home.
+    let rig = Rig::new();
+    let spec = launch(&rig);
+    assert_eq!(spec["assistant"], true, "{spec}");
+    assert_eq!(spec["args"], serde_json::json!(["setup"]));
+    assert_eq!(spec["cwd"], rig.root.join("user").to_str().unwrap());
+    assert!(spec["program"].as_str().unwrap().ends_with("wzdr"), "{spec}");
+    assert_eq!(env_of(&spec, "WZDR_URL"), Some(rig.url()));
+    assert_eq!(env_of(&spec, "WZDR_HOME"), Some(rig.home.display().to_string()));
+    assert_eq!(env_of(&spec, "WZDR_TOKEN"), None, "the assistant is the user's: no token");
+    assert_eq!(spec["resumed"], false);
+
+    // A project, but a lead's harness that is not on this machine: still the assistant.
+    rig.run(&["init"]).ok();
+    assert_eq!(launch(&rig)["assistant"], true);
+}
+
+#[test]
+fn t14_with_a_project_and_a_harness_the_lead_has_its_own_launch() {
+    let mut rig = Rig::bare();
+    std::fs::create_dir_all(&rig.home).unwrap();
+    std::fs::write(
+        rig.home.join("config.toml"),
+        "config_version = 1\n\n[lead]\nharness = \"fake\"\n",
+    )
+    .unwrap();
+    rig.serve();
+    // A harness, and no project yet: the assistant again.
+    assert_eq!(launch(&rig)["assistant"], true);
+    rig.run(&["init"]).ok();
+    let spec = launch(&rig);
+    assert_eq!(spec["assistant"], false, "{spec}");
+    assert_ne!(spec["args"], serde_json::json!(["setup"]));
+    assert_eq!(spec["cwd"], rig.repo.to_str().unwrap());
+    assert_eq!(env_of(&spec, "WZDR_TOKEN"), Some(rig.lead_token()), "the lead's own token");
+    assert_eq!(env_of(&spec, "WZDR_URL"), Some(rig.url()));
+}

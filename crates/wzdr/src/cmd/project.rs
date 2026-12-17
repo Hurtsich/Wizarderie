@@ -6,7 +6,7 @@ use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 use wzdr_git::Repo;
 
-use super::{Context, each, encoded, field, fields, text_or_stdin};
+use super::{Context, each, encoded, field, fields, instant, text_or_stdin};
 use crate::client::CliError;
 
 #[derive(Args)]
@@ -51,6 +51,28 @@ pub enum ProjectCommand {
     Link { slug: String, to: String },
     /// Say that a project no longer builds on another (the user or the lead)
     Unlink { slug: String, to: String },
+    /// A project's specification: read it, list its versions, save one (the user or the lead)
+    Spec {
+        slug: String,
+        /// Read this version instead of the current one
+        #[arg(long, value_name = "N", conflicts_with_all = ["history", "set", "restore"])]
+        version: Option<u32>,
+        /// List the versions, newest first, with no text
+        #[arg(long, conflicts_with_all = ["set", "restore"])]
+        history: bool,
+        /// Save the text of this file (`-`: standard input) as a new version
+        #[arg(long, value_name = "FILE", requires = "base", conflicts_with = "restore")]
+        set: Option<String>,
+        /// The version the text was written from: a stale one is refused
+        #[arg(long, value_name = "N", requires = "set")]
+        base: Option<u32>,
+        /// What changed, one line
+        #[arg(short = 'm', long = "message", value_name = "NOTE", requires = "set")]
+        note: Option<String>,
+        /// Save the text of version N again, on top of the current version
+        #[arg(long, value_name = "N", conflicts_with = "history")]
+        restore: Option<u32>,
+    },
 }
 
 /// The folder of the repository around the current one: the first that holds a `.git` folder.
@@ -176,6 +198,25 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
             let path = format!("/api/projects/{}/links/{}", encoded(&slug), encoded(&to));
             context.send("DELETE", &path, &json!({}), &line)
         }
+        ProjectCommand::Spec { slug, version, history, set, base, note, restore } => {
+            let path = format!("/api/projects/{}/spec", encoded(&slug));
+            match (set, restore) {
+                (Some(source), _) => {
+                    let text = read_source(&source)?;
+                    let body = json!({
+                        "text": text,
+                        "base_version": base.unwrap_or_default(),
+                        "note": note.unwrap_or_default(),
+                    });
+                    context.send("PUT", &path, &body, &saved)
+                }
+                (None, Some(version)) => restore_version(context, &path, version),
+                (None, None) if history => context.get(&format!("{path}/versions"), &|versions| {
+                    each(versions, "No version yet.", version_line)
+                }),
+                (None, None) => read_spec(context, &path, version),
+            }
+        }
     }
 }
 
@@ -191,4 +232,67 @@ fn line(project: &Value) -> String {
         line.push_str(&format!(" · {text}"));
     }
     line
+}
+
+/// The text of the file `source` names, or all of standard input when it is `-`.
+fn read_source(source: &str) -> Result<String, CliError> {
+    if source == "-" {
+        return text_or_stdin(source);
+    }
+    std::fs::read_to_string(source)
+        .map_err(|e| CliError::Usage(format!("cannot read {source}: {e}")))
+}
+
+/// What a saved version says of itself.
+fn saved(spec: &Value) -> String {
+    format!(
+        "{} · version {} · {}",
+        field(spec, "project"),
+        field(spec, "version"),
+        field(spec, "author")
+    )
+}
+
+/// One line of the history.
+fn version_line(version: &Value) -> String {
+    let mut line = format!(
+        "{} · {} · {}",
+        field(version, "version"),
+        field(version, "author"),
+        instant(&version["created_at"])
+    );
+    if let Some(note) = version["note"].as_str().filter(|note| !note.is_empty()) {
+        line.push_str(&format!(" · {note}"));
+    }
+    line
+}
+
+/// The text on the output, and on the error output the version and how to change it: whoever reads
+/// is handed the base to send back.
+fn read_spec(context: &Context, path: &str, version: Option<u32>) -> Result<(), CliError> {
+    let at = match version {
+        Some(n) => format!("{path}/versions/{n}"),
+        None => path.to_owned(),
+    };
+    let body = context.client()?.get_raw(&at)?;
+    context.out.body(&body, &|spec| field(spec, "text"))?;
+    if !context.out.json {
+        let current = context.client()?.get(path)?;
+        let n = field(&current, "version");
+        eprintln!("version {n} — to change it: --set <file> --base {n}");
+    }
+    Ok(())
+}
+
+/// Version `version`'s text, saved on the current version with the note « restores version N ».
+fn restore_version(context: &Context, path: &str, version: u32) -> Result<(), CliError> {
+    let client = context.client()?;
+    let old = client.get(&format!("{path}/versions/{version}"))?;
+    let current = client.get(path)?;
+    let body = json!({
+        "text": old["text"],
+        "base_version": current["version"],
+        "note": format!("restores version {version}"),
+    });
+    context.send("PUT", path, &body, &saved)
 }

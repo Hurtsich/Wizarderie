@@ -632,3 +632,100 @@ fn t10_a_project_is_described_linked_and_archived() {
     rig.run(&["project", "unarchive", "second"]).ok();
     assert!(rig.run(&["board"]).ok().contains("== second"));
 }
+
+#[test]
+fn t15_a_specification_is_saved_from_its_base_read_listed_and_restored() {
+    let rig = Rig::with_project();
+    std::fs::write(rig.root.join("f.md"), "# Spec one\n").unwrap();
+    std::fs::write(rig.root.join("g.md"), "# Spec two\n").unwrap();
+    let file = |name: &str| rig.root.join(name).to_str().unwrap().to_owned();
+
+    // Nothing yet: version 0, and the base to send back.
+    let none = rig.run(&["project", "spec", "repo"]);
+    assert_eq!((none.code, none.out.as_str()), (0, ""), "{}", none.err);
+    assert!(none.err.contains("version 0 — to change it: --set <file> --base 0"), "{}", none.err);
+
+    let saved =
+        rig.run(&["project", "spec", "repo", "--set", &file("f.md"), "--base", "0", "-m", "first"]);
+    assert_eq!(saved.code, 0, "{}", saved.err);
+    let read = rig.run(&["project", "spec", "repo"]);
+    assert_eq!(read.code, 0, "{}", read.err);
+    assert_eq!(read.out, "# Spec one\n");
+    assert!(read.err.contains("version 1 — to change it: --set <file> --base 1"), "{}", read.err);
+    let history = rig.run(&["project", "spec", "repo", "--history"]).ok();
+    assert!(history.contains("1 · user") && history.contains("first"), "{history}");
+
+    // The text from standard input, a second version, then a restoration.
+    let mut stdin = rig.command(&["project", "spec", "repo", "--set", "-", "--base", "1"]);
+    stdin.current_dir(&rig.root);
+    let second = rig.feed(stdin, "# Spec two\n");
+    assert_eq!(second.code, 0, "{}", second.err);
+    let restored = rig.run(&["project", "spec", "repo", "--restore", "1"]);
+    assert_eq!(restored.code, 0, "{}", restored.err);
+    let history = rig.run(&["--json", "project", "spec", "repo", "--history"]).json();
+    let versions: Vec<u64> =
+        history.as_array().unwrap().iter().map(|v| v["version"].as_u64().unwrap()).collect();
+    assert_eq!(versions, [3, 2, 1]);
+    assert_eq!(history[0]["note"], "restores version 1");
+    assert_eq!(rig.run(&["project", "spec", "repo", "--version", "3"]).ok(), "# Spec one\n");
+
+    // `--set` without `--base` is a usage error; a stale base is a refusal with its sentence.
+    let usage = rig.run(&["project", "spec", "repo", "--set", &file("f.md")]);
+    assert_eq!(usage.code, 2, "{}", usage.err);
+    let stale = rig.run(&["project", "spec", "repo", "--set", &file("g.md"), "--base", "1"]);
+    assert_eq!(stale.code, 1, "{}", stale.err);
+    assert!(stale.err.contains("changed since version 1 (it is at version 3)"), "{}", stale.err);
+}
+
+#[test]
+fn t16_setup_status_prints_the_six_steps_and_exits_with_the_state() {
+    // A board with no project: six lines, exit 1, and the step that says what to do.
+    let rig = Rig::new();
+    let first = rig.run(&["setup", "--status"]);
+    assert_eq!(first.code, 1, "{}", first.err);
+    let lines: Vec<&str> = first.out.lines().collect();
+    assert_eq!(lines.len(), 6, "{}", first.out);
+    for (line, step) in lines.iter().zip(wzdr_core::setup::STEPS) {
+        assert!(line.contains(step), "{line}");
+    }
+    let project = lines[5];
+    assert!(project.starts_with("[ ] project") && project.contains("wzdr init"), "{project}");
+
+    // A lead whose harness runs here, agents to do the roles' work, a project: nothing is left.
+    if sandbox() {
+        let mut rig = Rig::bare();
+        std::fs::create_dir_all(&rig.home).unwrap();
+        std::fs::write(
+            rig.home.join("config.toml"),
+            "config_version = 1\n\n[lead]\nharness = \"fake\"\n",
+        )
+        .unwrap();
+        rig.serve();
+        rig.run(&["init"]).ok();
+        let before = rig.run(&["setup", "--status"]);
+        assert_eq!(before.code, 1, "{}", before.out);
+        assert!(before.out.contains("[ ] roles"), "{}", before.out);
+        for role in ["worker", "qc", "researcher"] {
+            rig.run(&["role", "set", role, "--harness", "fake"]).ok();
+        }
+        let done = rig.run(&["setup", "--status"]);
+        assert_eq!(done.code, 0, "{}\n{}", done.out, done.err);
+        let lines: Vec<&str> = done.out.lines().collect();
+        assert_eq!(lines.len(), 6, "{}", done.out);
+        assert!(lines.iter().all(|line| line.starts_with("[x] ")), "{}", done.out);
+        let state: serde_json::Value =
+            serde_json::from_str(&rig.run(&["--json", "setup", "--status"]).out).unwrap();
+        assert_eq!(
+            (state["complete"].clone(), state["steps"].as_array().unwrap().len()),
+            (true.into(), 6)
+        );
+    }
+
+    // No server: the client's own sentence, exit 3, and the home as it was.
+    let nobody = Rig::bare();
+    let alone = nobody.run(&["setup", "--status"]);
+    assert_eq!(alone.code, 3, "{}", alone.err);
+    assert!(alone.err.contains("no server is running"), "{}", alone.err);
+    assert!(!nobody.home.join("server.json").exists());
+    assert!(!nobody.home.join("token").exists());
+}

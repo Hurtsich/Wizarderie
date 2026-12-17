@@ -42,6 +42,7 @@ The server and the machine:
 | `wzdr harness list` | the harnesses and their state |
 | `wzdr harness resume <id>` | lift a suspension |
 | `wzdr harness login <id>` | the harness's own login, for the agents of the tool |
+| `wzdr setup --status` | the six steps of the installation — `sandbox`, `git`, `lead`, `agents`, `roles`, `project` —, one line each: a mark, the detail, and what to do when it is not done; exit 1 when it is not complete. It reads the server and starts none (exit 3 with none running) |
 
 Projects, roles, settings (the user alone changes them):
 
@@ -55,6 +56,10 @@ Projects, roles, settings (the user alone changes them):
 | `wzdr project unarchive <slug>` | bring an archived project back as it was (the user) |
 | `wzdr project link <slug> <to>` | say that a project builds on another (the user or the lead) |
 | `wzdr project unlink <slug> <to>` | take that back (the user or the lead) |
+| `wzdr project spec <slug>` | the specification, on the output (`--version <n>` reads version `n` instead of the current one); on the error output its version and how to change it (`--set <file> --base <n>`). Anyone with a token reads it; an agent finds the current one as `spec.md` in its context folder |
+| `wzdr project spec <slug> --history` | the versions, newest first: number, author, instant, note — never a text |
+| `wzdr project spec <slug> --set <file> --base <n> [-m <note>]` | save the text of a file (`-`: standard input) as a new version, written from version `n` (the user or the lead): exit 1 when `n` is not the current version, the sentence says what to do; a text equal to the current one writes nothing. `--set` without `--base` is a usage error (exit 2) |
+| `wzdr project spec <slug> --restore <n>` | save the text of version `n` again, on top of the current version, with the note « restores version n »; it can meet the same refusal |
 | `wzdr role list` | the roles |
 | `wzdr role show <name>` | one role |
 | `wzdr role set <name> [--duty <d>] [--harness <id>] [--model <m>] [--effort <e>] [--prompt <text>] [--skill <s>]… [--max-instances <n>] [--network <host\|none>] [--sandbox <enforced\|off>]` | change what is given; a new role needs `--duty` (`work` or `review`) and `--harness` |
@@ -89,7 +94,8 @@ Being told:
 |---|---|
 | `wzdr wait [--timeout <s>]` | the lead: return with what there is to know, and acknowledge it; exit 4 after 1800 s (at most 3600) |
 | `wzdr inbox [--ack]` | what has not been told yet; `--ack` (the lead) marks it told. After a digest, `inbox`, `wait` and the stop hook print a line for each answer still to apply (`wzdr request applied`): they are not notices, acknowledging does not silence them |
-| `wzdr lead hook stop` | the lead's stop hook: reads its JSON, prints at most one `{"decision":"block",…}`, never fails; the digest it hands over ends with the answers still to apply |
+| `wzdr lead hook stop [--format claude\|agy]` | the lead's stop hook: reads its JSON, prints at most one answer, never fails; the digest it hands over ends with the answers still to apply. `claude` (the default, what every command line written before meant) prints `{"decision":"block","reason":…}` or nothing, and reports the payload's `session_id`; `agy` prints `{"decision":"continue","reason":…}` or `{}`, and reports the payload's `conversationId` |
+| `wzdr lead hook turn --format hermes` | the lead's per-turn hook on Hermes: prints `{"context":…}` holding the digest when there is one, nothing otherwise, never fails; it reports the payload's `session_id` when it holds one. The user adds the two lines that make it a hook of each turn to Hermes's own configuration: the tool writes nothing there |
 
 Cards:
 

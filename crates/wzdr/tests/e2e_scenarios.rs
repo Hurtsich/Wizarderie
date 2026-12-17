@@ -1003,9 +1003,10 @@ fn s9_an_upgrade() {
         names
     };
 
-    // The database as version 2 left it — what migrations 3, 4 and 5 added is taken out — with its card.
-    assert_eq!(versions(), [1, 2, 3, 4, 5]);
-    sql("DROP TABLE project_links; ALTER TABLE projects DROP COLUMN description;
+    // The database as version 2 left it — what migrations 3, 4, 5 and 6 added is taken out — with its card.
+    assert_eq!(versions(), [1, 2, 3, 4, 5, 6]);
+    sql("DROP TABLE project_specs; DELETE FROM schema_migrations WHERE version = 6;
+         DROP TABLE project_links; ALTER TABLE projects DROP COLUMN description;
          ALTER TABLE projects DROP COLUMN status; ALTER TABLE projects DROP COLUMN spec_version;
          DELETE FROM schema_migrations WHERE version = 5;
          DROP TABLE mentions; DROP TABLE notes; DROP INDEX events_by_at; DROP INDEX runs_by_start;
@@ -1045,7 +1046,7 @@ fn s9_an_upgrade() {
     };
     assert_eq!((count(&before, "schema_migrations"), count(&before, "cards")), (2, 1));
     assert_eq!(rig.card(card)["title"], "kept through the upgrade");
-    assert_eq!(rig.get("/api/health")["schema"], 5);
+    assert_eq!(rig.get("/api/health")["schema"], 6);
     assert_eq!(rig.get("/api/deliverables?project=repo"), Value::Array(Vec::new()));
 
     // The edited skill is kept, the new one written beside it; the untouched one is replaced.
@@ -1065,7 +1066,7 @@ fn s9_an_upgrade() {
     rig.serve();
     assert_eq!(backups(), kept);
     stop(&mut rig);
-    assert_eq!(versions(), [1, 2, 3, 4, 5]);
+    assert_eq!(versions(), [1, 2, 3, 4, 5, 6]);
 
     // Somebody edited a merged migration: refused at start, with a sentence that says what to do.
     sql("UPDATE schema_migrations SET checksum = 'edited' || checksum WHERE version = 1");

@@ -17,6 +17,7 @@ pub mod request;
 pub mod role;
 pub mod run;
 pub mod setting;
+pub mod setup;
 pub mod status;
 
 use std::io::Read as _;
@@ -76,6 +77,8 @@ pub enum Command {
     Wait(lead::WaitArgs),
     /// What the lead has not been told yet
     Inbox(lead::InboxArgs),
+    /// The state of the installation: six steps, each done or not
+    Setup(setup::SetupArgs),
     /// What the lead's harness calls
     #[command(subcommand)]
     Lead(lead::LeadCommand),
@@ -152,6 +155,7 @@ pub fn run(context: &Context, command: Command) -> Result<(), CliError> {
         Command::Role(command) => role::run(context, command),
         Command::Setting(command) => setting::run(context, command),
         Command::Harness(command) => harness::run(context, command),
+        Command::Setup(args) => setup::run(context, &args),
         Command::Wait(args) => lead::wait(context, &args),
         Command::Inbox(args) => lead::inbox(context, &args),
         Command::Lead(command) => {
