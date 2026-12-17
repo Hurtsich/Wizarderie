@@ -13,6 +13,7 @@ const DELIVERABLES_SHA256: &str =
 const REQUESTS_SHA256: &str = "a691acba0d7723cb6ac08418841ea30380e2f6f3518d3fc01d4e14a191f92916";
 const HOME_SHA256: &str = "26768172190bcff03032aa4d19813b65b1a1b0a11eb16d6f2de0ad8475619628";
 const PROJECTS_SHA256: &str = "0396d8590f95927b9826ecb536fe3924d2b5c572ceb2f1ffabcdd6f2c49132f8";
+const SPECS_SHA256: &str = "b052bc879a42961272848fdb4936b25bbfb6d0804d2301686ae30a53f520efff";
 
 fn names(conn: &Connection, kind: &str) -> Vec<String> {
     let mut statement = conn
@@ -42,6 +43,7 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
             "mentions",
             "notes",
             "project_links",
+            "project_specs",
             "projects",
             "requests",
             "roles",
@@ -97,7 +99,7 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
 
     let lead = store.lead_state().unwrap();
     assert_eq!((lead.harness, lead.session, lead.cursor), (None, None, 0));
-    assert_eq!(store.schema_version().unwrap(), 5);
+    assert_eq!(store.schema_version().unwrap(), 6);
     assert_eq!(store.last_event_id().unwrap(), 0, "the seed is not journaled");
 }
 
@@ -118,6 +120,9 @@ fn t2_the_migrations_are_the_ones_released() {
     let text = include_str!("../migrations/0005_projects.sql");
     let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(sum, PROJECTS_SHA256, "a merged migration is never edited: add a new one");
+    let text = include_str!("../migrations/0006_specs.sql");
+    let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(sum, SPECS_SHA256, "a merged migration is never edited: add a new one");
 }
 
 #[test]
@@ -187,7 +192,7 @@ fn t8_migration_3_gives_requests_their_form_and_keeps_what_was_waiting() {
 
     let store = Store::open(&path, &backups, 7).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 5);
+    assert_eq!(store.schema_version().unwrap(), 6);
     let requests = store.requests(None, false).unwrap();
     let (answered, open) = (&requests[0], &requests[1]);
     // The labels became options `o1`, `o2`, in their order, the double quote intact. The trap of
@@ -260,7 +265,7 @@ fn t11_migration_4_adds_the_home_tables_to_a_board_with_data_after_a_backup() {
 
     let store = Store::open(&path, &backups, 8).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 5);
+    assert_eq!(store.schema_version().unwrap(), 6);
     let conn = Connection::open(&path).unwrap();
     let tables = names(&conn, "table");
     assert!(tables.contains(&"mentions".to_owned()) && tables.contains(&"notes".to_owned()));
@@ -314,7 +319,7 @@ fn t12_migration_5_gives_projects_a_description_a_status_and_links() {
 
     let store = Store::open(&path, &backups, 9).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 5);
+    assert_eq!(store.schema_version().unwrap(), 6);
     let projects = store.projects().unwrap();
     assert_eq!(
         projects.iter().map(|p| (p.id, p.slug.as_str())).collect::<Vec<_>>(),

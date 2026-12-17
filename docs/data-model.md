@@ -26,13 +26,21 @@ project's folder and never changes), `name`, `repo` (`UNIQUE`: a repository is o
 `verify_cmd` (the merge queue's check; NULL: none), `created_at`, `archived_at`, and, from migration 5,
 `description` (one line, 200 characters at most; empty by default), `status` (`scoping`, `active`, `done`;
 `active` by default; the dispatcher never reads it) and `spec_version` (the current version of the
-specification, 0 for none; nothing sets it before the specification exists).
+specification, 0 for none; set by `Store::save_spec`).
 
 ### `project_links`
 
 `from_id`, `to_id`, `created_by`, `created_at`; the key is `(from_id, to_id)`, and a project never links to
 itself. A row says « `from` builds on `to` »: `Project::builds_on` lists the slugs a project builds on and
 `Project::used_by` those that build on it — the second is never stored, both are filled at each read.
+
+### `project_specs`
+
+Every version of a project's specification, whole (migration 6): `project_id`, `version` (from 1), `text`
+(Markdown, its end trimmed), `note` (one line, may be empty), `author` (`user` or `lead`), `created_at`; the
+key is `(project_id, version)`. The current text is the row whose `version` is `projects.spec_version`: no
+text is kept twice. A project with no row reads as version 0, empty, at its creation instant. Nothing is
+updated or deleted: a restoration is a new version on top (`docs/workflow.md`, « The specification »).
 
 ### `roles`
 
@@ -160,6 +168,7 @@ and `card.moved` for the column.
 | `project.unarchived` | `{slug}` |
 | `project.linked` | `{slug, to}` |
 | `project.unlinked` | `{slug, to}` |
+| `project.spec_revised` | `{slug, version, note}` — never the text |
 | `role.saved` | `{name, changes: {<field>: {from, to}}, created}` |
 | `setting.changed` | `{key, from, to}` |
 | `card.created` | `{title, status, proposal}`; a gesture adds `gesture_for` (the asking card) |

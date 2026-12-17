@@ -18,6 +18,7 @@ pub const EVENT_KINDS: &[&str] = &[
     "project.unarchived",
     "project.linked",
     "project.unlinked",
+    "project.spec_revised",
     "role.saved",
     "setting.changed",
     "card.created",

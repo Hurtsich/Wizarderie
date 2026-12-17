@@ -108,6 +108,22 @@ const PATTERNS: &[(&str, &str)] = &[
         "`{path}` is already the repository of project `{slug}`: a repository is one project's; bring it back with `wzdr project unarchive {again}`",
         "`{path}` est déjà le dépôt du projet `{slug}` : un dépôt n'est qu'à un projet ; rétablissez-le avec `wzdr project unarchive {again}`",
     ),
+    (
+        "only the user or the lead may save a specification",
+        "seuls l'utilisateur ou le lead peuvent enregistrer un cahier des charges",
+    ),
+    (
+        "the specification changed since version {from} (it is at version {to}): read it again, carry your edit over, save again",
+        "le cahier des charges a changé depuis la version {from} (il est à la version {to}) : relisez-le, reportez votre modification, enregistrez à nouveau",
+    ),
+    (
+        "a version's note is one line: remove the line breaks",
+        "la note d'une version tient sur une ligne : retirez les retours à la ligne",
+    ),
+    (
+        "there is no version {version} of the specification of project `{slug}`",
+        "il n'y a pas de version {version} du cahier des charges du projet `{slug}`",
+    ),
     ("only the user answers a request", "seul l'utilisateur répond à une demande"),
     ("only the user reads the mentions", "seul l'utilisateur lit les mentions"),
     ("a note is not empty: write something", "une note n'est pas vide : écrivez quelque chose"),

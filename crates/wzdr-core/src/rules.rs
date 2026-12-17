@@ -5,9 +5,9 @@
 use crate::error::Error;
 use crate::model::{
     Actor, Card, CardId, CardPatch, CrossHarness, Duty, FieldKind, FieldValue, Network, NewCard,
-    NewFreeze, NewGesture, NewRequest, Note, Project, ProjectId, ProjectPatch, ProjectStatus,
-    Proposal, Request, RequestAnswer, RequestKind, ReviewState, Role, RunKind, Settings, Status,
-    Verdict,
+    NewFreeze, NewGesture, NewRequest, NewSpec, Note, Project, ProjectId, ProjectPatch,
+    ProjectStatus, Proposal, Request, RequestAnswer, RequestKind, ReviewState, Role, RunKind,
+    Settings, Status, Verdict,
 };
 use crate::ports::HarnessInfo;
 
@@ -30,6 +30,8 @@ pub const MAX_FORM_LINKS: usize = 8;
 pub const MAX_SUMMARY: usize = 200;
 /// Projects one project builds on.
 pub const MAX_LINKS: usize = 16;
+/// A project's specification, in characters.
+pub const MAX_SPEC: usize = 200_000;
 /// A note of the user's notepad.
 pub const MAX_NOTE: usize = 2_000;
 /// The word for « none of these »: reserved, no option may have this id.
@@ -983,6 +985,25 @@ pub fn check_link(
 /// Remove a link.
 pub fn check_unlink(actor: &Actor, _from: &Project) -> Result<(), Error> {
     user_or_lead(actor, "unlink projects")
+}
+
+/// Save a version of a project's specification: the user or the lead, on a project that is open,
+/// from the version that is current (GC23), whole and within bounds.
+pub fn check_spec(actor: &Actor, project: &Project, new: &NewSpec) -> Result<(), Error> {
+    user_or_lead(actor, "save a specification")?;
+    project_open(project)?;
+    if new.base_version != project.spec_version {
+        return Err(conflict(format!(
+            "the specification changed since version {} (it is at version {}): read it again, \
+             carry your edit over, save again",
+            new.base_version, project.spec_version
+        )));
+    }
+    check_length("a specification", new.text.trim_end(), MAX_SPEC)?;
+    if new.note.contains(['\n', '\r']) {
+        return Err(invalid("a version's note is one line: remove the line breaks"));
+    }
+    check_length("a version's note", &new.note, MAX_REASON)
 }
 
 /// Stop a run, or send it a message.

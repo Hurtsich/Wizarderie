@@ -18,6 +18,7 @@ mod requests;
 mod roles;
 mod runs;
 mod settings;
+mod specs;
 mod tokens;
 
 use std::path::{Path, PathBuf};

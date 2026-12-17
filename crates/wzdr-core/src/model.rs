@@ -295,6 +295,37 @@ pub struct ProjectPatch {
     pub status: Option<ProjectStatus>,
 }
 
+/// One version of a project's specification, whole. Version 0 is « none yet »: empty, no author.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Spec {
+    pub project: String,
+    pub version: u32,
+    pub text: String,
+    pub note: String,
+    pub author: String,
+    #[schema(value_type = i64)]
+    pub created_at: Timestamp,
+}
+
+/// A version in the history: never its text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct SpecVersion {
+    pub version: u32,
+    pub note: String,
+    pub author: String,
+    #[schema(value_type = i64)]
+    pub created_at: Timestamp,
+}
+
+/// A specification saved from the version it was written from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct NewSpec {
+    pub text: String,
+    pub base_version: u32,
+    #[serde(default)]
+    pub note: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Role {
     pub name: String,

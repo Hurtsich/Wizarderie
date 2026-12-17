@@ -5,6 +5,7 @@ use utoipa::ToSchema;
 
 use crate::error::Error;
 use crate::model::{Actor, CardId, ProjectId, RunId, Timestamp};
+use crate::setup::SetupState;
 use crate::snapshot::{SandboxState, Snapshot, Suspension};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -33,6 +34,8 @@ pub struct LeadLaunch {
     pub env: Vec<(String, String)>,
     pub cwd: String,
     pub resumed: bool,
+    /// The command is the installation's assistant, not the lead's session.
+    pub assistant: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -81,5 +84,8 @@ pub trait EnginePort: Send + Sync {
     fn message_run(&self, run: RunId, text: &str) -> Result<bool, Error>;
     fn run_log(&self, run: RunId, tail: usize) -> Result<Vec<String>, Error>;
     fn lead_launch(&self) -> Result<LeadLaunch, Error>;
+    /// The state of the installation: runs each harness's own status command. Takes no actor, so
+    /// the route judges first.
+    fn setup(&self) -> Result<SetupState, Error>;
     fn deliver(&self, request: &DeliverRequest) -> Result<Deliverable, Error>;
 }
