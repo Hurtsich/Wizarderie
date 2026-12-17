@@ -77,9 +77,9 @@ async fn t11_a_process_told_through_a_file_finds_its_input_closed() {
     engine.shutdown().await;
 }
 
-/// A card nothing launches on, with its branch, store and worktree.
-fn prepared(rig: &Rig, file: &str) -> CardId {
-    let card = rig.card_in(Status::Backlog, "user");
+/// A card in `status`, with its branch, store and worktree and one commit.
+fn prepared(rig: &Rig, file: &str, status: Status) -> CardId {
+    let card = rig.card_in(status, "user");
     let repo = Repo::open(&rig.repo, "main").unwrap();
     repo.ensure_excluded().unwrap();
     let ws = repo.workspace(card, &rig.home.join("objects"));
@@ -90,9 +90,19 @@ fn prepared(rig: &Rig, file: &str) -> CardId {
         let out = Command::new("git").arg("-C").arg(&ws.path).envs(env.clone()).args(args).output();
         assert!(out.unwrap().status.success());
     }
-    let tip = repo.tip(card).unwrap();
-    rig.store.move_card(&Actor::Human, card, Status::Done, None, tip.as_deref(), 6).unwrap();
     card
+}
+
+fn validate(rig: &Rig, card: CardId) {
+    let tip = Repo::open(&rig.repo, "main").unwrap().tip(card).unwrap();
+    rig.store.move_card(&Actor::Human, card, Status::Done, None, tip.as_deref(), 6).unwrap();
+}
+
+/// A folder that holds `state`, which the test reads to know whether it was removed.
+fn kept(dir: &std::path::Path) -> std::path::PathBuf {
+    fs::create_dir_all(dir).unwrap();
+    fs::write(dir.join("state"), "a session").unwrap();
+    dir.to_owned()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -102,36 +112,45 @@ async fn t12_the_state_an_adapter_keeps_for_a_card_goes_with_the_card() {
     }
     let rig = Rig::new();
     rig.use_inbox();
-    let (inside, outside) = (prepared(&rig, "one.txt"), prepared(&rig, "two.txt"));
-    let kept = rig.home.join(format!("harness/{}/cards/card-{inside}", support::INBOX_ID));
-    let elsewhere = rig.root.join("not-the-harness-folder");
-    for dir in [&kept, &elsewhere] {
-        fs::create_dir_all(dir).unwrap();
-        fs::write(dir.join("state"), "a session").unwrap();
+    let harness = rig.home.join("harness");
+    // The card in review, and three that name a path the engine must refuse.
+    let inside = prepared(&rig, "one.txt", Status::Review);
+    let (elsewhere, base, parent) = (
+        prepared(&rig, "two.txt", Status::Backlog),
+        prepared(&rig, "three.txt", Status::Backlog),
+        prepared(&rig, "four.txt", Status::Backlog),
+    );
+    let states = [
+        (inside, kept(&harness.join(format!("{}/cards/card-{inside}", support::INBOX_ID)))),
+        (elsewhere, kept(&rig.root.join("not-the-harness-folder"))),
+        // The harness folder itself holds every adapter's state: never removed whole.
+        (base, harness.clone()),
+        (parent, kept(&harness.join("../left-by-a-dot-dot-path"))),
+    ];
+    for (card, path) in &states {
+        rig.inbox.card_states.lock().unwrap().insert(*card, path.clone());
     }
-    {
-        let mut states = rig.inbox.card_states.lock().unwrap();
-        states.insert(inside, kept.clone());
-        states.insert(outside, elsewhere.clone());
-    }
-    // Before the merge the card is validated, its state in place.
-    assert!(kept.join("state").is_file());
 
+    // While the card is in review the state is there, whatever the clean-up of a start does.
     let engine = rig.start();
-    for card in [inside, outside] {
-        let run = rig.run(card, 0).await;
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    assert!(states[0].1.join("state").is_file(), "removed while the card is in review");
+
+    // Merged: the folder goes with the card, and nothing that was refused.
+    for (card, _) in &states {
+        validate(&rig, *card);
+        let run = rig.run(*card, 0).await;
         rig.ended(run.id).await;
         wait("the clean-up", || {
-            rig.load(card)
-                .merged_sha
-                .is_some()
-                .then_some(())
-                .filter(|()| !rig.repo.join(format!(".worktrees/card-{card}")).exists())
+            let gone = !rig.repo.join(format!(".worktrees/card-{card}")).exists();
+            (rig.load(*card).merged_sha.is_some() && gone).then_some(())
         })
         .await;
     }
     engine.shutdown().await;
-    assert!(!kept.exists(), "the folder of a merged card stays");
-    assert!(elsewhere.join("state").is_file(), "a path outside the harness folder was removed");
+    assert!(!states[0].1.exists(), "the folder of a merged card stays");
+    assert!(states[1].1.join("state").is_file(), "a path outside the harness folder was removed");
+    assert!(harness.join("../left-by-a-dot-dot-path/state").is_file(), "a path with `..` went");
+    assert!(harness.is_dir(), "the harness folder itself was removed");
     git(&rig.repo, &["rev-parse", "main"]);
 }
