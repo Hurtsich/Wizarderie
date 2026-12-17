@@ -129,10 +129,10 @@ pub fn run(context: &Context, command: LeadCommand) {
                 StopFormat::Claude => "session_id",
                 StopFormat::Agy => "conversationId",
             };
-            stop_output(format, hook_said(context, field, true).as_deref())
+            stop_output(format, stop_hook(context, field, true).as_deref())
         }
         HookCommand::Turn { format: TurnFormat::Hermes } => {
-            turn_output(TurnFormat::Hermes, hook_said(context, "session_id", false).as_deref())
+            turn_output(TurnFormat::Hermes, stop_hook(context, "session_id", false).as_deref())
         }
     };
     if let Some(line) = printed {
@@ -165,7 +165,7 @@ pub fn turn_output(format: TurnFormat, said: Option<&str>) -> Option<String> {
 /// What the board has to say to the lead's session, if anything: the digest of what it was not told,
 /// and — for a hook that can refuse to stop (`arm`) — the order to arm the watch. The session named
 /// in the hook's payload under `session_field` is reported, which lets the application resume it.
-fn hook_said(context: &Context, session_field: &str, arm: bool) -> Option<String> {
+fn stop_hook(context: &Context, session_field: &str, arm: bool) -> Option<String> {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input).ok()?;
     let input: Value = serde_json::from_str(&input).ok()?;

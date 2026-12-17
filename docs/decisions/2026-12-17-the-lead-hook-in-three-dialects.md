@@ -11,7 +11,7 @@ one.
 
 ## Decision
 
-- **One computation, three printings.** `hook_said` (`crates/wzdr/src/cmd/lead.rs`) reads the payload, reports
+- **One computation, three printings.** `stop_hook` (`crates/wzdr/src/cmd/lead.rs`) reads the payload, reports
   the session named by the dialect's own field (`session_id` for Claude Code and Hermes, `conversationId` for
   `agy`), and answers the digest, or the order to arm the watch, or nothing. `stop_output` and `turn_output`
   are the pure functions that print it. `claude` stays the default of `--format`, so every command line written
