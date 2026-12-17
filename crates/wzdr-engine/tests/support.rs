@@ -58,6 +58,9 @@ inbox_wait() {
 }
 "#;
 
+/// A call of `run_needs`: the run, and the session it resumes.
+pub type NeedsCall = (RunId, Option<String>);
+
 /// The id of the harness told through a file.
 pub const INBOX_ID: &str = "script-inbox";
 
@@ -68,7 +71,7 @@ pub struct ScriptHarness {
     /// A harness that takes its messages from the inbox file and not on its input (`script-inbox`).
     inbox: bool,
     /// Asked of `run_needs`, as the run and the session it was asked for.
-    pub needs_calls: Arc<Mutex<Vec<(RunId, Option<String>)>>>,
+    pub needs_calls: Arc<Mutex<Vec<NeedsCall>>>,
     /// What `run_needs` adds to `sandbox_needs`.
     pub extra_needs: Arc<Mutex<Option<SandboxNeeds>>>,
     /// The engine's clock at each line `parse` was given.
