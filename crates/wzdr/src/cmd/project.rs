@@ -170,31 +170,32 @@ pub(super) fn register(
 }
 
 /// The project a new card goes to when none is named: the one of the agent's card, else the one of
-/// the current folder, else the only one.
+/// the current folder, else the only one. The folder of an archived project is refused: it never
+/// falls to another project.
 pub(super) fn current(context: &Context) -> Result<String, CliError> {
     let client = context.client()?;
     let projects = client.get("/api/projects")?;
-    let all: Vec<&Value> = projects
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|project| project["archived_at"].is_null())
-        .collect();
+    let all: Vec<&Value> = projects.as_array().into_iter().flatten().collect();
+    let active: Vec<&Value> =
+        all.iter().copied().filter(|project| project["archived_at"].is_null()).collect();
     let card = std::env::var("WZDR_CARD").ok().and_then(|id| id.parse::<i64>().ok());
     let found = match card {
         Some(id) => {
             let id = client.get(&format!("/api/cards/{id}"))?["project_id"].clone();
-            all.iter().find(|project| project["id"] == id).map(|project| field(project, "slug"))
+            active.iter().find(|project| project["id"] == id).map(|project| field(project, "slug"))
         }
         None => {
             let here = std::env::current_dir().unwrap_or_default();
-            // The projects' own repositories first, then their repositories more (one request each).
-            match all.iter().find(|project| here.starts_with(field(project, "repo"))) {
+            match holding(&client, &all, &here)? {
+                Some(project) if !project["archived_at"].is_null() => {
+                    let slug = field(project, "slug");
+                    return Err(CliError::refused(format!(
+                        "this folder is the repository of project `{slug}`, which is archived: bring \
+                         it back with `wzdr project unarchive {slug}`, or name a project with --project"
+                    )));
+                }
                 Some(project) => Some(field(project, "slug")),
-                None => match more_holding(&client, &all, &here)? {
-                    Some(slug) => Some(slug),
-                    None => all.first().filter(|_| all.len() == 1).map(|p| field(p, "slug")),
-                },
+                None => active.first().filter(|_| active.len() == 1).map(|p| field(p, "slug")),
             }
         }
     };
@@ -205,20 +206,25 @@ pub(super) fn current(context: &Context) -> Result<String, CliError> {
     })
 }
 
-/// The slug of the project that holds `here` as a repository more.
-fn more_holding(
+/// The project a repository of which — its own or one more — holds `here`: the innermost one, as a
+/// repository may sit inside another's folder (one request a project).
+fn holding<'a>(
     client: &crate::client::Client,
-    projects: &[&Value],
+    projects: &[&'a Value],
     here: &Path,
-) -> Result<Option<String>, CliError> {
-    for project in projects {
+) -> Result<Option<&'a Value>, CliError> {
+    let mut held: Option<(usize, &Value)> = None;
+    for &project in projects {
         let slug = field(project, "slug");
         let repos = client.get(&format!("/api/projects/{}/repos", encoded(&slug)))?;
-        if repos.as_array().into_iter().flatten().any(|r| here.starts_with(field(r, "path"))) {
-            return Ok(Some(slug));
+        let more = repos.as_array().into_iter().flatten().map(|repo| field(repo, "path"));
+        for path in std::iter::once(field(project, "repo")).chain(more) {
+            if here.starts_with(&path) && held.is_none_or(|(length, _)| path.len() > length) {
+                held = Some((path.len(), project));
+            }
         }
     }
-    Ok(None)
+    Ok(held.map(|(_, project)| project))
 }
 
 /// The repository more of project `slug` that holds the current folder, if there is one: the one

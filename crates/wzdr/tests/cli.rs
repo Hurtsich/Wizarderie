@@ -863,3 +863,79 @@ fn t16_a_project_of_two_repositories_is_made_and_worked_from_either_folder() {
     rig.run(&["project", "repo", "set", "repo", "web-shop", "--main-branch", "trunk"]).ok();
     assert_eq!(rig.get("/api/projects/repo/repos")[0]["main_branch"], "trunk");
 }
+
+/// A new repository `name` beside the rig's own.
+fn repository(rig: &Rig, name: &str) -> std::path::PathBuf {
+    let folder = rig.root.join(name);
+    std::fs::create_dir_all(&folder).unwrap();
+    support::git(&folder, &["init", "-q", "-b", "main"]);
+    folder
+}
+
+/// `wzdr` run from `folder`.
+fn run_from(rig: &Rig, folder: &std::path::Path, args: &[&str]) -> support::Ran {
+    let mut command = rig.command(args);
+    command.current_dir(folder);
+    command.output().unwrap().into()
+}
+
+/// What a command says in the folder of the archived project `slug`.
+fn archived_folder(slug: &str) -> String {
+    format!(
+        "this folder is the repository of project `{slug}`, which is archived: bring it back with \
+         `wzdr project unarchive {slug}`, or name a project with --project"
+    )
+}
+
+fn cards(rig: &Rig) -> usize {
+    rig.get("/api/cards").as_array().unwrap().len()
+}
+
+#[test]
+fn t01_in_the_folder_of_an_archived_project_no_card_goes_to_another() {
+    let rig = Rig::with_project();
+    let second = repository(&rig, "second");
+    run_from(&rig, &second, &["init"]).ok();
+    rig.run(&["project", "archive", "second"]).ok();
+    let before = cards(&rig);
+
+    let refused = run_from(&rig, &second, &["card", "create", "x"]);
+    assert_eq!(refused.code, 1, "{}", refused.err);
+    assert!(refused.err.contains(&archived_folder("second")), "{}", refused.err);
+    assert_eq!(cards(&rig), before, "no card made");
+
+    let named = run_from(&rig, &second, &["--json", "card", "create", "x", "--project", "repo"]);
+    assert_eq!(named.code, 0, "{}", named.err);
+
+    // A folder that is no project's falls to the only one left.
+    let elsewhere = rig.root.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let fallen = run_from(&rig, &elsewhere, &["--json", "card", "create", "y"]).json();
+    assert_eq!(fallen["project_id"], rig.get("/api/projects/repo")["id"], "{fallen}");
+}
+
+#[test]
+fn t02_a_repository_more_of_an_archived_project_is_its_folder_too() {
+    let rig = Rig::with_project();
+    let second = repository(&rig, "second");
+    run_from(&rig, &second, &["init"]).ok();
+    let service = repository(&rig, "service");
+    let path = service.to_str().unwrap();
+    rig.run(&["project", "repo", "add", "second", "--path", path]).ok();
+    // A repository of the project that stays, inside the folder of the one that goes.
+    let inner = repository(&rig, "second/inner");
+    let path = inner.to_str().unwrap();
+    rig.run(&["project", "repo", "add", "repo", "--path", path]).ok();
+    rig.run(&["project", "archive", "second"]).ok();
+    let before = cards(&rig);
+
+    let refused = run_from(&rig, &service, &["card", "create", "x"]);
+    assert_eq!(refused.code, 1, "{}", refused.err);
+    assert!(refused.err.contains(&archived_folder("second")), "{}", refused.err);
+    assert_eq!(cards(&rig), before, "no card made");
+
+    // The innermost repository that holds the folder is the one that counts.
+    let made = run_from(&rig, &inner, &["--json", "card", "create", "y"]).json();
+    assert_eq!(made["project_id"], rig.get("/api/projects/repo")["id"], "{made}");
+    assert_eq!(made["repo"], "inner", "{made}");
+}

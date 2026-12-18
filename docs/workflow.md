@@ -80,6 +80,10 @@ A card has one project and never changes it.
   mounted at two places, and a project registered before this rule through a link (its text stays as it
   was sent). A project made straight in the store is not resolved.
 - An archived project refuses a new card before the card's own rules are read (409).
+- **Which project a command means** when it names none: the one of the agent's card, else the one a
+  repository of which — its own or one more, the innermost — holds the current folder, else the only one that
+  is not archived. In the folder of an archived project the command is refused and the sentence says how to
+  bring the project back or name one: it never falls to another project.
 
 ## Several repositories
 
