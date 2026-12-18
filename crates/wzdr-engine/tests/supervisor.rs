@@ -782,8 +782,7 @@ async fn frozen_at(at: At, script: &str) -> (Option<Outcome>, Option<EndCause>, 
     let rig = Rig::new();
     let card = rig.card();
     rig.harness.then(card, script);
-    let harness =
-        FreezesThen { scripts: rig.harness.clone(), store: rig.store.clone(), card, at };
+    let harness = FreezesThen { scripts: rig.harness.clone(), store: rig.store.clone(), card, at };
     let config = EngineConfig {
         home: rig.home.clone(),
         config: Rig::config(),

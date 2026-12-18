@@ -213,6 +213,7 @@ pub(crate) async fn run(
         }
         let (its_ctx, its_runtime) = (ctx.clone(), runtime.clone());
         let retry = runtime.spawn_blocking(move || tick(&its_ctx, &its_runtime)).await;
+        *lock(&ctx.ticked_at) = Some(ctx.now());
         let retry = match retry {
             Ok(Ok(retry)) => retry,
             Ok(Err(error)) => {

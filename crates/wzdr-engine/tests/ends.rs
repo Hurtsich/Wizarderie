@@ -10,7 +10,10 @@ use std::time::Duration;
 use support::{Rig, send, wait};
 use wzdr_core::dispatch::plan;
 use wzdr_core::lead::{digest, notices};
-use wzdr_core::model::{Actor, EndCause, NewFreeze, Outcome, Run, RunKind, Settings, Status};
+use wzdr_core::model::{
+    Actor, EndCause, NewFreeze, NewRequest, Outcome, RequestForm, RequestKind, Run, RunKind,
+    Settings, Status,
+};
 use wzdr_core::ports::EnginePort;
 use wzdr_core::snapshot::Why;
 
@@ -363,6 +366,131 @@ async fn t8_a_message_after_the_last_step_is_journaled_not_delivered_whatever_th
         assert_eq!(said.len(), 1, "{cause:?}: {said:?}");
         assert_eq!(said[0].data["delivered"], false, "{cause:?}");
         assert!(!group_is_there(&pgid), "{cause:?}: a process of the run's group is left");
+        engine.shutdown().await;
+    }
+}
+
+/// The process group of a run, as the engine wrote it down.
+async fn group_of(rig: &Rig, run: &Run) -> String {
+    let file = rig.home.join(format!("runs/{}/pid", run.id));
+    let identity = rig.read(&file).await;
+    identity.split_whitespace().next().unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t05_a_run_that_handed_over_and_stays_is_ended_after_its_grace() {
+    let rig = Rig::new();
+    let card = rig.card_in(Status::Todo, "qc");
+    let up = rig.work(card).join("up");
+    // A command that never returns, in the group of the session.
+    rig.harness.then(card, format!("started; echo up > {}; sleep 600", up.display()));
+    rig.harness.then(card, "started; hold");
+    let engine = rig.start();
+    engine.set_handover_grace_ms(1_000);
+    let run = rig.run(card, 0).await;
+    rig.read(&up).await;
+    let pgid = group_of(&rig, &run).await;
+    let handed = std::time::Instant::now();
+    rig.deliver(&run);
+    let run = rig.ended(run.id).await;
+    assert!(handed.elapsed() >= Duration::from_secs(1), "the grace was not given");
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Succeeded), Some(EndCause::Delivered)));
+    assert!(!group_is_there(&pgid), "a process of the run's group is left");
+    assert_eq!(rig.run(card, 1).await.kind, RunKind::Review);
+    engine.shutdown().await;
+
+    // It leaves by itself first: as without a grace.
+    let rig = Rig::new();
+    let card = rig.card();
+    let up = rig.work(card).join("up");
+    rig.harness.then(card, format!("started; echo up > {}; read -r go; exit 7", up.display()));
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    rig.read(&up).await;
+    rig.deliver(&run);
+    send(&engine, run.id, "go").await;
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Failed), Some(EndCause::HarnessError)));
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t06_a_session_that_asked_and_stays_is_ended_asked() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let up = rig.work(card).join("up");
+    rig.harness.then(card, format!("started; echo up > {}; sleep 600", up.display()));
+    let engine = rig.start();
+    engine.set_handover_grace_ms(500);
+    let run = rig.run(card, 0).await;
+    rig.read(&up).await;
+    let ask = NewRequest {
+        kind: RequestKind::Validation,
+        text: "may I?".into(),
+        form: RequestForm::default(),
+        freeze: false,
+    };
+    rig.store.ask(&rig.agent(&run), card, &ask, 5).unwrap();
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Succeeded), Some(EndCause::Asked)));
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t07_a_run_frozen_and_thawed_leaves_at_every_end_what_any_run_leaves() {
+    // What the script does once the freeze is over, whether the test hands over, the cause.
+    let ends = [
+        ("turn; hold", true, EndCause::Delivered),
+        (
+            r#"say '{"event":"error","kind":"auth","detail":"no"}'; exit 1"#,
+            false,
+            EndCause::HarnessAuth,
+        ),
+        ("sleep 600", false, EndCause::ByHuman),
+    ];
+    for (then, delivers, cause) in ends {
+        let rig = Rig::new();
+        let card = rig.card();
+        let work = rig.work(card);
+        rig.harness.then(
+            card,
+            format!(
+                "started sess-7; echo up > {0}/up; read -r told; echo read > {0}/told; read -r go; \
+                 {then}",
+                work.display()
+            ),
+        );
+        let engine = rig.start();
+        let run = rig.run(card, 0).await;
+        rig.read(&work.join("up")).await;
+        let token = wait("the launch", || rig.harness.launched(run.id).pop())
+            .await
+            .env
+            .into_iter()
+            .find(|(name, _)| name == "WZDR_TOKEN")
+            .unwrap()
+            .1;
+        let freeze =
+            NewFreeze { reason: "wait".into(), until_cards: Vec::new(), until_request: None };
+        rig.store.freeze_card(&Actor::Lead, card, &freeze, 6).unwrap();
+        rig.read(&work.join("told")).await;
+        rig.store.unfreeze_card(&Actor::Lead, card, 7).unwrap();
+        if delivers {
+            rig.deliver(&run);
+        }
+        send(&engine, run.id, "go").await;
+        if cause == EndCause::ByHuman {
+            engine.stop_run(run.id).unwrap();
+        }
+        let run = rig.ended(run.id).await;
+
+        assert_eq!(run.cause, Some(cause));
+        assert_eq!(rig.store.actor_for(&token).unwrap(), None, "{cause:?}: the token lives");
+        assert_eq!(run.session.as_deref(), Some("sess-7"), "{cause:?}");
+        let run_dir = rig.home.join(format!("runs/{}", run.id));
+        for gone in ["tmp", "wrap", "pid"] {
+            assert!(!run_dir.join(gone).exists(), "{cause:?}: {gone} stays");
+        }
         engine.shutdown().await;
     }
 }

@@ -17,8 +17,8 @@ use wzdr_harness::{HarnessSet, HostEnv, Probe};
 use wzdr_sandbox::{Backend, self_test};
 use wzdr_store::Store;
 
-use crate::RECALL_GRACE_MS;
 use crate::supervisor::Stdin;
+use crate::{HANDOVER_GRACE_MS, RECALL_GRACE_MS};
 
 /// How long a probe of a harness, or a failed self-test of the sandbox, is believed.
 const PROBE_FOR: Duration = Duration::from_secs(60);
@@ -38,6 +38,9 @@ pub struct Ctx {
     /// A live run is gone.
     pub(crate) ended: Notify,
     pub(crate) recall_grace_ms: AtomicU64,
+    pub(crate) handover_grace_ms: AtomicU64,
+    /// When the dispatcher's loop last went round.
+    pub(crate) ticked_at: Mutex<Option<Timestamp>>,
     probes: Mutex<BTreeMap<String, (Instant, Probe)>>,
     sandbox: Mutex<Option<(Instant, SandboxState)>>,
     /// The repositories, by path, that were opened once.
@@ -102,6 +105,8 @@ impl Ctx {
             poked: Notify::new(),
             ended: Notify::new(),
             recall_grace_ms: AtomicU64::new(RECALL_GRACE_MS),
+            handover_grace_ms: AtomicU64::new(HANDOVER_GRACE_MS),
+            ticked_at: Mutex::default(),
             probes: Mutex::default(),
             sandbox: Mutex::default(),
             ready: Mutex::default(),
@@ -111,6 +116,11 @@ impl Ctx {
     pub fn now(&self) -> Timestamp {
         let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         Timestamp::try_from(since.as_millis()).unwrap_or(Timestamp::MAX)
+    }
+
+    /// When the dispatcher's loop last went round; none before its first tick.
+    pub fn ticked_at(&self) -> Option<Timestamp> {
+        *lock(&self.ticked_at)
     }
 
     pub fn run_dir(&self, run: RunId) -> PathBuf {

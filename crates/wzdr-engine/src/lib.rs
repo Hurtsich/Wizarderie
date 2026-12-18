@@ -16,6 +16,7 @@ mod spec;
 mod supervisor;
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -41,6 +42,8 @@ pub const NUDGES: u32 = 1;
 pub const STOP_GRACE_MS: u64 = 10_000;
 /// What a run whose card left its state is given to end by itself.
 pub const RECALL_GRACE_MS: u64 = 300_000;
+/// What a run that handed over is given to leave by itself.
+pub const HANDOVER_GRACE_MS: u64 = 300_000;
 
 /// The built-in roles whose prompt the engine gives at the first start.
 const BUILTIN_ROLES: [&str; 3] = ["worker", "researcher", "qc"];
@@ -131,6 +134,13 @@ pub struct EngineHandle {
 }
 
 impl EngineHandle {
+    /// How long a run that handed over is given before it is stopped: for the tests, which cannot
+    /// wait `HANDOVER_GRACE_MS`.
+    #[doc(hidden)]
+    pub fn set_handover_grace_ms(&self, ms: u64) {
+        self.ctx.handover_grace_ms.store(ms, Ordering::Relaxed);
+    }
+
     /// Stops ticking, ends every run `stopped` / `server_shutdown`, and returns when they are over.
     /// Calling it again does nothing more.
     pub async fn shutdown(&self) {

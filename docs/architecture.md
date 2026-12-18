@@ -258,7 +258,8 @@ state alike. A login that expires is seen within that minute, and at once by a s
    nudge its first message; a message of the board waits in the inbox, which the session's plug-in takes
    before its next call of the model. What was never taken is journaled « not delivered » at the run's end.
 4. **Interrupt**: a time limit, a stop asked for, a card that left the run's state (told, then given
-   `RECALL_GRACE_MS`) or a shutdown signal the group (SIGTERM, SIGKILL `STOP_GRACE_MS` later). A freeze is
+   `RECALL_GRACE_MS`), a run that handed over and whose process stays (given `HANDOVER_GRACE_MS` from the
+   moment the board shows it, then ended with the cause it handed over by) or a shutdown signal the group (SIGTERM, SIGKILL `STOP_GRACE_MS` later). A freeze is
    told to the session and interrupts nothing: it words the end of the session's turn (step 3).
 5. **End**, one way out for every cause: the group is killed, the branch's tip recorded, the review's
    worktree discarded, `tmp/` removed, the run closed in the store (which revokes its token), the dispatcher

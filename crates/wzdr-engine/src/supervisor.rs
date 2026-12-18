@@ -665,6 +665,8 @@ struct Session<'a> {
     ending: Option<Ending>,
     /// When a card that left is given up.
     recall_at: Option<Instant>,
+    /// When a run that handed over and stays is ended, and as what.
+    handover: Option<(Instant, EndCause)>,
     /// When a process asked to leave, or whose input is closed, is signalled.
     term_at: Option<Instant>,
     kill_at: Option<Instant>,
@@ -739,12 +741,22 @@ impl Session<'_> {
             (false, _) => self.recall_at = None,
             (true, Some(_)) => {}
         }
+        // Handed over with its process still there: it has a grace to leave by itself.
+        if self.handover.is_none()
+            && self.ending.is_none()
+            && let Some(cause) = handed_over(self.ctx, self.claimed, self.prepared.since)?
+        {
+            let grace = self.ctx.handover_grace_ms.load(Ordering::Relaxed);
+            self.handover = Some((Instant::now() + Duration::from_millis(grace), cause));
+        }
         Ok(())
     }
 
     /// §10.2, step 4.
     fn turn_ended(&mut self, ok: bool, failed: bool, turns: &mut Turns) -> Result<(), Error> {
         turns.unanswered = false;
+        // The turn's end says what the run comes to: the grace of a hand-over is over.
+        self.handover = None;
         if self.ending.is_some() {
             return Ok(());
         }
@@ -983,6 +995,7 @@ async fn session(
         pgid: process.pid,
         ending: None,
         recall_at: None,
+        handover: None,
         term_at: None,
         kill_at: None,
         told_frozen: false,
@@ -1046,6 +1059,10 @@ async fn session(
             }
             () = until(this.recall_at), if undecided => {
                 this.terminate(Some(Ending::of(EndCause::Recalled)));
+            }
+            () = until(this.handover.map(|(at, _)| at)), if undecided => {
+                let ending = this.handover.map(|(_, cause)| Ending::of(cause));
+                this.terminate(ending);
             }
             () = until(this.term_at), if exit.is_none() => this.terminate(None),
             () = until(this.kill_at), if exit.is_none() => {

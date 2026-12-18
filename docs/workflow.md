@@ -404,6 +404,13 @@ What each end leaves behind, and what happens next:
 
 The fast-forward of the main branch is the only atomic point of a merge.
 
+### A run that handed over
+
+A run that handed over — the card in `review`, the verdict given, a request or a gesture asked — ends when its
+session's turn or its process does. A process that stays, on a command that never returns, has five minutes
+(`HANDOVER_GRACE_MS`) from the moment the board shows the hand-over: its process group is then stopped and the
+run ends `succeeded` with that cause, `delivered` or `asked`. What comes next, a review for one, starts then.
+
 ### What a merge removes
 
 After a merge, and at every start, the card's worktree, its store and its branch are removed. One rule comes
