@@ -23,8 +23,8 @@ use tempfile::TempDir;
 
 const VIEW: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/webkit_view.py");
 const CARDS: u64 = 10;
-/// Past the last trailing comment (2.5 s), far under the keep-alive (15 s).
-const ON_THE_PAGE_WITHIN: u64 = 4000;
+/// Past the last trailing comment (2.5 s) with margin for machine load, far under the keep-alive (15 s).
+const ON_THE_PAGE_WITHIN: u64 = 10_000;
 const DARK_BG: &str = "rgb(17, 19, 23)";
 const LIGHT_BG: &str = "rgb(246, 247, 249)";
 

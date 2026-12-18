@@ -77,4 +77,4 @@ one every 15 s as before. A new event starts the series again.
 - Test 9 pins the wire: a first comment within a second of the last event, four within four, then the
   keep-alive (`crates/wzdr-server/tests/stream.rs`); `t09c` pins the schedule itself; `t09d` opens the
   board in a real WebKitGTK view where there is one, waits for each card alone, and fails when one is
-  not on the page after 4 s (`crates/wzdr/tests/e2e_webkit.rs`).
+  not on the page after 10 s (`crates/wzdr/tests/e2e_webkit.rs`).
