@@ -40,6 +40,8 @@ interface Rig {
   puts: NewSpec[];
   patches: ProjectPatch[];
   links: string[];
+  /** Every request that is not a read, as `METHOD /path`. */
+  writes: string[];
   repos: Repository[];
   /** Who `/api/whoami` answers: the actor the page is drawn for. */
   who: Actor;
@@ -87,6 +89,7 @@ beforeEach(() => {
     puts: [],
     patches: [],
     links: [],
+    writes: [],
     repos: [],
     who: { type: 'human' },
     refuse: {},
@@ -97,6 +100,7 @@ beforeEach(() => {
       const url = new URL(String(input));
       const method = init?.method ?? 'GET';
       const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+      if (method !== 'GET') rig.writes.push(`${method} ${url.pathname}`);
       const refused = rig.refuse[`${method} ${url.pathname}`];
       if (refused) {
         rig.refuse[`${method} ${url.pathname}`] = undefined;
@@ -408,6 +412,65 @@ describe('ProjectPage text', () => {
     expect(text.textContent).toContain('<script>window.__x = 1</script>');
     expect(text.textContent).toContain('<b>bold</b>');
     expect(text.querySelector('script, b, img')).toBeNull();
+  });
+});
+
+// Both projects are on `main`, with no check command: a draft keyed on the value alone would survive the change.
+describe('ProjectPage from one project to the next', () => {
+  beforeEach(() => {
+    rig.others = [project({ id: 3, slug: 'gamma', name: 'Gamma', description: 'The third app', used_by: [] })];
+  });
+
+  async function goToGamma(container: HTMLElement) {
+    fireEvent.click(container.querySelector('[data-used-by] a') as HTMLAnchorElement);
+    await screen.findByRole('heading', { level: 2, name: 'Gamma' });
+  }
+
+  const writtenToGamma = () => rig.writes.filter((write) => write.includes('/api/projects/gamma'));
+
+  it('c3401_a_draft_of_the_header_does_not_follow_to_the_next_project', async () => {
+    const { container } = draw();
+    const branch = (await screen.findByLabelText('Branch the merge queue moves')) as HTMLInputElement;
+    fireEvent.change(branch, { target: { value: 'typed-on-alpha' } });
+    fireEvent.change(screen.getByLabelText('Check command'), { target: { value: 'make alpha' } });
+    await goToGamma(container);
+    expect((screen.getByLabelText('Branch the merge queue moves') as HTMLInputElement).value).toBe('main');
+    expect((screen.getByLabelText('Check command') as HTMLInputElement).value).toBe('');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(writtenToGamma()).toEqual([]);
+  });
+
+  it('c3401_a_refusal_shown_in_the_header_does_not_follow_to_the_next_project', async () => {
+    rig.refuse['PATCH /api/projects/alpha'] = [403, 'only the user may do that'];
+    const { container } = draw();
+    fireEvent.change(await screen.findByLabelText('Status'), { target: { value: 'scoping' } });
+    await screen.findByRole('alert');
+    await goToGamma(container);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('c3401_a_draft_of_the_specification_does_not_follow_to_a_project_already_read', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { container } = draw();
+    // Read before, so the editor is never taken off the page between the two projects.
+    client.setQueryData(['spec', 'gamma'], { ...spec(0, ''), project: 'gamma' });
+    const area = await openEditor('Write the first version');
+    fireEvent.change(area, { target: { value: 'meant for alpha' } });
+    await goToGamma(container);
+    expect(screen.queryByLabelText(/^Specification \(Markdown\)/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Save as version/ })).toBeNull();
+    expect(writtenToGamma()).toEqual([]);
+  });
+
+  it('c3401_an_opened_version_of_the_history_does_not_follow_to_a_project_already_read', async () => {
+    rig.versions = [spec(1, 'alpha text')];
+    rig.project = project({ spec_version: 1 });
+    const { container } = draw();
+    client.setQueryData(['spec', 'gamma'], { ...spec(1, 'gamma text'), project: 'gamma' });
+    client.setQueryData(['spec', 'gamma', 'versions'], [{ version: 1, note: '', author: 'user', created_at: NOW }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Version 1' }));
+    await goToGamma(container);
+    expect(screen.getByRole('button', { name: 'Version 1' }).getAttribute('aria-expanded')).toBe('false');
   });
 });
 

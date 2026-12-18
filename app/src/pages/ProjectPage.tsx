@@ -44,10 +44,11 @@ export function ProjectPage({ actor }: { actor: Actor }) {
   const canEdit = (actor.type === 'human' || actor.type === 'lead') && !archived;
 
   return (
-    <main data-page="project" className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-6 p-4">
+    // Keyed: a draft, a refusal or an opened version belongs to the project it was made on, and « Save » would
+    // send it to the one shown now.
+    <main key={shown.slug} data-page="project" className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-6 p-4">
       <ProjectHeader project={shown} actor={actor} projects={projects.data ?? []} />
-      {/* Keyed: a half-typed path or draft belongs to the project it was typed on. */}
-      <Repositories key={shown.slug} project={shown} />
+      <Repositories project={shown} />
       {spec.data ? (
         <SpecEditor
           slug={slug}
