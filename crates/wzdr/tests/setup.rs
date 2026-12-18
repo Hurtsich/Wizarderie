@@ -87,7 +87,13 @@ fn t04_a_new_home_gets_a_server_a_lead_two_kinds_of_role_and_a_project() {
     // From a folder that is no repository, `--repo` names the one to register; without it the step
     // stays undone and says its command.
     let rig = new_home();
-    let elsewhere = rig.root.join("user");
+    // Outside every repository, whatever the build folder is inside of.
+    let outside = tempfile::tempdir().unwrap();
+    let elsewhere = outside.path().to_owned();
+    assert!(
+        elsewhere.ancestors().all(|folder| !folder.join(".git").exists()),
+        "the temp folder is inside a repository"
+    );
     let mut command = rig.command(&["setup", "--yes", "--lead", "fake"]);
     command.current_dir(&elsewhere);
     let alone: Ran = command.output().unwrap().into();

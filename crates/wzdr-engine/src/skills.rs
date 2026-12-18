@@ -137,6 +137,10 @@ pub struct SkillInfo {
 /// Every installed skill, by name.
 pub fn listing(home: &Path) -> Result<Vec<SkillInfo>, Error> {
     let dir = home.join("skills");
+    // A home no server has started in has no skills folder yet: an empty list, not an error.
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
     let mut infos = Vec::new();
     for skill in installed(home)? {
         let offered = Embedded::get(&format!("{}/SKILL.md", skill.name));
@@ -317,6 +321,12 @@ mod tests {
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].contains("work run"), "{lines:?}");
         assert!(oversize(&[at("a", "work", each), at("b", "review", each)]).is_empty());
+    }
+
+    #[test]
+    fn t02_a_home_no_server_started_in_lists_no_skill() {
+        let home = tempfile::tempdir().unwrap();
+        assert!(listing(home.path()).unwrap().is_empty());
     }
 
     #[test]

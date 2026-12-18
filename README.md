@@ -42,7 +42,7 @@ installed and not logged in, gives each role a harness (the review on another on
 `review.cross_harness = require`), and registers the repository of the folder you are in as a project (or
 asks for the path of one). It ends on the six steps of the installation, the address of the page and, when
 your lead is Hermes, the three lines to add to Hermes's own configuration. `wzdr setup --yes` takes every
-default; `wzdr setup --status` only reads. Run it again whenever a login expires: it says what is left, or
+default but the logins (it connects only the harnesses `--agents` names); `wzdr setup --status` only reads. Run it again whenever a login expires: it says what is left, or
 that nothing is.
 
 By hand, the same in five commands:
