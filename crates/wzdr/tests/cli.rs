@@ -922,10 +922,9 @@ fn t02_a_repository_more_of_an_archived_project_is_its_folder_too() {
     let service = repository(&rig, "service");
     let path = service.to_str().unwrap();
     rig.run(&["project", "repo", "add", "second", "--path", path]).ok();
-    // A repository of the project that stays, inside the folder of the one that goes.
-    let inner = repository(&rig, "second/inner");
-    let path = inner.to_str().unwrap();
-    rig.run(&["project", "repo", "add", "repo", "--path", path]).ok();
+    // A project that stays, inside the folder of the one that goes and listed after it.
+    let inner = repository(&rig, "second/third");
+    run_from(&rig, &inner, &["init"]).ok();
     rig.run(&["project", "archive", "second"]).ok();
     let before = cards(&rig);
 
@@ -936,6 +935,5 @@ fn t02_a_repository_more_of_an_archived_project_is_its_folder_too() {
 
     // The innermost repository that holds the folder is the one that counts.
     let made = run_from(&rig, &inner, &["--json", "card", "create", "y"]).json();
-    assert_eq!(made["project_id"], rig.get("/api/projects/repo")["id"], "{made}");
-    assert_eq!(made["repo"], "inner", "{made}");
+    assert_eq!(made["project_id"], rig.get("/api/projects/third")["id"], "{made}");
 }
