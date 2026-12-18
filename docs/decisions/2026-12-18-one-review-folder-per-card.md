@@ -25,4 +25,9 @@ the card could not be read over again, and three such failures in a row suspende
 
 A review session started under a `run-<run>` folder cannot be resumed: its next review ends `Blocked`, and so
 do the ones after it, as they resume the same session. Such a card takes another reviewer. Only Hermes was
-seen to refuse; Claude Code and `agy` were not measured.
+seen to refuse; whether Claude Code or `agy` refused under the earlier layout was not measured.
+
+**Played on the real harnesses after the change** (`docs/plans/i3/acceptance.md`, « The second review,
+played after its fix »): a card sent back by its reviewer was read over again by that reviewer, in the
+session of the first review, on Hermes and on Claude Code — the folder gone between the two reviews and made
+anew at the same path. A review role on `agy` is still not measured.
