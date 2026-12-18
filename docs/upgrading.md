@@ -32,7 +32,7 @@ table is made again, no row is rewritten.
 
 Nothing of your repositories is touched, and nothing is asked of you: the cards, their runs, the requests
 and the deliverables keep their project. Scenario S28 of `crates/wzdr/tests/e2e_org.rs` plays it on a board
-of two projects.
+of two projects, written by the binary of the second increment (« What the suite plays », below).
 
 **A project registered before this version keeps the path it was given.** From this version on, the path of
 a repository is resolved when a project is registered — links followed, no `..`, no trailing separator —
@@ -76,6 +76,80 @@ the new text, compare the two files, keep what you want in `SKILL.md`, and delet
 
 `wzdr skills` shows where each stands: a line a skill, with `edited` when the installed text is not the one this
 version offers and `newer text beside it` when a `SKILL.md.new` waits. It needs no server.
+
+## What the suite plays
+
+An upgrade is not tried on a database made for the test: it is played, at every merge, from **homes the
+binaries of the earlier versions wrote**. `crates/wzdr/tests/fixtures/homes/` holds one folder a version
+— `v0.1.0`, `v0.2.0`, `v0.3.0`: the three increments before this one —, each the home that version's own
+binary left after one fixed script: two projects on two repositories, a card merged, one in review with
+its verdict, one in backlog, one an agent froze on a trial it asked, one a run was working on when the
+server was stopped, a decision answered, a deliverable, a skill the user edited; and what each version
+added (a gesture, a note, a request with a form; a specification, a link, a repository more). The page of
+that folder lists every card and every count.
+
+`crates/wzdr/tests/e2e_upgrade.rs` makes each home again and starts today's binary on it:
+
+| From each home | What is read |
+|---|---|
+| the start | one backup before the first migration that home lacks, holding the board as it was; every migration applied |
+| the board | each card in its column with its comments, its runs and its verdict; the requests — those of the first version, which had labels and places, read as options with ids —; the deliverable; from the later homes the gesture, the note, the form, the projects' link, the specification and the repository more |
+| the card that was at work | launched again with no gesture: its new run resumes the stopped one, in the same session, in a worktree made again |
+| the skills | the edited one left alone with the new text beside it, one that version installed and this one changed replaced, one this version adds written, and the lead told |
+| a card made after the upgrade | worked, reviewed and merged |
+| a second start | no other backup, and nothing in the journal but that start |
+| `config.toml` | read as that version wrote it: the same bytes, no copy beside it |
+
+`scripts/upgrade-fixture.sh <commit> <version>` writes such a home: it builds that commit and plays the
+script with that binary. A home that is committed is never edited — it is what that version wrote —,
+so a new version adds a folder, and a new migration adds nothing: the suite reads the schema's number
+from the code. What it cannot play is a real session of a harness across an upgrade:
+that is tried by hand when a version is closed.
+
+## Going back
+
+Every copy of the board is a file of `<home>/backups`:
+
+| File | Written |
+|---|---|
+| `wzdr-before-<number>-<instant>.db` | by a start, before the first migration it applies: the board as the older version left it |
+| `wzdr-daily-<instant>.db` | once a day by the server; the last fourteen are kept |
+| `wzdr-manual-<instant>.db` | by `wzdr backup`, whenever you ask, with or without a server running; never pruned |
+| `wzdr-before-restore-<instant>.db` | by `wzdr restore`: the board a restore replaced |
+
+To put one back:
+
+    wzdr stop
+    wzdr restore <home>/backups/<file>
+    wzdr serve --detach
+
+`wzdr restore` refuses while a server runs. It first copies the board it is about to replace — so a
+restore can itself be undone, by restoring that copy —, then puts the file in its place. The file you
+named stays where it is.
+
+- **Back to the version before an upgrade.** Restore the `wzdr-before-<number>-…` that upgrade wrote, **then
+  put the older binary back** before you start the server: the newer one would migrate the board again.
+  The older versions have no `wzdr restore`: run it with the newer binary, it migrates nothing.
+- **A backup of an older version, started by the current binary**, is upgraded as any home is: a backup
+  first, then the migrations.
+- **A backup of a newer version** is put in place by `wzdr restore`, and refused by the next start — « the
+  database is at version <n>, newer than this program knows » —: put the newer binary back, or restore an
+  older file.
+- **What a start refuses and a restore mends.** « the database lacks migration <n> » and « the database is
+  at version <n>, newer than this program knows » name a database this binary cannot use: restore the
+  last backup this version wrote, or run the version the database is at. « migration <name> differs from
+  the one applied to this database » names a binary whose migrations were edited: put the binary back as
+  it was released, the database is sound.
+
+What a restore does not do:
+
+- **It takes nothing from the repositories.** A commit merged after the backup stays on the main branch,
+  a card's branch and its worktree stay where they are; the restored board shows each card as it was when
+  the backup was written, and a card made since is not on it.
+- **`config.toml` and the skills are not in a backup**: they are files of the home, left as they are.
+- **Never copy `wzdr.db` by hand.** Beside it, `wzdr.db-wal` holds what was written and is not in the
+  file yet — after a clean stop too, and all of a young board. `wzdr backup` reads both; a copy of the one
+  file is an older board, or none.
 
 ## What is not upgraded for you
 

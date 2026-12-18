@@ -17,6 +17,14 @@ pub const WZDR: &str = env!("CARGO_BIN_EXE_wzdr");
 const WAIT: Duration = Duration::from_secs(30);
 /// No harness of the machine's user is on it.
 const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
+/// The homes the binaries of the earlier versions wrote, as text (`scripts/upgrade-fixture.sh`).
+pub const HOMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/homes");
+/// What stands for a repository's path in a home's dump: the project's own, then the second
+/// project's, then the repository more.
+pub const HOME_REPOS: [&str; 3] = ["{{REPO}}", "{{REPO2}}", "{{REPO3}}"];
+/// The export of each, and the folder `Rig::from_home` makes it again in.
+const HOME_EXPORTS: [(&str, &str); 3] =
+    [("repo.txt", "repo"), ("repo2.txt", "repo2"), ("repo3.txt", "repo3")];
 
 pub struct Rig {
     _dir: tempfile::TempDir,
@@ -55,17 +63,23 @@ impl Ran {
 }
 
 impl Rig {
-    /// A home and a repository with one commit; no server.
-    pub fn bare() -> Rig {
+    /// An empty folder of its own: `(the handle that removes it, its real path)`.
+    fn root() -> (tempfile::TempDir, PathBuf) {
         // Not under `/tmp`: a sandbox mounts the run's own folder there.
         let dir = tempfile::Builder::new()
             .prefix("wzdr-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .unwrap();
         let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("user")).unwrap();
+        (dir, root)
+    }
+
+    /// A home and a repository with one commit; no server.
+    pub fn bare() -> Rig {
+        let (dir, root) = Rig::root();
         let (home, repo) = (root.join("home"), root.join("repo"));
         std::fs::create_dir_all(&repo).unwrap();
-        std::fs::create_dir_all(root.join("user")).unwrap();
         git(&repo, &["init", "-q", "-b", "main"]);
         git(&repo, &["config", "user.name", "Test"]);
         git(&repo, &["config", "user.email", "test@wzdr.invalid"]);
@@ -79,6 +93,53 @@ impl Rig {
         let mut rig = Rig::bare();
         rig.serve();
         rig
+    }
+
+    /// The home version `version` wrote (`"v0.1.0"`…), made again in a temporary folder; no server.
+    ///
+    /// Each repository is imported from its export and checked out on `main`, in `repo`, `repo2` and
+    /// `repo3` of the rig's root; the dump is loaded with their paths in place of [`HOME_REPOS`];
+    /// `config.toml` and `skills/` are copied as they are. The dump holds no token: the first start
+    /// issues new ones.
+    pub fn from_home(version: &str) -> Rig {
+        let from = Path::new(HOMES).join(version);
+        let (dir, root) = Rig::root();
+        let home = root.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let mut dump = std::fs::read_to_string(from.join("db.sql")).unwrap();
+        for ((export, folder), placeholder) in HOME_EXPORTS.into_iter().zip(HOME_REPOS) {
+            let Ok(export) = std::fs::File::open(from.join(export)) else {
+                assert!(
+                    !dump.contains(placeholder),
+                    "{version} names {placeholder}, and has no {folder}"
+                );
+                continue;
+            };
+            let repo = root.join(folder);
+            std::fs::create_dir_all(&repo).unwrap();
+            git(&repo, &["init", "-q", "-b", "main"]);
+            git(&repo, &["config", "user.name", "Test"]);
+            git(&repo, &["config", "user.email", "test@wzdr.invalid"]);
+            let imported = Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(["fast-import", "--quiet"])
+                .stdin(export)
+                .output()
+                .unwrap();
+            assert!(imported.status.success(), "{}", String::from_utf8_lossy(&imported.stderr));
+            git(&repo, &["checkout", "-q", "-f", "main"]);
+            assert_eq!(dump.matches(placeholder).count(), 1, "{version}: {placeholder}");
+            dump = dump.replace(placeholder, repo.to_str().unwrap());
+        }
+        let database = rusqlite::Connection::open(home.join("wzdr.db")).unwrap();
+        // A dump is in the order of the tables, not of what points at what.
+        database.execute_batch("PRAGMA foreign_keys = OFF").unwrap();
+        database.execute_batch(&dump).unwrap();
+        drop(database);
+        std::fs::copy(from.join("config.toml"), home.join("config.toml")).unwrap();
+        copy_folder(&from.join("skills"), &home.join("skills"));
+        Rig { _dir: dir, root: root.clone(), home, repo: root.join("repo"), server: None }
     }
 
     /// With the repository registered as the project `repo`.
@@ -194,6 +255,35 @@ impl Drop for Rig {
             let _ = child.wait();
         }
     }
+}
+
+fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        match entry.file_type().unwrap().is_dir() {
+            true => copy_folder(&entry.path(), &target),
+            false => drop(std::fs::copy(entry.path(), target).unwrap()),
+        }
+    }
+}
+
+/// A count the page of the homes gives for `version`: the cell of the column `` `what` `` in the
+/// table of `fixtures/homes/README.md`. A scenario asserts these, never a count of its own.
+pub fn held(version: &str, what: &str) -> i64 {
+    let page = std::fs::read_to_string(Path::new(HOMES).join("README.md")).unwrap();
+    let cells = |line: &str| -> Vec<String> {
+        let cells = line.trim().trim_matches('|').split('|');
+        cells.map(|cell| cell.trim().trim_matches('`').to_owned()).collect()
+    };
+    let mut rows = page.lines().filter(|line| line.starts_with('|')).map(cells);
+    let head = rows.find(|row| row[0] == "Home").expect("the table of the homes");
+    let column = head.iter().position(|name| name == what);
+    let column = column.unwrap_or_else(|| panic!("the homes' page has no column `{what}`"));
+    let row = rows.find(|row| row[0] == version);
+    let row = row.unwrap_or_else(|| panic!("the homes' page has no row `{version}`"));
+    row[column].parse().unwrap_or_else(|_| panic!("{version}, {what}: `{}`", row[column]))
 }
 
 fn read_trimmed(path: &Path) -> String {
