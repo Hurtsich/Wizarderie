@@ -437,4 +437,87 @@ describe('CardPanel gestures', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Asked from card #4' }));
     expect(opened).toEqual([4]);
   });
+
+  describe('repository line', () => {
+    const project = {
+      id: 1,
+      slug: 'alpha',
+      name: 'Alpha',
+      repo: '/repos/alpha-web',
+      main_branch: 'main',
+      verify_cmd: null,
+      created_at: 1_700_000_000_000,
+      archived_at: null,
+      description: '',
+      status: 'active',
+      spec_version: 0,
+      builds_on: [],
+      used_by: [],
+    };
+    let repos: unknown[];
+    let runs: unknown[];
+    let card: CardDetail;
+    let patches: unknown[];
+
+    beforeEach(() => {
+      repos = [{ name: 'api', path: '/repos/api', main_branch: 'main', verify_cmd: null }];
+      runs = [];
+      card = { ...approvedDetail, status: 'todo', review_state: null, repo: 'api' };
+      patches = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const path = new URL(String(input)).pathname;
+          const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+          if (path === '/api/cards/10' && init?.method === 'PATCH') {
+            const patch = JSON.parse(String(init.body));
+            patches.push(patch);
+            card = { ...card, repo: patch.repo === '' ? null : patch.repo };
+            return json(card);
+          }
+          if (path === '/api/cards/10') return json(card);
+          if (path === '/api/cards/10/why') return json(whyResponse);
+          if (path === '/api/cards/10/runs') return json(runs);
+          if (path === '/api/projects') return json([project]);
+          if (path === '/api/projects/alpha/repos') return json(repos);
+          return json([]);
+        }),
+      );
+    });
+
+    it('t05_the_user_and_the_lead_choose_while_the_card_has_no_run_and_the_own_sends_empty', async () => {
+      renderPanel({ type: 'human' });
+      const select = (await screen.findByLabelText('Repository')) as HTMLSelectElement;
+      expect(select.tagName).toBe('SELECT');
+      expect(select.value).toBe('api');
+      expect([...select.options].map((o) => o.textContent)).toEqual(['alpha-web', 'api']);
+      fireEvent.change(select, { target: { value: '' } });
+      await waitFor(() => expect(patches).toEqual([{ repo: '' }]));
+      fireEvent.change(select, { target: { value: 'api' } });
+      await waitFor(() => expect(patches).toEqual([{ repo: '' }, { repo: 'api' }]));
+      cleanup();
+      renderPanel({ type: 'lead' });
+      expect((await screen.findByLabelText('Repository')).tagName).toBe('SELECT');
+    });
+
+    it('t05_a_card_that_has_run_shows_a_text', async () => {
+      runs = [{ id: 1, card_id: 10, kind: 'work', role: 'worker', instance: 1, harness: 'claude-code', started_at: 1, ended_at: null, outcome: null, cause: null, note: null, sandboxed: true, trial: false, entry_seq: 1, usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: null } }];
+      renderPanel({ type: 'human' });
+      await waitFor(() => expect(document.querySelector('[data-field="repo"]')).not.toBeNull());
+      await waitFor(() => expect(document.querySelector('select#card-panel-repo')).toBeNull());
+      expect(document.querySelector('#card-panel-repo')?.textContent).toBe('api');
+    });
+
+    it('t05_an_agents_token_sees_a_text_and_the_line_needs_more_than_one_repository', async () => {
+      renderPanel({ type: 'agent', role: 'worker', instance: 1, run: 3, card: 10, kind: 'work', harness: 'claude-code' });
+      await waitFor(() => expect(document.querySelector('#card-panel-repo')).not.toBeNull());
+      expect(document.querySelector('select#card-panel-repo')).toBeNull();
+      cleanup();
+      repos = [];
+      renderPanel({ type: 'human' });
+      await screen.findByRole('heading', { name: 'Approved card' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(document.querySelector('[data-field="repo"]')).toBeNull();
+    });
+  });
 });

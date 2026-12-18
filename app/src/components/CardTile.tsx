@@ -70,6 +70,20 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
           <span className="mr-1.5 font-mono text-xs" style={{ color: 'var(--wz-text-muted)' }}>
             {t('card.idPrefix', { id: card.id })}
           </span>
+          {card.repo ? (
+            <span
+              data-badge="repo"
+              className="mr-1.5 inline-block max-w-full px-1.5 py-0.5 align-middle text-xs font-normal"
+              style={{
+                backgroundColor: 'var(--wz-surface-muted)',
+                color: 'var(--wz-text-muted)',
+                borderRadius: 'var(--wz-radius-sm)',
+                fontFamily: 'var(--wz-font-mono)',
+              }}
+            >
+              {card.repo}
+            </span>
+          ) : null}
           <span>{card.title}</span>
         </button>
       </div>

@@ -132,7 +132,7 @@ function BoardView({ actor, scope, shown }: BoardViewProps) {
     [setSearchParams],
   );
 
-  const [newCardProject, setNewCardProject] = useState<{ slug: string; name: string } | null>(null);
+  const [newCardProject, setNewCardProject] = useState<{ slug: string; name: string; repo: string } | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [resumingId, setResumingId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -306,7 +306,7 @@ function BoardView({ actor, scope, shown }: BoardViewProps) {
           {singleLane ? (
             <button
               type="button"
-              onClick={() => setNewCardProject({ slug: singleLane.slug, name: singleLane.name })}
+              onClick={() => setNewCardProject({ slug: singleLane.slug, name: singleLane.name, repo: singleLane.repo })}
               className="cursor-pointer px-3 py-1.5 text-xs font-semibold"
               style={{
                 backgroundColor: 'var(--wz-accent)',
@@ -379,7 +379,7 @@ function BoardView({ actor, scope, shown }: BoardViewProps) {
                   activeRunsByCard={activeRunsByCard}
                   folded={foldedIds.has(lane.id)}
                   onToggleFold={() => handleToggleFold(lane.id)}
-                  onNewCard={() => setNewCardProject({ slug: lane.slug, name: lane.name })}
+                  onNewCard={() => setNewCardProject({ slug: lane.slug, name: lane.name, repo: lane.repo })}
                   onSelectCard={setSelectedCardId}
                   onMoveCard={(cardId, to, position) => void handleMoveCard(cardId, to, position)}
                 />
@@ -424,6 +424,7 @@ function BoardView({ actor, scope, shown }: BoardViewProps) {
         open={newCardProject !== null}
         projectSlug={newCardProject?.slug ?? ''}
         projectName={newCardProject?.name}
+        projectRepo={newCardProject?.repo}
         actor={actor}
         roles={roles}
         onClose={() => setNewCardProject(null)}

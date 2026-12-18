@@ -12,8 +12,10 @@ import {
   useFreezeCard,
   useMessageRun,
   useMoveCard,
+  useProjects,
   usePostComment,
   useRelaunchCard,
+  useRepos,
   useReviewCard,
   useStopRun,
   useTakeCard,
@@ -32,6 +34,7 @@ import type {
 } from '../api/types';
 import { actorName, t } from '../i18n';
 import { formatShortTime } from './CardTile';
+import { ownRepoName } from './project/Repositories';
 import { GestureDialog } from './GestureDialog';
 import { MarkdownText } from './MarkdownText';
 import { RequestList } from './RequestList';
@@ -63,6 +66,10 @@ export function CardPanel({
   const { data: comments = [] } = useCardComments(cardId);
   const { data: runs = [] } = useCardRuns(cardId);
   const { data: requests = [] } = useCardRequests(cardId);
+  // The panel draws the repository line only for a project of several repositories.
+  const { data: projects = [] } = useProjects();
+  const project = projects.find((p) => p.id === detail?.project_id) ?? null;
+  const { data: repos = [] } = useRepos(project?.slug ?? null);
   const { data: why, isLoading: whyLoading } = useCardWhy(cardId);
 
   const updateCard = useUpdateCard();
@@ -614,6 +621,43 @@ export function CardPanel({
                 <dd className="font-medium">{t(`priority.${card.priority}`)}</dd>
               </div>
             </dl>
+
+            {project !== null && repos.length > 0 ? (
+              <div data-field="repo" className="flex flex-col gap-1 text-xs">
+                <label htmlFor="card-panel-repo" style={{ color: 'var(--wz-text-muted)' }}>
+                  {t('panel.repoField')}
+                </label>
+                {canEdit && runs.length === 0 ? (
+                  <select
+                    id="card-panel-repo"
+                    value={card.repo ?? ''}
+                    onChange={(e) =>
+                      void runAction(() =>
+                        updateCard.mutateAsync({ id: card.id, patch: { repo: e.target.value } }),
+                      )
+                    }
+                    className="max-w-xs px-2 py-1 text-xs font-normal"
+                    style={{
+                      backgroundColor: 'var(--wz-bg)',
+                      color: 'var(--wz-text)',
+                      border: '1px solid var(--wz-border)',
+                      borderRadius: 'var(--wz-radius)',
+                    }}
+                  >
+                    <option value="">{ownRepoName(project.repo)}</option>
+                    {repos.map((r) => (
+                      <option key={r.name} value={r.name}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span id="card-panel-repo" className="font-medium" style={{ overflowWrap: 'anywhere' }}>
+                    {card.repo ?? ownRepoName(project.repo)}
+                  </span>
+                )}
+              </div>
+            ) : null}
 
             <section className="flex flex-col gap-1.5">
               <h3

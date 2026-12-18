@@ -146,4 +146,13 @@ describe('CardTile and WhyLine', () => {
     expect(document.querySelector('[data-badge="gesture"]')).toBeNull();
     expect(document.querySelector('[data-gesture-origin]')).toBeNull();
   });
+
+  it('t03_a_card_that_names_a_repository_shows_its_label_and_one_that_names_none_does_not', () => {
+    const { container, rerender } = render(<CardTile card={baseCard({ repo: 'api' })} onSelect={() => {}} />);
+    expect(container.querySelector('[data-badge="repo"]')?.textContent).toBe('api');
+    rerender(<CardTile card={baseCard({ repo: null })} onSelect={() => {}} />);
+    expect(container.querySelector('[data-badge="repo"]')).toBeNull();
+    rerender(<CardTile card={baseCard()} onSelect={() => {}} />);
+    expect(container.querySelector('[data-badge="repo"]')).toBeNull();
+  });
 });

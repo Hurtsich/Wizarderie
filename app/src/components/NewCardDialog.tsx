@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from 'react';
+import { useRepos } from '../api/hooks';
 import type { Actor, CreateCardBody, Priority, Role, Status } from '../api/types';
 import { t } from '../i18n';
+import { ownRepoName } from './project/Repositories';
 
 interface NewCardDialogProps {
   open: boolean;
   projectSlug: string;
   projectName?: string;
+  /** The path of the project's own repository: the select names it by its folder. */
+  projectRepo?: string;
   actor: Actor;
   roles: Role[];
   onClose: () => void;
@@ -19,6 +23,7 @@ export function NewCardDialog({
   open,
   projectSlug,
   projectName,
+  projectRepo,
   actor,
   roles,
   onClose,
@@ -31,7 +36,9 @@ export function NewCardDialog({
   const [priority, setPriority] = useState<Priority>('medium');
   const [assignee, setAssignee] = useState('');
   const [reviewer, setReviewer] = useState('');
+  const [repo, setRepo] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const repos = useRepos(open && projectSlug !== '' ? projectSlug : null).data ?? [];
 
   if (!open) return null;
 
@@ -52,6 +59,7 @@ export function NewCardDialog({
         priority,
         assignee: assignee || undefined,
         reviewer: reviewer || undefined,
+        repo: repo || undefined,
         proposal: isAgent,
       });
       setTitle('');
@@ -60,6 +68,7 @@ export function NewCardDialog({
       setPriority('medium');
       setAssignee('');
       setReviewer('');
+      setRepo('');
       onClose();
     } finally {
       setSubmitting(false);
@@ -234,6 +243,30 @@ export function NewCardDialog({
               </select>
             </label>
           </div>
+
+          {repos.length > 0 ? (
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              <span>{t('newCard.repoLabel')}</span>
+              <select
+                value={repo}
+                onChange={(e) => setRepo(e.target.value)}
+                className="px-2 py-1.5 text-sm font-normal"
+                style={{
+                  backgroundColor: 'var(--wz-bg)',
+                  color: 'var(--wz-text)',
+                  border: '1px solid var(--wz-border)',
+                  borderRadius: 'var(--wz-radius)',
+                }}
+              >
+                <option value="">{ownRepoName(projectRepo ?? projectSlug)}</option>
+                {repos.map((r) => (
+                  <option key={r.name} value={r.name}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
 
           <div className="mt-2 flex justify-end gap-2">
             <button
