@@ -145,7 +145,7 @@ where the resume of a cut turn would wait.
 limit; anything else → the provider's, `HTTP 402` (a key without credit, which neither a login nor a later
 instant heals) and `Gateway could not start` among them. **A limit has no reset instant**: the one Hermes says
 is in a sentence for a person, in the machine's local time, and in no field. `end` is in this order:
-authentication; limit; exit 3 → `Blocked`; the provider's error → `ApiError`; exit 0 after a turn →
+authentication; limit; exit 3 → `Blocked`; a session whose folder is gone → `Blocked`; the provider's error → `ApiError`; exit 0 after a turn →
 `Completed`; else `Crashed`.
 
 Two cautions, from measure. A **403 from a proxy** (an agent's network forced through one that refuses the
@@ -165,6 +165,12 @@ and more** before its `result` (three attempts, then Hermes's recovery starts th
 `Blocked` is the card's trouble and is not tried again by itself; a `Crashed` would be the machine's, and three
 in a row suspend the harness for every card. A sentence of Hermes that changed falls on `session`, whose reason
 is still what Hermes said.
+
+**A session is bound to the folder it was started in.** Resumed once that folder is gone, Hermes 0.23.6 runs
+nothing (no call of the model) and ends with exit 1, its `error` opening on « ⚠️ This chat's working folder no
+longer exists ». This too is `Blocked`, tool `session`: the card's trouble, not the harness's. The board keeps
+it from happening by giving every run of a card the same folder for its kind: the card's worktree for work,
+`<home>/review/card-<id>` for review ([decision](../decisions/2026-12-18-one-review-folder-per-card.md)).
 
 ## A message to a run
 

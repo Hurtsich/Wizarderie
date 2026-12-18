@@ -74,19 +74,24 @@ pub(crate) fn start_time(pid: i32) -> Option<String> {
     }
 }
 
-/// The review worktrees whose run is over.
+/// The review worktrees left behind: every run is closed by now. A folder is named after its card,
+/// or after its run when an earlier version made it.
 fn discard_reviews(ctx: &Ctx) -> Result<(), Error> {
     let Ok(entries) = fs::read_dir(ctx.home.join("review")) else { return Ok(()) };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some(run) = name.to_str().and_then(|n| n.strip_prefix("run-")?.parse().ok()) else {
-            continue;
+        let Some((kind, id)) = name.to_str().and_then(|n| n.split_once('-')) else { continue };
+        let Ok(id) = id.parse::<i64>() else { continue };
+        let card = match kind {
+            "card" => id,
+            "run" => match ctx.store.run(id) {
+                Ok(run) => run.card_id,
+                Err(_) => continue,
+            },
+            _ => continue,
         };
-        let Ok(run) = ctx.store.run(run) else { continue };
-        if run.ended_at.is_none() {
-            continue;
-        }
-        let card = ctx.store.card(run.card_id)?;
+        // A card the board does not know (a restored backup) holds nothing back.
+        let Ok(card) = ctx.store.card(card) else { continue };
         let repo = ctx.project_of(&card).and_then(|project| ctx.repo(&project));
         match repo {
             Ok(repo) => {

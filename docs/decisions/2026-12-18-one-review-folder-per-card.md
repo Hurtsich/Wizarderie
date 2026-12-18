@@ -1,0 +1,23 @@
+# A card's reviews share one folder
+
+Date: 2026-12-18 · Follows the I3 trials (T1 of `docs/plans/i3/acceptance.md`)
+
+## Context
+
+A review worked in `<home>/review/run-<run>`, thrown away at its end. The next review of the card resumes the
+previous one's session, from another folder. Hermes binds a session to its folder and refuses the message:
+the card could not be read over again, and three such failures in a row suspended the harness for every card.
+
+## Decision
+
+- **The review worktree is `<home>/review/card-<id>`**, made anew from the branch's tip for each review and
+  still thrown away at its end. A card has one run at a time, so two reviews never meet there.
+- **Kept the resume.** The other way out, a review that never resumes, loses what the reviewer asked for.
+- **Hermes's sentence is `Blocked`**, should a folder be gone all the same.
+- A `run-<run>` folder left by an earlier version is still discarded at the next start.
+
+## Consequences
+
+A review session started under a `run-<run>` folder cannot be resumed: its next review ends `Blocked`, and so
+do the ones after it, as they resume the same session. Such a card takes another reviewer. Only Hermes was
+seen to refuse; Claude Code and `agy` were not measured.

@@ -325,6 +325,10 @@ fn classify(error: &str) -> SessionError {
     }
 }
 
+/// The head of Hermes's refusal of a session whose folder is gone (0.23.6, exit 1, no call of the
+/// model).
+const FOLDER_GONE: &str = "⚠️ This chat's working folder no longer exists";
+
 /// What the `result` line ends a turn with: Hermes's exit for a turn that waits for a human.
 const WAITS: i64 = 3;
 
@@ -526,6 +530,10 @@ impl Harness for Hermes {
                     .to_owned();
                 let tool = if reason.starts_with("Input required") { "input" } else { "session" };
                 SessionEnd::Blocked { tool: tool.to_owned(), reason }
+            }
+            // Nothing of the harness is at fault: its failures in a row would suspend it for every card.
+            Some(SessionError::Api(detail)) if detail.starts_with(FOLDER_GONE) => {
+                SessionEnd::Blocked { tool: "session".to_owned(), reason: detail.clone() }
             }
             Some(SessionError::Api(detail)) => SessionEnd::ApiError { detail: detail.clone() },
             None if exit.signal.is_none() && exit.code == Some(0) && state.turns > 0 => {

@@ -257,7 +257,7 @@ read go; turn; hold"#,
         std::fs::read_to_string(work.join("review")).ok().filter(|t| t.ends_with("end\n"))
     })
     .await;
-    let tree = rig.home.join(format!("review/run-{}", review.id));
+    let tree = rig.home.join(format!("review/card-{card}"));
     assert_eq!(
         seen,
         format!(
@@ -282,6 +282,40 @@ read go; turn; hold"#,
     assert_eq!(engine.reviewed_sha(review.id).unwrap(), None);
     // The host still sees every store.
     assert!(std::fs::read_to_string(&alternates).unwrap().contains("card-999"));
+    engine.shutdown().await;
+}
+
+/// Hermes, for one, binds a session to the folder it was started in: the review that resumes it
+/// must be in that folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_review_resumes_in_the_folder_of_the_first() {
+    let rig = Rig::new();
+    let card = rig.card_in(Status::Todo, "qc");
+    for session in ["s-work", "s-review", "s-work", "s-review"] {
+        rig.harness.then(card, format!("started {session}; read go; turn; hold"));
+    }
+    let engine = rig.start();
+    let mut reviews = Vec::new();
+    for (n, verdict) in [Verdict::Changes, Verdict::Approve].into_iter().enumerate() {
+        let work = rig.run(card, 2 * n).await;
+        wait("the work session", || rig.store.run(work.id).unwrap().session).await;
+        rig.deliver(&work);
+        send(&engine, work.id, "go").await;
+        rig.ended(work.id).await;
+
+        let review = rig.run(card, 2 * n + 1).await;
+        assert_eq!(review.kind, RunKind::Review);
+        wait("the review session", || rig.store.run(review.id).unwrap().session).await;
+        let launch = wait("the launch", || rig.harness.launched(review.id).pop()).await;
+        let tip = engine.branch_tip(card).unwrap().unwrap();
+        let reviewer = rig.agent(&review);
+        rig.store.review_card(&reviewer, card, verdict, Some("read"), Some(&tip), 6).unwrap();
+        send(&engine, review.id, "go").await;
+        rig.ended(review.id).await;
+        reviews.push(launch);
+    }
+    assert_eq!(reviews[1].resume.as_deref(), Some("s-review"));
+    assert_eq!(reviews[1].workdir, reviews[0].workdir);
     engine.shutdown().await;
 }
 

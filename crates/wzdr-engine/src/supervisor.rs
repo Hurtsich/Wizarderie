@@ -443,7 +443,9 @@ fn prepare(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>) -> Result<Prepared,
     repo.prepare(&ws).map_err(workspace)?;
     let (workdir, git) = match run.kind {
         RunKind::Review => {
-            let at = ctx.home.join("review").join(format!("run-{}", run.id));
+            // The same folder for every review of the card (only one runs at a time): a harness may
+            // bind a session to the folder it started in, and a later review resumes it.
+            let at = ctx.home.join("review").join(format!("card-{}", card.id));
             lock(held).review = Some(at.clone());
             let tree = review_tree(&repo, card.id, &at).map_err(workspace)?;
             if let Some(live) = lock(&ctx.live).get_mut(&run.id) {

@@ -586,6 +586,28 @@ fn t10_the_end_is_told_in_the_order_written() {
     ));
 }
 
+/// Hermes 0.23.6 ends such a turn with exit 1, before any call of the model.
+#[test]
+fn a_session_whose_folder_is_gone_is_the_cards_trouble_not_the_harnesss() {
+    let ended = |error: &str| {
+        let line = serde_json::json!({
+            "type": "result", "session_id": "s", "exit_code": 1, "error": error,
+        });
+        let mut state = ParseState::new();
+        Hermes.parse(&line.to_string(), &mut state);
+        Hermes.end(&state, exit(1))
+    };
+    let gone = "⚠️ This chat's working folder no longer exists (/h/review/run-10), so your \
+                message was not run.";
+    assert_eq!(
+        ended(gone),
+        SessionEnd::Blocked { tool: "session".to_owned(), reason: gone.to_owned() }
+    );
+    // By its head alone: the same words further in are another failure.
+    let other = "HTTP 500: This chat's working folder no longer exists";
+    assert!(matches!(ended(other), SessionEnd::ApiError { .. }));
+}
+
 #[test]
 fn t11_login_is_one_shell_line_run_as_a_run_is() {
     let rig = Rig::new();

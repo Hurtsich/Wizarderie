@@ -353,7 +353,7 @@ async fn t15_a_review_tree_of_the_second_repository_is_discarded_at_a_recovery()
         trial: false,
     };
     let claimed = rig.store.claim_run(&launch, 8).unwrap();
-    let tree = rig.home.join(format!("review/run-{}", claimed.run.id));
+    let tree = rig.home.join(format!("review/card-{card}"));
     let sha = git(&second, &["rev-parse", "HEAD"]);
     repo_at(&second).detach(&tree, &sha).unwrap();
     rig.store.end_run(claimed.run.id, &ending(EndCause::Delivered), 9).unwrap();
