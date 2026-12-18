@@ -15,8 +15,9 @@ export function SetupStepList({ steps }: { steps: SetupStep[] }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const handleCopy = async (id: string, command: string) => {
+    if (!navigator.clipboard) return;
     try {
-      await navigator.clipboard?.writeText(command);
+      await navigator.clipboard.writeText(command);
       setCopiedId(id);
     } catch {
       // Clipboard may be unavailable in headless or restricted contexts.
@@ -30,7 +31,7 @@ export function SetupStepList({ steps }: { steps: SetupStep[] }) {
           key={step.id}
           data-setup-step={step.id}
           data-setup-done={step.done ? 'true' : 'false'}
-          className="flex flex-col gap-1 py-1"
+          className="flex min-w-0 flex-col gap-1 py-1"
           style={{ borderBottom: '1px solid var(--wz-border)' }}
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -50,9 +51,9 @@ export function SetupStepList({ steps }: { steps: SetupStep[] }) {
             </span>
           </div>
           {!step.done && (
-            <div className="flex flex-col gap-1.5 pl-1">
+            <div className="flex min-w-0 flex-col gap-1.5 pl-1">
               {step.detail ? (
-                <p className="text-sm" style={{ color: 'var(--wz-text-muted)' }}>
+                <p className="break-words text-sm" style={{ color: 'var(--wz-text-muted)' }}>
                   {step.detail}
                 </p>
               ) : null}

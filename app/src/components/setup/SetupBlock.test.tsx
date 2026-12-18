@@ -78,4 +78,15 @@ describe('SetupBlock', () => {
     expect(screen.getByText('Run wzdr setup in a terminal.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Open the assistant' })).toBeNull();
   });
+
+  it('t02_does_not_mark_copied_when_clipboard_api_is_absent', () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    show(true);
+    const btn = screen.getByRole('button', { name: 'Copy command: wzdr setup' });
+    fireEvent.click(btn);
+    expect(btn.textContent).toBe('Copy');
+  });
 });

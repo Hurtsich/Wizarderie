@@ -159,3 +159,38 @@ test('t04_setup_block_shows_project_step_and_updates_after_init', async ({ page 
     await rig.stop();
   }
 });
+
+test('t05_setup_block_wraps_long_detail_at_390px', async ({ page }) => {
+  const rig = await Rig.create({ withProject: false });
+  const guards = attachPageGuards(page);
+  try {
+    const longDetail =
+      'bubblewrap is installed but cannot start a sandbox: bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>. (exit status: 1). Unprivileged user namespaces may be disabled on this system';
+    await page.route('**/api/setup', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          complete: false,
+          steps: [
+            { id: 'sandbox', done: false, detail: longDetail, fix: longDetail },
+            { id: 'git', done: true, detail: 'git runs', fix: '' },
+            { id: 'lead', done: true, detail: 'ok', fix: '' },
+            { id: 'agents', done: true, detail: 'ok', fix: '' },
+            { id: 'roles', done: true, detail: 'ok', fix: '' },
+            { id: 'project', done: false, detail: 'no project yet', fix: 'wzdr init, in a repository' },
+          ],
+        }),
+      });
+    });
+
+    await gotoWithStream(page, rig.url('/'));
+    const block = page.locator('[data-block="setup"]');
+    await expect(block).toBeVisible();
+    await expect(block.locator('[data-setup-step="sandbox"]')).toContainText('README.Debian.gz');
+    await assertNoHorizontalOverflow(page);
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
