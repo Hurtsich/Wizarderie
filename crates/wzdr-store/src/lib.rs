@@ -12,6 +12,7 @@ mod lead;
 mod mentions;
 mod migrate;
 mod notes;
+mod ops;
 mod projects;
 mod record;
 mod repos;
@@ -39,6 +40,7 @@ pub use cards::CardFilter;
 pub use facts::{DispatchFacts, events_between_sql};
 pub use lead::LeadState;
 pub use migrate::{SCHEMA_VERSION, backup_file};
+pub use ops::{EventFilter, PerformanceFacts};
 pub use record::EVENT_KINDS;
 pub use runs::{Claimed, RunEnding, runs_between_sql};
 

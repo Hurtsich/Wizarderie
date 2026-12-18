@@ -11,10 +11,10 @@ use wzdr_core::rules::{self, MAX_REASON};
 use crate::record::{record_card, run_of};
 use crate::{Store, cards, column_json, column_required, db, json as to_json, word};
 
-const COLUMNS: &str = "id, card_id, kind, text, form, asked_by, run_id, asked_at, answer,
+pub(crate) const COLUMNS: &str = "id, card_id, kind, text, form, asked_by, run_id, asked_at, answer,
                        answered_by, answered_at, withdrawn_at, applied_by, applied_at, applied_note";
 
-fn from_row(row: &Row<'_>) -> rusqlite::Result<Request> {
+pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<Request> {
     Ok(Request {
         id: row.get("id")?,
         card_id: row.get("card_id")?,

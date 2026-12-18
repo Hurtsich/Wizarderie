@@ -23,7 +23,7 @@ pub struct DispatchFacts {
     pub resumed_at: Vec<(String, Timestamp)>,
 }
 
-fn brief(run: Run) -> RunBrief {
+pub(crate) fn brief(run: Run) -> RunBrief {
     RunBrief {
         id: run.id,
         card: run.card_id,
@@ -100,7 +100,7 @@ fn recent_by_harness(conn: &Connection) -> Result<Vec<(String, Vec<RunBrief>)>, 
         .collect()
 }
 
-fn event(row: &Row<'_>) -> rusqlite::Result<Event> {
+pub(crate) fn event(row: &Row<'_>) -> rusqlite::Result<Event> {
     Ok(Event {
         id: row.get("id")?,
         at: row.get("at")?,
