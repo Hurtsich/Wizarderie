@@ -186,6 +186,27 @@ fn t01_the_lead_prompt_names_spec_setup_and_watch() {
     assert!(!lower.contains("wzdr lead hook"), "{prompt}");
 }
 
+/// C43: the lead is told what a card's repository is; so is an agent, in the board's skill; both stay small.
+#[test]
+fn t08_the_texts_say_what_a_cards_repository_is_and_hold_their_sizes() {
+    let prompt = lead_prompt();
+    assert!(prompt.contains("--repo"), "{prompt}");
+    assert!(prompt.contains("wzdr project repo list"), "{prompt}");
+    assert!(prompt.contains("a change across two is two cards"), "{prompt}");
+    let home = tempfile::tempdir().unwrap();
+    sync(home.path(), "1").unwrap();
+    let board = std::fs::read_to_string(home.path().join("skills/board/SKILL.md")).unwrap();
+    assert!(
+        board.contains(
+            "Your card is one repository's: your worktree is in it, you see no other of the \
+             project, and a sub-card you propose is on yours unless you name another."
+        ),
+        "{board}"
+    );
+    let skills = wzdr_engine::skills::listing(home.path()).unwrap();
+    assert_eq!(wzdr_engine::skills::oversize(&skills), Vec::<String>::new());
+}
+
 #[test]
 fn t02_no_embedded_text_names_a_harness() {
     let home = tempfile::tempdir().unwrap();

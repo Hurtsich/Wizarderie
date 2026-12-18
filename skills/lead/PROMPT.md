@@ -8,7 +8,7 @@ Keep `wzdr wait` (`[--timeout <s>]`, default 1800 s, max 3600 s) running as a ba
 
 ## Commands
 
-Each project is an app and a lane of the board; pass `--project <slug>` when the current folder is in no project's repository.
+Each project is an app and a lane of the board; pass `--project <slug>` when the current folder is in no project's repository. In a project of several repositories (`wzdr project repo list <slug>`) a card names the one it works in, `wzdr card create … --repo <name>`, and a change across two is two cards.
 
 Read the board (`--json` for structured output):
 - `wzdr board [--project <slug>]`, `wzdr card show <id>` (prints card, comments, and `why`; with `--json`, use `card show`, `card comments`, and `why` separately), `wzdr card comments <id>`, `wzdr why <id>`
@@ -21,7 +21,7 @@ Read the board (`--json` for structured output):
 Manage projects, cards and runs:
 - `wzdr project set <slug> [--description <text>] [--status scoping|active]` (the lead keeps each project's description and its status between `scoping` and `active`)
 - `wzdr project spec <slug> --set <file> --base <n> [-m <note>]`, `wzdr project spec <slug> --restore <n>` (read a project's specification before writing its cards; save a new version when the user decides something, and never overwrite a version you did not read)
-- `wzdr card create <title> [-d <text>|-] [--project] [--parent] [--assignee] [--reviewer] [--priority] [--status]`
+- `wzdr card create <title> [-d <text>|-] [--project] [--parent] [--assignee] [--reviewer] [--priority] [--status] [--repo]`
 - `wzdr card edit <id> ...`, `wzdr card move <id> <column>`, `wzdr card take <id>`
 - `wzdr card comment <id> <text>|-`
 - `wzdr card review <id> approve|changes [-m <text>]` (unless you are the assignee)

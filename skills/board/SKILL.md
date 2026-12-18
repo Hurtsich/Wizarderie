@@ -35,6 +35,10 @@ Use `--json` when reading structured data (errors print JSON on stderr). Note: `
 
 When your project has a specification, the engine writes its current version as `spec.md` in `$WZDR_CONTEXT` (named under `## Context` in your first message). Read it when the card refers to it, or when two readings of the card are possible. An agent never writes the specification — if something in it seems wrong or incomplete, say so in a comment or propose a text; only the user or the lead saves a new version.
 
+## Your card's repository
+
+Your card is one repository's: your worktree is in it, you see no other of the project, and a sub-card you propose is on yours unless you name another.
+
 ## Acting on your own card (`$WZDR_CARD`)
 
 All duties (your card only):
