@@ -794,3 +794,72 @@ fn t10_skills_lists_what_is_installed_and_a_role_prints_what_a_review_run_reads(
     let (_, held) = message.split_once("## Skills\n\n").unwrap();
     assert_eq!(without_paths(held), without_paths(&section));
 }
+
+#[test]
+fn t16_a_project_of_two_repositories_is_made_and_worked_from_either_folder() {
+    let rig = Rig::with_project();
+    let second = rig.root.join("web-shop");
+    std::fs::create_dir_all(&second).unwrap();
+    support::git(&second, &["init", "-q", "-b", "main"]);
+    let run_in = |dir: &std::path::Path, args: &[&str]| {
+        let mut command = rig.command(args);
+        command.current_dir(dir);
+        support::Ran::from(command.output().unwrap())
+    };
+
+    // The repository of the current folder is registered under its folder's name.
+    let added = run_in(&second, &["project", "repo", "add", "repo"]).ok();
+    assert!(added.contains("web-shop") && added.contains("main"), "{added}");
+    let listed = rig.run(&["project", "repo", "list", "repo"]).ok();
+    assert!(listed.contains("web-shop"), "{listed}");
+    let shown = rig.run(&["project", "show", "repo"]).ok();
+    assert!(shown.contains("repository: web-shop"), "{shown}");
+    assert_eq!(rig.get("/api/projects/repo/repos")[0]["name"], "web-shop");
+
+    // `init` there is refused, the sentence names the project.
+    let again = run_in(&second, &["init"]);
+    assert_eq!(again.code, 1, "{}", again.err);
+    assert!(again.err.contains("project `repo`"), "{}", again.err);
+
+    // From that folder a card is made on the repository; from the first, with `--repo`.
+    let made = run_in(&second, &["--json", "card", "create", "x"]).json();
+    assert_eq!(made["repo"], "web-shop", "{made}");
+    let id = made["id"].as_i64().unwrap();
+    let from_first =
+        rig.run(&["--json", "card", "create", "y", "--repo", "web-shop"]).json()["id"].clone();
+    assert_eq!(rig.card(from_first.as_i64().unwrap())["repo"], "web-shop");
+    let plain = rig.run(&["--json", "card", "create", "z"]).json();
+    assert!(plain["repo"].is_null(), "{plain}");
+    // A parent's repository wins over the folder's.
+    let sub =
+        run_in(&second, &["--json", "card", "create", "sub", "--parent", &plain["id"].to_string()])
+            .json();
+    assert!(sub["repo"].is_null(), "{sub}");
+
+    // `card show` and `board` name it after the title.
+    let line = format!("#{id} [backlog] x [web-shop]");
+    assert!(rig.run(&["card", "show", &id.to_string()]).ok().contains(&line));
+    assert!(rig.run(&["board"]).ok().contains(&line));
+
+    // Back on the project's own repository, and a name the project does not have.
+    rig.run(&["card", "edit", &id.to_string(), "--repo", ""]).ok();
+    assert!(rig.card(id)["repo"].is_null());
+    let unknown = rig.run(&["card", "edit", &id.to_string(), "--repo", "nope"]);
+    assert_eq!(unknown.code, 1, "{}", unknown.err);
+    assert!(unknown.err.contains("web-shop"), "{}", unknown.err);
+
+    // A removal waits for the last card that names the repository.
+    rig.run(&["card", "edit", &from_first.to_string(), "--repo", "web-shop"]).ok();
+    let refused = rig.run(&["project", "repo", "remove", "repo", "web-shop"]);
+    assert_eq!(refused.code, 1, "{}", refused.err);
+    assert!(
+        refused.err.contains("2 card(s)") || refused.err.contains("card(s)"),
+        "{}",
+        refused.err
+    );
+    for card in [from_first.as_i64().unwrap(), id] {
+        rig.run(&["card", "archive", &card.to_string()]).ok();
+    }
+    rig.run(&["project", "repo", "set", "repo", "web-shop", "--main-branch", "trunk"]).ok();
+    assert_eq!(rig.get("/api/projects/repo/repos")[0]["main_branch"], "trunk");
+}

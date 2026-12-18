@@ -115,6 +115,10 @@ pub struct CreateArgs {
     /// The card this one is a part of
     #[arg(long, value_name = "ID")]
     parent: Option<i64>,
+    /// The repository more of the project it is on (default: its parent's, else the one of the
+    /// current folder, else the project's own); an empty name is the project's own
+    #[arg(long, value_name = "NAME")]
+    repo: Option<String>,
     /// Who works on it: a role, `user` or `lead`
     #[arg(long, value_name = "NAME")]
     assignee: Option<String>,
@@ -148,6 +152,9 @@ pub struct EditArgs {
     /// 0 clears it
     #[arg(long, value_name = "ID")]
     parent: Option<i64>,
+    /// The repository more of the project, before the card has run; an empty name is the project's own
+    #[arg(long, value_name = "NAME")]
+    repo: Option<String>,
 }
 
 pub fn run(context: &Context, command: CardCommand) -> Result<(), CliError> {
@@ -185,8 +192,12 @@ pub fn run(context: &Context, command: CardCommand) -> Result<(), CliError> {
         CardCommand::Relaunch { id } => act(context, id, "relaunch", &json!({})),
         CardCommand::Archive { id } => act(context, id, "archive", &json!({})),
         CardCommand::Propose { title, description } => {
-            let mut body = json!({"project": project::current(context)?, "title": title});
+            let slug = project::current(context)?;
+            let mut body = json!({"project": slug, "title": title});
             body["proposal"] = json!(true);
+            if let Some(repo) = project::repo_here(context, &slug)? {
+                body["repo"] = json!(repo);
+            }
             if let Some(description) = description {
                 body["description"] = json!(text_or_stdin(&description)?);
             }
@@ -216,16 +227,24 @@ fn put(body: &mut Map<String, Value>, name: &str, value: Option<impl Into<Value>
 }
 
 fn create(context: &Context, args: CreateArgs) -> Result<(), CliError> {
-    let project = match args.project {
+    let slug = match args.project {
         Some(slug) => slug,
         None => project::current(context)?,
     };
     let description = args.description.as_deref().map(text_or_stdin).transpose()?;
     let mut body = Map::new();
-    put(&mut body, "project", Some(project));
+    put(&mut body, "project", Some(slug.clone()));
     put(&mut body, "title", Some(args.title));
     put(&mut body, "description", description);
     put(&mut body, "parent_id", args.parent);
+    // A card is on the repository named, else its parent's (the server's rule), else the one the
+    // current folder is in: where an agent's worktree is.
+    let repo = match (args.repo, args.parent) {
+        (Some(name), _) => Some(name),
+        (None, Some(_)) => None,
+        (None, None) => project::repo_here(context, &slug)?,
+    };
+    put(&mut body, "repo", repo);
     put(&mut body, "assignee", args.assignee);
     put(&mut body, "reviewer", args.reviewer);
     put(&mut body, "priority", args.priority);
@@ -242,6 +261,7 @@ fn edit(context: &Context, args: EditArgs) -> Result<(), CliError> {
     put(&mut body, "assignee", args.assignee);
     put(&mut body, "reviewer", args.reviewer);
     put(&mut body, "parent_id", args.parent);
+    put(&mut body, "repo", args.repo);
     if body.is_empty() {
         return Err(CliError::Usage("nothing to change: give a field, as `--title`".into()));
     }

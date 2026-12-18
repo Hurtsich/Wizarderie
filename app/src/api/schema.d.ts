@@ -627,6 +627,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{slug}/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The repositories more of a project, by name (anyone with a token). */
+        get: operations["repos"];
+        put?: never;
+        /** Add a repository to a project (user only). The path is resolved as a project's is. */
+        post: operations["add_repo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{slug}/repos/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a repository, while no card names it (user only). Answers those left. */
+        delete: operations["remove_repo"];
+        options?: never;
+        head?: never;
+        /** Change a repository's branch or check command (user only). */
+        patch: operations["update_repo"];
+        trace?: never;
+    };
     "/api/projects/{slug}/spec": {
         parameters: {
             query?: never;
@@ -1067,6 +1103,8 @@ export interface components {
             /** Format: int64 */
             project_id: number;
             proposal?: components["schemas"]["Proposal"] | null;
+            /** @description A repository more of its project, by name; `None`: the project's own. */
+            repo?: string | null;
             returned_cause?: components["schemas"]["EndCause"] | null;
             review_state?: components["schemas"]["ReviewState"] | null;
             reviewed_by?: string | null;
@@ -1115,6 +1153,8 @@ export interface components {
              */
             parent_id?: number | null;
             priority?: components["schemas"]["Priority"] | null;
+            /** @description `Some("")`: the project's own. */
+            repo?: string | null;
             /** @description `Some("")` clears it. */
             reviewer?: string | null;
             title?: string | null;
@@ -1151,6 +1191,8 @@ export interface components {
             priority?: components["schemas"]["Priority"] | null;
             project: string;
             proposal?: boolean;
+            /** @description A repository more of the project, by name; left out: the parent's, else the project's own. */
+            repo?: string | null;
             reviewer?: string | null;
             status?: components["schemas"]["Status"] | null;
             title: string;
@@ -1404,6 +1446,12 @@ export interface components {
             slug: string;
             verify_cmd?: string | null;
         };
+        NewRepository: {
+            main_branch?: string | null;
+            name?: string | null;
+            path: string;
+            verify_cmd?: string | null;
+        };
         NewRequest: {
             form?: components["schemas"]["RequestForm"];
             freeze?: boolean;
@@ -1521,6 +1569,18 @@ export interface components {
         ReadMentionsReply: {
             /** Format: int32 */
             count: number;
+        };
+        /** @description A repository more of a project: what a card on it opens, in place of the project's own. */
+        Repository: {
+            main_branch: string;
+            name: string;
+            path: string;
+            verify_cmd?: string | null;
+        };
+        /** @description `Some("")` clears the command. */
+        RepositoryPatch: {
+            main_branch?: string | null;
+            verify_cmd?: string | null;
         };
         /** @description What somebody waits for from the user. */
         Request: {
@@ -4285,6 +4345,245 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    repos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repositories more */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repository"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_repo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRepository"];
+            };
+        };
+        responses: {
+            /** @description The repository */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repository"];
+                };
+            };
+            /** @description Invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_repo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project slug */
+                slug: string;
+                /** @description Repository name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repositories left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repository"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_repo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project slug */
+                slug: string;
+                /** @description Repository name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepositoryPatch"];
+            };
+        };
+        responses: {
+            /** @description The repository */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repository"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

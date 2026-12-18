@@ -1017,13 +1017,16 @@ fn s18_an_upgrade_from_i1() {
     let decided = plain(&rig, "decided long ago");
     let waiting = plain(&rig, "waits for a trial");
     stop(&mut rig);
-    // The database as version 2 left it — what migrations 3, 4, 5 and 6 added is taken out — holding what
+    // The database as version 2 left it — what migrations 3, 4, 5, 6 and 7 added is taken out — holding what
     // I1 wrote: labels and positions, no form.
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
     let hour_ago = i64::try_from(since.as_millis()).unwrap() - 3_600_000;
     let conn = database(&rig);
     conn.execute_batch(
-        "DROP TABLE project_specs; DELETE FROM schema_migrations WHERE version = 6;
+        "DROP TRIGGER projects_one_owner; DROP TRIGGER project_repos_one_owner;
+         ALTER TABLE cards DROP COLUMN repo_id; DROP TABLE project_repos;
+         DELETE FROM schema_migrations WHERE version = 7;
+         DROP TABLE project_specs; DELETE FROM schema_migrations WHERE version = 6;
          DROP TABLE project_links; ALTER TABLE projects DROP COLUMN description;
          ALTER TABLE projects DROP COLUMN status; ALTER TABLE projects DROP COLUMN spec_version;
          DELETE FROM schema_migrations WHERE version = 5;
@@ -1074,7 +1077,7 @@ fn s18_an_upgrade_from_i1() {
         )
         .unwrap();
     assert_eq!(old, (2, "[\"Keep \\\"11\\\" mm\",\"Go to 12 mm\"]".to_owned()));
-    assert_eq!(rig.get("/api/health")["schema"], 6);
+    assert_eq!(rig.get("/api/health")["schema"], 7);
 
     // The decision's labels are options with ids, and its answer names one.
     let decision = rig.get("/api/requests/1");

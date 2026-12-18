@@ -51,6 +51,9 @@ pub enum ProjectCommand {
     Link { slug: String, to: String },
     /// Say that a project no longer builds on another (the user or the lead)
     Unlink { slug: String, to: String },
+    /// The repositories more of a project, for an app made of several services
+    #[command(subcommand)]
+    Repo(RepoCommand),
     /// A project's specification: read it, list its versions, save one (the user or the lead)
     Spec {
         slug: String,
@@ -73,6 +76,39 @@ pub enum ProjectCommand {
         #[arg(long, value_name = "N", conflicts_with = "history")]
         restore: Option<u32>,
     },
+}
+
+#[derive(Subcommand)]
+pub enum RepoCommand {
+    /// Add a repository to a project (the user): the one of the current folder, or `--path`
+    Add {
+        slug: String,
+        #[arg(long, value_name = "PATH")]
+        path: Option<String>,
+        /// What a card says after `--repo` (default: the folder's name)
+        #[arg(long)]
+        name: Option<String>,
+        /// The branch the merge queue moves (default: `main`)
+        #[arg(long, value_name = "BRANCH")]
+        main_branch: Option<String>,
+        /// The check command run before a merge in this repository
+        #[arg(long, value_name = "CMD")]
+        verify: Option<String>,
+    },
+    /// The repositories more of a project
+    List { slug: String },
+    /// Change a repository's branch or check command (the user)
+    Set {
+        slug: String,
+        name: String,
+        #[arg(long, value_name = "BRANCH")]
+        main_branch: Option<String>,
+        /// The check command; an empty one clears it
+        #[arg(long, value_name = "CMD")]
+        verify: Option<String>,
+    },
+    /// Remove a repository, while no card names it (the user)
+    Remove { slug: String, name: String },
 }
 
 /// The folder of the repository around the current one: the first that holds a `.git` folder.
@@ -148,20 +184,56 @@ pub(super) fn current(context: &Context) -> Result<String, CliError> {
     let found = match card {
         Some(id) => {
             let id = client.get(&format!("/api/cards/{id}"))?["project_id"].clone();
-            all.iter().find(|project| project["id"] == id)
+            all.iter().find(|project| project["id"] == id).map(|project| field(project, "slug"))
         }
         None => {
             let here = std::env::current_dir().unwrap_or_default();
-            all.iter()
-                .find(|project| here.starts_with(field(project, "repo")))
-                .or_else(|| all.first().filter(|_| all.len() == 1))
+            // The projects' own repositories first, then their repositories more (one request each).
+            match all.iter().find(|project| here.starts_with(field(project, "repo"))) {
+                Some(project) => Some(field(project, "slug")),
+                None => match more_holding(&client, &all, &here)? {
+                    Some(slug) => Some(slug),
+                    None => all.first().filter(|_| all.len() == 1).map(|p| field(p, "slug")),
+                },
+            }
         }
     };
-    found.map(|project| field(project, "slug")).ok_or_else(|| {
+    found.ok_or_else(|| {
         CliError::Usage(
             "which project? name one with `--project`, or register one with `wzdr init`".into(),
         )
     })
+}
+
+/// The slug of the project that holds `here` as a repository more.
+fn more_holding(
+    client: &crate::client::Client,
+    projects: &[&Value],
+    here: &Path,
+) -> Result<Option<String>, CliError> {
+    for project in projects {
+        let slug = field(project, "slug");
+        let repos = client.get(&format!("/api/projects/{}/repos", encoded(&slug)))?;
+        if repos.as_array().into_iter().flatten().any(|r| here.starts_with(field(r, "path"))) {
+            return Ok(Some(slug));
+        }
+    }
+    Ok(None)
+}
+
+/// The repository more of project `slug` that holds the current folder, if there is one: the one
+/// whose path is the longest, as a repository may sit inside another's folder.
+pub(super) fn repo_here(context: &Context, slug: &str) -> Result<Option<String>, CliError> {
+    let here = std::env::current_dir().unwrap_or_default();
+    let repos = context.client()?.get(&format!("/api/projects/{}/repos", encoded(slug)))?;
+    let mut held: Vec<&Value> = repos
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|repo| here.starts_with(field(repo, "path")))
+        .collect();
+    held.sort_by_key(|repo| std::cmp::Reverse(field(repo, "path").len()));
+    Ok(held.first().map(|repo| field(repo, "name")))
 }
 
 pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
@@ -170,7 +242,10 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
             context.get("/api/projects", &|projects| each(projects, "No project.", line))
         }
         ProjectCommand::Show { slug } => {
-            context.get(&format!("/api/projects/{}", encoded(&slug)), &|project| {
+            let client = context.client()?;
+            let raw = client.get_raw(&format!("/api/projects/{}", encoded(&slug)))?;
+            let more = client.get(&format!("/api/projects/{}/repos", encoded(&slug)))?;
+            context.out.body(&raw, &|project| {
                 let names = [
                     "status",
                     "description",
@@ -183,7 +258,11 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
                     "created_at",
                     "archived_at",
                 ];
-                format!("{}\n{}", line(project), fields(project, &names))
+                let mut text = format!("{}\n{}", line(project), fields(project, &names));
+                for repo in more.as_array().into_iter().flatten() {
+                    text.push_str(&format!("\nrepository: {}", repo_line(repo)));
+                }
+                text
             })
         }
         ProjectCommand::Set { slug, name, main_branch, verify, description, status } => {
@@ -213,6 +292,7 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
             let path = format!("/api/projects/{}/links/{}", encoded(&slug), encoded(&to));
             context.send("DELETE", &path, &json!({}), &line)
         }
+        ProjectCommand::Repo(command) => repos(context, command),
         ProjectCommand::Spec { slug, version, history, set, base, note, restore } => {
             let path = format!("/api/projects/{}/spec", encoded(&slug));
             match (set, restore) {
@@ -233,6 +313,64 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
             }
         }
     }
+}
+
+fn repos(context: &Context, command: RepoCommand) -> Result<(), CliError> {
+    match command {
+        RepoCommand::Add { slug, path, name, main_branch, verify } => {
+            // The server resolves the path; here it is only found.
+            let path = match path {
+                Some(path) => path,
+                None => repository()
+                    .ok_or_else(|| {
+                        CliError::refused(
+                            "this folder is in no git repository: go into one, or give `--path`",
+                        )
+                    })?
+                    .to_string_lossy()
+                    .into_owned(),
+            };
+            let verify = verify.as_deref().map(text_or_stdin).transpose()?;
+            let body = json!({
+                "path": path,
+                "name": name,
+                "main_branch": main_branch,
+                "verify_cmd": verify,
+            });
+            let route = format!("/api/projects/{}/repos", encoded(&slug));
+            context.send("POST", &route, &body, &repo_line)
+        }
+        RepoCommand::List { slug } => {
+            let route = format!("/api/projects/{}/repos", encoded(&slug));
+            context.get(&route, &|repos| each(repos, "No repository more.", repo_line))
+        }
+        RepoCommand::Set { slug, name, main_branch, verify } => {
+            let verify = verify.as_deref().map(text_or_stdin).transpose()?;
+            let body = json!({"main_branch": main_branch, "verify_cmd": verify});
+            let route = format!("/api/projects/{}/repos/{}", encoded(&slug), encoded(&name));
+            context.send("PATCH", &route, &body, &repo_line)
+        }
+        RepoCommand::Remove { slug, name } => {
+            let route = format!("/api/projects/{}/repos/{}", encoded(&slug), encoded(&name));
+            context.send("DELETE", &route, &json!({}), &|left| {
+                each(left, "No repository more is left.", repo_line)
+            })
+        }
+    }
+}
+
+/// One repository more: its name, its path, its branch and its check command.
+fn repo_line(repo: &Value) -> String {
+    let mut line = format!(
+        "{} · {} · {}",
+        field(repo, "name"),
+        field(repo, "path"),
+        field(repo, "main_branch")
+    );
+    if let Some(command) = repo["verify_cmd"].as_str().filter(|c| !c.is_empty()) {
+        line.push_str(&format!(" · check: {command}"));
+    }
+    line
 }
 
 pub(super) fn line(project: &Value) -> String {

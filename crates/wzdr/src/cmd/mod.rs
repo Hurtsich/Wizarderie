@@ -250,8 +250,13 @@ fn instant(value: &Value) -> String {
 
 /// The line of a card in a list.
 fn card_line(card: &Value) -> String {
+    // A card on a repository more of its project says which, after its title.
+    let repo = match card["repo"].as_str() {
+        Some(name) => format!(" [{name}]"),
+        None => String::new(),
+    };
     let mut line = format!(
-        "#{} [{}] {} ({})",
+        "#{} [{}] {}{repo} ({})",
         field(card, "id"),
         field(card, "status"),
         field(card, "title"),
