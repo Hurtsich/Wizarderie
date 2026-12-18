@@ -10,8 +10,10 @@ the card could not be read over again, and three such failures in a row suspende
 
 ## Decision
 
-- **The review worktree is `<home>/review/card-<id>`**, made anew from the branch's tip for each review and
+- **The review worktree is `<home>/review/review-<id>`** (the card's id), made anew from the branch's tip for each review and
   still thrown away at its end. A card has one run at a time, so two reviews never meet there.
+- **Not `card-<id>`.** git names a worktree's admin folder after the last part of its path and adds a number
+  when the name is taken: a review of card 5 would take `worktrees/card-51`, the name card 51 is bound to.
 - **Kept the resume.** The other way out, a review that never resumes, loses what the reviewer asked for.
 - **Hermes's sentence is `Blocked`**, should a folder be gone all the same.
 - A `run-<run>` folder left by an earlier version is still discarded at the next start.

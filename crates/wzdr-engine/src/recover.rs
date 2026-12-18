@@ -83,7 +83,7 @@ fn discard_reviews(ctx: &Ctx) -> Result<(), Error> {
         let Some((kind, id)) = name.to_str().and_then(|n| n.split_once('-')) else { continue };
         let Ok(id) = id.parse::<i64>() else { continue };
         let card = match kind {
-            "card" => id,
+            "review" => id,
             "run" => match ctx.store.run(id) {
                 Ok(run) => run.card_id,
                 Err(_) => continue,

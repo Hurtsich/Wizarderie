@@ -257,7 +257,7 @@ read go; turn; hold"#,
         std::fs::read_to_string(work.join("review")).ok().filter(|t| t.ends_with("end\n"))
     })
     .await;
-    let tree = rig.home.join(format!("review/card-{card}"));
+    let tree = rig.home.join(format!("review/review-{card}"));
     assert_eq!(
         seen,
         format!(
@@ -308,6 +308,11 @@ async fn a_second_review_resumes_in_the_folder_of_the_first() {
         wait("the review session", || rig.store.run(review.id).unwrap().session).await;
         let launch = wait("the launch", || rig.harness.launched(review.id).pop()).await;
         let tip = engine.branch_tip(card).unwrap().unwrap();
+        if n == 0 {
+            // git names a worktree's admin folder after its path, with a number when the name is
+            // taken: a review must not take the name another card's worktree is bound to (1, then 11).
+            another_card(&rig, card * 10 + 1);
+        }
         let reviewer = rig.agent(&review);
         rig.store.review_card(&reviewer, card, verdict, Some("read"), Some(&tip), 6).unwrap();
         send(&engine, review.id, "go").await;

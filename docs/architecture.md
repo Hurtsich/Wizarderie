@@ -126,7 +126,7 @@ hour it runs at.
 <home>/runs/<run>/          log.jsonl (the harness's stream), context/ (first message, skills, spec.md), tmp/;
                             harness/ (what an adapter writes for this run), steer/inbox (a harness told by a file)
 <home>/objects/card-<id>/   a card's private git object store
-<home>/review/card-<id>/    a card's review worktree         <home>/merge/card-<id>/   the merge's
+<home>/review/review-<id>/  a card's review worktree         <home>/merge/card-<id>/   the merge's
 <home>/harness/<id>/        a harness's own state and login, for the agents; for Hermes also
                             cards/card-<id>/, a home a card, removed with the card's worktree
 <home>/projects/<slug>/     deliverables/ and work/ of a project
@@ -241,7 +241,7 @@ state alike. A login that expires is seen within that minute, and at once by a s
 ## A run from claim to end
 
 1. **Prepare**: the card's worktree and `work/` folder; for a review, a detached worktree of its own at the
-   branch's tip (`<home>/review/card-<id>`, the same path for every review of the card); the context folder `<home>/runs/<run>/context` (the first
+   branch's tip (`<home>/review/review-<id>`, the same path for every review of the card); the context folder `<home>/runs/<run>/context` (the first
    message, the role's skills, the project's specification as `spec.md` when it has one); what the adapter
    adds (`inject`, once), and what it needs for each process (`run_needs`: the prompt's file, a plug-in, a
    card's own home). For a harness told through a file, the run's `steer/inbox`, made empty.

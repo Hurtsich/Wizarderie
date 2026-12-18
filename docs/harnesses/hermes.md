@@ -170,7 +170,7 @@ is still what Hermes said.
 nothing (no call of the model) and ends with exit 1, its `error` opening on « ⚠️ This chat's working folder no
 longer exists ». This too is `Blocked`, tool `session`: the card's trouble, not the harness's. The board keeps
 it from happening by giving every run of a card the same folder for its kind: the card's worktree for work,
-`<home>/review/card-<id>` for review ([decision](../decisions/2026-12-18-one-review-folder-per-card.md)).
+`<home>/review/review-<id>` for review ([decision](../decisions/2026-12-18-one-review-folder-per-card.md)).
 
 ## A message to a run
 

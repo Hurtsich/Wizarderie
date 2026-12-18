@@ -111,7 +111,7 @@ async fn t16_a_run_found_open_has_its_process_killed_and_is_closed() {
     record(spared.id, stranger.0.id(), "1");
 
     // A review's worktree left behind, under its card's name and under the run's, as it was before.
-    let left = [format!("review/card-{}", killed.card_id), format!("review/run-{}", spared.id)];
+    let left = [format!("review/review-{}", killed.card_id), format!("review/run-{}", spared.id)];
     let left = left.map(|name| rig.home.join(name));
     for folder in &left {
         std::fs::create_dir_all(folder).unwrap();
