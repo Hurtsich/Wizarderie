@@ -105,7 +105,7 @@ fn assert_cleaned(rig: &Rig, card: CardId) {
     assert!(!ws.objects.exists(), "the store stays");
     assert_eq!(repo(rig).tip(card).unwrap(), None, "the branch stays");
     assert!(!alternates(rig).contains(&ws.objects.display().to_string()));
-    assert!(!rig.home.join(format!("merge/card-{card}")).exists());
+    assert!(!rig.home.join(format!("merge/merge-{card}")).exists());
 }
 
 fn alternates(rig: &Rig) -> String {
@@ -285,7 +285,7 @@ async fn t5_a_conflict_names_the_file_and_leaves_the_worktree_clean() {
     assert_returned(&rig, card, EndCause::RebaseConflict);
     assert_eq!(git(&workspace(&rig, card).path, &["status", "--porcelain"]), "");
     assert_eq!(main_sha(&rig), before);
-    assert!(!rig.home.join(format!("merge/card-{card}")).exists());
+    assert!(!rig.home.join(format!("merge/merge-{card}")).exists());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -349,6 +349,26 @@ fn held_check(work: &Path) -> String {
         "n=$(ls {w} | grep -c '^up-'); touch {w}/up-$n; while [ ! -e {w}/go-$n ]; do sleep 0.05; done",
         w = work.display()
     )
+}
+
+/// git names a worktree's admin folder after its path, with a number when the name is taken: the
+/// merge's worktree must not take the name another card's worktree is bound to (1, then 11).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_does_not_take_another_card_s_admin_folder() {
+    let Some(rig) = bwrap_rig() else { return };
+    let card = validated(&rig, "feature.txt");
+    let work = rig.work(card);
+    verify(&rig, &held_check(&work));
+    let engine = rig.start();
+    wait("the check", || work.join("up-0").exists().then_some(())).await;
+
+    // The other card starts while this one is being checked.
+    repo(&rig).prepare(&workspace(&rig, card * 10 + 1)).unwrap();
+
+    fs::write(work.join("go-0"), "").unwrap();
+    let run = first_end(&rig, card).await;
+    assert_eq!(run.cause, Some(EndCause::Merged), "{}", note(&run));
+    engine.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -457,7 +477,7 @@ async fn t13_what_a_crash_left_after_the_fast_forward_is_finished() {
     repo(&rig).import(&tip).unwrap();
     repo(&rig).fast_forward(&tip, &before).unwrap();
     rig.store.mark_merged(claimed.run.id, card, &tip, &[], 9).unwrap();
-    let left = rig.home.join(format!("merge/card-{card}"));
+    let left = rig.home.join(format!("merge/merge-{card}"));
     repo(&rig).detach(&left, &tip).unwrap();
     let ctx = context(&rig, detect());
     // A run still open keeps its card.
@@ -471,6 +491,21 @@ async fn t13_what_a_crash_left_after_the_fast_forward_is_finished() {
     assert!(ws.path.join("wip.txt").exists() && ws.objects.exists());
     assert!(alternates(&rig).contains(&ws.objects.display().to_string()));
     fsck(&rig);
+}
+
+/// What a crash left under `merge/` is found by its name alone, under today's name and the earlier one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_folder_left_alone_is_swept_under_either_name() {
+    let Some(rig) = bwrap_rig() else { return };
+    let ctx = context(&rig, detect());
+    for name in ["merge", "card"] {
+        let card = rig.card_in(Status::Backlog, "user");
+        let left = rig.home.join(format!("merge/{name}-{card}"));
+        repo(&rig).detach(&left, &main_sha(&rig)).unwrap();
+
+        assert_eq!(merge::finish_interrupted(&ctx).unwrap(), vec![card], "{name}");
+        assert!(!left.exists(), "{name}");
+    }
 }
 
 /// The card is merged, and everything of its worktree is still there, `late.txt` included. The lead
@@ -611,7 +646,7 @@ async fn t14_a_stop_during_the_check_is_replayed_at_the_next_start() {
     assert_eq!(end(&run), (Some(Outcome::Stopped), Some(EndCause::ServerShutdown)));
     assert_eq!(main_sha(&rig), before);
     assert_kept(&rig, card);
-    assert!(!rig.home.join(format!("merge/card-{card}")).exists());
+    assert!(!rig.home.join(format!("merge/merge-{card}")).exists());
 
     verify(&rig, "true");
     let engine = rig.start();
@@ -777,8 +812,8 @@ async fn a_card_with_nothing_committed_keeps_its_uncommitted_files() {
     }
 }
 
-/// The merge's own worktree has the folder name of the author's: left behind while the author's is
-/// missing, it takes its admin folder.
+/// An earlier version named the merge's worktree as the author's: one a crash left while the
+/// author's was missing holds its admin folder.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_merge_worktree_left_behind_does_not_keep_the_author_s_place() {
     let Some(rig) = bwrap_rig() else { return };

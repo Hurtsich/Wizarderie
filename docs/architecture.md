@@ -126,7 +126,7 @@ hour it runs at.
 <home>/runs/<run>/          log.jsonl (the harness's stream), context/ (first message, skills, spec.md), tmp/;
                             harness/ (what an adapter writes for this run), steer/inbox (a harness told by a file)
 <home>/objects/card-<id>/   a card's private git object store
-<home>/review/review-<id>/  a card's review worktree         <home>/merge/card-<id>/   the merge's
+<home>/review/review-<id>/  a card's review worktree         <home>/merge/merge-<id>/  the merge's
 <home>/harness/<id>/        a harness's own state and login, for the agents; for Hermes also
                             cards/card-<id>/, a home a card, removed with the card's worktree
 <home>/projects/<slug>/     deliverables/ and work/ of a project
@@ -289,7 +289,7 @@ commands. The eight steps are those of the plan (§9.4):
 2. the author's worktree is made again if it is gone and its links are put back, then `git status` runs there,
    **in a sandbox** with no network and only the admin folder writable among the git paths;
 3. the branch's tip is the validated commit;
-4. a rebase in `<home>/merge/card-<id>`, a worktree of the engine's own;
+4. a rebase in `<home>/merge/merge-<id>`, a worktree of the engine's own;
 5. the project's `verify_cmd`, `sh -c`, sandboxed: that worktree read-write, the repository and the cards'
    stores read-only, no git path writable, no harness credential, network on, ceiling
    `merge.verify_max_secs`, output in the run's `log.jsonl`. No git runs in that folder afterwards;
@@ -312,9 +312,12 @@ members the repository's, the id, the slug and the folders of the project unchan
 once a repository (`Ctx::ready` holds paths), so a repository that cannot be opened holds its own cards and not
 the project's others. The lock of the merge queue is the project's. `lead_launch` is the project's own repository.
 
-The merge's worktree has the folder name of the author's: one left by a crash, while the author's worktree is
-missing, holds the admin folder that the author's is to have, and `Repo::prepare` refuses. A merge therefore
-discards it before anything else. However it ends, it discards its own **before** the card is returned.
+The merge's worktree is not named `card-<id>`: git names an admin folder after the last part of the path and
+adds a number when that is taken, so card 5's merge would take `worktrees/card-51`, card 51's. An earlier version
+did name it so: one a crash of that version left, while the author's worktree is missing, holds the admin folder
+that the author's is to have, and `Repo::prepare` refuses. A merge therefore discards that old folder before
+anything else, and `finish_interrupted` sweeps it too. However it ends, a merge discards its own worktree
+**before** the card is returned.
 
 **`finish_interrupted`** runs at start and at the end of every merge. For each project, once for each of its
 repositories (`Ctx::checkouts`: its own, then those more), it looks at the cards of that repository that have a store, an alternates line, a folder under `.worktrees/` or under `<home>/merge/`. A card with an

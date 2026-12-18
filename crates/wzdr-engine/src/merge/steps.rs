@@ -15,7 +15,7 @@ use wzdr_git::{FfOutcome, GitMounts, RebaseOutcome, Repo};
 use wzdr_sandbox::Backend;
 use wzdr_store::{Claimed, RunEnding};
 
-use super::{MAIN_MOVED_RETRIES, finish_interrupted, merge_dir, remove_merged};
+use super::{MAIN_MOVED_RETRIES, finish_interrupted, merge_dir, old_merge_dir, remove_merged};
 use crate::ctx::{Ctx, lock};
 use crate::spec::{SpecInput, sandbox_spec};
 use crate::supervisor::{capture_sandboxed, clean_run_dir, run_sandboxed};
@@ -101,8 +101,9 @@ fn attempt(
     let (run, card) = (claimed.run.id, &claimed.card);
     let ws = repo.workspace(card.id, &ctx.objects_root());
     let merge_at = merge_dir(ctx, card.id);
-    // One that a crash left may hold the name the author's admin folder is to have.
-    repo.discard(&merge_at).map_err(workspace)?;
+    // One that a crash of an earlier version left may hold the name the author's admin folder is to
+    // have.
+    repo.discard(&old_merge_dir(ctx, card.id)).map_err(workspace)?;
 
     // 1. Nothing to merge, and no worktree that could hold anything.
     *head_sha = repo.tip(card.id).map_err(workspace)?;

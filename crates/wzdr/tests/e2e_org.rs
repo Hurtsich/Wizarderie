@@ -239,7 +239,7 @@ fn assert_cleaned(rig: &Rig, repo: &Path, card: i64) {
         repo.join(format!(".worktrees/card-{card}")),
         repo.join(format!(".git/worktrees/card-{card}")),
         rig.home.join(format!("objects/card-{card}")),
-        rig.home.join(format!("merge/card-{card}")),
+        rig.home.join(format!("merge/merge-{card}")),
     ];
     for path in left {
         assert!(!path.exists(), "{} is still there", path.display());

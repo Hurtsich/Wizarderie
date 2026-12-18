@@ -14,6 +14,9 @@ the card could not be read over again, and three such failures in a row suspende
   still thrown away at its end. A card has one run at a time, so two reviews never meet there.
 - **Not `card-<id>`.** git names a worktree's admin folder after the last part of its path and adds a number
   when the name is taken: a review of card 5 would take `worktrees/card-51`, the name card 51 is bound to.
+- **The merge worktree is `<home>/merge/merge-<id>`** for the same reason: it was `card-<id>`, beside the
+  author's admin folder of that name, so git gave it `card-<id>1`, and card `<id>1` could not start while card
+  `<id>` was merging. A `merge/card-<id>` left by an earlier version is still discarded.
 - **Kept the resume.** The other way out, a review that never resumes, loses what the reviewer asked for.
 - **Hermes's sentence is `Blocked`**, should a folder be gone all the same.
 - A `run-<run>` folder left by an earlier version is still discarded at the next start.

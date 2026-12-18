@@ -61,8 +61,11 @@ pub fn finish_interrupted(ctx: &Ctx) -> Result<Vec<CardId>, Error> {
         let found = ctx.repo(&project).and_then(|repo| {
             let mut cards: BTreeSet<CardId> =
                 repo.orphan_stores(&ctx.objects_root()).map_err(git_error)?.into_iter().collect();
-            cards.extend(numbered(&ctx.home.join("merge")));
-            cards.extend(numbered(&repo.root().join(".worktrees")));
+            // `card-<n>` under `merge/` is what an earlier version made.
+            for prefix in ["merge-", "card-"] {
+                cards.extend(numbered(&ctx.home.join("merge"), prefix));
+            }
+            cards.extend(numbered(&repo.root().join(".worktrees"), "card-"));
             Ok((repo, cards))
         });
         let (repo, cards) = match found {
@@ -83,17 +86,23 @@ pub fn finish_interrupted(ctx: &Ctx) -> Result<Vec<CardId>, Error> {
     Ok(finished)
 }
 
-/// The cards the folders `card-<n>` of `dir` are for.
-fn numbered(dir: &Path) -> Vec<CardId> {
+/// The cards the folders `<prefix><n>` of `dir` are for.
+fn numbered(dir: &Path, prefix: &str) -> Vec<CardId> {
     let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
     entries
         .flatten()
-        .filter_map(|entry| entry.file_name().to_str()?.strip_prefix("card-")?.parse().ok())
+        .filter_map(|entry| entry.file_name().to_str()?.strip_prefix(prefix)?.parse().ok())
         .collect()
 }
 
-/// Where the engine rebases and checks a card.
+/// Where the engine rebases and checks a card. Not `card-<n>`: git names a worktree's admin folder
+/// after that last part and adds a number when it is taken, so card 5's merge would take card 51's.
 fn merge_dir(ctx: &Ctx, card: CardId) -> PathBuf {
+    ctx.home.join("merge").join(format!("merge-{card}"))
+}
+
+/// Where an earlier version did: what a crash left there holds an admin folder of a card.
+fn old_merge_dir(ctx: &Ctx, card: CardId) -> PathBuf {
     ctx.home.join("merge").join(format!("card-{card}"))
 }
 
@@ -112,10 +121,11 @@ fn finish_card(ctx: &Ctx, repo: &Repo, project: &Project, id: CardId) -> Result<
         return Ok(false);
     }
     let mut removed = false;
-    let merge = merge_dir(ctx, id);
-    if merge.exists() {
-        repo.discard(&merge).map_err(git_error)?;
-        removed = true;
+    for merge in [merge_dir(ctx, id), old_merge_dir(ctx, id)] {
+        if merge.exists() {
+            repo.discard(&merge).map_err(git_error)?;
+            removed = true;
+        }
     }
     let ws = repo.workspace(id, &ctx.objects_root());
     if card.merged_sha.is_some() {

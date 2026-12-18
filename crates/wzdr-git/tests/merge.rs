@@ -85,7 +85,7 @@ impl Fixture {
     }
 
     fn merge_tree(&self, repo: &Repo, sha: &str) -> Detached {
-        repo.detach(&self.dir.join("home/merge/card-7"), sha).unwrap()
+        repo.detach(&self.dir.join("home/merge/merge-7"), sha).unwrap()
     }
 
     /// Runs `check` with the alternates file moved out of the way.
