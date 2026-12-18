@@ -466,6 +466,8 @@ async fn t04_who_table_of_section_13_2() {
         .unwrap();
     srv.store.answer(&Actor::Human, req_for_applied.id, &passed(), FIXED_NOW + 11).unwrap();
 
+    // A folder the repository more of `demo` is registered with.
+    let more = tempfile::tempdir().unwrap();
     let u = srv.user_token.clone();
     let l = srv.lead_token.clone();
     let aw = work_claim.token.clone();
@@ -637,6 +639,42 @@ async fn t04_who_table_of_section_13_2() {
             user: Ok,
             lead: Ok,
             agent: Ok,
+        },
+        Row {
+            route: ("POST", "/api/projects/{slug}/repos"),
+            path: "/api/projects/demo/repos".into(),
+            body: Some(json!({"path": more.path(), "name": "web"}).to_string()),
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Forbid,
+            agent: Forbid,
+        },
+        Row {
+            route: ("GET", "/api/projects/{slug}/repos"),
+            path: "/api/projects/demo/repos".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Ok,
+        },
+        Row {
+            route: ("PATCH", "/api/projects/{slug}/repos/{name}"),
+            path: "/api/projects/demo/repos/web".into(),
+            body: Some(json!({"verify_cmd": "make test"}).to_string()),
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Forbid,
+            agent: Forbid,
+        },
+        Row {
+            route: ("DELETE", "/api/projects/{slug}/repos/{name}"),
+            path: "/api/projects/demo/repos/web".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Forbid,
+            agent: Forbid,
         },
         Row {
             route: ("GET", "/api/setup"),

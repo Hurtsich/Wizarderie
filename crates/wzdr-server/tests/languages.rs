@@ -115,6 +115,21 @@ async fn t_a_refusal_speaks_the_language_asked() {
         missing.json()["error"]["message"],
         "il n'y a pas de version 9 du cahier des charges du projet `demo`"
     );
+
+    // A refusal of C42: a card on a repository the project does not have.
+    let body = json!({"project": "demo", "title": "T", "repo": "nope"}).to_string();
+    let english = srv.http("POST", "/api/cards", Some(&u), Some(&body));
+    assert_eq!(english.status, 400, "{}", english.body);
+    assert_eq!(
+        english.json()["error"]["message"],
+        "project `demo` has no repository `nope`; it has: none"
+    );
+    let french =
+        srv.http_headers("POST", "/api/cards", Some(&u), &[("Accept-Language", "fr")], Some(&body));
+    assert_eq!(
+        french.json()["error"]["message"],
+        "le projet `demo` n'a pas de dépôt `nope` ; il a : none"
+    );
 }
 
 /// A trial asked on a new card of `demo`; its number.

@@ -42,6 +42,8 @@ pub(crate) struct CreateCardBody {
     pub parent_id: Option<CardId>,
     #[serde(default)]
     pub proposal: bool,
+    /// A repository more of the project, by name; left out: the parent's, else the project's own.
+    pub repo: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -153,7 +155,9 @@ pub(crate) async fn create(
         proposal: body.proposal,
     };
     let timestamp = now();
-    let card = state.store(move |s| s.create_card(&actor, &new, timestamp)).await?;
+    let repo = body.repo;
+    let card =
+        state.store(move |s| s.create_card_on(&actor, &new, repo.as_deref(), timestamp)).await?;
     state.app.engine.poke();
     Ok((StatusCode::CREATED, Json(card)))
 }

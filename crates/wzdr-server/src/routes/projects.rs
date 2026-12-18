@@ -4,7 +4,10 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use wzdr_core::error::Error;
-use wzdr_core::model::{NewProject, NewSpec, Project, ProjectPatch, Spec, SpecVersion};
+use wzdr_core::model::{
+    NewProject, NewRepository, NewSpec, Project, ProjectPatch, Repository, RepositoryPatch, Spec,
+    SpecVersion,
+};
 use wzdr_core::rules;
 
 use crate::auth::CurrentActor;
@@ -296,4 +299,110 @@ pub(crate) async fn spec_version(
     ApiPath((slug, version)): ApiPath<(String, u32)>,
 ) -> Result<Json<Spec>, ReplyError> {
     Ok(Json(state.store(move |s| s.spec_at(&slug, version)).await?))
+}
+
+/// The repositories more of a project, by name (anyone with a token).
+#[utoipa::path(
+    get,
+    path = "/api/projects/{slug}/repos",
+    params(("slug" = String, Path, description = "Project slug")),
+    responses(
+        (status = 200, description = "The repositories more", body = Vec<Repository>),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn repos(
+    State(state): State<ServerState>,
+    ApiPath(slug): ApiPath<String>,
+) -> Result<Json<Vec<Repository>>, ReplyError> {
+    Ok(Json(state.store(move |s| s.repos(&slug)).await?))
+}
+
+/// Add a repository to a project (user only). The path is resolved as a project's is.
+#[utoipa::path(
+    post,
+    path = "/api/projects/{slug}/repos",
+    params(("slug" = String, Path, description = "Project slug")),
+    request_body = NewRepository,
+    responses(
+        (status = 201, description = "The repository", body = Repository),
+        (status = 400, description = "Invalid", body = crate::reply::ErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 403, description = "Forbidden", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+        (status = 409, description = "Conflict", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn add_repo(
+    State(state): State<ServerState>,
+    CurrentActor(actor): CurrentActor,
+    ApiPath(slug): ApiPath<String>,
+    ApiJson(mut body): ApiJson<NewRepository>,
+) -> Result<(StatusCode, Json<Repository>), ReplyError> {
+    // The actor is judged before the disk is read, whatever the project: whoever is not the user
+    // learns nothing of it (GC4).
+    rules::check_admin(&actor)?;
+    body.path = resolved(&body.path)?;
+    let timestamp = now();
+    let repository = state.store(move |s| s.add_repo(&actor, &slug, &body, timestamp)).await?;
+    state.app.engine.poke();
+    Ok((StatusCode::CREATED, Json(repository)))
+}
+
+/// Change a repository's branch or check command (user only).
+#[utoipa::path(
+    patch,
+    path = "/api/projects/{slug}/repos/{name}",
+    params(
+        ("slug" = String, Path, description = "Project slug"),
+        ("name" = String, Path, description = "Repository name"),
+    ),
+    request_body = RepositoryPatch,
+    responses(
+        (status = 200, description = "The repository", body = Repository),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 403, description = "Forbidden", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+        (status = 409, description = "Conflict", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn update_repo(
+    State(state): State<ServerState>,
+    CurrentActor(actor): CurrentActor,
+    ApiPath((slug, name)): ApiPath<(String, String)>,
+    ApiJson(patch): ApiJson<RepositoryPatch>,
+) -> Result<Json<Repository>, ReplyError> {
+    let timestamp = now();
+    let repository =
+        state.store(move |s| s.update_repo(&actor, &slug, &name, &patch, timestamp)).await?;
+    state.app.engine.poke();
+    Ok(Json(repository))
+}
+
+/// Remove a repository, while no card names it (user only). Answers those left.
+#[utoipa::path(
+    delete,
+    path = "/api/projects/{slug}/repos/{name}",
+    params(
+        ("slug" = String, Path, description = "Project slug"),
+        ("name" = String, Path, description = "Repository name"),
+    ),
+    responses(
+        (status = 200, description = "The repositories left", body = Vec<Repository>),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 403, description = "Forbidden", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+        (status = 409, description = "Conflict", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn remove_repo(
+    State(state): State<ServerState>,
+    CurrentActor(actor): CurrentActor,
+    ApiPath((slug, name)): ApiPath<(String, String)>,
+) -> Result<Json<Vec<Repository>>, ReplyError> {
+    let timestamp = now();
+    let left = state.store(move |s| s.remove_repo(&actor, &slug, &name, timestamp)).await?;
+    state.app.engine.poke();
+    Ok(Json(left))
 }
