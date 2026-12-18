@@ -1,17 +1,25 @@
-import { useDispatcher, useHome } from '../api/hooks';
+import { useDispatcher, useHome, useSetup } from '../api/hooks';
 import type { Actor } from '../api/types';
 import { Answers } from '../components/home/Answers';
 import { Awaiting } from '../components/home/Awaiting';
 import { Logbook } from '../components/home/Logbook';
 import { Notes } from '../components/home/Notes';
 import { Sessions } from '../components/home/Sessions';
+import { SetupBlock } from '../components/setup/SetupBlock';
 import { t } from '../i18n';
+import { getShell } from '../shell';
 
 /** What waits for the user, what runs, and what ran: everything is what `GET /api/home` and the logbook say. */
 export function Home({ actor }: { actor: Actor }) {
-  const allowed = actor.type === 'human' || actor.type === 'lead';
+  const isUser = actor.type === 'human';
+  const allowed = isUser || actor.type === 'lead';
   const home = useHome(allowed);
+  const setup = useSetup(isUser);
   const dispatcher = useDispatcher(allowed);
+  const incompleteSetup =
+    isUser && setup.data?.complete === false && Array.isArray(setup.data.steps)
+      ? setup.data
+      : null;
 
   return (
     <main
@@ -27,6 +35,9 @@ export function Home({ actor }: { actor: Actor }) {
         </p>
       ) : home.data ? (
         <>
+          {incompleteSetup ? (
+            <SetupBlock state={incompleteSetup} inShell={Boolean(getShell().lead)} />
+          ) : null}
           <Awaiting home={home.data} />
           <Answers answers={home.data.answers ?? []} />
           <Notes />

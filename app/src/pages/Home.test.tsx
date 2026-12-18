@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Home as HomeData } from '../api/types';
+import type { Actor, Home as HomeData, SetupState } from '../api/types';
 import { setStoredToken } from '../shell/browser';
 import { Home } from './Home';
 
@@ -49,7 +49,7 @@ export const home: HomeData = {
   },
 };
 
-function stub(data: HomeData) {
+function stub(data: HomeData, setup?: SetupState) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
@@ -58,6 +58,8 @@ function stub(data: HomeData) {
         return new Response(new ReadableStream({ start() {} }), {
           status: 200,
         });
+      if (url.includes('/api/setup') && setup)
+        return new Response(JSON.stringify(setup), { status: 200 });
       if (url.includes('/api/home')) return new Response(JSON.stringify(data), { status: 200 });
       if (url.includes('/api/logbook'))
         return new Response(
@@ -83,12 +85,12 @@ function stub(data: HomeData) {
   );
 }
 
-function show() {
+function show(actor: Actor = { type: 'human' }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <Home actor={{ type: 'human' }} />
+        <Home actor={actor} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -134,5 +136,36 @@ describe('Home', () => {
     });
     show();
     expect(await screen.findByText('Nothing waits for you')).toBeTruthy();
+  });
+
+  it('t02_setup_block_is_first_when_incomplete_absent_when_complete_and_hidden_from_lead', async () => {
+    const incomplete: SetupState = {
+      complete: false,
+      steps: [{ id: 'project', done: false, detail: 'no project yet', fix: 'wzdr init, in a repository' }],
+    };
+    stub(home, incomplete);
+    const { container } = show({ type: 'human' });
+    await screen.findByText('3 things wait for you');
+    expect(await screen.findByText('wzdr init, in a repository')).toBeTruthy();
+    const order = [...container.querySelectorAll('[data-block]')].map((b) =>
+      b.getAttribute('data-block'),
+    );
+    expect(order[0]).toBe('setup');
+    expect(order.slice(1, 5)).toEqual(['requests', 'validations', 'reviews', 'lead-validates']);
+
+    cleanup();
+    stub(home, {
+      complete: true,
+      steps: [{ id: 'project', done: true, detail: '1 project(s)', fix: '' }],
+    });
+    const completeView = show({ type: 'human' });
+    await screen.findByText('3 things wait for you');
+    expect(completeView.container.querySelector('[data-block="setup"]')).toBeNull();
+
+    cleanup();
+    stub(home, incomplete);
+    const leadView = show({ type: 'lead' });
+    await screen.findByText('3 things wait for you');
+    expect(leadView.container.querySelector('[data-block="setup"]')).toBeNull();
   });
 });
