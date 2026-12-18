@@ -104,6 +104,7 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
         serve::start_detached(None)?;
     }
     let first = state(context)?;
+    unused_lead(args, &first)?;
     if first["complete"] == true {
         context.out.show(&first, &|_| "The installation is complete: nothing to ask.".to_owned());
         return Ok(());
@@ -141,6 +142,24 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
         return Ok(());
     }
     Err(CliError::refused("the installation is not complete"))
+}
+
+/// `--lead` answers the step `lead` alone, which is asked only while it is undone: an answer that is
+/// left aside is said.
+fn unused_lead(args: &SetupArgs, state: &Value) -> Result<(), CliError> {
+    let Some(named) = &args.lead else { return Ok(()) };
+    if step(state, "lead")["done"] != true {
+        return Ok(());
+    }
+    let current = serve::read_config()?.lead.harness;
+    if *named != current {
+        say(&format!(
+            "--lead {named} was not used: the lead is `{current}`. To change it, set `harness` under \
+             `[lead]` in {}, then `wzdr stop` and start again.",
+            serve::home().join("config.toml").display()
+        ));
+    }
+    Ok(())
 }
 
 /// `--status`'s own exit, once its state is printed.

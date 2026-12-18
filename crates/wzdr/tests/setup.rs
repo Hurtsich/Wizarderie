@@ -274,3 +274,33 @@ fn t08_with_one_harness_only_nothing_is_proposed_about_another_one() {
     assert_eq!(role_harness(&rig, "qc"), "claude-code");
     assert_eq!(rig.get("/api/settings")["cross_harness"], "prefer");
 }
+
+#[test]
+fn t03_a_lead_that_is_not_used_is_said_and_nothing_changes() {
+    if !sandbox() {
+        return;
+    }
+    let rig = new_home();
+    rig.run(&["setup", "--yes", "--lead", "fake"]).ok();
+    let status = rig.run(&["setup", "--status"]);
+    assert_eq!(status.code, 0, "the premise, a complete installation: {}", status.out);
+    let before = (events(&rig).len(), config(&rig));
+    let said = format!(
+        "--lead fake-oneshot was not used: the lead is `fake`. To change it, set `harness` under \
+         `[lead]` in {}, then `wzdr stop` and start again.\n",
+        rig.home.join("config.toml").display()
+    );
+
+    for args in [
+        &["setup", "--yes", "--lead", "fake-oneshot"][..],
+        &["setup", "--lead", "fake-oneshot"][..],
+    ] {
+        let ran = rig.feed(rig.command(args), "");
+        assert_eq!(ran.code, 0, "{}", ran.err);
+        assert_eq!(ran.err, said, "{args:?}");
+        assert_eq!((events(&rig).len(), config(&rig)), before);
+    }
+
+    let same = rig.run(&["setup", "--yes", "--lead", "fake"]);
+    assert_eq!((same.code, same.err.as_str()), (0, ""));
+}
