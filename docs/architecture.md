@@ -62,7 +62,7 @@ fails when either differs from the code.
 ## The front
 
 `app/src` is one page with a shell around it. The shell (`App.tsx`) holds the token, the language, the theme and
-the navigation — Home, Board, Projects, Mine, Deliverables, Lead — and opens **one** live stream for every page
+the navigation — Home, Board, Projects, Mine, Deliverables, Lead, Docs — and opens **one** live stream for every page
 (`useBoardStream`: it asks `GET /api/events?tail=1`, then follows `GET /api/stream` from that id; no page opens
 its own). The home's link carries the count of what waits for the user, asked only for the user's and the lead's
 token (`GET /api/home`); an agent's token sees the board first and no count.
@@ -75,6 +75,7 @@ token (`GET /api/home`); an agent's token sees the board first and no count.
 | `/mine`, `/deliverables` | the user's board, the deliverables |
 | `/requests/<id>` | a request's page |
 | `/lead` | the lead's terminal (the desktop shell only) |
+| `/docs`, `/docs/<id>` | the documentation tab: the user guide in the chosen language and the English reference, bundled at build (`DocMarkdown` with `remark-gfm`, search, table of contents) |
 
 Data goes through `api/hooks.ts` (TanStack Query), the types only through `api/types.ts`. The stream tells the
 queries to read again (`invalidateForEvent`): `card.*`, `run.*`, `request.*`, `mention.*` and `setting.*` also
@@ -85,7 +86,7 @@ event, so its list is read again, never patched.
 **Several repositories** (plan I3 §9.4, C43). A project's page draws, under the header and before the specification, the block `Repositories`: the project's own repository first, named by its folder, then the repositories more by name, each with its path, its branch and its check command; the user alone adds one (a form whose refusals show under the path), changes its two fields and removes it (the server's refusal of a removal names the cards that keep it). A project with none more draws the block for the user alone — the form is how the first is added — and nothing for the lead or an agent. A card's tile shows a small label with the name of its repository when it names one (never for the project's own); the dialog of a new card and the card's panel hold a « Repository » select only when the project has a repository more — the panel's is a select for the user and the lead while the card has had no run (`PATCH` with `repo`, the empty text for the project's own), a text after. The two sentences that tell a session what a card's repository is live in `skills/lead/PROMPT.md` and `skills/board/SKILL.md`.
 
 Every string the user reads is in `app/src/i18n/`: `en.json` and `fr.json`, and one file per area of the pages
-(`en/<area>.json`, `fr/<area>.json` for `home`, `request`, `mine`, `deliverables`, `theme`, `projects`, `lanes`, `setup`), merged by `index.ts`.
+(`en/<area>.json`, `fr/<area>.json` for `home`, `request`, `mine`, `deliverables`, `theme`, `projects`, `lanes`, `setup`, `docs`), merged by `index.ts`.
 `i18n.test.ts` refuses a key missing from a language or written in two files of one. The theme is described below.
 
 ### The theme
