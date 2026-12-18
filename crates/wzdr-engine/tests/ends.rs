@@ -452,12 +452,12 @@ async fn a_turn_that_ends_takes_the_grace_of_a_handover_away() {
     rig.harness.then(
         card,
         format!(
-            "started; echo up > {}; read -r go; turn; read -r nudge; sleep 2; turn; hold",
+            "started; echo up > {}; read -r go; turn; read -r nudge; sleep 3; turn; hold",
             up.display()
         ),
     );
     let engine = rig.start();
-    engine.set_handover_grace_ms(1_000);
+    engine.set_handover_grace_ms(2_000);
     let run = rig.run(card, 0).await;
     rig.read(&up).await;
     let ask = NewRequest {

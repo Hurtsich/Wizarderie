@@ -799,14 +799,16 @@ async fn frozen_at(at: At, script: &str) -> (Option<Outcome>, Option<EndCause>, 
     (run.outcome, run.cause, nudged)
 }
 
+/// Not one of the numbered.
 #[tokio::test(flavor = "multi_thread")]
-async fn t02_a_freeze_the_session_was_not_told_of_is_looked_at_before_the_nudge() {
+async fn a_freeze_the_session_was_not_told_of_is_looked_at_before_the_nudge() {
     let end = frozen_at(At::TurnEnd, "started; turn; hold").await;
     assert_eq!(end, (Some(Outcome::Stopped), Some(EndCause::Frozen), false));
 }
 
+/// Not one of the numbered.
 #[tokio::test(flavor = "multi_thread")]
-async fn t02_a_card_frozen_as_its_process_leaves_ends_frozen() {
+async fn a_card_frozen_as_its_process_leaves_ends_frozen() {
     // Nudged already, its process leaves: without the freeze this is `no_delivery`.
     let end = frozen_at(At::Exit, "started; turn; read -r nudge; exit 0").await;
     assert_eq!(end, (Some(Outcome::Stopped), Some(EndCause::Frozen), true));
