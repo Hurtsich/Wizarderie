@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import en from './en.json';
 import enDeliverables from './en/deliverables.json';
+import enDocs from './en/docs.json';
 import enHome from './en/home.json';
 import enLanes from './en/lanes.json';
 import enMine from './en/mine.json';
@@ -10,6 +11,7 @@ import enSetup from './en/setup.json';
 import enTheme from './en/theme.json';
 import fr from './fr.json';
 import frDeliverables from './fr/deliverables.json';
+import frDocs from './fr/docs.json';
 import frHome from './fr/home.json';
 import frLanes from './fr/lanes.json';
 import frMine from './fr/mine.json';
@@ -40,6 +42,7 @@ export const CATALOGUE_FILES: Record<Locale, Record<string, Record<string, strin
     projects: enProjects,
     lanes: enLanes,
     setup: enSetup,
+    docs: enDocs,
   },
   fr: {
     base: fr,
@@ -51,6 +54,7 @@ export const CATALOGUE_FILES: Record<Locale, Record<string, Record<string, strin
     projects: frProjects,
     lanes: frLanes,
     setup: frSetup,
+    docs: frDocs,
   },
 };
 

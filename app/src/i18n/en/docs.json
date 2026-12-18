@@ -1,0 +1,20 @@
+{
+  "docs.title": "Documentation",
+  "docs.guide": "Guide",
+  "docs.reference": "Reference (English)",
+  "docs.referenceNotice": "Reference pages are in English.",
+  "docs.contents": "On this page",
+  "docs.searchLabel": "Search documentation",
+  "docs.searchPlaceholder": "Search documentation…",
+  "docs.noResults": "No matching page.",
+  "docs.previous": "Previous",
+  "docs.next": "Next",
+  "docs.previousPage": "← Previous: {title}",
+  "docs.nextPage": "Next: {title} →",
+  "docs.copy": "Copy",
+  "docs.copied": "Copied",
+  "docs.pages": "Pages",
+  "docs.notFound": "Documentation page not found.",
+  "docs.anchorLabel": "Link to section",
+  "docs.anchorMark": "#"
+}

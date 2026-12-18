@@ -81,6 +81,32 @@ describe('the shell', () => {
     expect(requests).not.toContain('GET /api/home');
     expect(screen.queryByText(/wait for you/)).toBeNull();
   });
+
+  it('t05_docs_tab_is_shown_for_every_actor_and_reads_nothing_of_the_board', async () => {
+    const actors: Actor[] = [
+      { type: 'human' },
+      { type: 'lead' },
+      {
+        type: 'agent',
+        role: 'worker',
+        instance: 1,
+        run: 3,
+        card: 10,
+        kind: 'work',
+        harness: 'fake',
+      },
+    ];
+    for (const actor of actors) {
+      const requests = open(actor, '/docs');
+      const docsLink = await screen.findByRole('link', { name: en['nav.docs'] });
+      expect(docsLink.getAttribute('href')).toBe('/docs');
+      await screen.findByRole('heading', { level: 1, name: 'wzdr guide' });
+      expect(requests.filter((r) => r.startsWith('GET /api/docs'))).toEqual([]);
+      cleanup();
+      window.sessionStorage.clear();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('the projects', () => {

@@ -6,6 +6,7 @@
   "nav.mine": "Mine",
   "nav.deliverables": "Deliverables",
   "nav.lead": "Lead",
+  "nav.docs": "Docs",
   "nav.waiting": "{count} things wait for you",
   "nav.waitingOne": "1 thing waits for you",
   "page.request": "Request",

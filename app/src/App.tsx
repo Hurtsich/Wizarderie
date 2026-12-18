@@ -8,6 +8,7 @@ import { followServer, LOCALES, setLocale, t, useLocale, type Locale } from './i
 import { ThemeSwitch } from './components/ThemeSwitch';
 import { Board } from './pages/Board';
 import { Deliverables } from './pages/Deliverables';
+import { Docs } from './pages/Docs';
 import { Home } from './pages/Home';
 import { Lead } from './pages/Lead';
 import { Mine } from './pages/Mine';
@@ -241,6 +242,9 @@ function AppShell() {
             <NavLink to="/lead" className={NAV_CLASS} style={navStyle}>
               {t('nav.lead')}
             </NavLink>
+            <NavLink to="/docs" className={NAV_CLASS} style={navStyle}>
+              {t('nav.docs')}
+            </NavLink>
           </nav>
         </div>
 
@@ -295,6 +299,8 @@ function AppShell() {
         <Route path="/requests/:id" element={<RequestPage actor={whoami.data} />} />
         <Route path="/deliverables" element={<Deliverables />} />
         <Route path="/lead" element={<Lead />} />
+        <Route path="/docs" element={<Docs />} />
+        <Route path="/docs/*" element={<Docs />} />
         <Route path="*" element={<Home actor={whoami.data} />} />
       </Routes>
     </div>
