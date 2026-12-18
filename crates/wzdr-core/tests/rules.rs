@@ -780,13 +780,14 @@ fn t11_causes() {
         (ByHuman, Stopped, Operator),
         (Recalled, Stopped, Operator),
         (ServerShutdown, Stopped, Machine),
+        (Frozen, Stopped, Machine),
     ];
     assert_eq!(table.len(), variants::<EndCause>("\"?\"").len());
     for (cause, outcome, class) in table {
         assert_eq!((cause.outcome(), cause.class()), (outcome, class), "{cause:?}");
     }
     let uncounted: Vec<_> = table.iter().map(|row| row.0).filter(|c| !c.counted()).collect();
-    assert_eq!(uncounted, [HarnessAuth, HarnessLimit, ServerShutdown]);
+    assert_eq!(uncounted, [HarnessAuth, HarnessLimit, ServerShutdown, Frozen]);
 }
 
 fn snake_case(name: &str) -> bool {

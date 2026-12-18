@@ -48,6 +48,7 @@ causes! {
     ByHuman => "it was stopped on request",
     Recalled => "the card left the state the run was for",
     ServerShutdown => "the server stopped",
+    Frozen => "its card was frozen",
 }
 
 /// A field's value as a word: a number as a number, a tick as yes or no.

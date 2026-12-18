@@ -1248,7 +1248,7 @@ export interface components {
          * @description Why a run ended (plan §7.5).
          * @enum {string}
          */
-        EndCause: "delivered" | "asked" | "merged" | "nothing_to_merge" | "harness_auth" | "harness_limit" | "harness_error" | "sandbox_unavailable" | "workspace" | "launch" | "timeout" | "main_moved" | "internal" | "no_delivery" | "blocked" | "rebase_conflict" | "verify_failed" | "dirty_worktree" | "sha_mismatch" | "by_human" | "recalled" | "server_shutdown";
+        EndCause: "delivered" | "asked" | "merged" | "nothing_to_merge" | "harness_auth" | "harness_limit" | "harness_error" | "sandbox_unavailable" | "workspace" | "launch" | "timeout" | "main_moved" | "internal" | "no_delivery" | "blocked" | "rebase_conflict" | "verify_failed" | "dirty_worktree" | "sha_mismatch" | "by_human" | "recalled" | "server_shutdown" | "frozen";
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };

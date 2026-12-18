@@ -589,6 +589,21 @@ fn t7_a_stop_of_the_server_resumes_and_a_stop_by_hand_does_not() {
 }
 
 #[test]
+fn t01_a_run_ended_frozen_waits_for_the_thaw_and_is_resumed() {
+    let mut s = snapshot(vec![facts(1, Status::InProgress)]);
+    s.cards[0].runs = vec![run(5, EndCause::Frozen, NOW - 60_000)];
+    s.cards[0].card.frozen = Some(freeze());
+    assert!(matches!(why(&s, 1), Why::Frozen { .. }), "{:?}", why(&s, 1));
+    assert_eq!(plan(&s).launches, Vec::new());
+
+    s.cards[0].card.frozen = None;
+    let p = plan(&s);
+    assert_eq!(launched(&p), vec![1]);
+    assert_eq!(p.launches[0].resumed_from, Some(5));
+    assert_eq!(p.launches[0].session.as_deref(), Some("session-5"));
+}
+
+#[test]
 fn t8_an_agent_failure_waits_for_a_new_entry() {
     let mut s = snapshot(vec![facts(1, Status::InProgress)]);
     s.cards[0].runs = vec![run(5, EndCause::NoDelivery, NOW - 60_000)];

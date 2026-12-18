@@ -209,6 +209,7 @@
   "cause.by_human": "il a été arrêté à la demande",
   "cause.recalled": "la carte a quitté l’état pour lequel il tournait",
   "cause.server_shutdown": "le serveur s’est arrêté",
+  "cause.frozen": "sa carte a été gelée",
   "why.text.will_launch.named": "Démarre au prochain tour : {what} par {who}.",
   "why.text.will_launch": "Démarre au prochain tour : {what}.",
   "why.what.work": "le travail",

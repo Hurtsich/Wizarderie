@@ -133,6 +133,7 @@ pub enum EndCause {
     Recalled,
     // stopped, machine, not counted
     ServerShutdown,
+    Frozen,
 }
 
 impl EndCause {
@@ -143,7 +144,7 @@ impl EndCause {
             HarnessAuth | HarnessLimit | HarnessError | SandboxUnavailable | Workspace | Launch
             | Timeout | MainMoved | Internal | NoDelivery | Blocked | RebaseConflict
             | VerifyFailed | DirtyWorktree | ShaMismatch => Outcome::Failed,
-            ByHuman | Recalled | ServerShutdown => Outcome::Stopped,
+            ByHuman | Recalled | ServerShutdown | Frozen => Outcome::Stopped,
         }
     }
 
@@ -153,7 +154,7 @@ impl EndCause {
             Delivered | Asked | Merged | NothingToMerge => CauseClass::Ok,
             HarnessAuth | HarnessLimit => CauseClass::HarnessWide,
             HarnessError | SandboxUnavailable | Workspace | Launch | Timeout | MainMoved
-            | Internal | ServerShutdown => CauseClass::Machine,
+            | Internal | ServerShutdown | Frozen => CauseClass::Machine,
             NoDelivery | Blocked | RebaseConflict | VerifyFailed | DirtyWorktree | ShaMismatch => {
                 CauseClass::Agent
             }
@@ -161,9 +162,11 @@ impl EndCause {
         }
     }
 
-    /// Whether the run is charged to the card: an outage of the provider or of the server is not.
+    /// Whether the run is charged to the card: an outage of the provider or of the server is not, nor
+    /// a freeze that ended it.
     pub fn counted(self) -> bool {
-        !matches!(self, EndCause::HarnessAuth | EndCause::HarnessLimit | EndCause::ServerShutdown)
+        use EndCause::*;
+        !matches!(self, HarnessAuth | HarnessLimit | ServerShutdown | Frozen)
     }
 }
 

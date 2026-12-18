@@ -386,9 +386,9 @@ alone, never the card.
 | `failed` | `machine` | `harness_error`, `sandbox_unavailable`, `workspace`, `launch`, `timeout`, `main_moved`, `internal` |
 | `failed` | `agent` | `no_delivery` (the session ended, the card neither moved nor asks), `blocked` (a tool the session needed was refused; the run's note names it), `rebase_conflict`, `verify_failed`, `dirty_worktree`, `sha_mismatch` |
 | `stopped` | `operator` | `by_human` (a stop asked for), `recalled` (the card left the state the run was for) |
-| `stopped` | `machine` | `server_shutdown` |
+| `stopped` | `machine` | `server_shutdown`, `frozen` (the card was frozen under its agent) |
 
-`harness_auth`, `harness_limit` and `server_shutdown` are not charged to the card.
+`harness_auth`, `harness_limit`, `server_shutdown` and `frozen` are not charged to the card.
 
 What each end leaves behind, and what happens next:
 
@@ -398,7 +398,7 @@ What each end leaves behind, and what happens next:
 | The branch and the worktree | kept, cleaned only after the merge | kept, uncommitted files included | kept, uncommitted files included |
 | The harness's session | its id stays on the run: the next run of the card resumes it | kept | kept |
 | What was under way (a commit, a comment, a merge's check) | finished | not rolled back; a merge's check command is killed and the main branch is untouched unless the fast-forward had happened | as for `failed` |
-| Next | nothing: the card's new state decides | `machine`: tried once more for this entry, resuming the session; `harness_wide`: the harness is suspended; `agent`: nothing starts and the lead is told, but a merge sends the card back to its author | `server_shutdown`: resumed at the next start; `by_human` and `recalled`: nothing until a relaunch or a new entry |
+| Next | nothing: the card's new state decides | `machine`: tried once more for this entry, resuming the session; `harness_wide`: the harness is suspended; `agent`: nothing starts and the lead is told, but a merge sends the card back to its author | `server_shutdown`: resumed at the next start; `frozen`: resumed once the card is thawed; `by_human` and `recalled`: nothing until a relaunch or a new entry |
 
 The fast-forward of the main branch is the only atomic point of a merge.
 
@@ -510,7 +510,7 @@ For the runs of this kind in the current entry, from the last one:
 | `failed`, `machine` | once more, 30 s after the end; a second failure of the machine in the entry: nothing |
 | `failed`, `harness_wide` | again, not counted: the suspension below holds it |
 | `failed`, `agent` | nothing |
-| `stopped`, `server_shutdown` | again, not counted |
+| `stopped`, `server_shutdown` or `frozen` | again, not counted (a card still frozen starts nothing) |
 | `stopped`, `by_human` or `recalled` | nothing until a relaunch or a new entry |
 
 A new run resumes the session of the card's last ended run of the same kind, role and harness.

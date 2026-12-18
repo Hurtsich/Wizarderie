@@ -209,6 +209,7 @@
   "cause.by_human": "it was stopped on request",
   "cause.recalled": "the card left the state the run was for",
   "cause.server_shutdown": "the server stopped",
+  "cause.frozen": "its card was frozen",
   "why.text.will_launch.named": "Starts at the next tick: {what} by {who}.",
   "why.text.will_launch": "Starts at the next tick: {what}.",
   "why.what.work": "work",
