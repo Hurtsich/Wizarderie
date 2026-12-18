@@ -66,6 +66,7 @@ async fn t3_a_request_asked_ends_the_run_asked() {
     let engine = rig.start();
 
     let run = rig.run(card, 0).await;
+    wait("the first launch", || rig.harness.launched(run.id).pop()).await;
     let ask = NewRequest {
         kind: RequestKind::Validation,
         text: "may I?".into(),
@@ -401,6 +402,7 @@ async fn t17_a_run_resumed_after_an_answer_is_told_the_labels_and_the_text() {
     let engine = rig.start();
 
     let run = rig.run(card, 0).await;
+    wait("the first launch", || rig.harness.launched(run.id).pop()).await;
     let option = |id: &str, label: &str, recommended| Choice {
         id: id.into(),
         label: label.into(),

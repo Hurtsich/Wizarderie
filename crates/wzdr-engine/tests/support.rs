@@ -42,7 +42,7 @@ hold() { while read -r _; do :; done; }
 inbox_take() {
   [ -n "$WZDR_INBOX" ] || return 0
   mv "$WZDR_INBOX" "$WZDR_INBOX.taken" 2>/dev/null || return 0
-  : > "$WZDR_INBOX"
+  : >> "$WZDR_INBOX"
   cat "$WZDR_INBOX.taken"
   rm -f "$WZDR_INBOX.taken"
 }
