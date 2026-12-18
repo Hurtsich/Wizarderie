@@ -40,6 +40,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         name: "repositories",
         sql: include_str!("../migrations/0007_repositories.sql"),
     },
+    Migration { version: 8, name: "ops", sql: include_str!("../migrations/0008_ops.sql") },
 ];
 
 /// The number of the last migration this binary holds.

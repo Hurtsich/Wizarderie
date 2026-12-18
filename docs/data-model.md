@@ -118,6 +118,15 @@ NULL for a merge), `entry_seq` (the entry of the card it answers), `session`, `r
 
 Two unique indexes are the locks of the system: one active run for a card, one for an instance of a role.
 
+### `quota_windows`
+
+The last reading of each quota window a harness tells of (migration 8): `harness`, `name` (the harness's own,
+the key is `(harness, name)`), `label`, `used` (the share used, 0 to 1; NULL: not told), `reset_at`, `status`,
+`source` (`stream`, the output of a run, or `status`, a status command), `read_at`. A row is replaced when a
+reading is kept: the first of its window, another `status`, another `reset_at`, or `used` given on one side
+only or moved by a point (0.01). It is the one thing an operations page reads that is kept for it: every
+other figure is computed from the runs, the events and the machine.
+
 ### `tokens`
 
 `hash` (SHA-256 of the token, which is never stored), `kind` (`user` / `lead` / `run`), `run_id`,
@@ -212,6 +221,7 @@ and `card.moved` for the column.
 | `run.nudged` | `{run}` |
 | `run.ended` | `{run, kind, outcome, cause, note, reset_at}` |
 | `harness.resumed` | `{harness}` |
+| `harness.quota` | `{harness, name, used, reset_at, status, source}` — a quota reading is kept; the system's event, no card |
 | `deliverable.delivered` | `{id, domain, element, file, replaced}` — `replaced`: the id of the row it replaced, or `null` |
 | `lead.session` | `{harness, session}` |
 | `mention.read` | `{count}` — only when something was read |

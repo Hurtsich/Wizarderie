@@ -16,6 +16,7 @@ const PROJECTS_SHA256: &str = "0396d8590f95927b9826ecb536fe3924d2b5c572ceb2f1ffa
 const SPECS_SHA256: &str = "b052bc879a42961272848fdb4936b25bbfb6d0804d2301686ae30a53f520efff";
 const REPOSITORIES_SHA256: &str =
     "32d047f337de9c9f864dd85fc941c76d57547f36a14931113a994aa90d1409d4";
+const OPS_SHA256: &str = "1bf482c5ebc7aaeb506fc3bc20672f109292fb52238cfa313db9463ce07ce7c5";
 
 fn names(conn: &Connection, kind: &str) -> Vec<String> {
     let mut statement = conn
@@ -48,6 +49,7 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
             "project_repos",
             "project_specs",
             "projects",
+            "quota_windows",
             "requests",
             "roles",
             "runs",
@@ -129,6 +131,9 @@ fn t2_the_migrations_are_the_ones_released() {
     let text = include_str!("../migrations/0007_repositories.sql");
     let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(sum, REPOSITORIES_SHA256, "a merged migration is never edited: add a new one");
+    let text = include_str!("../migrations/0008_ops.sql");
+    let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(sum, OPS_SHA256, "a merged migration is never edited: add a new one");
 }
 
 #[test]
@@ -430,4 +435,56 @@ fn t1_migration_7_adds_the_repositories_and_keeps_the_cards_where_they_were() {
         backup.query_row("SELECT max(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
     assert_eq!(version, 6, "the copy is the board before");
     assert_eq!(names(&conn, "trigger"), ["project_repos_one_owner", "projects_one_owner"]);
+}
+
+/// A board as version 7 left it: two projects, two cards, two runs.
+fn version_seven(path: &std::path::Path) {
+    version_six(path);
+    let old = Connection::open(path).unwrap();
+    let sql = include_str!("../migrations/0007_repositories.sql");
+    old.execute_batch(sql).unwrap();
+    old.execute(
+        "INSERT INTO schema_migrations VALUES (7, 'repositories', ?1, 1)",
+        rusqlite::params![sha256(sql)],
+    )
+    .unwrap();
+    old.execute_batch(
+        "INSERT INTO runs (card_id, kind, role, instance, harness, entry_seq, started_at, ended_at,
+                           outcome, cause, cost_usd)
+           VALUES (1, 'work', 'worker', 1, 'claude-code', 1, 5, 6, 'succeeded', 'delivered', 0.5),
+                  (2, 'work', 'worker', 1, 'claude-code', 1, 7, NULL, NULL, NULL, NULL);",
+    )
+    .unwrap();
+}
+
+#[test]
+fn t01_migration_8_adds_the_quota_windows_and_keeps_every_row() {
+    let home = tempfile::tempdir().unwrap();
+    let (path, backups) = (home.path().join("wzdr.db"), home.path().join("backups"));
+    version_seven(&path);
+    let count = |conn: &Connection, table: &str| -> u32 {
+        conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap()
+    };
+    let tables = ["projects", "cards", "runs", "requests", "comments", "deliverables"];
+    let before: Vec<u32> = {
+        let conn = Connection::open(&path).unwrap();
+        tables.iter().map(|t| count(&conn, t)).collect()
+    };
+    assert_eq!(before[..3], [2, 2, 2], "the board to migrate holds something");
+
+    let store = Store::open(&path, &backups, 11).unwrap();
+
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(tables.map(|t| count(&conn, t)).to_vec(), before);
+    assert_eq!(count(&conn, "quota_windows"), 0);
+    let checksum: String = conn
+        .query_row("SELECT checksum FROM schema_migrations WHERE version = 8", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(checksum, OPS_SHA256);
+    let backup = Connection::open(backups.join("wzdr-before-0008-11.db")).unwrap();
+    let version: u32 =
+        backup.query_row("SELECT max(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
+    assert_eq!(version, 7, "the copy is the board before");
+    assert!(!names(&backup, "table").contains(&"quota_windows".to_owned()));
 }

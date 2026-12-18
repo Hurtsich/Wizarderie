@@ -51,6 +51,7 @@ pub const EVENT_KINDS: &[&str] = &[
     "run.nudged",
     "run.ended",
     "harness.resumed",
+    "harness.quota",
     "deliverable.delivered",
     "lead.session",
     "mention.read",
