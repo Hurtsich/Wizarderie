@@ -30,6 +30,16 @@ duty: work | review | any
 - `read` is either `always` or `when <case>`, used directly when building a run's prompt.
 - `duty` filters which runs receive the skill (`work`, `review`, or `any`).
 
+### Adding a skill of your own
+
+Create `<home>/skills/<name>/SKILL.md` with the four front-matter keys above (`name`, `description`, `read`, `duty`). An upgrade never overwrites or removes a skill of your own (and keeps your edits to embedded skills in place, writing the newer text beside them as `SKILL.md.new`).
+
+Two size limits apply:
+- `8 000` bytes (`MAX_SKILL_BYTES`) per `SKILL.md`
+- `12 000` bytes (`MAX_ALWAYS_BYTES`) total for all `read: always` skills of a single duty (`work` or `review`, including `any`)
+
+The build checks the embedded set against both limits; for a skill of your own, `wzdr skills` reports any skill or duty over the limit, though runs still receive it.
+
 ## Prompts (plain text, no front-matter)
 
 - [`roles/worker.md`](roles/worker.md) — built-in `worker` role prompt

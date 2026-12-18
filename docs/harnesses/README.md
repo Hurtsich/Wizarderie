@@ -127,6 +127,16 @@ A harness whose `capabilities().steer` is `Steer::InboxFile` is not told on its 
 
 `agy` is registered so that a role can name it; its card fills it in. Until then the probe is `available: false`, « not built yet », `capabilities` is `Steer::None`, no resume, no usage, `needs_network: true`, `launch` and `lead` are `HarnessError::Unsupported`, and `login` is none. `wzdr harness list` shows it as unavailable. The Hermes adapter is described in [hermes.md](hermes.md).
 
+## Repository instruction files
+
+The tool's own skills live under `<home>/skills` and are named in each run's first message. A repository's own instruction files are read by each harness on its own, as for any session — the tool neither writes nor hides them:
+
+| Harness | Repository instruction files read by itself |
+|---|---|
+| `claude-code` | `CLAUDE.md`, `AGENTS.md` |
+| `hermes` | `AGENTS.md` |
+| `agy` | `AGENTS.md` |
+
 ## Adding a new adapter
 
 1. Create `crates/wzdr-harness/src/<id>.rs`, implement `Harness` (`Send + Sync`), and register it in `HarnessSet::standard` (or via `HarnessSet::with` in tests).

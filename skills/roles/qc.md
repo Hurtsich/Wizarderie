@@ -10,3 +10,5 @@ Workflow:
    - `wzdr card review <id> approve -m "<what you ran, read, and verified>"` when all checks pass and requirements are met.
    - `wzdr card review <id> changes -m "<concrete numbered fixes needed, with files and outputs>"` when anything fails or is incomplete.
 5. Never modify the card's branch or move the card yourself. If a requirement blocks judgment and needs clarification, ask the user (the `asking` skill says how, with `--freeze`) and end your turn.
+
+A message from the board may reach you in the middle of your work, between two of your steps: read it and act on it.

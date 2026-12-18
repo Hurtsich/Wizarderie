@@ -19,13 +19,18 @@ Use `--json` when reading structured data (errors print JSON on stderr). Note: `
 
 ## Reading (all duties)
 
-- `wzdr --json board [--project <slug>]` — every card as one flat list, each with its `status` (without `--json`, the same cards printed by column)
+- `wzdr --json board [--project <slug>]` — every card as one flat list, each with its `status` (without `--json`, the same cards printed by column); pass `--project <slug>` to read cards of another project, or omit it to read across all projects
 - `wzdr card show <id>` — card details, comments, and `why` (`--json` returns only the card object)
 - `wzdr --json card comments <id>` — card comments in JSON
 - `wzdr --json why <id>` — why a card is launched or held
 - `wzdr --json runs [--active]` / `wzdr --json run show <id>` — run history or one run
 - `wzdr --json request list [--open]` — open or past user requests
 - `wzdr --json project list` / `wzdr --json project show <slug>` — repository path, main branch, `verify_cmd`
+- `wzdr project spec <slug> [--version <n>]` / `wzdr --json project spec <slug> [--history]` — read a project's specification or its version history
+
+## Project specification (`spec.md`)
+
+When your project has a specification, the engine writes its current version as `spec.md` in `$WZDR_CONTEXT` (named under `## Context` in your first message). Read it when the card refers to it, or when two readings of the card are possible. An agent never writes the specification — if something in it seems wrong or incomplete, say so in a comment or propose a text; only the user or the lead saves a new version.
 - `wzdr --json role list` / `wzdr --json role show <name>` — role settings
 - `wzdr --json setting list` / `wzdr --json setting get <key>` — board settings
 - `wzdr --json harness list` / `wzdr --json status` — server health and dispatcher state

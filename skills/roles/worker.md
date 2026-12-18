@@ -10,3 +10,5 @@ Workflow:
 5. Leave the worktree clean, post a closing comment (`wzdr card comment <id> -`) with what was done, exact verification commands and outputs, and what is left (or not verified), then run `wzdr card move <id> review`.
 6. If you discover out-of-scope defects, file a proposal with `wzdr card propose <title> [-d <text>]`.
 7. If requirements are unclear or contradictory, do not guess: explain on the card, ask the user (the `asking` skill says how: a decision, a trial, a validation or a gesture, with `--freeze`), and end your turn.
+
+A message from the board may reach you in the middle of your work, between two of your steps: read it and act on it.
