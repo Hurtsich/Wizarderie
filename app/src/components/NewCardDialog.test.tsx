@@ -8,6 +8,7 @@ import { NewCardDialog } from './NewCardDialog';
 
 let repos: Repository[];
 const api: Repository = { name: 'api', path: '/repos/api', main_branch: 'main', verify_cmd: null };
+const web: Repository = { name: 'web', path: '/repos/web', main_branch: 'main', verify_cmd: null };
 
 beforeEach(() => {
   setLocale('en');
@@ -17,7 +18,8 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname;
-      return new Response(JSON.stringify(path === '/api/projects/alpha/repos' ? repos : []), { status: 200 });
+      const listed = path === '/api/projects/alpha/repos' ? repos : path === '/api/projects/beta/repos' ? [web] : [];
+      return new Response(JSON.stringify(listed), { status: 200 });
     }),
   );
 });
@@ -30,13 +32,14 @@ afterEach(() => {
 function draw() {
   const created: CreateCardBody[] = [];
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  // As the board holds it: one dialog that stays mounted, `open` and the project changing under it.
+  const dialog = (open: boolean, slug: string) => (
     <QueryClientProvider client={qc}>
       <NewCardDialog
-        open
-        projectSlug="alpha"
-        projectName="Alpha"
-        projectRepo="/repos/alpha-web"
+        open={open}
+        projectSlug={slug}
+        projectName={slug}
+        projectRepo={`/repos/${slug}-web`}
         actor={{ type: 'human' }}
         roles={[]}
         onClose={() => {}}
@@ -44,9 +47,14 @@ function draw() {
           created.push(body);
         }}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return created;
+  const { rerender } = render(dialog(true, 'alpha'));
+  const reopen = (slug: string) => {
+    rerender(dialog(false, ''));
+    rerender(dialog(true, slug));
+  };
+  return Object.assign(created, { reopen });
 }
 
 async function create(title: string) {
@@ -83,6 +91,18 @@ describe('NewCardDialog repository', () => {
     const created = draw();
     await screen.findByLabelText('Repository');
     await create('Keep it at home');
+    await vi.waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0].repo).toBeUndefined();
+  });
+
+  it.each(['alpha', 'beta'])('t04_a_choice_left_behind_is_gone_when_the_dialog_reopens_on_%s', async (slug) => {
+    repos = [api];
+    const created = draw();
+    fireEvent.change(await screen.findByLabelText('Repository'), { target: { value: 'api' } });
+    created.reopen(slug);
+    const select = (await screen.findByLabelText('Repository')) as HTMLSelectElement;
+    expect(select.value).toBe('');
+    await create('Start over');
     await vi.waitFor(() => expect(created).toHaveLength(1));
     expect(created[0].repo).toBeUndefined();
   });

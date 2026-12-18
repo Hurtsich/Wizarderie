@@ -39,6 +39,13 @@ export function NewCardDialog({
   const [repo, setRepo] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const repos = useRepos(open && projectSlug !== '' ? projectSlug : null).data ?? [];
+  // The board keeps this dialog mounted: a repository is one project's, so no choice outlives a closing.
+  const openedOn = open ? projectSlug : null;
+  const [repoFor, setRepoFor] = useState(openedOn);
+  if (repoFor !== openedOn) {
+    setRepoFor(openedOn);
+    setRepo('');
+  }
 
   if (!open) return null;
 
