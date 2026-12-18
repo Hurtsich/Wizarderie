@@ -1,3 +1,18 @@
 {
-  "setup.stub": "Installation"
+  "setup.stub": "Installation",
+  "setup.title": "Installation",
+  "setup.done": "Fait",
+  "setup.pending": "À faire",
+  "setup.copy": "Copier",
+  "setup.copied": "Copié",
+  "setup.copyCommand": "Copier la commande : {command}",
+  "setup.openAssistant": "Ouvrir l’assistant",
+  "setup.runInTerminal": "Lancez wzdr setup dans un terminal.",
+  "setup.startLead": "Démarrer le lead",
+  "setup.step.sandbox": "Bac à sable",
+  "setup.step.git": "Git",
+  "setup.step.lead": "Lead",
+  "setup.step.agents": "Agents",
+  "setup.step.roles": "Rôles",
+  "setup.step.project": "Projet"
 }
