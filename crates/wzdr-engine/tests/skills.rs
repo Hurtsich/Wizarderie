@@ -172,3 +172,54 @@ async fn the_start_seeds_the_roles_and_says_what_was_kept() {
     assert_eq!(launch.role.prompt, role_prompt("worker").unwrap());
     engine.shutdown().await;
 }
+
+#[test]
+fn t01_the_lead_prompt_names_spec_setup_and_watch() {
+    let prompt = lead_prompt();
+    assert!(prompt.contains("wzdr project spec"), "{prompt}");
+    assert!(prompt.contains("wzdr project set"), "{prompt}");
+    assert!(prompt.contains("wzdr setup --status"), "{prompt}");
+    assert!(prompt.contains("wzdr wait"), "{prompt}");
+    assert!(prompt.contains("wzdr inbox"), "{prompt}");
+    let lower = prompt.to_ascii_lowercase();
+    assert!(!lower.contains("stop hook"), "{prompt}");
+    assert!(!lower.contains("wzdr lead hook"), "{prompt}");
+}
+
+#[test]
+fn t02_no_embedded_text_names_a_harness() {
+    let home = tempfile::tempdir().unwrap();
+    sync(home.path(), "1").unwrap();
+    let mut texts: Vec<(&str, String)> = vec![
+        ("lead/PROMPT.md", lead_prompt().to_owned()),
+        ("roles/worker.md", role_prompt("worker").unwrap().to_owned()),
+        ("roles/researcher.md", role_prompt("researcher").unwrap().to_owned()),
+        ("roles/qc.md", role_prompt("qc").unwrap().to_owned()),
+    ];
+    for skill in SKILLS {
+        let body = std::fs::read_to_string(home.path().join("skills").join(skill)).unwrap();
+        texts.push((skill, body));
+    }
+
+    let forbidden_words = ["claude", "hermes", "agy", "antigravity"];
+    let forbidden_phrases = ["stop hook", "pre_llm_call", "wzdr lead hook", "claude.md"];
+    for (name, text) in texts {
+        let lower = text.to_ascii_lowercase();
+        for phrase in forbidden_phrases {
+            assert!(!lower.contains(phrase), "{name} mentions `{phrase}`");
+        }
+        for word in lower.split(|c: char| !c.is_ascii_alphanumeric()) {
+            assert!(!forbidden_words.contains(&word), "{name} names harness word `{word}`");
+        }
+    }
+}
+
+#[test]
+fn t03_each_role_prompt_mentions_board_messages() {
+    let sentence = "A message from the board may reach you in the middle of your work, between \
+                    two of your steps: read it and act on it.";
+    for role in ["worker", "researcher", "qc"] {
+        let prompt = role_prompt(role).unwrap();
+        assert!(prompt.contains(sentence), "{role}: {prompt}");
+    }
+}
