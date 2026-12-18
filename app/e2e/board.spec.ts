@@ -54,7 +54,7 @@ test('7: drag a card to todo; fake harness shows running then sits in review', a
       'backlog',
     ]);
 
-    await page.goto(rig.url());
+    await gotoWithStream(page, rig.url());
     const source = page.locator(`[data-column="backlog"] [data-card-id="${card.id}"]`);
     await expect(source).toBeVisible();
 

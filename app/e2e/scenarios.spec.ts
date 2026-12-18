@@ -38,7 +38,7 @@ test('S1: the whole loop — a card dragged to todo is worked, reviewed, validat
     const tile = page.locator(`[data-card-id="${id}"]`);
     const column = (name: string) => page.locator(`[data-column="${name}"] [data-card-id="${id}"]`);
 
-    await page.goto(rig.url());
+    await gotoWithStream(page, rig.url());
     await expect(column('backlog')).toBeVisible();
 
     // Put in « to do »: an agent takes it.

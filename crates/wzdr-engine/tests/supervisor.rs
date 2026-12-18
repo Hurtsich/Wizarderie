@@ -88,6 +88,7 @@ async fn a_frozen_gesture_ends_the_run_asked_and_its_being_done_launches_again()
     let engine = rig.start();
 
     let run = rig.run(card, 0).await;
+    wait("the first launch", || rig.harness.launched(run.id).pop()).await;
     let gesture = NewGesture {
         title: "Plug the cable".into(),
         description: "Plug it in; unplug it to undo.".into(),

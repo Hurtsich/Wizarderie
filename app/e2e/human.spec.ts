@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { contrast, palette } from '../src/theme/colour';
 import { MOVING, painted } from '../src/theme/cycle';
-import { attachPageGuards, pinTheme, Rig, test, WZDR_BIN } from './support';
+import { attachPageGuards, gotoWithStream, pinTheme, Rig, test, WZDR_BIN } from './support';
 
 interface Card {
   id: number;
@@ -64,7 +64,7 @@ const leadToken = (rig: Rig) => fs.readFileSync(path.join(rig.home, 'lead.token'
 
 /** A page of the same board opened with the lead's token. */
 async function asLead(rig: Rig, page: Page, address: string): Promise<void> {
-  await page.goto(`${rig.url(address, false)}#token=${leadToken(rig)}`);
+  await gotoWithStream(page, `${rig.url(address, false)}#token=${leadToken(rig)}`);
 }
 
 /** The command line as the lead runs it: the rig's own environment, and the lead's token. */
@@ -86,7 +86,7 @@ test('S10: a decision, end to end — asked by an agent, answered in the page, t
   const rig = await Rig.create({ withProject: true, fakeHarness: true });
   const guards = attachPageGuards(page);
   try {
-    await page.goto(rig.url('/'));
+    await gotoWithStream(page, rig.url('/'));
     await expect(page.getByText('Nothing waits for you')).toBeVisible();
 
     // An agent asks, with a form, and freezes its card: the request comes on the home page, counted.
@@ -150,7 +150,7 @@ test('S13: a gesture asked by an agent — on the home page and the user’s boa
   const context = await browser.newContext({ locale: 'en-US' });
   try {
     await pinTheme(context);
-    await page.goto(rig.url('/'));
+    await gotoWithStream(page, rig.url('/'));
     await expect(page.getByText('Nothing waits for you')).toBeVisible();
 
     // An agent asks a gesture from its card, with a freeze: it waits for the user, counted.
@@ -403,7 +403,7 @@ test('S19: a card only the user can validate — the lead’s panel offers what 
     await approved(rig, ofLead);
 
     // The user's home page: two cards to validate, counted; the third apart, the lead's.
-    await page.goto(rig.url('/'));
+    await gotoWithStream(page, rig.url('/'));
     const mine = page.locator('[data-block="validations"]');
     await expect(mine).toContainText('Approved by the lead');
     await expect(mine).toContainText('Worked on by the lead');
