@@ -6,7 +6,8 @@
 //! - **an agent's shell** is a `post-commit` hook the test puts in the repository: the fake agent's own
 //!   `git commit` runs it inside the run's sandbox, with the run's environment (S2);
 //! - **a commit made after a run ended** is made by the test in the author's worktree (S3);
-//! - **somebody who edits the database** is the test, with SQLite (S9).
+//! - **somebody who edits the database** is the test, with SQLite (S9) — on the home the binary of the
+//!   first version wrote (`fixtures/homes/`), never on a database made older by hand.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod support;
@@ -16,13 +17,14 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use support::{Ran, Rig, git, sandbox, wait};
+use support::{Ran, Rig, git, held, sandbox, wait};
+use wzdr_core::config::CONFIG_VERSION;
 use wzdr_core::dispatch::{TRIAL_FIRST_MS, TRIAL_MARGIN_MS};
 use wzdr_core::error::Error;
 use wzdr_core::model::{RunKind, Timestamp};
 use wzdr_core::rules::MAX_REWORK;
 use wzdr_core::snapshot::Launch;
-use wzdr_store::Store;
+use wzdr_store::{SCHEMA_VERSION, Store};
 
 const WORK: &[&str] = &["--reviewer", "qc", "--status", "todo"];
 /// Reviewed by the test, as the user.
@@ -973,14 +975,13 @@ fn s8_the_lead_is_away_then_back() {
     stop(&mut rig);
 }
 
-// S9 — an upgrade: a database of version 1, an edited migration, an edited skill.
+// S9 — an upgrade: the home the binary of the first version wrote, an edited migration, an edited
+// skill.
 #[test]
 #[ignore = "the release binary: `make e2e`"]
 fn s9_an_upgrade() {
-    let mut rig = Rig::with_project();
-    let card = rig.run(&["--json", "card", "create", "kept through the upgrade"]).json();
-    let card = card["id"].as_i64().unwrap();
-    stop(&mut rig);
+    let version = "v0.1.0";
+    let mut rig = Rig::from_home(version);
     let database = rig.home.join("wzdr.db");
     let sql = |statements: &str| {
         rusqlite::Connection::open(&database).unwrap().execute_batch(statements).unwrap();
@@ -1000,43 +1001,28 @@ fn s9_an_upgrade() {
         names.sort();
         names
     };
+    let all: Vec<u32> = (1..=SCHEMA_VERSION).collect();
 
-    // The database as version 2 left it — what migrations 3, 4, 5, 6 and 7 added is taken out — with its card.
-    assert_eq!(versions(), [1, 2, 3, 4, 5, 6, 7]);
-    sql("DROP TRIGGER projects_one_owner; DROP TRIGGER project_repos_one_owner;
-         ALTER TABLE cards DROP COLUMN repo_id; DROP TABLE project_repos;
-         DELETE FROM schema_migrations WHERE version = 7;
-         DROP TABLE project_specs; DELETE FROM schema_migrations WHERE version = 6;
-         DROP TABLE project_links; ALTER TABLE projects DROP COLUMN description;
-         ALTER TABLE projects DROP COLUMN status; ALTER TABLE projects DROP COLUMN spec_version;
-         DELETE FROM schema_migrations WHERE version = 5;
-         DROP TABLE mentions; DROP TABLE notes; DROP INDEX events_by_at; DROP INDEX runs_by_start;
-         DELETE FROM schema_migrations WHERE version = 4;
-         ALTER TABLE requests DROP COLUMN form; ALTER TABLE requests DROP COLUMN applied_by;
-         ALTER TABLE requests DROP COLUMN applied_at; ALTER TABLE requests DROP COLUMN applied_note;
-         ALTER TABLE requests ADD COLUMN options TEXT NOT NULL DEFAULT '[]';
-         ALTER TABLE cards DROP COLUMN gesture_for;
-         DELETE FROM schema_migrations WHERE version = 3;");
-    // The user edited a skill; another one is as an older version of the tool offered it.
+    // The database as the binary of that version left it, with its cards: two migrations.
+    let old = u32::try_from(held(version, "schema_migrations")).unwrap();
+    assert_eq!(versions(), (1..=old).collect::<Vec<_>>());
+    assert_eq!(old, 2);
+    // The user edited a skill — the script of the homes did, under that binary's manifest —; another
+    // one is as that version of the tool offered it, which is not what this one offers.
     let skills = rig.home.join("skills");
-    let manifest_path = skills.join("manifest.json");
-    let mut manifest: Value =
-        serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
-    let released =
+    let installed =
         |name: &str| std::fs::read_to_string(skills.join(name).join("SKILL.md")).unwrap();
-    let (board, reviewing) = (released("board"), released("reviewing"));
-    let edited = format!("{board}\nMy own note.\n");
-    std::fs::write(skills.join("board/SKILL.md"), &edited).unwrap();
-    // Untouched since it was offered: the manifest holds the sum of what is on the disk, which is
-    // not what this binary offers under that name.
-    std::fs::write(skills.join("reviewing/SKILL.md"), &board).unwrap();
-    manifest["files"]["reviewing/SKILL.md"] = manifest["files"]["board/SKILL.md"].clone();
-    manifest["files"]["board/SKILL.md"] = manifest["files"]["handing-over/SKILL.md"].clone();
-    manifest["tool_version"] = "0.0.1".into();
-    std::fs::write(&manifest_path, manifest.to_string()).unwrap();
+    let released = |name: &str| {
+        let tree = concat!(env!("CARGO_MANIFEST_DIR"), "/../../skills");
+        std::fs::read_to_string(Path::new(tree).join(name).join("SKILL.md")).unwrap()
+    };
+    let edited = installed("board");
+    assert!(edited.ends_with("\nMy own note.\n"), "{edited}");
+    // (`handing-over` is the one whose text changed since: a premise, held by a short message.)
+    assert!(installed("handing-over") != released("handing-over"), "that version's own text");
     assert_eq!(backups(), [""; 0]);
 
-    // The binary with migrations 3 and 4 meets it: a backup is written, then they apply.
+    // This binary meets it: a backup is written, then the migrations it lacks apply.
     rig.serve();
     let kept = backups();
     assert_eq!(kept.len(), 1, "{kept:?}");
@@ -1045,16 +1031,20 @@ fn s9_an_upgrade() {
     let count = |conn: &rusqlite::Connection, table: &str| -> i64 {
         conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap()
     };
-    assert_eq!((count(&before, "schema_migrations"), count(&before, "cards")), (2, 1));
-    assert_eq!(rig.card(card)["title"], "kept through the upgrade");
-    assert_eq!(rig.get("/api/health")["schema"], 7);
+    assert_eq!(
+        (count(&before, "schema_migrations"), count(&before, "cards")),
+        (held(version, "schema_migrations"), held(version, "cards"))
+    );
+    assert_eq!(rig.card(1)["title"], "merged before the upgrade");
+    assert_eq!(rig.get("/api/health")["schema"], SCHEMA_VERSION);
     assert_eq!(rig.get("/api/deliverables?project=repo"), Value::Array(Vec::new()));
 
     // The edited skill is kept, the new one written beside it; the untouched one is replaced.
-    assert_eq!(released("board"), edited);
-    assert_eq!(std::fs::read_to_string(skills.join("board/SKILL.md.new")).unwrap(), board);
-    assert_eq!(released("reviewing"), reviewing);
-    assert!(!skills.join("reviewing/SKILL.md.new").exists());
+    assert!(installed("board") == edited, "the edited skill was overwritten");
+    let beside = std::fs::read_to_string(skills.join("board/SKILL.md.new")).unwrap();
+    assert!(beside == released("board"), "the text beside it is not this version's");
+    assert!(installed("handing-over") == released("handing-over"), "it was not replaced");
+    assert!(!skills.join("handing-over/SKILL.md.new").exists());
     // The lead is told.
     let inbox = lead(&rig, &["--json", "inbox"]).json();
     let notices = inbox["notices"].as_array().unwrap();
@@ -1067,7 +1057,7 @@ fn s9_an_upgrade() {
     rig.serve();
     assert_eq!(backups(), kept);
     stop(&mut rig);
-    assert_eq!(versions(), [1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(versions(), all);
 
     // Somebody edited a merged migration: refused at start, with a sentence that says what to do.
     sql("UPDATE schema_migrations SET checksum = 'edited' || checksum WHERE version = 1");
@@ -1088,12 +1078,24 @@ fn s9_an_upgrade() {
     assert_eq!(refused.code, 1, "{}", refused.err);
     assert!(refused.err.contains("newer than this program knows"), "{}", refused.err);
 
-    // The configuration: this binary knows one version, so there is no older file to migrate here
-    // (the unit test of `serve.rs` makes one up). One it does not know is refused by name.
+    // The configuration: a version nobody knows is refused by name. The line that holds the version
+    // is replaced whatever number it holds: the file of an older version stays one this binary reads.
     let config = rig.home.join("config.toml");
     let text = std::fs::read_to_string(&config).unwrap();
-    std::fs::write(&config, text.replace("config_version = 1", "config_version = 7")).unwrap();
+    let unknown = CONFIG_VERSION + 5;
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| match line.starts_with("config_version") {
+            true => format!("config_version = {unknown}"),
+            false => line.to_owned(),
+        })
+        .collect();
+    let replaced = lines.iter().filter(|line| **line == format!("config_version = {unknown}"));
+    assert_eq!(replaced.count(), 1, "{text}");
+    std::fs::write(&config, lines.join("\n") + "\n").unwrap();
     let refused = rig.run(&["serve", "--port", "0"]);
     assert_eq!(refused.code, 1, "{}", refused.err);
-    assert!(refused.err.contains("config_version") && refused.err.contains('7'), "{}", refused.err);
+    let named =
+        refused.err.contains("config_version") && refused.err.contains(&unknown.to_string());
+    assert!(named, "{}", refused.err);
 }

@@ -21,8 +21,9 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use support::{Ran, Rig, git, sandbox, wait};
+use support::{Ran, Rig, git, held, sandbox, wait};
 use wzdr_core::home::ANSWERS_DAYS;
+use wzdr_store::SCHEMA_VERSION;
 
 const WORK: &[&str] = &["--reviewer", "qc", "--status", "todo"];
 /// Reviewed by the test, as the user.
@@ -1008,53 +1009,15 @@ fn s17_dusk_while_the_user_reads() {
     assert_eq!(setting(&rig, "ui.theme"), "auto");
 }
 
-// S18 — an upgrade from I1: a database of version 2 holding an answered decision, an open trial and
-// a card frozen on it meets this binary.
+// S18 — an upgrade from I1: the home the binary of the first version wrote, holding an answered
+// decision, an open trial and a card frozen on it, meets this binary.
 #[test]
 #[ignore = "the release binary: `make e2e`"]
 fn s18_an_upgrade_from_i1() {
-    let mut rig = Rig::with_project();
-    let decided = plain(&rig, "decided long ago");
-    let waiting = plain(&rig, "waits for a trial");
-    stop(&mut rig);
-    // The database as version 2 left it — what migrations 3, 4, 5, 6 and 7 added is taken out — holding what
-    // I1 wrote: labels and positions, no form.
-    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
-    let hour_ago = i64::try_from(since.as_millis()).unwrap() - 3_600_000;
-    let conn = database(&rig);
-    conn.execute_batch(
-        "DROP TRIGGER projects_one_owner; DROP TRIGGER project_repos_one_owner;
-         ALTER TABLE cards DROP COLUMN repo_id; DROP TABLE project_repos;
-         DELETE FROM schema_migrations WHERE version = 7;
-         DROP TABLE project_specs; DELETE FROM schema_migrations WHERE version = 6;
-         DROP TABLE project_links; ALTER TABLE projects DROP COLUMN description;
-         ALTER TABLE projects DROP COLUMN status; ALTER TABLE projects DROP COLUMN spec_version;
-         DELETE FROM schema_migrations WHERE version = 5;
-         DROP TABLE mentions; DROP TABLE notes; DROP INDEX events_by_at; DROP INDEX runs_by_start;
-         DELETE FROM schema_migrations WHERE version = 4;
-         ALTER TABLE requests DROP COLUMN form; ALTER TABLE requests DROP COLUMN applied_by;
-         ALTER TABLE requests DROP COLUMN applied_at; ALTER TABLE requests DROP COLUMN applied_note;
-         ALTER TABLE requests ADD COLUMN options TEXT NOT NULL DEFAULT '[]';
-         ALTER TABLE cards DROP COLUMN gesture_for;
-         DELETE FROM schema_migrations WHERE version = 3;",
-    )
-    .unwrap();
-    conn.execute(
-        "INSERT INTO requests (id, card_id, kind, text, options, asked_by, asked_at, answer,
-                               answered_by, answered_at)
-         VALUES (1, ?1, 'decision', 'Which width?', '[\"Keep \\\"11\\\" mm\",\"Go to 12 mm\"]',
-                 'worker-1', ?3, '{\"options\":[1],\"text\":\"but slowly\"}', 'user', ?3),
-                (2, ?2, 'trial', 'Does the lid close?', '[]', 'worker-1', ?3, NULL, NULL, NULL)",
-        rusqlite::params![decided, waiting, hour_ago],
-    )
-    .unwrap();
-    conn.execute(
-        "UPDATE cards SET frozen_at = ?2, frozen_by = 'worker-1', frozen_reason = 'Does the lid close?',
-                          frozen_until_request = 2 WHERE id = ?1",
-        rusqlite::params![waiting, hour_ago],
-    )
-    .unwrap();
-    drop(conn);
+    let version = "v0.1.0";
+    let mut rig = Rig::from_home(version);
+    // The card that holds the decision and the one its agent froze on a trial (the homes' page).
+    let (decided, waiting) = (3, 4);
     let backup_folder = rig.home.join("backups");
     let backups = || -> Vec<String> {
         let Ok(folder) = std::fs::read_dir(&backup_folder) else { return Vec::new() };
@@ -1063,24 +1026,34 @@ fn s18_an_upgrade_from_i1() {
     };
     assert_eq!(backups(), [""; 0]);
 
-    // The binary of I2 meets it: a backup of the board as it was, then migrations 3 and 4.
+    // This binary meets it: a backup of the board as it was — what I1 wrote: labels and places, no
+    // form —, then the migrations.
     rig.serve();
     let kept = backups();
     assert_eq!(kept.len(), 1, "{kept:?}");
     assert!(kept[0].starts_with("wzdr-before-0003-"), "{kept:?}");
     let before = rusqlite::Connection::open(backup_folder.join(&kept[0])).unwrap();
-    let old: (i64, String) = before
+    let old: (i64, String, String) = before
         .query_row(
-            "SELECT (SELECT max(version) FROM schema_migrations), options FROM requests WHERE id = 1",
+            "SELECT (SELECT max(version) FROM schema_migrations), options, answer FROM requests
+             WHERE id = 1",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .unwrap();
-    assert_eq!(old, (2, "[\"Keep \\\"11\\\" mm\",\"Go to 12 mm\"]".to_owned()));
-    assert_eq!(rig.get("/api/health")["schema"], 7);
+    assert_eq!(
+        old,
+        (
+            held(version, "schema_migrations"),
+            "[\"Keep \\\"11\\\" mm\",\"Go to 12 mm\"]".to_owned(),
+            "{\"options\":[1],\"text\":\"but slowly\"}".to_owned()
+        )
+    );
+    assert_eq!(rig.get("/api/health")["schema"], SCHEMA_VERSION);
 
     // The decision's labels are options with ids, and its answer names one.
     let decision = rig.get("/api/requests/1");
+    assert_eq!(decision["card_id"], decided);
     let options: Vec<(&str, &str)> = decision["form"]["options"]
         .as_array()
         .unwrap()
@@ -1103,7 +1076,8 @@ fn s18_an_upgrade_from_i1() {
     assert_eq!((&trial["answered_at"], &trial["applied_by"]), (&Value::Null, &Value::Null));
     assert_eq!(rig.card(waiting)["frozen"]["until_request"], 2);
     assert_eq!(why(&rig, waiting)["code"], "frozen");
-    assert_eq!((ids(&page["awaiting"]["requests"]), &page["count"]), (vec![2], &1.into()));
+    assert_eq!(ids(&page["awaiting"]["requests"]), [2]);
+    assert_eq!(page["count"], held(version, "owed"));
 
     // Both are drawn: `request show` prints a request as its page reads it.
     let shown = rig.run(&["request", "show", "1"]).ok();
@@ -1114,7 +1088,7 @@ fn s18_an_upgrade_from_i1() {
     let shown = rig.run(&["request", "show", "2"]).ok();
     assert!(shown.contains("Does the lid close?") && shown.contains("trial"), "{shown}");
 
-    // And the freeze of I1 is met by an answer of I2: the card thaws.
+    // And the freeze of I1 is met by an answer of today: the card thaws.
     rig.run(&["request", "answer", "2", "--choice", "passed"]).ok();
     assert_eq!(rig.card(waiting)["frozen"], Value::Null);
     assert_eq!(ids(&inbox(&rig)["unapplied"]), [2]);

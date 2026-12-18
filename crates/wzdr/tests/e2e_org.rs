@@ -26,10 +26,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
-use support::{Ran, Rig, git, sandbox, wait};
+use support::{Ran, Rig, git, held, sandbox, wait};
 use wzdr_core::setup::STEPS;
 use wzdr_engine::skills::MAX_SKILL_BYTES;
 use wzdr_harness::steer;
+use wzdr_store::SCHEMA_VERSION;
 
 /// Reviewed by the test, as the user.
 const BY_HAND: &[&str] = &["--reviewer", "user", "--status", "todo"];
@@ -1177,45 +1178,21 @@ fn s27_an_agent_reaches_for_what_is_not_its_own() {
     ended(&rig, mine, "work", 1);
 }
 
-// S28 — an upgrade from I2: a database of version 4 holding two projects, each with its repository,
-// cards and a deliverable, meets this binary.
+// S28 — an upgrade from I2: the home the binary of the second version wrote, holding two projects,
+// each with its repository, cards and a deliverable, meets this binary.
 #[test]
 #[ignore = "the release binary: `make e2e`"]
 fn s28_an_upgrade_from_i2() {
-    let mut rig = Rig::with_project();
-    let second = repository(&rig, "second");
-    run_in(&rig, &second, &["init"]).ok();
-    let mine = plain(&rig, "repo", "kept in the first")["id"].as_i64().unwrap();
-    let theirs = plain(&rig, "second", "kept in the second")["id"].as_i64().unwrap();
-    // A deliverable of the second project, handed over from its card's folder.
-    let worktree = second.join(format!(".worktrees/card-{theirs}"));
-    std::fs::create_dir_all(&worktree).unwrap();
-    std::fs::write(worktree.join("guide.md"), "text").unwrap();
-    let hand =
-        ["deliver", &id(theirs), "guide.md", "--element", "docs/guide", "--what", "the guide"];
-    run_in(&rig, &worktree, &hand).ok();
-    let delivered = rig.get("/api/deliverables?project=second");
-    assert_eq!(delivered.as_array().unwrap().len(), 1, "{delivered}");
-    stop(&mut rig);
-
-    // The database as version 4 left it: what migrations 5, 6 and 7 added is taken out.
+    let version = "v0.2.0";
+    let mut rig = Rig::from_home(version);
+    let second = rig.root.join("repo2");
+    // A card of each project that nothing works on (the homes' page); the deliverable of the second
+    // project was handed over from its card's folder.
+    let (mine, theirs) = (3, 5);
     let database = rig.home.join("wzdr.db");
-    let conn = rusqlite::Connection::open(&database).unwrap();
-    conn.execute_batch(
-        "DROP TRIGGER projects_one_owner; DROP TRIGGER project_repos_one_owner;
-         ALTER TABLE cards DROP COLUMN repo_id; DROP TABLE project_repos;
-         DELETE FROM schema_migrations WHERE version = 7;
-         DROP TABLE project_specs; DELETE FROM schema_migrations WHERE version = 6;
-         DROP TABLE project_links; ALTER TABLE projects DROP COLUMN description;
-         ALTER TABLE projects DROP COLUMN status; ALTER TABLE projects DROP COLUMN spec_version;
-         DELETE FROM schema_migrations WHERE version = 5;",
-    )
-    .unwrap();
     let count = |conn: &rusqlite::Connection, table: &str| -> i64 {
         conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap()
     };
-    assert_eq!(count(&conn, "schema_migrations"), 4);
-    drop(conn);
     let backup_folder = rig.home.join("backups");
     let backups = || -> Vec<String> {
         let Ok(folder) = std::fs::read_dir(&backup_folder) else { return Vec::new() };
@@ -1224,23 +1201,23 @@ fn s28_an_upgrade_from_i2() {
     };
     assert_eq!(backups(), [""; 0]);
 
-    // The binary of I3 meets it: a backup of the board as it was, then migrations 5, 6 and 7.
+    // This binary meets it: a backup of the board as it was, then the migrations it lacks.
     rig.serve();
     let kept = backups();
     assert_eq!(kept.len(), 1, "{kept:?}");
     assert!(kept[0].starts_with("wzdr-before-0005-") && kept[0].ends_with(".db"), "{kept:?}");
     let before = rusqlite::Connection::open(backup_folder.join(&kept[0])).unwrap();
-    let held =
-        ["schema_migrations", "projects", "cards", "deliverables"].map(|t| count(&before, t));
-    assert_eq!(held, [4, 2, 2, 1]);
-    assert_eq!(rig.get("/api/health")["schema"], 7);
-    let applied: Vec<i64> = {
+    let tables = ["schema_migrations", "projects", "cards", "deliverables"];
+    assert_eq!(tables.map(|t| count(&before, t)), tables.map(|t| held(version, t)));
+    assert_eq!(held(version, "schema_migrations"), 4);
+    assert_eq!(rig.get("/api/health")["schema"], SCHEMA_VERSION);
+    let applied: Vec<u32> = {
         let conn = rusqlite::Connection::open(&database).unwrap();
         let mut rows =
             conn.prepare("SELECT version FROM schema_migrations ORDER BY version").unwrap();
         rows.query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect()
     };
-    assert_eq!(applied, [1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(applied, (1..=SCHEMA_VERSION).collect::<Vec<_>>());
 
     // Both projects are `active`, with no description, no specification, no link and no repository
     // more; each kept its own repository.
@@ -1289,14 +1266,28 @@ fn s28_an_upgrade_from_i2() {
             card["repo"].clone(),
         )
     };
-    assert_eq!(places(mine), (Some(1), Some("kept in the first".to_owned()), Value::Null));
+    assert_eq!(places(mine), (Some(1), Some("kept in backlog".to_owned()), Value::Null));
     assert_eq!(places(theirs), (Some(2), Some("kept in the second".to_owned()), Value::Null));
-    assert_eq!(rig.get("/api/deliverables?project=second"), delivered);
+    for card in rig.get("/api/cards").as_array().unwrap() {
+        assert_eq!(card["repo"], Value::Null, "{card}");
+    }
+    let delivered = rig.get("/api/deliverables?project=second");
+    let delivered = delivered.as_array().unwrap();
+    assert_eq!(delivered.len() as i64, held(version, "deliverables"));
+    let guide =
+        ["domain", "element", "file", "what"].map(|key| delivered[0][key].as_str().unwrap());
+    assert_eq!(guide, ["docs", "guide", "guide.md", "the guide"]);
+    assert_eq!(
+        (&delivered[0]["card_id"], &delivered[0]["project_id"]),
+        (&theirs.into(), &2.into())
+    );
     assert_eq!(rig.get("/api/deliverables?project=repo"), json!([]));
-    // The board draws two lanes.
+    // The board draws two lanes, each with the cards that are not done: the second project's one
+    // card, and in the first all the others but the merged one.
     let drawn = rig.run(&["board"]).ok();
     let lanes: Vec<&str> = drawn.lines().filter(|line| line.starts_with("== ")).collect();
-    assert_eq!(lanes, ["== repo [active] repo (1)", "== second [active] second (1)"], "{drawn}");
+    let first = format!("== repo [active] repo ({})", held(version, "cards") - 2);
+    assert_eq!(lanes, [first.as_str(), "== second [active] second (1)"], "{drawn}");
 
     // And what I3 adds works on what I2 left: a first version, a link, a repository more.
     let words = rig.root.join("spec.md");
