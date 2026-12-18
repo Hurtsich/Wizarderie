@@ -1,0 +1,14 @@
+config_version = 1
+
+[server]
+port = 7717
+
+[sandbox]
+mount = []
+
+[sandbox.env]
+
+[harness]
+
+[lead]
+harness = "claude-code"

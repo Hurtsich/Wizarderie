@@ -1,0 +1,10 @@
+{
+  "tool_version": "0.1.0",
+  "files": {
+    "asking/SKILL.md": "3bf2ef962bb869729d5df4f94691913a5bdf4b331b9e1dc0ae07fc51612440ab",
+    "board/SKILL.md": "db7dd7b77b346897ef54cc1fba89e9c5922596d48df329e2d4683f9db3a61d18",
+    "git-in-a-card/SKILL.md": "bfc55a14795761d3c67666348d5c454e0c7731fe94aae3e7111e2303e6ed1845",
+    "handing-over/SKILL.md": "756d92ebbcc3f3a5d47895c425d0e0f60e3fb531176e2170d1b59dd46f7779fe",
+    "reviewing/SKILL.md": "d8f6d082b0047336ac81634031471505ff1a72063cac0c935ddc156458d29fc0"
+  }
+}

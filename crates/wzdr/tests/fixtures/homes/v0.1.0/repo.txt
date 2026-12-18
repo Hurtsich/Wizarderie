@@ -1,0 +1,70 @@
+blob
+mark :1
+data 5
+repo
+
+reset refs/heads/main
+commit refs/heads/main
+mark :2
+author Test <test@wzdr.invalid> 1767225600 +0000
+committer Test <test@wzdr.invalid> 1767225600 +0000
+data 6
+start
+M 100644 :1 README.md
+
+blob
+mark :3
+data 15
+the first work
+
+commit refs/heads/main
+mark :4
+author wzdr-worker <worker@wzdr.invalid> 1767225720 +0000
+committer wzdr-worker <worker@wzdr.invalid> 1767225720 +0000
+data 15
+the first work
+from :2
+M 100644 :3 one.txt
+
+blob
+mark :5
+data 17
+half of the work
+
+commit refs/heads/card/6
+mark :6
+author wzdr-worker <worker@wzdr.invalid> 1767225780 +0000
+committer wzdr-worker <worker@wzdr.invalid> 1767225780 +0000
+data 17
+half of the work
+from :4
+M 100644 :5 work.txt
+
+blob
+mark :7
+data 16
+ask for a trial
+
+commit refs/heads/card/4
+mark :8
+author wzdr-worker <worker@wzdr.invalid> 1767225780 +0000
+committer wzdr-worker <worker@wzdr.invalid> 1767225780 +0000
+data 16
+ask for a trial
+from :4
+M 100644 :7 lid.txt
+
+blob
+mark :9
+data 16
+the second work
+
+commit refs/heads/card/2
+mark :10
+author wzdr-worker <worker@wzdr.invalid> 1767225780 +0000
+committer wzdr-worker <worker@wzdr.invalid> 1767225780 +0000
+data 16
+the second work
+from :4
+M 100644 :9 two.txt
+
