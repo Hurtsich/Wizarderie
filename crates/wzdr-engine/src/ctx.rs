@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, watch};
 use wzdr_core::config::Config;
 use wzdr_core::error::Error;
-use wzdr_core::model::{Card, EndCause, Project, ProjectId, RunId, RunKind, Timestamp};
+use wzdr_core::model::{Card, EndCause, Project, ProjectId, Repository, RunId, RunKind, Timestamp};
 use wzdr_core::snapshot::SandboxState;
 use wzdr_git::{GitError, Repo};
 use wzdr_harness::{HarnessSet, HostEnv, Probe};
@@ -40,8 +40,8 @@ pub struct Ctx {
     pub(crate) recall_grace_ms: AtomicU64,
     probes: Mutex<BTreeMap<String, (Instant, Probe)>>,
     sandbox: Mutex<Option<(Instant, SandboxState)>>,
-    /// The projects whose repository was opened once.
-    pub(crate) ready: Mutex<BTreeSet<ProjectId>>,
+    /// The repositories, by path, that were opened once.
+    pub(crate) ready: Mutex<BTreeSet<String>>,
 }
 
 /// A run this process supervises.
@@ -152,12 +152,32 @@ impl Ctx {
         self.poked.notify_one();
     }
 
-    pub(crate) fn project(&self, id: ProjectId) -> Result<Project, Error> {
+    fn project(&self, id: ProjectId) -> Result<Project, Error> {
         self.store
             .projects()?
             .into_iter()
             .find(|p| p.id == id)
             .ok_or_else(|| Error::NotFound(format!("there is no project {id}")))
+    }
+
+    /// The card's project as the engine works on it: when the card names a repository more, `repo`,
+    /// `main_branch` and `verify_cmd` are that repository's. Everything else — the id, the slug, the
+    /// folders of the deliverables and the work — is the project's (plan I3 §7.3).
+    pub(crate) fn project_of(&self, card: &Card) -> Result<Project, Error> {
+        let project = self.project(card.project_id)?;
+        match &card.repo {
+            Some(name) => Ok(in_repository(&project, &self.store.repo(&project.slug, name)?)),
+            None => Ok(project),
+        }
+    }
+
+    /// The project once for each of its repositories, its own first: what the clean-up visits.
+    pub(crate) fn checkouts(&self, project: &Project) -> Result<Vec<Project>, Error> {
+        let mut all = vec![project.clone()];
+        for repository in self.store.repos(&project.slug)? {
+            all.push(in_repository(project, &repository));
+        }
+        Ok(all)
     }
 
     /// The host as the adapter `harness` is to see it: with what the configuration says of it.
@@ -217,6 +237,16 @@ impl Ctx {
             Some(live) => live.stop.subscribe(),
             None => watch::channel(false).1,
         }
+    }
+}
+
+/// `project` with the three members of `repository` in place of its own.
+pub(crate) fn in_repository(project: &Project, repository: &Repository) -> Project {
+    Project {
+        repo: repository.path.clone(),
+        main_branch: repository.main_branch.clone(),
+        verify_cmd: repository.verify_cmd.clone(),
+        ..project.clone()
     }
 }
 

@@ -2,6 +2,7 @@
 //! run to its own task.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
@@ -11,11 +12,11 @@ use tokio::sync::{Notify, watch};
 use tokio::time::sleep;
 use wzdr_core::dispatch::plan;
 use wzdr_core::error::Error;
-use wzdr_core::model::{EndCause, Event, RunKind, Status};
+use wzdr_core::model::{EndCause, Event, Repository, RunKind, Status};
 use wzdr_core::snapshot::{HarnessState, Launch, Snapshot, Why};
 use wzdr_store::{Claimed, RunEnding};
 
-use crate::ctx::{Ctx, Live, lock};
+use crate::ctx::{Ctx, Live, in_repository, lock};
 use crate::{deliver, merge, recover, supervisor};
 
 const DEBOUNCE: Duration = Duration::from_millis(500);
@@ -28,18 +29,35 @@ pub(crate) fn snapshot(ctx: &Ctx) -> Result<Snapshot, Error> {
     let facts = ctx.store.dispatch_facts()?;
     let projects = ctx.store.projects()?;
     let mut cards = facts.cards;
-    let mut problems: BTreeMap<i64, Option<String>> = BTreeMap::new();
+    let mut problems: BTreeMap<String, Option<String>> = BTreeMap::new();
+    let mut more: BTreeMap<i64, Vec<Repository>> = BTreeMap::new();
     for card in &mut cards {
-        let id = card.card.project_id;
         let done = card.card.status == Status::Done && card.card.merged_sha.is_none();
-        // Git is asked about a project once, and about the cards waiting for their merge.
-        if !done && lock(&ctx.ready).contains(&id) {
+        let Some(project) = projects.iter().find(|p| p.id == card.card.project_id) else {
+            continue;
+        };
+        // The repository the card works in: a repository more, or the project's own.
+        let project = match &card.card.repo {
+            Some(name) => {
+                let held = match more.entry(project.id) {
+                    Entry::Occupied(held) => held.into_mut(),
+                    Entry::Vacant(room) => room.insert(ctx.store.repos(&project.slug)?),
+                };
+                match held.iter().find(|r| &r.name == name) {
+                    Some(repository) => in_repository(project, repository),
+                    None => continue,
+                }
+            }
+            None => project.clone(),
+        };
+        let path = project.repo.clone();
+        // Git is asked about a repository once, and about the cards waiting for their merge.
+        if !done && lock(&ctx.ready).contains(&path) {
             continue;
         }
-        let Some(project) = projects.iter().find(|p| p.id == id) else { continue };
-        let problem = problems.entry(id).or_insert_with(|| match ctx.repo(project) {
+        let problem = problems.entry(path.clone()).or_insert_with(|| match ctx.repo(&project) {
             Ok(_) => {
-                lock(&ctx.ready).insert(id);
+                lock(&ctx.ready).insert(path);
                 None
             }
             Err(error) => Some(error.to_string()),
@@ -47,7 +65,7 @@ pub(crate) fn snapshot(ctx: &Ctx) -> Result<Snapshot, Error> {
         card.project_problem.clone_from(problem);
         if done
             && problem.is_none()
-            && let Ok(repo) = ctx.repo(project)
+            && let Ok(repo) = ctx.repo(&project)
         {
             card.branch_ahead = repo.ahead(card.card.id).unwrap_or_default();
         }

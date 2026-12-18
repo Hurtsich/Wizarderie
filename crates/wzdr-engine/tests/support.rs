@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 
 use wzdr_core::config::Config;
 use wzdr_core::model::{
-    Actor, Card, CardId, NewCard, NewProject, Role, Run, RunId, RunKind, SandboxMode, Status,
-    Timestamp,
+    Actor, Card, CardId, NewCard, NewProject, NewRepository, Role, Run, RunId, RunKind,
+    SandboxMode, Status, Timestamp,
 };
 use wzdr_core::ports::{EnginePort, HarnessInfo};
 use wzdr_engine::{Engine, EngineConfig, EngineHandle};
@@ -306,6 +306,43 @@ impl Rig {
             harnesses = harnesses.with(Box::new(self.inbox.clone()));
         }
         Engine::start_with(self.store.clone(), config, harnesses).unwrap()
+    }
+
+    /// A second repository of the project `demo`, registered as `name`: a folder of its own with one
+    /// commit, beside the first.
+    pub fn second(&self, name: &str) -> PathBuf {
+        let repo = self.root.join(name);
+        std::fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["config", "user.name", "Test"]);
+        git(&repo, &["config", "user.email", "test@wzdr.invalid"]);
+        std::fs::write(repo.join("README.md"), format!("{name}\n")).unwrap();
+        git(&repo, &["add", "README.md"]);
+        git(&repo, &["commit", "-qm", "start"]);
+        let new = NewRepository {
+            path: repo.display().to_string(),
+            name: Some(name.to_owned()),
+            main_branch: Some("main".into()),
+            verify_cmd: None,
+        };
+        self.store.add_repo(&Actor::Human, "demo", &new, 1).unwrap();
+        repo
+    }
+
+    /// A card titled `t` in `status`, for the worker, on the repository more `repo`.
+    pub fn card_on(&self, repo: &str, status: Status, reviewer: &str) -> CardId {
+        let new = NewCard {
+            project: "demo".into(),
+            title: "t".into(),
+            description: "what to do".into(),
+            status: Some(status),
+            priority: None,
+            assignee: Some("worker".into()),
+            reviewer: Some(reviewer.into()),
+            parent_id: None,
+            proposal: false,
+        };
+        self.store.create_card_on(&Actor::Human, &new, Some(repo), 4).unwrap().id
     }
 
     /// A card titled `t` in `status`, for the worker, reviewed by the user unless said otherwise.

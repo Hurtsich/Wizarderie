@@ -47,7 +47,7 @@ impl EnginePort for EngineHandle {
 
     fn branch_tip(&self, card: CardId) -> Result<Option<String>, Error> {
         let card = self.ctx.store.card(card)?;
-        let project = self.ctx.project(card.project_id)?;
+        let project = self.ctx.project_of(&card)?;
         self.ctx.repo(&project)?.tip(card.id).map_err(crate::ctx::git_error)
     }
 

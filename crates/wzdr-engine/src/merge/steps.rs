@@ -54,7 +54,7 @@ fn workspace(error: impl std::fmt::Display) -> Failure {
 /// Merges the card of a claimed run, and ends the run.
 pub(super) fn merge(ctx: &Ctx, claimed: &Claimed, handle: &Handle) {
     let (run, card) = (claimed.run.id, claimed.card.id);
-    let repo = ctx.project(claimed.card.project_id).and_then(|project| {
+    let repo = ctx.project_of(&claimed.card).and_then(|project| {
         let repo = ctx.repo(&project)?;
         Ok((project, repo))
     });

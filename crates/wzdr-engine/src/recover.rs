@@ -44,7 +44,7 @@ pub(crate) fn recover(ctx: &Ctx) -> Result<Vec<RunId>, Error> {
 
 fn head_of(ctx: &Ctx, run: &Run) -> Option<String> {
     let card = ctx.store.card(run.card_id).ok()?;
-    let project = ctx.project(card.project_id).ok()?;
+    let project = ctx.project_of(&card).ok()?;
     ctx.repo(&project).ok()?.tip(card.id).ok()?
 }
 
@@ -87,7 +87,7 @@ fn discard_reviews(ctx: &Ctx) -> Result<(), Error> {
             continue;
         }
         let card = ctx.store.card(run.card_id)?;
-        let repo = ctx.project(card.project_id).and_then(|project| ctx.repo(&project));
+        let repo = ctx.project_of(&card).and_then(|project| ctx.repo(&project));
         match repo {
             Ok(repo) => {
                 if let Err(error) = repo.discard(&entry.path()) {

@@ -413,7 +413,7 @@ fn workspace(error: impl ToString) -> Ending {
 fn prepare(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>) -> Result<Prepared, Ending> {
     let (run, card) = (&claimed.run, claimed.card.clone());
     let since = ctx.store.last_event_id().map_err(internal)?;
-    let project = ctx.project(card.project_id).map_err(internal)?;
+    let project = ctx.project_of(&card).map_err(internal)?;
     let role = ctx
         .store
         .roles()
@@ -1062,7 +1062,7 @@ fn finish(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>, ending: Ending) {
     if let Some(pgid) = held.pgid {
         signal_group(pgid, libc::SIGKILL);
     }
-    let repo = ctx.project(claimed.card.project_id).and_then(|project| ctx.repo(&project));
+    let repo = ctx.project_of(&claimed.card).and_then(|project| ctx.repo(&project));
     let mut head_sha = None;
     match &repo {
         Ok(repo) => {

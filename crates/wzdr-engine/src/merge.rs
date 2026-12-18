@@ -52,7 +52,12 @@ pub async fn run(ctx: Arc<Ctx>, claimed: Claimed) {
 pub fn finish_interrupted(ctx: &Ctx) -> Result<Vec<CardId>, Error> {
     let _one = FINISHING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut finished = Vec::new();
+    // Each project once for each of its repositories: what is left of a card is removed from its own.
+    let mut checkouts = Vec::new();
     for project in ctx.store.projects()? {
+        checkouts.extend(ctx.checkouts(&project)?);
+    }
+    for project in checkouts {
         let found = ctx.repo(&project).and_then(|repo| {
             let mut cards: BTreeSet<CardId> =
                 repo.orphan_stores(&ctx.objects_root()).map_err(git_error)?.into_iter().collect();
@@ -98,8 +103,12 @@ fn finish_card(ctx: &Ctx, repo: &Repo, project: &Project, id: CardId) -> Result<
         Err(Error::NotFound(_)) => return Ok(false),
         Err(error) => return Err(error),
     };
-    // The stores of every project are in one folder.
-    if card.project_id != project.id || !ctx.store.runs(Some(id), true)?.is_empty() {
+    // The stores of every project are in one folder, and so are those of its repositories: the card
+    // is the business of the checkout it works in, and of no other.
+    if card.project_id != project.id
+        || ctx.project_of(&card)?.repo != project.repo
+        || !ctx.store.runs(Some(id), true)?.is_empty()
+    {
         return Ok(false);
     }
     let mut removed = false;

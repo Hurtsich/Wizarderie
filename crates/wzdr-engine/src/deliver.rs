@@ -28,7 +28,7 @@ pub fn deliver(ctx: &Ctx, request: &DeliverRequest) -> Result<Deliverable, Error
     check_deliver(&request.by, &card)?;
     check_part("domain", &request.domain)?;
     check_part("element", &request.element)?;
-    let project = ctx.project(card.project_id)?;
+    let project = ctx.project_of(&card)?;
     let name = file_name(&request.source)?;
     let (mut source, mode) = open_source(ctx, &project, &card, &request.source)?;
 
@@ -300,7 +300,7 @@ pub fn readme(element: &[Deliverable], cards: &[Card]) -> String {
 
 /// Rewrites the read-me of every element where a file of the card is current.
 fn rewrite_for(ctx: &Ctx, card: CardId) -> Result<(), Error> {
-    let project = ctx.project(ctx.store.card(card)?.project_id)?;
+    let project = ctx.project_of(&ctx.store.card(card)?)?;
     let _held = lock(&ELEMENTS);
     let mut elements: Vec<(String, String)> = ctx
         .store
