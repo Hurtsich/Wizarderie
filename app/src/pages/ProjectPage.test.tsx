@@ -41,6 +41,8 @@ interface Rig {
   patches: ProjectPatch[];
   links: string[];
   repos: Repository[];
+  /** Who `/api/whoami` answers: the actor the page is drawn for. */
+  who: Actor;
   /** A refusal for the next write to this route, `[status, message]`. */
   refuse: Record<string, [number, string] | undefined>;
 }
@@ -52,6 +54,7 @@ const fetchedPaths = () =>
 const current = () => rig.versions[rig.versions.length - 1] ?? spec(0, '');
 
 function draw(actor: Actor = { type: 'human' }) {
+  rig.who = actor;
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -85,6 +88,7 @@ beforeEach(() => {
     patches: [],
     links: [],
     repos: [],
+    who: { type: 'human' },
     refuse: {},
   };
   vi.stubGlobal(
@@ -99,6 +103,12 @@ beforeEach(() => {
         return json({ error: { code: 'refused', message: refused[1] } }, refused[0]);
       }
       const path = url.pathname;
+      if (path === '/api/whoami') return json(rig.who);
+      // Another project the page can be led to: its own page, with nothing written yet.
+      const other = /^\/api\/projects\/(beta|gamma)(\/spec)?$/.exec(path);
+      if (other) {
+        return json(other[2] ? { ...spec(0, ''), project: other[1] } : rig.others.find((p) => p.slug === other[1]));
+      }
       if (path === '/api/projects/alpha/repos') return json(rig.repos);
       if (path === '/api/projects') return json([rig.project, ...rig.others]);
       if (path === '/api/projects/alpha' && method === 'PATCH') {
@@ -423,5 +433,17 @@ describe('ProjectPage repositories', () => {
     await screen.findByRole('heading', { name: 'Alpha' });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(container.querySelector('[data-component="repositories"]')).toBeNull();
+  });
+
+  it('t06_what_was_typed_for_one_projects_repository_does_not_follow_to_the_next', async () => {
+    rig.others = [project({ id: 3, slug: 'gamma', name: 'Gamma', used_by: [] })];
+    const { container } = draw();
+    const label = 'Path of a repository (absolute path of a folder)';
+    const path = (await screen.findByLabelText(label)) as HTMLInputElement;
+    fireEvent.change(path, { target: { value: '/repos/meant-for-alpha' } });
+    expect(path.value).toBe('/repos/meant-for-alpha');
+    fireEvent.click(container.querySelector('[data-used-by] a') as HTMLAnchorElement);
+    await screen.findByRole('heading', { level: 2, name: 'Gamma' });
+    expect(((await screen.findByLabelText(label)) as HTMLInputElement).value).toBe('');
   });
 });

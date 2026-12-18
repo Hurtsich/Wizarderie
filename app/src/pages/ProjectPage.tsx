@@ -46,7 +46,8 @@ export function ProjectPage({ actor }: { actor: Actor }) {
   return (
     <main data-page="project" className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-6 p-4">
       <ProjectHeader project={shown} actor={actor} projects={projects.data ?? []} />
-      <Repositories project={shown} />
+      {/* Keyed: a half-typed path or draft belongs to the project it was typed on. */}
+      <Repositories key={shown.slug} project={shown} />
       {spec.data ? (
         <SpecEditor
           slug={slug}
