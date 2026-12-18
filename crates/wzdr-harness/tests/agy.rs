@@ -2,8 +2,9 @@
 //! The Antigravity (`agy`) adapter (plan §10.4, the tests of C33).
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use wzdr_core::model::{RunKind, Usage};
@@ -98,8 +99,18 @@ impl Rig {
 
 fn script(path: &Path, body: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    let full = format!("#!/bin/sh\n{body}");
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg("cat > \"$1\" && chmod 755 \"$1\"")
+        .arg("_")
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(full.as_bytes()).unwrap();
+    let status = child.wait().unwrap();
+    assert!(status.success(), "failed to write script {}: {status}", path.display());
 }
 
 fn env_of(needs: &SandboxNeeds, name: &str) -> Option<String> {
