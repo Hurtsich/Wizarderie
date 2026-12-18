@@ -162,6 +162,8 @@ test('S13: a gesture asked by an agent — on the home page and the user’s boa
     const gesture = rig.wzdrJson<Card[]>(['board', '--mine']).find((c) => c.gesture_for === asker)?.id;
     expect(gesture).toBeDefined();
     expect(card(rig, asker).frozen).not.toBeNull();
+    // Pause dispatching so that thawing `asker` does not relaunch the fake worker and re-create the gesture.
+    rig.wzdr(['setting', 'set', 'dispatcher.paused', 'on']);
 
     // The lead opens the gesture: its panel offers neither « Validate » nor the move to « Done ».
     const leadPage = await context.newPage();
