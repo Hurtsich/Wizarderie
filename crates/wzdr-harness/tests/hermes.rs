@@ -604,7 +604,7 @@ fn a_session_whose_folder_is_gone_is_the_cards_trouble_not_the_harnesss() {
         SessionEnd::Blocked { tool: "session".to_owned(), reason: gone.to_owned() }
     );
     // By its head alone: the same words further in are another failure.
-    let other = "HTTP 500: This chat's working folder no longer exists";
+    let other = "HTTP 500: ⚠️ This chat's working folder no longer exists";
     assert!(matches!(ended(other), SessionEnd::ApiError { .. }));
 }
 
