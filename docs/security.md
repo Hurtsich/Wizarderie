@@ -197,10 +197,11 @@ kills nothing. Measured ([`plans/i3/network.md`](plans/i3/network.md), « A sand
 started it »): of twenty sandboxes whose launcher ended at once after starting them, twenty were still
 running; of twenty whose launcher ended half a second later, none. The window is the few milliseconds
 bubblewrap takes to start, and what would have to die in it is the server itself, killed outright — a
-`wzdr stop` ends its runs first, and a run's own end signals its whole process group. What a server killed in
-that window leaves is a sandbox that runs until its program ends: nothing holds it to a run any more, its
-token is not revoked before the next start closes the run, and it shows among the host's processes with the
-run's folder in its command line. How wide the window is exactly, and what would close it, is not measured.
+`wzdr stop` ends its runs first, and a run's own end signals its whole process group. What such a death
+would leave is read from the code, not measured: a sandbox that runs until its program ends, held to no run
+any more, whose token stays good until the next start closes the run, and which shows among the host's
+processes with the run's folder in its command line. How wide the window is exactly, and what would close
+it, is not measured either.
 
 **The environment goes in through a descriptor.** Written as `--setenv <name> <value>` on the command
 line, each value — the run's token among them — was readable by any user of the host for as long as the run
