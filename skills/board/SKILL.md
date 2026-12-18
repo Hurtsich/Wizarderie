@@ -27,13 +27,13 @@ Use `--json` when reading structured data (errors print JSON on stderr). Note: `
 - `wzdr --json request list [--open]` — open or past user requests
 - `wzdr --json project list` / `wzdr --json project show <slug>` — repository path, main branch, `verify_cmd`
 - `wzdr project spec <slug> [--version <n>]` / `wzdr --json project spec <slug> [--history]` — read a project's specification or its version history
+- `wzdr --json role list` / `wzdr --json role show <name>` — role settings
+- `wzdr --json setting list` / `wzdr --json setting get <key>` — board settings
+- `wzdr --json harness list` / `wzdr --json status` — server health and dispatcher state
 
 ## Project specification (`spec.md`)
 
 When your project has a specification, the engine writes its current version as `spec.md` in `$WZDR_CONTEXT` (named under `## Context` in your first message). Read it when the card refers to it, or when two readings of the card are possible. An agent never writes the specification — if something in it seems wrong or incomplete, say so in a comment or propose a text; only the user or the lead saves a new version.
-- `wzdr --json role list` / `wzdr --json role show <name>` — role settings
-- `wzdr --json setting list` / `wzdr --json setting get <key>` — board settings
-- `wzdr --json harness list` / `wzdr --json status` — server health and dispatcher state
 
 ## Acting on your own card (`$WZDR_CARD`)
 
