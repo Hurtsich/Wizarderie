@@ -63,6 +63,7 @@ fn facts(id: i64, status: Status) -> CardFacts {
             created_at: NOW,
             updated_at: NOW,
             archived_at: None,
+            repo: None,
         },
         runs: Vec::new(),
         open_request: None,

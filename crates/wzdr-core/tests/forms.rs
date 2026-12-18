@@ -101,6 +101,7 @@ fn t1_a_form_with_five_faults_is_refused_once_with_the_five_in_order() {
         created_at: 0,
         updated_at: 0,
         archived_at: None,
+        repo: None,
     };
     let refusal = wzdr_core::rules::check_ask(&Actor::Human, &card, &request).unwrap_err();
     assert_eq!(refusal.status(), 400);

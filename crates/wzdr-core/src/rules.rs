@@ -6,8 +6,8 @@ use crate::error::Error;
 use crate::model::{
     Actor, Card, CardId, CardPatch, CrossHarness, Duty, FieldKind, FieldValue, Network, NewCard,
     NewFreeze, NewGesture, NewRequest, NewSpec, Note, Project, ProjectId, ProjectPatch,
-    ProjectStatus, Proposal, Request, RequestAnswer, RequestKind, ReviewState, Role, RunKind,
-    Settings, Status, Verdict,
+    ProjectStatus, Proposal, Repository, Request, RequestAnswer, RequestKind, ReviewState, Role,
+    RunKind, Settings, Status, Verdict,
 };
 use crate::ports::HarnessInfo;
 
@@ -30,6 +30,10 @@ pub const MAX_FORM_LINKS: usize = 8;
 pub const MAX_SUMMARY: usize = 200;
 /// Projects one project builds on.
 pub const MAX_LINKS: usize = 16;
+/// Repositories more of one project.
+pub const MAX_REPOS: usize = 16;
+/// A repository's name, which is typed after `--repo`.
+pub const MAX_REPO_NAME: usize = 40;
 /// A project's specification, in characters.
 pub const MAX_SPEC: usize = 200_000;
 /// A note of the user's notepad.
@@ -1088,4 +1092,76 @@ pub fn independent(
         (CrossHarness::Require, Some(approver), Some(author)) => approver != author,
         _ => true,
     }
+}
+
+/// A folder's name as a repository's: lower-case, each run of what is not a letter or a digit one `-`,
+/// none at either end, cut at `MAX_REPO_NAME`; `repo` when nothing is left.
+pub fn repo_name(path: &str) -> String {
+    let last = path.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    let mut name = String::new();
+    for c in last.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            name.push(c);
+        } else if !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+    let name: String = name.trim_matches('-').chars().take(MAX_REPO_NAME).collect();
+    let name = name.trim_end_matches('-');
+    if name.is_empty() { "repo".to_owned() } else { name.to_owned() }
+}
+
+/// Add a repository to a project: the user alone, on a project that is open, under a name that is free.
+/// `held` are the repositories more the project already has. That the path is nobody else's is the
+/// store's to read.
+pub fn check_repo_add(
+    actor: &Actor,
+    project: &Project,
+    name: &str,
+    held: &[Repository],
+) -> Result<(), Error> {
+    check_admin(actor)?;
+    project_open(project)?;
+    let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+    if name.is_empty() || name.chars().count() > MAX_REPO_NAME || !name.chars().all(allowed) {
+        return Err(invalid(format!(
+            "`{name}` is not a repository's name: use a-z, 0-9 and `-`, at most {MAX_REPO_NAME} characters"
+        )));
+    }
+    if held.iter().any(|repository| repository.name == name) {
+        return Err(conflict(format!(
+            "project `{}` already has a repository named `{name}`: use another name",
+            project.slug
+        )));
+    }
+    if held.len() >= MAX_REPOS {
+        return Err(invalid(format!(
+            "a project holds at most {MAX_REPOS} repositories more: remove one first"
+        )));
+    }
+    Ok(())
+}
+
+/// Change a repository's branch or check command, or remove it: the user alone, on an open project.
+pub fn check_repo_change(actor: &Actor, project: &Project) -> Result<(), Error> {
+    check_admin(actor)?;
+    project_open(project)
+}
+
+/// A card changes repository only before it has run: its branch is in the repository it ran in.
+pub fn check_card_repo(card: &Card, has_run: bool) -> Result<(), Error> {
+    if !has_run {
+        return Ok(());
+    }
+    Err(match &card.repo {
+        Some(name) => conflict(format!(
+            "card {} has already run in `{name}`: its branch is there. Make a card in the other repository",
+            card.id
+        )),
+        None => conflict(format!(
+            "card {} has already run in the project's own repository: its branch is there. \
+             Make a card in the other repository",
+            card.id
+        )),
+    })
 }

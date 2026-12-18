@@ -9,6 +9,7 @@ use wzdr_core::model::{
 use wzdr_core::rules;
 
 use crate::record::record;
+use crate::repos;
 use crate::{Store, db};
 
 const COLUMNS: &str = "id, slug, name, repo, main_branch, verify_cmd, created_at, archived_at, \
@@ -61,6 +62,15 @@ fn with_links(conn: &Connection, mut project: Project) -> Result<Project, Error>
     Ok(project)
 }
 
+pub(crate) fn load_by_id(conn: &Connection, id: ProjectId) -> Result<Project, Error> {
+    let project = conn
+        .query_row(&format!("SELECT {COLUMNS} FROM projects WHERE id = ?1"), [id], from_row)
+        .optional()
+        .map_err(db)?
+        .ok_or_else(|| Error::NotFound(format!("there is no project {id}")))?;
+    with_links(conn, project)
+}
+
 pub(crate) fn load(conn: &Connection, slug: &str) -> Result<Project, Error> {
     let project = conn
         .query_row(&format!("SELECT {COLUMNS} FROM projects WHERE slug = ?1"), [slug], from_row)
@@ -91,21 +101,12 @@ impl Store {
         self.mutate(|tx| {
             rules::check_admin(actor)?;
             check_slug(&new.slug)?;
-            let holder = tx
-                .db
-                .query_row(
-                    "SELECT slug, archived_at FROM projects WHERE repo = ?1",
-                    [&new.repo],
-                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<Timestamp>>(1)?)),
-                )
-                .optional()
-                .map_err(db)?;
-            if let Some((slug, archived)) = holder {
+            if let Some((slug, archived)) = repos::holder(&tx.db, &new.repo)? {
                 let mut sentence = format!(
                     "`{}` is already the repository of project `{slug}`: a repository is one project's",
                     new.repo
                 );
-                if archived.is_some() {
+                if archived {
                     sentence.push_str(&format!("; bring it back with `wzdr project unarchive {slug}`"));
                 }
                 return Err(Error::Conflict(sentence));

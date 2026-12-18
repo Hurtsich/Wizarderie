@@ -14,6 +14,7 @@ mod migrate;
 mod notes;
 mod projects;
 mod record;
+mod repos;
 mod requests;
 mod roles;
 mod runs;

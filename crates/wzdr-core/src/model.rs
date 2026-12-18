@@ -295,6 +295,35 @@ pub struct ProjectPatch {
     pub status: Option<ProjectStatus>,
 }
 
+/// A repository more of a project: what a card on it opens, in place of the project's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Repository {
+    pub name: String,
+    pub path: String,
+    pub main_branch: String,
+    pub verify_cmd: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct NewRepository {
+    pub path: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub main_branch: Option<String>,
+    #[serde(default)]
+    pub verify_cmd: Option<String>,
+}
+
+/// `Some("")` clears the command.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct RepositoryPatch {
+    #[serde(default)]
+    pub main_branch: Option<String>,
+    #[serde(default)]
+    pub verify_cmd: Option<String>,
+}
+
 /// One version of a project's specification, whole. Version 0 is « none yet »: empty, no author.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Spec {
@@ -408,6 +437,8 @@ pub struct Card {
     pub updated_at: Timestamp,
     #[schema(value_type = Option<i64>)]
     pub archived_at: Option<Timestamp>,
+    /// A repository more of its project, by name; `None`: the project's own.
+    pub repo: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -436,6 +467,8 @@ pub struct CardPatch {
     /// `Some(0)` clears it.
     #[schema(value_type = Option<i64>)]
     pub parent_id: Option<CardId>,
+    /// `Some("")`: the project's own.
+    pub repo: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]

@@ -3,10 +3,11 @@
 
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, Card, CardPatch, NewCard, NewProject, NewRequest, Priority, RequestAnswer, RequestForm,
-    RequestKind, Status, Verdict,
+    Actor, Card, CardPatch, EndCause, NewCard, NewProject, NewRepository, NewRequest, Priority,
+    RequestAnswer, RequestForm, RequestKind, RunKind, Status, Usage, Verdict,
 };
-use wzdr_store::{CardFilter, Store};
+use wzdr_core::snapshot::Launch;
+use wzdr_store::{CardFilter, RunEnding, Store};
 
 const USER: Actor = Actor::Human;
 
@@ -51,6 +52,7 @@ fn patch() -> CardPatch {
         assignee: None,
         reviewer: None,
         parent_id: None,
+        repo: None,
     }
 }
 
@@ -182,6 +184,7 @@ fn an_edit_journals_what_changed_and_a_new_reviewer_clears_the_verdict() {
         reviewer: Some("qc".into()),
         assignee: Some(String::new()),
         parent_id: None,
+        repo: None,
     };
     let edited = store.update_card(&USER, id, &edit, 4).unwrap();
     assert_eq!((edited.assignee, edited.review_state, edited.approved_sha), (None, None, None));
@@ -257,4 +260,136 @@ fn t13_the_holder_filter_is_the_assignee_or_the_reviewer() {
         ..CardFilter::default()
     };
     assert_eq!(store.cards(&both).unwrap().len(), 1);
+}
+
+fn with_repos(store: &Store) {
+    for (name, path) in [("web", "/srv/demo-web"), ("api", "/srv/demo-api")] {
+        let new = NewRepository {
+            path: path.into(),
+            name: Some(name.into()),
+            main_branch: None,
+            verify_cmd: None,
+        };
+        store.add_repo(&USER, "demo", &new, 1).unwrap();
+    }
+}
+
+#[test]
+fn t6_a_card_gets_the_repository_named_then_its_parents_then_none() {
+    let store = board();
+    with_repos(&store);
+    let on = |repo: Option<&str>, parent: Option<i64>| {
+        let new = NewCard { parent_id: parent, ..new("demo", Status::Backlog) };
+        store.create_card_on(&USER, &new, repo, 3)
+    };
+    let web = on(Some("web"), None).unwrap();
+    assert_eq!(web.repo.as_deref(), Some("web"));
+    assert_eq!(store.card(web.id).unwrap().repo.as_deref(), Some("web"), "every read fills it");
+    // No name and a parent on `web`: `web`; a name wins over the parent's; `""` is the project's own.
+    assert_eq!(on(None, Some(web.id)).unwrap().repo.as_deref(), Some("web"));
+    assert_eq!(on(Some("api"), Some(web.id)).unwrap().repo.as_deref(), Some("api"));
+    assert_eq!(on(Some(""), Some(web.id)).unwrap().repo, None);
+    // No name and no parent: none.
+    assert_eq!(on(None, None).unwrap().repo, None);
+    // A name the project does not have: 400, and the sentence lists the ones it has.
+    let Err(Error::Invalid(sentence)) = on(Some("nope"), None) else { panic!("a 400") };
+    assert!(sentence.contains("`nope`") && sentence.contains("api, web"), "{sentence}");
+    // A repository of another project is not this project's.
+    let other = NewRepository {
+        path: "/srv/other-x".into(),
+        name: Some("x".into()),
+        main_branch: None,
+        verify_cmd: None,
+    };
+    store.add_repo(&USER, "other", &other, 1).unwrap();
+    assert!(matches!(on(Some("x"), None), Err(Error::Invalid(_))));
+    // `create_card` keeps its signature and gives none.
+    assert_eq!(store.create_card(&USER, &new("demo", Status::Backlog), 3).unwrap().repo, None);
+    // Every list of cards carries it.
+    let all = store.cards(&CardFilter::default()).unwrap();
+    assert!(all.iter().any(|c| c.repo.as_deref() == Some("web")));
+}
+
+fn on_repo(repo: Option<&str>) -> CardPatch {
+    CardPatch { repo: repo.map(str::to_owned), ..patch() }
+}
+
+#[test]
+fn t7_a_card_changes_repository_until_it_has_run() {
+    let store = board();
+    with_repos(&store);
+    let id = card(&store, Status::Backlog).id;
+    let moved = store.update_card(&USER, id, &on_repo(Some("web")), 3).unwrap();
+    assert_eq!(moved.repo.as_deref(), Some("web"));
+    let event = store.events_after(0, 100).unwrap().into_iter().rfind(|e| e.kind == "card.updated");
+    let data = event.unwrap().data;
+    assert_eq!(data["repo"], serde_json::json!({"from": null, "to": "web"}));
+    // The same repository again changes nothing and writes nothing.
+    let before = store.events_after(0, 1000).unwrap().len();
+    store.update_card(&USER, id, &on_repo(Some("web")), 4).unwrap();
+    assert_eq!(store.events_after(0, 1000).unwrap().len(), before);
+    // A name the project does not have is a 400.
+    assert!(matches!(
+        store.update_card(&USER, id, &on_repo(Some("nope")), 4),
+        Err(Error::Invalid(_))
+    ));
+    // `Some("")` puts it back on the project's own.
+    assert_eq!(store.update_card(&USER, id, &on_repo(Some("")), 5).unwrap().repo, None);
+    // An agent may not.
+    let agent = Actor::Agent {
+        role: "worker".into(),
+        instance: 1,
+        run: 1,
+        card: id,
+        kind: RunKind::Work,
+        harness: "claude-code".into(),
+    };
+    assert!(matches!(
+        store.update_card(&agent, id, &on_repo(Some("web")), 5),
+        Err(Error::Forbidden(_))
+    ));
+}
+
+fn launch(store: &Store, card: i64, kind: RunKind) -> Launch {
+    Launch {
+        card,
+        kind,
+        role: Some(if kind == RunKind::Work { "worker" } else { "qc" }.to_owned()),
+        instance: Some(1),
+        harness: Some("claude-code".to_owned()),
+        entry_seq: store.card(card).unwrap().entry_seq,
+        resumed_from: None,
+        session: None,
+        sandboxed: true,
+        trial: false,
+    }
+}
+
+#[test]
+fn t7_a_run_of_any_kind_pins_the_repository() {
+    for kind in [RunKind::Work, RunKind::Review] {
+        for ended in [false, true] {
+            let store = board();
+            with_repos(&store);
+            let column = if kind == RunKind::Work { Status::Todo } else { Status::Review };
+            let id = card(&store, column).id;
+            let claimed = store.claim_run(&launch(&store, id, kind), 3).unwrap();
+            if ended {
+                let ending = RunEnding {
+                    cause: EndCause::Delivered,
+                    note: None,
+                    reset_at: None,
+                    head_sha: None,
+                    usage: Usage::default(),
+                };
+                store.end_run(claimed.run.id, &ending, 4).unwrap();
+            }
+            let Err(Error::Conflict(sentence)) =
+                store.update_card(&USER, id, &on_repo(Some("web")), 5)
+            else {
+                panic!("{kind:?} ended={ended}: a 409");
+            };
+            assert!(sentence.contains(&format!("card {id}")), "{sentence}");
+        }
+    }
 }

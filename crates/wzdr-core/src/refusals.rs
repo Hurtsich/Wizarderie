@@ -109,6 +109,46 @@ const PATTERNS: &[(&str, &str)] = &[
         "`{path}` est déjà le dépôt du projet `{slug}` : un dépôt n'est qu'à un projet ; rétablissez-le avec `wzdr project unarchive {again}`",
     ),
     (
+        "`{name}` is not a repository's name: use a-z, 0-9 and `-`, at most {max} characters",
+        "`{name}` n'est pas un nom de dépôt : utilisez a-z, 0-9 et `-`, {max} caractères au plus",
+    ),
+    (
+        "project `{slug}` already has a repository named `{name}`: use another name",
+        "le projet `{slug}` a déjà un dépôt nommé `{name}` : choisissez un autre nom",
+    ),
+    (
+        "a project holds at most {max} repositories more: remove one first",
+        "un projet a {max} dépôts de plus au plus : retirez-en un d'abord",
+    ),
+    (
+        "`{path}` is already a repository of project `{slug}`: a repository is one project's",
+        "`{path}` est déjà un dépôt du projet `{slug}` : un dépôt n'est qu'à un projet",
+    ),
+    (
+        "`{path}` is already a repository of project `{slug}`: a repository is one project's; bring it back with `wzdr project unarchive {again}`",
+        "`{path}` est déjà un dépôt du projet `{slug}` : un dépôt n'est qu'à un projet ; rétablissez-le avec `wzdr project unarchive {again}`",
+    ),
+    (
+        "project `{slug}` has no repository `{name}`; it has: {names}",
+        "le projet `{slug}` n'a pas de dépôt `{name}` ; il a : {names}",
+    ),
+    (
+        "project `{slug}` has no repository more `{name}`",
+        "le projet `{slug}` n'a pas de dépôt supplémentaire `{name}`",
+    ),
+    (
+        "repository `{name}` of project `{slug}` is the repository of {count} card(s): they keep their history there",
+        "le dépôt `{name}` du projet `{slug}` est celui de {count} carte(s) : elles y gardent leur historique",
+    ),
+    (
+        "card {id} has already run in `{name}`: its branch is there. Make a card in the other repository",
+        "la carte {id} a déjà tourné dans `{name}` : sa branche y est. Faites une carte dans l'autre dépôt",
+    ),
+    (
+        "card {id} has already run in the project's own repository: its branch is there. Make a card in the other repository",
+        "la carte {id} a déjà tourné dans le dépôt propre du projet : sa branche y est. Faites une carte dans l'autre dépôt",
+    ),
+    (
         "only the user or the lead may save a specification",
         "seuls l'utilisateur ou le lead peuvent enregistrer un cahier des charges",
     ),

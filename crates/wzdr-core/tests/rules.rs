@@ -49,6 +49,7 @@ fn card(status: Status) -> Card {
         created_at: 0,
         updated_at: 0,
         archived_at: None,
+        repo: None,
     }
 }
 
@@ -156,6 +157,7 @@ fn empty_patch() -> CardPatch {
         assignee: None,
         reviewer: None,
         parent_id: None,
+        repo: None,
     }
 }
 

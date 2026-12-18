@@ -14,6 +14,8 @@ const REQUESTS_SHA256: &str = "a691acba0d7723cb6ac08418841ea30380e2f6f3518d3fc01
 const HOME_SHA256: &str = "26768172190bcff03032aa4d19813b65b1a1b0a11eb16d6f2de0ad8475619628";
 const PROJECTS_SHA256: &str = "0396d8590f95927b9826ecb536fe3924d2b5c572ceb2f1ffabcdd6f2c49132f8";
 const SPECS_SHA256: &str = "b052bc879a42961272848fdb4936b25bbfb6d0804d2301686ae30a53f520efff";
+const REPOSITORIES_SHA256: &str =
+    "32d047f337de9c9f864dd85fc941c76d57547f36a14931113a994aa90d1409d4";
 
 fn names(conn: &Connection, kind: &str) -> Vec<String> {
     let mut statement = conn
@@ -43,6 +45,7 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
             "mentions",
             "notes",
             "project_links",
+            "project_repos",
             "project_specs",
             "projects",
             "requests",
@@ -99,7 +102,7 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
 
     let lead = store.lead_state().unwrap();
     assert_eq!((lead.harness, lead.session, lead.cursor), (None, None, 0));
-    assert_eq!(store.schema_version().unwrap(), 6);
+    assert_eq!(store.schema_version().unwrap(), 7);
     assert_eq!(store.last_event_id().unwrap(), 0, "the seed is not journaled");
 }
 
@@ -123,6 +126,9 @@ fn t2_the_migrations_are_the_ones_released() {
     let text = include_str!("../migrations/0006_specs.sql");
     let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(sum, SPECS_SHA256, "a merged migration is never edited: add a new one");
+    let text = include_str!("../migrations/0007_repositories.sql");
+    let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(sum, REPOSITORIES_SHA256, "a merged migration is never edited: add a new one");
 }
 
 #[test]
@@ -192,7 +198,7 @@ fn t8_migration_3_gives_requests_their_form_and_keeps_what_was_waiting() {
 
     let store = Store::open(&path, &backups, 7).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 6);
+    assert_eq!(store.schema_version().unwrap(), 7);
     let requests = store.requests(None, false).unwrap();
     let (answered, open) = (&requests[0], &requests[1]);
     // The labels became options `o1`, `o2`, in their order, the double quote intact. The trap of
@@ -265,7 +271,7 @@ fn t11_migration_4_adds_the_home_tables_to_a_board_with_data_after_a_backup() {
 
     let store = Store::open(&path, &backups, 8).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 6);
+    assert_eq!(store.schema_version().unwrap(), 7);
     let conn = Connection::open(&path).unwrap();
     let tables = names(&conn, "table");
     assert!(tables.contains(&"mentions".to_owned()) && tables.contains(&"notes".to_owned()));
@@ -319,7 +325,7 @@ fn t12_migration_5_gives_projects_a_description_a_status_and_links() {
 
     let store = Store::open(&path, &backups, 9).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 6);
+    assert_eq!(store.schema_version().unwrap(), 7);
     let projects = store.projects().unwrap();
     assert_eq!(
         projects.iter().map(|p| (p.id, p.slug.as_str())).collect::<Vec<_>>(),
@@ -355,4 +361,50 @@ fn t12_migration_5_gives_projects_a_description_a_status_and_links() {
         [],
     );
     assert!(second.is_err(), "a second project on one repository");
+}
+
+/// A board as version 6 left it: two projects, two cards.
+fn version_six(path: &std::path::Path) {
+    version_four(path);
+    let old = Connection::open(path).unwrap();
+    for (version, name, sql) in [
+        (5, "projects", include_str!("../migrations/0005_projects.sql")),
+        (6, "specs", include_str!("../migrations/0006_specs.sql")),
+    ] {
+        old.execute_batch(sql).unwrap();
+        old.execute(
+            "INSERT INTO schema_migrations VALUES (?1, ?2, ?3, 1)",
+            rusqlite::params![version, name, sha256(sql)],
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn t1_migration_7_adds_the_repositories_and_keeps_the_cards_where_they_were() {
+    let home = tempfile::tempdir().unwrap();
+    let (path, backups) = (home.path().join("wzdr.db"), home.path().join("backups"));
+    version_six(&path);
+
+    let store = Store::open(&path, &backups, 10).unwrap();
+
+    assert_eq!(store.schema_version().unwrap(), 7);
+    assert_eq!(store.projects().unwrap().len(), 2);
+    for id in [1, 2] {
+        assert_eq!(store.card(id).unwrap().repo, None, "card {id}");
+    }
+    assert!(store.repos("p").unwrap().is_empty());
+    let conn = Connection::open(&path).unwrap();
+    let violations: u32 =
+        conn.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0)).unwrap();
+    assert_eq!(violations, 0);
+    let checksum: String = conn
+        .query_row("SELECT checksum FROM schema_migrations WHERE version = 7", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(checksum, REPOSITORIES_SHA256);
+    let backup = Connection::open(backups.join("wzdr-before-0007-10.db")).unwrap();
+    let version: u32 =
+        backup.query_row("SELECT max(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
+    assert_eq!(version, 6, "the copy is the board before");
+    assert_eq!(names(&conn, "trigger"), ["project_repos_one_owner", "projects_one_owner"]);
 }

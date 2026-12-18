@@ -12,7 +12,7 @@ use wzdr_core::rules::{self, MAX_REASON, MoveFacts};
 use crate::record::{Tx, record, record_card, run_of};
 use crate::{
     Store, column_json, column_required, column_word, comments, db, json as to_json, mentions,
-    projects, roles, settings, word,
+    projects, repos, roles, settings, word,
 };
 
 /// A new card goes this far under the last one of its column (plan §5).
@@ -32,7 +32,8 @@ pub(crate) const COLUMNS: &str = "id, project_id, parent_id, title, description,
     priority, assignee, reviewer, review_state, reviewed_by, reviewed_harness, approved_sha,
     validated_by, validated_at, validated_sha, delegated, returned_cause, frozen_at, frozen_by,
     frozen_reason, frozen_until_cards, frozen_until_request, proposal, gesture_for, entry_seq, entered_at,
-    rework_rounds, merged_sha, merged_at, created_by, created_at, updated_at, archived_at";
+    rework_rounds, merged_sha, merged_at, created_by, created_at, updated_at, archived_at,
+    (SELECT name FROM project_repos WHERE project_repos.id = cards.repo_id) AS repo";
 
 pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<Card> {
     let frozen = match row.get::<_, Option<Timestamp>>("frozen_at")? {
@@ -77,6 +78,7 @@ pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<Card> {
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
         archived_at: row.get("archived_at")?,
+        repo: row.get("repo")?,
     })
 }
 
@@ -415,6 +417,18 @@ pub(crate) fn create_in(
     new: &NewCard,
     now: Timestamp,
 ) -> Result<Card, Error> {
+    create_on_in(tx, actor, new, None, now)
+}
+
+/// `create_in` on a repository more of the project: the one named, else the parent's, else none.
+/// `Some("")` is the project's own.
+pub(crate) fn create_on_in(
+    tx: &mut Tx<'_>,
+    actor: &Actor,
+    new: &NewCard,
+    repo: Option<&str>,
+    now: Timestamp,
+) -> Result<Card, Error> {
     let project = projects::load(&tx.db, &new.project)?;
     let parent = new.parent_id.map(|id| find(&tx.db, id)).transpose()?.flatten();
     rules::project_open(&project)?;
@@ -427,6 +441,18 @@ pub(crate) fn create_in(
             parent.id, project.slug
         )));
     }
+    let repo_id = match repo {
+        Some("") => None,
+        Some(name) => Some(repos::id_of(&tx.db, &project, name)?),
+        None => match &parent {
+            Some(parent) => parent
+                .repo
+                .as_deref()
+                .map(|name| repos::id_of(&tx.db, &project, name))
+                .transpose()?,
+            None => None,
+        },
+    };
     let status = new.status.unwrap_or(Status::Backlog);
     let proposal = new.proposal.then_some(Proposal::Open);
     // Born in a column that asks for a run, the card has entered it once.
@@ -436,8 +462,8 @@ pub(crate) fn create_in(
         .execute(
             "INSERT INTO cards (project_id, parent_id, title, description, status, position,
                priority, assignee, reviewer, proposal, entry_seq, entered_at, created_by,
-               created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?12, ?12)",
+               created_at, updated_at, repo_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?12, ?12, ?14)",
             params![
                 project.id,
                 new.parent_id,
@@ -452,6 +478,7 @@ pub(crate) fn create_in(
                 entries,
                 now,
                 actor.label(),
+                repo_id,
             ],
         )
         .map_err(db)?;
@@ -464,6 +491,18 @@ pub(crate) fn create_in(
 impl Store {
     pub fn create_card(&self, actor: &Actor, new: &NewCard, now: Timestamp) -> Result<Card, Error> {
         self.mutate(|tx| create_in(tx, actor, new, now))
+    }
+
+    /// `create_card` on a repository more of the project: the one named, else the parent's, else the
+    /// project's own (plan I3 §7.3).
+    pub fn create_card_on(
+        &self,
+        actor: &Actor,
+        new: &NewCard,
+        repo: Option<&str>,
+        now: Timestamp,
+    ) -> Result<Card, Error> {
+        self.mutate(|tx| create_on_in(tx, actor, new, repo, now))
     }
 
     /// A card only a human can do, assigned to the user, which the asking card may wait for (plan §8).
@@ -610,6 +649,31 @@ impl Store {
                 if parent != card.parent_id {
                     changed(&mut changes, "parent_id", json!(card.parent_id), json!(parent));
                     card.parent_id = parent;
+                }
+            }
+            if let Some(name) = &patch.repo {
+                let name = Some(name.clone()).filter(|n| !n.is_empty());
+                if name != card.repo {
+                    let has_run: bool = tx
+                        .db
+                        .query_row(
+                            "SELECT EXISTS (SELECT 1 FROM runs WHERE card_id = ?1)",
+                            [card.id],
+                            |row| row.get(0),
+                        )
+                        .map_err(db)?;
+                    rules::check_card_repo(&card, has_run)?;
+                    let project = projects::load_by_id(&tx.db, card.project_id)?;
+                    let repo_id =
+                        name.as_deref().map(|n| repos::id_of(&tx.db, &project, n)).transpose()?;
+                    tx.db
+                        .execute(
+                            "UPDATE cards SET repo_id = ?2 WHERE id = ?1",
+                            params![card.id, repo_id],
+                        )
+                        .map_err(db)?;
+                    changed(&mut changes, "repo", json!(card.repo), json!(name));
+                    card.repo = name;
                 }
             }
             if !changes.is_empty() {

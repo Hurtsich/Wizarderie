@@ -39,6 +39,7 @@ fn card() -> Card {
         created_at: 1,
         updated_at: 1,
         archived_at: None,
+        repo: None,
     }
 }
 

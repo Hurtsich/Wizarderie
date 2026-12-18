@@ -178,6 +178,7 @@ fn t5_one_mutation_one_event() {
         assignee: None,
         reviewer: None,
         parent_id: None,
+        repo: None,
     };
     writes(s, &["card.updated"], || s.update_card(&USER, id, &title, 3));
     writes(s, &["card.commented"], || s.comment(&LEAD, id, "hello", 3));

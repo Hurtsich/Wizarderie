@@ -48,6 +48,7 @@ fn card(id: i64, status: Status, entered: i64) -> Card {
         created_at: NOW,
         updated_at: NOW,
         archived_at: None,
+        repo: None,
     }
 }
 

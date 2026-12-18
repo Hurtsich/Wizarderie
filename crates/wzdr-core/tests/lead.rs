@@ -64,6 +64,7 @@ fn card(status: Status) -> Card {
         created_at: NOW,
         updated_at: NOW,
         archived_at: None,
+        repo: None,
     }
 }
 
