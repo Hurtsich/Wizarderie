@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use wzdr_core::error::Error;
 use wzdr_core::model::{Actor, CardId, NewCard, NewProject, RunKind};
 use wzdr_core::ports::DeliverRequest;
-use wzdr_store::Store;
+use wzdr_store::{SCHEMA_VERSION, Store};
 
 const KERNEL: &str = include_str!("../migrations/0001_kernel.sql");
 const DELIVERABLES_SHA256: &str =
@@ -51,7 +51,7 @@ fn t1_migration_2_applies_to_a_board_with_data_after_a_backup() {
 
     let store = Store::open(&path, &backups, 7).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 7);
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     assert_eq!(store.project("kept").unwrap().name, "kept");
     assert!(store.deliverables("kept", false).unwrap().is_empty());
     let backup = Connection::open(backups.join("wzdr-before-0002-7.db")).unwrap();

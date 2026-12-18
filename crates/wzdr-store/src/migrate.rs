@@ -3,11 +3,11 @@
 
 use std::path::Path;
 
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use wzdr_core::error::Error;
 use wzdr_core::model::Timestamp;
 
-use crate::{db, sha256_hex};
+use crate::{BUSY, db, sha256_hex};
 
 pub(crate) struct Migration {
     pub version: u32,
@@ -41,6 +41,14 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../migrations/0007_repositories.sql"),
     },
 ];
+
+/// The number of the last migration this binary holds.
+pub const SCHEMA_VERSION: u32 = {
+    // The list is numbered 1, 2, 3… without a gap (`run` refuses another one): its length is its
+    // last number. A list that long does not exist.
+    assert!(MIGRATIONS.len() <= u32::MAX as usize);
+    MIGRATIONS.len() as u32
+};
 
 const TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
   version    INTEGER PRIMARY KEY,
@@ -119,6 +127,15 @@ pub(crate) fn snapshot(conn: &Connection, to: &Path) -> Result<(), Error> {
         to.to_str().ok_or_else(|| Error::Invalid("the path of a backup must be UTF-8".into()))?;
     conn.execute("VACUUM INTO ?1", [to]).map_err(db)?;
     Ok(())
+}
+
+/// A consistent copy of the database at `db` in the new file `to`, through a read-only connection:
+/// nothing is migrated, a server may be running.
+pub fn backup_file(db_path: &Path, to: &Path) -> Result<(), Error> {
+    let conn =
+        Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(db)?;
+    conn.busy_timeout(BUSY).map_err(db)?;
+    snapshot(&conn, to)
 }
 
 #[cfg(test)]

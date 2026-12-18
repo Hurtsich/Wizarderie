@@ -5,7 +5,7 @@
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use wzdr_core::model::{Duty, Settings};
-use wzdr_store::Store;
+use wzdr_store::{SCHEMA_VERSION, Store};
 
 const KERNEL_SHA256: &str = "4d8517239ad146cc5429723c453dffb70031593693c9dd30548caf4163f99f40";
 const DELIVERABLES_SHA256: &str =
@@ -102,7 +102,7 @@ fn t1_a_fresh_database_holds_the_schema_and_its_seed() {
 
     let lead = store.lead_state().unwrap();
     assert_eq!((lead.harness, lead.session, lead.cursor), (None, None, 0));
-    assert_eq!(store.schema_version().unwrap(), 7);
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     assert_eq!(store.last_event_id().unwrap(), 0, "the seed is not journaled");
 }
 
@@ -129,6 +129,29 @@ fn t2_the_migrations_are_the_ones_released() {
     let text = include_str!("../migrations/0007_repositories.sql");
     let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(sum, REPOSITORIES_SHA256, "a merged migration is never edited: add a new one");
+}
+
+#[test]
+fn t9_the_schema_s_number_is_the_last_migration_s() {
+    // The last entry of the list: what a new database is at.
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("wzdr.db");
+    let store = Store::open(&path, &home.path().join("backups"), 1).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let applied: Vec<u32> = {
+        let mut rows =
+            conn.prepare("SELECT version FROM schema_migrations ORDER BY version").unwrap();
+        rows.query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect()
+    };
+    assert_eq!(applied.last(), Some(&SCHEMA_VERSION));
+    assert_eq!(applied, (1..=SCHEMA_VERSION).collect::<Vec<_>>());
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+
+    // And the last file of the folder: a migration written and not listed is seen here.
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
+    let files = std::fs::read_dir(folder).unwrap().map(|file| file.unwrap().file_name());
+    let numbers = files.map(|name| name.to_str().unwrap()[..4].parse::<u32>().unwrap());
+    assert_eq!(numbers.max(), Some(SCHEMA_VERSION));
 }
 
 #[test]
@@ -198,7 +221,7 @@ fn t8_migration_3_gives_requests_their_form_and_keeps_what_was_waiting() {
 
     let store = Store::open(&path, &backups, 7).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 7);
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     let requests = store.requests(None, false).unwrap();
     let (answered, open) = (&requests[0], &requests[1]);
     // The labels became options `o1`, `o2`, in their order, the double quote intact. The trap of
@@ -271,7 +294,7 @@ fn t11_migration_4_adds_the_home_tables_to_a_board_with_data_after_a_backup() {
 
     let store = Store::open(&path, &backups, 8).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 7);
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     let conn = Connection::open(&path).unwrap();
     let tables = names(&conn, "table");
     assert!(tables.contains(&"mentions".to_owned()) && tables.contains(&"notes".to_owned()));
@@ -325,7 +348,7 @@ fn t12_migration_5_gives_projects_a_description_a_status_and_links() {
 
     let store = Store::open(&path, &backups, 9).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 7);
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     let projects = store.projects().unwrap();
     assert_eq!(
         projects.iter().map(|p| (p.id, p.slug.as_str())).collect::<Vec<_>>(),
@@ -388,7 +411,7 @@ fn t1_migration_7_adds_the_repositories_and_keeps_the_cards_where_they_were() {
 
     let store = Store::open(&path, &backups, 10).unwrap();
 
-    assert_eq!(store.schema_version().unwrap(), 7);
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     assert_eq!(store.projects().unwrap().len(), 2);
     for id in [1, 2] {
         assert_eq!(store.card(id).unwrap().repo, None, "card {id}");

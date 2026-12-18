@@ -38,6 +38,7 @@ use wzdr_core::model::{Event, Timestamp};
 pub use cards::CardFilter;
 pub use facts::{DispatchFacts, events_between_sql};
 pub use lead::LeadState;
+pub use migrate::{SCHEMA_VERSION, backup_file};
 pub use record::EVENT_KINDS;
 pub use runs::{Claimed, RunEnding, runs_between_sql};
 
