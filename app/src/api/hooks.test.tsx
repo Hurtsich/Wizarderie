@@ -7,18 +7,22 @@ import { ApiError } from './client';
 import {
   invalidateForEvent,
   queryKeys,
+  useAddRepo,
   useAllCards,
   useArchiveProject,
   useBoardStream,
   useCreateProject,
   useLinkProject,
   useProject,
+  useRemoveRepo,
+  useRepos,
   useSaveSpec,
   useSetup,
   useSpec,
   useSpecVersion,
   useSpecVersions,
   useUpdateProject,
+  useUpdateRepo,
 } from './hooks';
 import type { BoardEvent } from './types';
 
@@ -370,5 +374,65 @@ describe('invalidateForEvent for the projects', () => {
     expect(invalidated(qc, queryKeys.allCards)).toBe(true);
     expect(invalidated(qc, queryKeys.projects)).toBe(false);
     expect(invalidated(qc, queryKeys.setup)).toBe(false);
+  });
+});
+
+describe('the hooks of a project\'s repositories', () => {
+  let sent: Array<{ method: string; path: string; body: unknown }>;
+  let qc: QueryClient;
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  );
+
+  beforeEach(() => {
+    setStoredToken('repos-token');
+    sent = [];
+    qc = new QueryClient();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        sent.push({
+          method: init?.method ?? 'GET',
+          path: new URL(String(input)).pathname,
+          body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        });
+        return new Response(JSON.stringify([]), { status: 200 });
+      }),
+    );
+  });
+
+  it('t01_each_hook_calls_its_route_with_its_body', async () => {
+    const { result } = renderHook(
+      () => ({ list: useRepos('app'), add: useAddRepo(), update: useUpdateRepo(), remove: useRemoveRepo() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+    await result.current.add.mutateAsync({ slug: 'app', path: '/r/api', name: 'api', main_branch: 'dev' });
+    await result.current.update.mutateAsync({ slug: 'app', name: 'api', patch: { verify_cmd: 'make' } });
+    await result.current.remove.mutateAsync({ slug: 'app', name: 'api' });
+    // A write invalidates the list, which the mounted hook reads again: only the first read is counted.
+    expect(sent[0]).toEqual({ method: 'GET', path: '/api/projects/app/repos', body: undefined });
+    expect(sent.filter((call) => call.method !== 'GET')).toEqual([
+      { method: 'POST', path: '/api/projects/app/repos', body: { path: '/r/api', name: 'api', main_branch: 'dev' } },
+      { method: 'PATCH', path: '/api/projects/app/repos/api', body: { verify_cmd: 'make' } },
+      { method: 'DELETE', path: '/api/projects/app/repos/api', body: undefined },
+    ]);
+  });
+
+  it('t01_the_three_kinds_invalidate_that_projects_repositories_and_nothing_else', () => {
+    for (const kind of ['project.repo_added', 'project.repo_updated', 'project.repo_removed']) {
+      const others = [
+        queryKeys.repos('other'),
+        queryKeys.projects,
+        queryKeys.project('app'),
+        queryKeys.spec('app'),
+        queryKeys.cards(),
+        queryKeys.setup,
+      ];
+      const seed = seeded(queryKeys.repos('app'), ...others);
+      invalidateForEvent(seed, event(kind, null, { slug: 'app', name: 'api' }));
+      expect(invalidated(seed, queryKeys.repos('app')), kind).toBe(true);
+      for (const key of others) expect(invalidated(seed, key), `${kind} ${key.join('/')}`).toBe(false);
+    }
   });
 });

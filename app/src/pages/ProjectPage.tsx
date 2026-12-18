@@ -2,6 +2,7 @@ import { useParams } from 'react-router';
 import { useProject, useProjects, useSpec } from '../api/hooks';
 import type { Actor } from '../api/types';
 import { ProjectHeader } from '../components/project/ProjectHeader';
+import { Repositories } from '../components/project/Repositories';
 import { SpecEditor } from '../components/project/SpecEditor';
 import { SpecHistory } from '../components/project/SpecHistory';
 import { t } from '../i18n';
@@ -45,6 +46,7 @@ export function ProjectPage({ actor }: { actor: Actor }) {
   return (
     <main data-page="project" className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-6 p-4">
       <ProjectHeader project={shown} actor={actor} projects={projects.data ?? []} />
+      <Repositories project={shown} />
       {spec.data ? (
         <SpecEditor
           slug={slug}

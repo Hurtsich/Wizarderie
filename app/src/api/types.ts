@@ -74,3 +74,6 @@ export type SpecVersion = components['schemas']['SpecVersion'];
 export type NewSpec = components['schemas']['NewSpec'];
 export type SetupState = components['schemas']['SetupState'];
 export type SetupStep = components['schemas']['SetupStep'];
+export type Repository = components['schemas']['Repository'];
+export type NewRepository = components['schemas']['NewRepository'];
+export type RepositoryPatch = components['schemas']['RepositoryPatch'];

@@ -250,5 +250,7 @@
   "why.text.awaiting_validation.user": "Est approuvée par {by} et attend la validation de l’utilisateur.",
   "why.text.awaiting_validation.delegation": "Est approuvée par {by} et attend la validation de l’utilisateur ou du lead.",
   "why.text.merge_queued": "Attend la fusion de la carte {behind}.",
-  "why.text.project_not_ready": "Attend : le projet n’est pas prêt ({detail})."
+  "why.text.project_not_ready": "Attend : le projet n’est pas prêt ({detail}).",
+  "newCard.repoLabel": "Dépôt",
+  "panel.repoField": "Dépôt"
 }

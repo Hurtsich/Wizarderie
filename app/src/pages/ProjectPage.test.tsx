@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Actor, NewSpec, Project, ProjectPatch, Spec } from '../api/types';
+import type { Actor, NewSpec, Project, ProjectPatch, Repository, Spec } from '../api/types';
 import { setLocale } from '../i18n';
 import { setStoredToken } from '../shell/browser';
 import { ProjectPage } from './ProjectPage';
@@ -40,6 +40,7 @@ interface Rig {
   puts: NewSpec[];
   patches: ProjectPatch[];
   links: string[];
+  repos: Repository[];
   /** A refusal for the next write to this route, `[status, message]`. */
   refuse: Record<string, [number, string] | undefined>;
 }
@@ -83,6 +84,7 @@ beforeEach(() => {
     puts: [],
     patches: [],
     links: [],
+    repos: [],
     refuse: {},
   };
   vi.stubGlobal(
@@ -97,6 +99,7 @@ beforeEach(() => {
         return json({ error: { code: 'refused', message: refused[1] } }, refused[0]);
       }
       const path = url.pathname;
+      if (path === '/api/projects/alpha/repos') return json(rig.repos);
       if (path === '/api/projects') return json([rig.project, ...rig.others]);
       if (path === '/api/projects/alpha' && method === 'PATCH') {
         const patch = JSON.parse(String(init?.body)) as ProjectPatch;
@@ -395,5 +398,30 @@ describe('ProjectPage text', () => {
     expect(text.textContent).toContain('<script>window.__x = 1</script>');
     expect(text.textContent).toContain('<b>bold</b>');
     expect(text.querySelector('script, b, img')).toBeNull();
+  });
+});
+
+describe('ProjectPage repositories', () => {
+  it('t06_the_block_is_drawn_under_the_header_and_before_the_specification', async () => {
+    rig.repos = [{ name: 'api', path: '/repos/api', main_branch: 'dev', verify_cmd: null }];
+    rig.versions = [spec(1, 'The text')];
+    rig.project = project({ spec_version: 1 });
+    const { container } = draw({ type: 'lead' });
+    await screen.findByText('The text');
+    await screen.findByText('api');
+    const order = ['project-header', 'repositories'].map((name) =>
+      container.querySelector(`[data-component="${name}"]`),
+    );
+    expect(order.every((node) => node !== null)).toBe(true);
+    const heading = screen.getByRole('heading', { name: 'Specification' });
+    expect(order[0]!.compareDocumentPosition(order[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[1]!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('t06_a_project_of_one_repository_draws_nothing_of_it_for_the_lead', async () => {
+    const { container } = draw({ type: 'lead' });
+    await screen.findByRole('heading', { name: 'Alpha' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(container.querySelector('[data-component="repositories"]')).toBeNull();
   });
 });

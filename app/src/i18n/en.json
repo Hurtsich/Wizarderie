@@ -250,5 +250,7 @@
   "why.text.awaiting_validation.user": "Is approved by {by} and waits to be validated by the user.",
   "why.text.awaiting_validation.delegation": "Is approved by {by} and waits to be validated by the user or the lead.",
   "why.text.merge_queued": "Waits for the merge of card {behind}.",
-  "why.text.project_not_ready": "Waits: the project is not ready ({detail})."
+  "why.text.project_not_ready": "Waits: the project is not ready ({detail}).",
+  "newCard.repoLabel": "Repository",
+  "panel.repoField": "Repository"
 }

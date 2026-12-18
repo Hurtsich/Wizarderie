@@ -22,6 +22,7 @@ import type {
   MoveCardBody,
   NewNote,
   NewProject,
+  NewRepository,
   NewSpec,
   NewRequest,
   Note,
@@ -34,6 +35,8 @@ import type {
   ReadMentionsReply,
   Request,
   RequestAnswer,
+  Repository,
+  RepositoryPatch,
   ReviewCardBody,
   Role,
   Run,
@@ -49,6 +52,8 @@ export const queryKeys = {
   projects: ['projects'] as const,
   // Under `projects`: whatever reads the projects reads this one again with them.
   project: (slug: string) => ['projects', slug] as const,
+  // Not under `projects`: a project's own fields do not move when a repository does.
+  repos: (slug: string) => ['repos', slug] as const,
   spec: (slug: string) => ['spec', slug] as const,
   specVersions: (slug: string) => ['spec', slug, 'versions'] as const,
   specVersion: (slug: string, version: number) => ['spec', slug, 'versions', version] as const,
@@ -150,6 +155,55 @@ export function useLinkProject() {
       ),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+  });
+}
+
+/** The repositories more of a project, by name; its own is the project's `repo`. */
+export function useRepos(slug: string | null) {
+  return useQuery({
+    queryKey: queryKeys.repos(slug ?? ''),
+    queryFn: () => api<Repository[]>('GET', `/api/projects/${encodeURIComponent(slug ?? '')}/repos`),
+    enabled: slug !== null && slug !== '',
+  });
+}
+
+export function useAddRepo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, ...body }: { slug: string } & NewRepository) =>
+      api<Repository>('POST', `/api/projects/${encodeURIComponent(slug)}/repos`, body),
+    onSuccess: (_repo, { slug }) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.repos(slug) });
+    },
+  });
+}
+
+export function useUpdateRepo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, name, patch }: { slug: string; name: string; patch: RepositoryPatch }) =>
+      api<Repository>(
+        'PATCH',
+        `/api/projects/${encodeURIComponent(slug)}/repos/${encodeURIComponent(name)}`,
+        patch,
+      ),
+    onSuccess: (_repo, { slug }) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.repos(slug) });
+    },
+  });
+}
+
+export function useRemoveRepo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, name }: { slug: string; name: string }) =>
+      api<Repository[]>(
+        'DELETE',
+        `/api/projects/${encodeURIComponent(slug)}/repos/${encodeURIComponent(name)}`,
+      ),
+    onSuccess: (_reply, { slug }) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.repos(slug) });
     },
   });
 }
@@ -757,6 +811,14 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     if (cardId !== null) {
       void qc.invalidateQueries({ queryKey: queryKeys.cardRequests(cardId) });
     }
+    return;
+  }
+
+  if (kind === 'project.repo_added' || kind === 'project.repo_updated' || kind === 'project.repo_removed') {
+    // The event carries the slug and the name, never a path (GC18): that project's repositories, nothing else.
+    const data = event.data as Record<string, unknown> | null;
+    const slug = typeof data?.slug === 'string' ? data.slug : null;
+    void qc.invalidateQueries({ queryKey: slug !== null ? queryKeys.repos(slug) : ['repos'] });
     return;
   }
 

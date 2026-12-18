@@ -63,5 +63,15 @@
   "projects.diff.none": "No change.",
   "projects.diff.folded": "{count} unchanged lines",
   "projects.diff.added": "Added:",
-  "projects.diff.removed": "Removed:"
+  "projects.diff.removed": "Removed:",
+  "projects.repos.title": "Repositories",
+  "projects.repos.own": "(the project's own)",
+  "projects.repos.branch": "Merge branch",
+  "projects.repos.verify": "Verification command",
+  "projects.repos.add": "Add a repository",
+  "projects.repos.path": "Path of a repository (absolute path of a folder)",
+  "projects.repos.name": "Name (optional)",
+  "projects.repos.submit": "Add the repository",
+  "projects.repos.remove": "Remove",
+  "projects.repos.removeNamed": "Remove the repository {name}"
 }

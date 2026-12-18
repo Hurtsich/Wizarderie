@@ -63,5 +63,15 @@
   "projects.diff.none": "Aucun changement.",
   "projects.diff.folded": "{count} lignes inchangées",
   "projects.diff.added": "Ajoutée :",
-  "projects.diff.removed": "Retirée :"
+  "projects.diff.removed": "Retirée :",
+  "projects.repos.title": "Dépôts",
+  "projects.repos.own": "(celui du projet)",
+  "projects.repos.branch": "Branche de fusion",
+  "projects.repos.verify": "Commande de contrôle",
+  "projects.repos.add": "Ajouter un dépôt",
+  "projects.repos.path": "Chemin d'un dépôt (chemin absolu d'un dossier)",
+  "projects.repos.name": "Nom (facultatif)",
+  "projects.repos.submit": "Ajouter le dépôt",
+  "projects.repos.remove": "Retirer",
+  "projects.repos.removeNamed": "Retirer le dépôt {name}"
 }
