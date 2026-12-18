@@ -44,7 +44,7 @@ other's sandbox (X2, « Two sandboxes at once on one home »). A card has one ac
 
 **It follows the tool's home.** The sum of each file copied is kept beside the card's home
 (`sums.json`, the card's folder, never its home). At each run a file of the tool's home whose sum is no longer
-the recorded one — the user logged in again, chose another model — is copied again; a file that did not
+the recorded one — another key, another model, the settings set again — is copied again; a file that did not
 change is left as the card's own sessions made it, so a credential they renewed is kept. A key that was
 replaced reaches every card at its next run. The sum is FNV-1a over the bytes and the length: it tells that a
 file changed, nothing more (decision `2026-12-17-hermes-sums-are-fnv.md`).
@@ -55,10 +55,21 @@ file changed, nothing more (decision `2026-12-17-hermes-sums-are-fnv.md`).
 launcher, under `HERMES_HOME` (the tool's home), `HERMES_INSTALL_STATE_DIR` (its `istate`) and
 `HERMES_DISABLE_LAZY_INSTALLS=1`:
 
-    /bin/sh -c '"$@" model && "$@" config set <key> <value> && …' sh <interpreter> -I -c <bootstrap>
+    /bin/sh -c 'f=$1 s=$2; shift 2; rm -f -- "$f" && "$@" model && "$@" config set <key> <value> && … && printf '\''%s\n'\'' "$s" > "$f"' sh <home>/harness/hermes/settings.sum <sum> <interpreter> -I -c <bootstrap>
 
-Hermes's own screen first (a provider and a model), then eight settings by Hermes's own `config set`; the first
-that fails ends the line with its exit code. **No value is the user's**: the line holds no secret.
+`model` is Hermes's own screen (a provider and a model), which **needs a terminal**: it is in the line only when
+the tool's home has no provider chosen — no `config.yaml`, or no credential file beside it, the same presence
+the probe reads. On a home logged in another way the line is the eight settings alone, and
+`wzdr harness login hermes < /dev/null` ends with exit 0. So a second login **does not show the screen again**:
+to choose another provider, model or key, remove the tool's `config.yaml` (the screen then runs; what else that
+file held goes with it).
+
+Then eight settings by Hermes's own `config set`; the first command that fails ends the line with its exit code.
+**No value is the user's**: the line holds no secret.
+
+**The last word writes `<home>/harness/hermes/settings.sum`**, beside the tool's home: the sum (the FNV-1a of
+the card's homes, below) of the eight keys and values. It runs only if everything before it succeeded, and the
+line starts by removing the file, so a login that failed leaves none.
 
 | `config set` | Why |
 |---|---|
@@ -84,8 +95,14 @@ written outside the two folders (X2, point 1). Which of the two differences did 
 
 In this order, each missing piece its own sentence: a program found; a version, at least 0.23.6; its runtime
 command readable; a committed environment; the tool's home **logged in** — a `config.yaml` there and a
-credential file beside it (`.env` or `auth.json`), **by presence**: nothing is read of it. The last sentence is
-« run `wzdr harness login hermes` ».
+credential file beside it (`.env` or `auth.json`), **by presence**: nothing is read of it; then **the settings**
+— `settings.sum` holds the sum of **this version's** eight. The last two sentences end on
+« run `wzdr harness login hermes` ». A home logged in another way, or logged in by a version of this tool whose
+settings differed (or that wrote no sum), is unavailable until that command is run.
+
+**What the probe cannot see.** Hermes's own `config.yaml` is not read back: it keeps the settings as nested
+YAML, which this tool has no reader for (measure V9 of the plan of I4). A setting changed or removed by hand
+after a login is **not seen** — the harness stays « available »; the login sets it again.
 
 **To run again after Hermes is updated**: the plug-in's delivery (X2, point 3). `bound_client_env` is a
 function of Hermes's code, not an interface it documents for plug-ins; an update may move it. A plug-in that

@@ -4,9 +4,10 @@
 //! interpreter is a script of the test's, and X2's fixtures with the two of this card.
 
 use std::fs;
+use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitStatus, Stdio};
 
 use wzdr_core::model::{RunKind, Usage};
 use wzdr_harness::hermes::{Hermes, MIN_VERSION, STATE_DIR, card_home};
@@ -76,17 +77,33 @@ impl Rig {
             auth_mode: None,
         };
         let rig = Rig { dir, host, root, bootstrap };
-        rig.commit("key-b", "do-nothing");
+        rig.commit("key-b", "exit 0\n");
         rig.log_in();
         rig
     }
 
-    /// The tool's home with a configuration and a key.
+    /// The tool's home with a configuration and a key, then the adapter's own login, run.
     fn log_in(&self) {
         let tool = self.tool_home();
         fs::create_dir_all(&tool).unwrap();
         fs::write(tool.join("config.yaml"), "model: made-up\n").unwrap();
         fs::write(tool.join(".env"), "A_KEY=made-up\n").unwrap();
+        assert!(self.run_login().success());
+    }
+
+    /// The login's line, run as `wzdr harness login hermes` runs it.
+    fn run_login(&self) -> ExitStatus {
+        let login = Hermes.login(&self.host).unwrap();
+        Command::new(&login.program)
+            .args(&login.args)
+            .envs(login.env.iter().map(|(name, value)| (name, value)))
+            .stdin(Stdio::null())
+            .status()
+            .unwrap()
+    }
+
+    fn settings_sum(&self) -> PathBuf {
+        self.host.home.join(STATE_DIR).join("settings.sum")
     }
 
     fn tool_home(&self) -> PathBuf {
@@ -146,10 +163,19 @@ impl Rig {
     }
 }
 
+/// An executable script, written and made executable by a child: a test process that held it open for
+/// writing would hand that descriptor to whatever another thread forks, and running the script would
+/// then answer « Text file busy » — which the adapter reads as no program.
 fn script(path: &Path, body: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut child = Command::new("sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(format!("#!/bin/sh\n{body}").as_bytes()).unwrap();
+    assert!(child.wait().unwrap().success(), "cannot write {}", path.display());
 }
 
 fn mode(path: &Path) -> u32 {
@@ -611,16 +637,26 @@ fn a_session_whose_folder_is_gone_is_the_cards_trouble_not_the_harnesss() {
 #[test]
 fn t11_login_is_one_shell_line_run_as_a_run_is() {
     let rig = Rig::new();
+    fs::remove_dir_all(rig.host.home.join(STATE_DIR)).unwrap();
     let login = Hermes.login(&rig.host).unwrap();
-    let mut line = "\"$@\" model".to_owned();
-    for (key, value) in EIGHT {
-        line.push_str(&format!(" && \"$@\" config set {key} {value}"));
-    }
+    let line = expected_line(true);
     let interpreter = rig.interpreter("key-b").to_string_lossy().into_owned();
     assert_eq!(login.program, PathBuf::from("/bin/sh"));
+    let file = rig.settings_sum().display().to_string();
+    let sum = login.args[4].clone();
     assert_eq!(
         login.args,
-        ["-c", line.as_str(), "sh", interpreter.as_str(), "-I", "-c", rig.bootstrap.as_str()]
+        [
+            "-c",
+            line.as_str(),
+            "sh",
+            file.as_str(),
+            sum.as_str(),
+            interpreter.as_str(),
+            "-I",
+            "-c",
+            rig.bootstrap.as_str()
+        ]
     );
     // Never the program found in the path.
     let found = rig.host.path[0].join("hermes").to_string_lossy().into_owned();
@@ -635,9 +671,9 @@ fn t11_login_is_one_shell_line_run_as_a_run_is() {
             ("HERMES_DISABLE_LAZY_INSTALLS".to_owned(), "1".to_owned()),
         ]
     );
-    // Hermes's own choice, then eight `config set`.
+    // Hermes's own choice, then eight `config set`: the removal before them and the sum after.
     assert_eq!(line.matches("config set").count(), 8);
-    assert_eq!(line.matches(" && ").count(), 8);
+    assert_eq!(line.matches(" && ").count(), 10);
 
     // The first that fails ends the line with its exit code: an interpreter that fails at its second
     // call is the first `config set`.
@@ -650,9 +686,7 @@ fn t11_login_is_one_shell_line_run_as_a_run_is() {
             c = counted.display()
         ),
     );
-    let login = Hermes.login(&rig.host).unwrap();
-    let status = Command::new(&login.program).args(&login.args).status().unwrap();
-    assert_eq!(status.code(), Some(7));
+    assert_eq!(rig.run_login().code(), Some(7));
     assert_eq!(
         fs::read_to_string(&counted).unwrap().trim(),
         "2",
@@ -673,6 +707,19 @@ fn t11_login_is_one_shell_line_run_as_a_run_is() {
     let mut absent = Rig::new().host;
     absent.path.clear();
     assert!(Hermes.login(&absent).is_none());
+}
+
+/// The login's line, from the test's own list of settings: `screen` on a home with no provider.
+fn expected_line(screen: bool) -> String {
+    let mut line = "f=$1 s=$2; shift 2; rm -f -- \"$f\"".to_owned();
+    if screen {
+        line.push_str(" && \"$@\" model");
+    }
+    for (key, value) in EIGHT {
+        line.push_str(&format!(" && \"$@\" config set {key} {value}"));
+    }
+    line.push_str(" && printf '%s\\n' \"$s\" > \"$f\"");
+    line
 }
 
 #[test]
@@ -890,4 +937,70 @@ fn t16_capabilities_are_what_x2_proved() {
         serde_json::from_slice::<serde_json::Value>(&Hermes.encode_message("a \"b\"")).unwrap(),
         serde_json::json!({"text": "a \"b\""})
     );
+}
+
+/// C45, test 1: a configuration and a key are not enough, the login's sum is needed too.
+#[test]
+fn t17_a_home_without_the_logins_sum_is_not_available() {
+    let rig = Rig::new();
+    let written = fs::read(rig.settings_sum()).unwrap();
+    fs::remove_file(rig.settings_sum()).unwrap();
+    let probe = Hermes.probe(&rig.host);
+    assert!(!probe.available);
+    assert_eq!(probe.version.as_deref(), Some(MIN_VERSION));
+    assert!(probe.detail.ends_with("run `wzdr harness login hermes`"), "{}", probe.detail);
+
+    fs::write(rig.settings_sum(), written).unwrap();
+    assert!(Hermes.probe(&rig.host).available);
+}
+
+/// C45, test 2: Hermes's screen, which needs a terminal, is run only on a home with no provider.
+#[test]
+fn t18_the_logins_screen_is_only_for_a_home_without_a_provider() {
+    let rig = Rig::new();
+    let chosen = Hermes.login(&rig.host).unwrap();
+    assert_eq!(chosen.args[1], expected_line(false));
+    assert!(!chosen.args[1].contains("model &&"), "{}", chosen.args[1]);
+    assert_eq!(chosen.args[1].matches("config set").count(), 8);
+
+    // A configuration alone, or a credential alone, is no provider chosen.
+    for missing in ["config.yaml", ".env"] {
+        let rig = Rig::new();
+        fs::remove_file(rig.tool_home().join(missing)).unwrap();
+        let login = Hermes.login(&rig.host).unwrap();
+        assert_eq!(login.args[1], expected_line(true), "without {missing}");
+    }
+
+    // Run on the home with a provider: the eight calls, and no other.
+    let log = rig.path("calls.log");
+    rig.commit("key-b", &format!("echo \"$*\" >> '{}'\n", log.display()));
+    assert!(rig.run_login().success());
+    let calls = fs::read_to_string(&log).unwrap();
+    assert_eq!(calls.lines().count(), 8, "{calls}");
+    assert!(calls.lines().all(|call| call.contains(" config set ")), "{calls}");
+}
+
+/// C45, test 3: the sum speaks for this version's settings alone, and only for a login that ended.
+#[test]
+fn t19_only_a_whole_login_of_this_versions_settings_makes_the_home_available() {
+    let rig = Rig::new();
+    fs::write(rig.settings_sum(), "0123456789abcdef-42\n").unwrap();
+    assert!(!Hermes.probe(&rig.host).available, "a sum of another list of settings");
+
+    // The fifth `config set` fails: no sum is left, not even the one of the login before.
+    assert!(rig.run_login().success());
+    assert!(Hermes.probe(&rig.host).available);
+    let count = rig.path("count");
+    rig.commit(
+        "key-b",
+        &format!(
+            "n=$(cat '{c}' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '{c}'; \
+             [ $n -eq 5 ] && exit 7; exit 0\n",
+            c = count.display()
+        ),
+    );
+    assert_eq!(rig.run_login().code(), Some(7));
+    assert_eq!(fs::read_to_string(&count).unwrap().trim(), "5");
+    assert!(!rig.settings_sum().exists());
+    assert!(!Hermes.probe(&rig.host).available);
 }

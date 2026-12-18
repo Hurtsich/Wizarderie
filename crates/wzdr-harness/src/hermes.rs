@@ -40,6 +40,8 @@ const LEAD_PROMPT: &str = "lead/PROMPT.md";
 const COPIED: [&str; 3] = ["config.yaml", ".env", "auth.json"];
 /// Where the sums of what was copied are kept: beside the card's home, never in it.
 const SUMS: &str = "sums.json";
+/// Where the login says which settings it set: beside the tool's home.
+const SETTINGS_SUM: &str = "settings.sum";
 
 const PLUGIN_NAME: &str = "wzdr-steer";
 const PLUGIN_INIT: &str = include_str!("../plugins/hermes/__init__.py");
@@ -62,6 +64,12 @@ fn settings() -> [(&'static str, String); 8] {
         ("security.protected_instruction_files", "false".to_owned()),
         ("auxiliary.title_generation.enabled", "false".to_owned()),
     ]
+}
+
+/// The sum of this version's settings, keys and values: what the login writes and the probe compares.
+fn settings_sum() -> String {
+    let lines: String = settings().iter().map(|(key, value)| format!("{key} {value}\n")).collect();
+    sum(lines.as_bytes())
 }
 
 /// Adapter of `hermes`.
@@ -219,6 +227,16 @@ fn logged_in(host: &HostEnv) -> bool {
     let home = tool_home(host);
     home.join("config.yaml").is_file()
         && [".env", "auth.json"].iter().any(|f| home.join(f).is_file())
+}
+
+fn settings_sum_file(host: &HostEnv) -> PathBuf {
+    host.home.join(STATE_DIR).join(SETTINGS_SUM)
+}
+
+/// Whether a login of the tool set this version's settings on its home. Hermes's own file is not read
+/// back: a setting changed by hand afterwards is not seen.
+fn settings_set(host: &HostEnv) -> bool {
+    fs::read_to_string(settings_sum_file(host)).is_ok_and(|text| text.trim_end() == settings_sum())
 }
 
 fn io_error(what: &str, path: &Path, error: &std::io::Error) -> HarnessError {
@@ -393,6 +411,11 @@ impl Harness for Hermes {
         if !logged_in(host) {
             let detail =
                 format!("the tool's home of Hermes has no model and no credential: {LOGIN_HINT}");
+            return unavailable(Some(version), detail);
+        }
+        if !settings_set(host) {
+            let detail =
+                format!("the tool's home of Hermes lacks the settings a run needs: {LOGIN_HINT}");
             return unavailable(Some(version), detail);
         }
         Probe { available: true, version: Some(version), detail: text(&program) }
@@ -570,13 +593,20 @@ impl Harness for Hermes {
 
     fn login(&self, host: &HostEnv) -> Option<CommandSpec> {
         let install = install(host).ok()?;
-        // Hermes's own choice of a provider and a model, then the settings: the first that fails
-        // ends the line with its exit code. No value is the user's — the line holds no secret.
-        let mut line = String::from("\"$@\" model");
+        // Hermes's own screen needs a terminal: only a home with no provider chosen is shown it. Then
+        // the settings: the first command that fails ends the line with its exit code. The sum of what
+        // was set is removed first and written last, so it never speaks for a login that failed. No
+        // value is the user's — the line holds no secret, and the file is the shell's argument.
+        let mut line = String::from("f=$1 s=$2; shift 2; rm -f -- \"$f\"");
+        if !logged_in(host) {
+            line.push_str(" && \"$@\" model");
+        }
         for (key, value) in settings() {
             line.push_str(&format!(" && \"$@\" config set {key} {value}"));
         }
+        line.push_str(" && printf '%s\\n' \"$s\" > \"$f\"");
         let mut args = vec!["-c".to_owned(), line, "sh".to_owned()];
+        args.extend([text(&settings_sum_file(host)), settings_sum()]);
         args.push(text(&install.interpreter));
         args.extend(install.words());
         Some(CommandSpec {
