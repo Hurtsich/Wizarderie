@@ -52,12 +52,16 @@ Projects, roles, settings (the user alone changes them):
 |---|---|
 | `wzdr init [--name <n>] [--verify <cmd>]` | register the repository of the current folder |
 | `wzdr project list` | the projects, with their status and description |
-| `wzdr project show <slug>` | one project: status, description, links |
+| `wzdr project show <slug>` | one project: status, description, links, and a `repository:` line for each repository more |
 | `wzdr project set <slug> [--name <n>] [--main-branch <b>] [--verify <cmd>] [--description <text>] [--status <s>]` | change it; an empty `--verify` clears the check; `--description` (one line) and `--status` `scoping` or `active` are the lead's too, `done` the user's |
 | `wzdr project archive <slug>` | set a project apart, when none of its cards is open (the user) |
 | `wzdr project unarchive <slug>` | bring an archived project back as it was (the user) |
 | `wzdr project link <slug> <to>` | say that a project builds on another (the user or the lead) |
 | `wzdr project unlink <slug> <to>` | take that back (the user or the lead) |
+| `wzdr project repo add <slug> [--path <path>] [--name <name>] [--main-branch <b>] [--verify <cmd>]` | add a repository to a project (the user): the one of the current folder, or `--path`; the name defaults to the folder's. The server resolves the path; `wzdr init` in a repository that a project holds is refused, the sentence names the project |
+| `wzdr project repo list <slug>` | the repositories more of a project: name, path, branch, check command |
+| `wzdr project repo set <slug> <name> [--main-branch <b>] [--verify <cmd>]` | change its branch or check command (the user); an empty `--verify` clears it |
+| `wzdr project repo remove <slug> <name>` | remove it (the user), while no card names it; prints those left |
 | `wzdr project spec <slug>` | the specification, on the output (`--version <n>` reads version `n` instead of the current one); on the error output its version and how to change it (`--set <file> --base <n>`). Anyone with a token reads it; an agent finds the current one as `spec.md` in its context folder |
 | `wzdr project spec <slug> --history` | the versions, newest first: number, author, instant, note — never a text |
 | `wzdr project spec <slug> --set <file> --base <n> [-m <note>]` | save the text of a file (`-`: standard input) as a new version, written from version `n` (the user or the lead): exit 1 when `n` is not the current version, the sentence says what to do; a text equal to the current one writes nothing. `--set` without `--base` is a usage error (exit 2) |
@@ -103,8 +107,8 @@ Cards:
 
 | Command | |
 |---|---|
-| `wzdr card create <title> [-d <text>] [--project <slug>] [--parent <id>] [--assignee <name>] [--reviewer <name>] [--priority <p>] [--status <column>]` | a new card; without `--project`, the project of the current folder, or the only one |
-| `wzdr card edit <id> [--title <t>] [-d <text>] [--priority <p>] [--assignee <name>] [--reviewer <name>] [--parent <id>]` | change it |
+| `wzdr card create <title> [-d <text>] [--project <slug>] [--parent <id>] [--assignee <name>] [--reviewer <name>] [--priority <p>] [--status <column>] [--repo <name>]` | a new card; without `--project`, the project of the current folder (its own repository's or one of its repositories more), or the only one. Without `--repo`: the parent's repository when there is a parent, else the repository more that holds the current folder, else the project's own; `--repo ""` is the project's own |
+| `wzdr card edit <id> [--title <t>] [-d <text>] [--priority <p>] [--assignee <name>] [--reviewer <name>] [--parent <id>] [--repo <name>]` | change it; `--repo` moves a card that has not run (`""`: the project's own) |
 | `wzdr card take <id>` | assign to oneself and put in progress |
 | `wzdr card move <id> <column>` | `backlog`, `todo`, `in_progress`, `review`, `done` (validation) |
 | `wzdr card relaunch <id>` | give it another try |
@@ -142,7 +146,7 @@ Acting (an agent: on its own card):
 | `wzdr card review <id> <approve\|changes> [-m <text>]` | a verdict; `changes` needs `-m` |
 | `wzdr card freeze <id> -m <reason> [--until-card <id>]… [--until-request <id>]` | hold the card |
 | `wzdr card unfreeze <id>` | thaw it |
-| `wzdr card propose <title> [-d <text>]` | suggest a card |
+| `wzdr card propose <title> [-d <text>]` | suggest a card (on the repository more that holds the current folder, when there is one) |
 | `wzdr request ask <card> [<text>] --kind <decision\|trial\|validation> [--option <label>]… [--recommend <n>] [--source <file>] [--freeze]` | ask the user. With `--source` (a JSON file, or `-`) the file is the whole request — kind, text and form — and `--kind`, the text, `--option` and `--recommend` are refused (exit 2). Without it the labels become options `o1`, `o2`…, `--recommend` names one by its place from 1 (a decision needs exactly one) and the text is the reason |
 | `wzdr request applied <id> [-m <note>]` | say what was done with an answer |
 | `wzdr gesture <card> <title> -d <text> [--freeze]` | ask the user for something only a human can do, as a card assigned to them; `-d -` reads standard input; `--freeze` makes the card wait for it |

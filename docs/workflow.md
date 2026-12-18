@@ -72,14 +72,46 @@ A card has one project and never changes it.
 - **A link** says `from` builds on `to`. Refused, in this order: the actor (403), an archived end (409), itself
   (400), the same link (409), a cycle (400), a seventeenth (400).
 - **A slug no project has is 404 whoever asks**: the store reads the project, then asks the rule, which
-  judges the actor. The two routes that read the disk — `POST /api/projects` and, later, a project's
-  repositories — judge the actor first, so anybody else reads 403 whatever the path.
+  judges the actor. The two routes that read the disk — `POST /api/projects` and `POST /api/projects/{slug}/repos` —
+  judge the actor first, so anybody else reads 403 whatever the path.
 - **A repository is one project's.** `POST /api/projects` resolves the path before the store sees it —
   links followed, no `..`, no trailing separator — and the table's `UNIQUE` refuses a second project on
   the same text; the refusal names the first project. What the resolution does not catch: one disk
   mounted at two places, and a project registered before this rule through a link (its text stays as it
   was sent). A project made straight in the store is not resolved.
 - An archived project refuses a new card before the card's own rules are read (409).
+
+## Several repositories
+
+For an app made of several services a project holds **repositories more** beside its own — `wzdr project repo
+add` (`docs/cli.md`). The project's own repository, its branch and its check command stay where they were: a
+project of one repository reads and writes as before.
+
+- **Who**: adding one, changing its branch or check command, removing it are the user's alone — it is a path of
+  the machine, as a project's is. Refused, in this order: the actor (403 — for the route, before the disk is
+  read), an unknown project (404), an archived one (409), a name that is not a-z, 0-9 and `-` or is over 40
+  characters (400), a name the project uses (409), a seventeenth (400), a path that is already a repository
+  of any project, own or more, archived or not (409, naming the holder). A name and a path never change: a
+  card's branch is in that path. A removal is 409, with the count, while a card of any state names the
+  repository.
+- **A card is one repository's.** Its branch, its worktree, its review's tree, its merge and the check
+  command run before the merge are that repository's; the engine opens it by `Ctx::project_of(&card)`.
+  Which repository a new card gets: the one named (`--repo`, `repo` of the route's body); else its parent's;
+  else the project's own — or, from the command line, the repository more that holds the current folder,
+  which is where an agent's worktree is (a parent's repository wins over the folder's). A name the project
+  does not have is a 400 that lists the ones it has.
+- **A card changes repository only before it has run**: the user or the lead, once no run of any kind
+  — work, review or merge, ended or not — exists for it; after that 409, and the answer is a card in the
+  other repository.
+- **A change across two repositories is two cards** — sub-cards of one parent, one frozen on the other when
+  their order matters; nothing merges two repositories as one act. A sub-card may be on another repository
+  than its parent's.
+- **One merge at a time a project**, whatever the repositories: the second card waits (`merge_queued`), then
+  both land, each in its own repository's branch.
+- **The deliverables, the work folders and the specification are the project's**, one set. The lead starts in
+  the project's own repository.
+- A repository more whose folder is gone holds **its cards** with the reason, naming the path; the project's
+  other cards go on.
 
 ## The specification
 

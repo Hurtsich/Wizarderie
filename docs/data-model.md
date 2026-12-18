@@ -34,6 +34,16 @@ specification, 0 for none; set by `Store::save_spec`).
 itself. A row says « `from` builds on `to` »: `Project::builds_on` lists the slugs a project builds on and
 `Project::used_by` those that build on it — the second is never stored, both are filled at each read.
 
+### `project_repos`
+
+A repository more of a project, for an app made of several services (migration 7): `project_id`, `name`
+(unique in its project; a-z, 0-9 and `-`, 40 characters at most — what a card says after `--repo`), `path`
+(`UNIQUE`; the absolute path of the repository's main checkout, resolved as `projects.repo` is),
+`main_branch`, `verify_cmd` (NULL: none), `created_at`. The project's own repository stays in `projects`.
+**A repository is one project's, whichever table holds it**: the store looks in both in its transaction and
+answers the sentence that names the holder; two triggers (`project_repos_one_owner`, `projects_one_owner`)
+are a net behind it, and never the first to speak. At most 16 a project. A name and a path never change.
+
 ### `project_specs`
 
 Every version of a project's specification, whole (migration 6): `project_id`, `version` (from 1), `text`
@@ -63,6 +73,7 @@ empty prompt.
 | `frozen_at`, `frozen_by`, `frozen_reason`, `frozen_until_cards`, `frozen_until_request` | the freeze |
 | `proposal` | `open`, `accepted` or `dismissed`; NULL: not a proposal |
 | `gesture_for` | the card that asked this one as a [gesture](workflow.md#gestures); NULL: an ordinary card |
+| `repo_id` | the card's repository when it is one more of its project (`project_repos`); NULL: the project's own — every card of a project of one repository. `Card::repo` is its name |
 | `entry_seq`, `entered_at` | one more each time the card asks for a run again |
 | `rework_rounds` | « changes » and returns since the last relaunch |
 | `merged_sha`, `merged_at` | the integration branch after the merge; empty when there was nothing to merge. NULL again once the card is reopened |
@@ -169,10 +180,13 @@ and `card.moved` for the column.
 | `project.linked` | `{slug, to}` |
 | `project.unlinked` | `{slug, to}` |
 | `project.spec_revised` | `{slug, version, note}` — never the text |
+| `project.repo_added` | `{slug, name}` |
+| `project.repo_updated` | `{slug, name, <field>: {from, to}}` for `main_branch` and `verify_cmd` |
+| `project.repo_removed` | `{slug, name}` |
 | `role.saved` | `{name, changes: {<field>: {from, to}}, created}` |
 | `setting.changed` | `{key, from, to}` |
 | `card.created` | `{title, status, proposal}`; a gesture adds `gesture_for` (the asking card) |
-| `card.updated` | `{<field>: {from, to}}`; `description: {changed: true}` |
+| `card.updated` | `{<field>: {from, to}}`; `description: {changed: true}`; `repo: {from, to}` holds names, `null` for the project's own |
 | `card.moved` | `{from, to, by_claim}` — `by_claim` when the claim of a run put the card in progress |
 | `card.validated` | `{from, sha, delegated, warning}` |
 | `card.reopened` | `{to, was_validated_by}` |

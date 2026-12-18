@@ -15,7 +15,7 @@ nothing is renamed, except the temporary folder, the home, and the two programs 
 | `/usr`, `/etc`, and `/bin` `/sbin` `/lib` `/lib64` as the host has them | read | the system, so that programs run |
 | `/proc`, `/dev` | fresh | the sandbox's own processes and devices, not the host's |
 | the home folder | **absent** | an empty folder at `/home/agent`, which is `HOME`; it lives in memory and is gone with the run |
-| the repository | read | each `.env*` file at its root reads empty (on macOS: cannot be read) |
+| the card's repository | read | each `.env*` file at its root reads empty (on macOS: cannot be read). **A project's other repositories are not mounted, read-only or otherwise**: each mount is a root whose `.env*` files must be masked, and what an agent needs of another service is in its card or the specification |
 | the card's worktree | read-write for a work run | a review run gets a worktree of its own, thrown away after it, and cannot write the author's |
 | the card's object store, its branch and its worktree's entry in `.git` | read-write for a work run | what a commit on the card's branch needs, and no more |
 | the other cards' object stores (`<home>/objects`) | read | their commits can be read, never written (below) |

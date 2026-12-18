@@ -49,14 +49,18 @@ unless noted), `—` none.
 | `PUT /api/projects/{slug}/spec` | U L | `NewSpec` `{text, base_version, note?}` | `Spec`, the version saved on top of the current one; **409** when `base_version` is not the current version (the sentence holds both numbers) or the project is archived; 400 over 200 000 characters or on a note of several lines or over 300 characters; a text equal to the current one (its end trimmed) writes nothing and answers the current `Spec` |
 | `GET /api/projects/{slug}/spec/versions` | U L A | — | `[SpecVersion]` `{version, note, author, created_at}`, newest first — never a text |
 | `GET /api/projects/{slug}/spec/versions/{version}` | U L A | — | `Spec`; 404 on a version the project never had |
+| `GET /api/projects/{slug}/repos` | U L A | — | `[Repository]` `{name, path, main_branch, verify_cmd}`: the repositories more, by name |
+| `POST /api/projects/{slug}/repos` | U | `NewRepository` `{path, name?, main_branch?, verify_cmd?}` | `Repository` (201). The route judges the actor first (403 for anyone else, whatever the path and the project), then resolves `path` as a project's is (400 when it is not absolute or names no folder, also for a slug no project has); the store then answers 404 for an unknown slug, 409 for an archived project, 400 for a name that is not a-z, 0-9 and `-` or is over 40 characters or a seventeenth repository, 409 for a name in use and for a path that is already a repository — of any project, own or more — naming its holder. A name left out is the folder's, made lower-case with `-` between words |
+| `PATCH /api/projects/{slug}/repos/{name}` | U | `RepositoryPatch` `{main_branch?, verify_cmd?}` | `Repository`; an empty `verify_cmd` clears it; 404 for a name the project does not have. Its name and path never change |
+| `DELETE /api/projects/{slug}/repos/{name}` | U | — | `[Repository]`, those left; 409 while a card of any state names it, with the count |
 | `GET /api/roles` | U L A | — | `[Role]` |
 | `PUT /api/roles/{name}` | U | `SaveRoleBody` | `Role` (`active` is a field) |
 | `GET /api/settings` | U L A | — | `Settings` |
 | `PUT /api/settings/{key}` | U | `{value}` | `Settings` |
 | `GET /api/cards` | U L A | `?project=&status=&archived=&holder=` | `[Card]` (`holder`: assigned to, or reviewed by, that name) |
-| `POST /api/cards` | U L A | `CreateCardBody` | `Card` (201; `A`: proposals only) |
+| `POST /api/cards` | U L A | `CreateCardBody` | `Card` (201; `A`: proposals only). `repo` names a repository more of the project; left out, the parent's, else the project's own (`""`: its own); a name the project does not have is 400 and lists the ones it has |
 | `GET /api/cards/{id}` | U L A | — | `Card` flattened + `{running, comment_count, sub_cards}` |
-| `PATCH /api/cards/{id}` | U L | `CardPatch` | `Card` |
+| `PATCH /api/cards/{id}` | U L | `CardPatch` | `Card`; `repo` (`""`: the project's own) moves a card that has not run: 409 once it has had a run of any kind, 400 on a name the project does not have |
 | `POST /api/cards/{id}/move` | U L A | `{to, position?}` | `Card` (validation and reopening included) |
 | `POST /api/cards/{id}/take` | U L | — | `Card` (assign to self and move to `in_progress`) |
 | `POST /api/cards/{id}/review` | U L A | `{verdict, comment?}` | `Card` (`A`: review run on own card) |

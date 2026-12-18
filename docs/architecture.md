@@ -222,7 +222,7 @@ the store (500 ms after the first of a burst), on a poke, when a retry falls due
 claim the store refuses is skipped. **A shutdown** ends the ticks, then every live run `stopped` /
 `server_shutdown`.
 
-Git is asked about a project at its first tick, then about the `done` cards that wait for their merge.
+Git is asked about a repository at its first tick, then about the `done` cards that wait for their merge.
 
 ## A run from claim to end
 
@@ -283,12 +283,20 @@ commands. The eight steps are those of the plan (§9.4):
    `Store::keep_worktree` says so on the card and to the lead (`card.worktree_kept`). Nothing fails the run
    any more.
 
+**From a card to its repository.** A project holds repositories more beside its own (`docs/workflow.md`,
+« Several repositories »), and a card names one or none. Every site of the engine that needs a card's
+repository, branch or check command — a run's workspace and its end, `deliver`, the merge and its check, a card's
+tip, a recovery's heads and review trees — reads `Ctx::project_of(&card)`: the card's project with those three
+members the repository's, the id, the slug and the folders of the project unchanged. The dispatcher asks git
+once a repository (`Ctx::ready` holds paths), so a repository that cannot be opened holds its own cards and not
+the project's others. The lock of the merge queue is the project's. `lead_launch` is the project's own repository.
+
 The merge's worktree has the folder name of the author's: one left by a crash, while the author's worktree is
 missing, holds the admin folder that the author's is to have, and `Repo::prepare` refuses. A merge therefore
 discards it before anything else. However it ends, it discards its own **before** the card is returned.
 
-**`finish_interrupted`** runs at start and at the end of every merge. For each project it looks at the cards
-that have a store, an alternates line, a folder under `.worktrees/` or under `<home>/merge/`. A card with an
+**`finish_interrupted`** runs at start and at the end of every merge. For each project, once for each of its
+repositories (`Ctx::checkouts`: its own, then those more), it looks at the cards of that repository that have a store, an alternates line, a folder under `.worktrees/` or under `<home>/merge/`. A card with an
 open run is left alone, and so is one that is neither merged nor archived, but for a merge's worktree. A
 merged card is cleaned under the same condition as at step 8, by the same function. An archived one keeps its
 branch, its objects imported; its worktree goes only when it is already gone or when `git status`, in a
