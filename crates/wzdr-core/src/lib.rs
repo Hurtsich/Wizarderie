@@ -9,6 +9,7 @@ pub mod logbook;
 pub mod mentions;
 pub mod model;
 pub mod notice;
+pub mod ops;
 pub mod ports;
 pub mod refusals;
 pub mod rules;
