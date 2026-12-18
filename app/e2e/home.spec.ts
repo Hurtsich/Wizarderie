@@ -135,3 +135,27 @@ test('t10_no_error_and_no_sideways_scroll_at_both_widths', async ({ page }) => {
     await rig.stop();
   }
 });
+
+test('t04_setup_block_shows_project_step_and_updates_after_init', async ({ page }) => {
+  const rig = await Rig.create({ withProject: false });
+  const guards = attachPageGuards(page);
+  try {
+    await gotoWithStream(page, rig.url('/'));
+    const block = page.locator('[data-block="setup"]');
+    await expect(block).toBeVisible();
+    await expect(block).toContainText('Run wzdr setup in a terminal.');
+    const projectStep = block.locator('[data-setup-step="project"]');
+    await expect(projectStep).toHaveAttribute('data-setup-done', 'false');
+    await expect(projectStep).toContainText('wzdr init, in a repository');
+    await assertNoHorizontalOverflow(page);
+
+    rig.wzdr(['init']);
+    // `project.created` on the stream invalidates `setup` without a page reload.
+    await expect(
+      page.locator('[data-block="setup"] [data-setup-step="project"][data-setup-done="false"]'),
+    ).toHaveCount(0);
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
