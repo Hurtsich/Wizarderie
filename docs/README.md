@@ -12,6 +12,10 @@
 | what an agent sees, what the sandbox leaves open, what a request's form may hold | [`security.md`](security.md) |
 | how Claude Code is logged in for the agents, and what a session is allowed | [`harnesses/claude-code.md`](harnesses/claude-code.md) |
 | how Hermes is run for the agents: its home a card, its login, a message, a session cut | [`harnesses/hermes.md`](harnesses/hermes.md) |
+| how `agy` is run for the agents: its sign-in kept in a file, its state, a refused tool, a command left running | [`harnesses/agy.md`](harnesses/agy.md) |
+| what each harness's sandbox holds and what its credential is, side by side | [`security.md`](security.md) (« What each harness's sandbox holds, and its credential ») |
+| a project, its lane, its specification, its repositories more | [`workflow.md`](workflow.md) (« Projects », « Several repositories », « The specification ») |
+| the first run, and what the assistant asks | [`../README.md`](../README.md), `wzdr setup` in [`cli.md`](cli.md) |
 | what a new version does to your database, configuration and skills | [`upgrading.md`](upgrading.md) |
 | what is not verified on a Mac, and how to verify it | [`macos.md`](macos.md) |
 
@@ -26,10 +30,10 @@ A change updates the page that owns what it changes, in the same commit.
 | a route | [`api.md`](api.md) | `crates/wzdr-server/tests/docs.rs` |
 | a command or a flag | [`cli.md`](cli.md) | `crates/wzdr/tests/docs.rs` |
 | the sandbox's view, a token, a residual risk | [`security.md`](security.md) | review |
-| an adapter | `harnesses/<id>.md` | review |
+| an adapter | `harnesses/<id>.md`; the trait and the inbox of a run in [`harnesses/README.md`](harnesses/README.md) | review |
 | a crate's boundary, a process | [`architecture.md`](architecture.md) | review |
 | the deliverables' layout or rules | [`deliverables.md`](deliverables.md) | review |
-| what an upgrade does | [`upgrading.md`](upgrading.md) | `crates/wzdr/tests/e2e_scenarios.rs` (scenario S9), `crates/wzdr/tests/e2e_human.rs` (S18) |
+| what an upgrade does | [`upgrading.md`](upgrading.md) | `crates/wzdr/tests/e2e_scenarios.rs` (scenario S9), `crates/wzdr/tests/e2e_human.rs` (S18), `crates/wzdr/tests/e2e_org.rs` (S28) |
 | a choice | `decisions/<date>-<slug>.md` | review |
 
 The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), and what runs where in
@@ -61,4 +65,5 @@ The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), an
 | [`plans/i3/measures.md`](plans/i3/measures.md) | what was run before that plan was written: the table of projects made again, and each of the two new harnesses started inside the sandbox |
 | [`plans/i3/hermes.md`](plans/i3/hermes.md) | what was run on Hermes before its adapter was written (experiment X2): the four unknowns the measure had left, each settled, and what the plan did not have — a login run as a run is, a session paused by a turn that was cut, a gateway without a sandbox |
 | [`plans/i3/agy.md`](plans/i3/agy.md) | what was run on `agy` before its adapter was written (experiment X3): a sign-in kept in a file and read in the sandbox, a whole session with its tool calls, a message of the board through a plug-in, a resume — and what the plan did not have: a tool's line at its start, a `result` that counts the whole conversation, a refused tool that looks like a success |
+| [`plans/i3/acceptance.md`](plans/i3/acceptance.md) | what was run at its closing: the ten scenarios clause by clause and what they showed, the trials with the real harnesses, what waits for a person, and every point of the plan's §20 with where it was settled |
 | [`plans/i3/network.md`](plans/i3/network.md) | what was run before any design of a list of hosts for an agent's network (experiment X4): three candidates under the sandbox, with the three harnesses, and one recommendation; its cards come after this increment |

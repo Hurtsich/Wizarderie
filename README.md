@@ -11,15 +11,23 @@ You stay in the loop: a home page opens on what waits for you, and an agent that
 The board speaks English and French (the page fully; the API's refusals on request).
 Everything runs locally: the server listens on `127.0.0.1` only.
 
-**State.** Two increments are built. The first is the kernel: the board and its cards, roles, the
+**State.** Three increments are built. The first is the kernel: the board and its cards, roles, the
 dispatcher, a worktree and a sandbox for each agent, review and validation by delegation, the merge queue,
 freezes, deliverables, the Claude Code adapter, and the desktop application with the lead's terminal and
 its watch. The second puts the human in the loop: the home page — what waits for you, the answers you gave,
 your notes, the sessions at work, a logbook —, requests with their page and their form (a decision, a trial,
-a validation), gestures and a board of your own cards, mentions, and a theme that follows the sun.
+a validation), gestures and a board of your own cards, mentions, and a theme that follows the sun. The third
+is the organisation and the harnesses: **projects** — each an app with a repository of its own, a lane of the
+board, a versioned specification, and repositories more for an app made of several services —, two adapters
+beside Claude Code's, **Hermes** and **Antigravity** (`agy`), each run whole inside the sandbox on a login
+made for the tool, a review that can be required from another harness than the author's, and `wzdr setup`,
+the assistant of the first run.
 **Linux** is where it was built and run. **macOS is experimental, not verified**: its sandbox
-was written without a Mac ([`docs/macos.md`](docs/macos.md) is the checklist that will change that). Not
-there yet: projects as swimlanes, the Hermes and Antigravity adapters, the settings and operations pages.
+was written without a Mac ([`docs/macos.md`](docs/macos.md) is the checklist that will change that). **What
+was run with a real harness, and what waits for a person**, is said at each closing; the last is
+[`docs/plans/i3/acceptance.md`](docs/plans/i3/acceptance.md). Not there yet: the settings and operations
+pages (harnesses, roles and models, incidents, consumption, diagnosis), the documentation as a page of the
+application, a pull request in place of a local merge, a list of hosts for an agent's network.
 The tool has no final name: its command line is `wzdr`.
 
 ## The first run
@@ -54,13 +62,21 @@ By hand, the same in five commands:
 and, before the first agent:
 
     wzdr doctor                        # the sandbox and its self-test, git, each harness
-    wzdr harness login claude-code     # a login of Claude Code for the tool's agents, apart from your own
+    wzdr harness login claude-code     # a login of the harness for the tool's agents, apart from your own
+                                       # (`hermes` and `agy` the same way: docs/harnesses/)
 
 The address the last `echo` prints is the page: open it in a browser. It opens on the **home page**, which
 says « Nothing waits for you » on a new board; « Board » in its header shows the cards. The page keeps the
 token for the tab's session and removes it from the address. `wzdr init` registers the repository of the
 folder you are in as a project; add `--verify '<command>'` to give the merge queue the check it must pass
 (your tests). `wzdr skills` says what every session of the tool is told to read.
+
+**A project is an app, with a repository of its own.** Another app is another project: `wzdr init` in its
+repository, and the board draws a lane for each. A repository is one project's — registering it twice is
+refused, whatever the path's spelling. An app made of several services keeps one project and adds its
+other repositories (`wzdr project repo add`); a card then names the one it works in (`--repo`). Each project
+has a specification, kept version by version: you and the lead write it (`wzdr project spec`, or its page),
+agents read it.
 
 And the first card, from the repository's folder:
 
@@ -93,6 +109,7 @@ your place, by delegation.
 | [`docs/workflow.md`](docs/workflow.md) | who may do what on a card, how a run ends, why a card starts or does not; requests, gestures, mentions and what the home page counts |
 | [`docs/cli.md`](docs/cli.md) | every command |
 | [`docs/security.md`](docs/security.md) | what an agent sees, what the sandbox leaves open, what an agent can show you — read it before giving agents the network |
+| [`docs/harnesses/`](docs/harnesses/README.md) | how each harness is run for the agents — Claude Code, Hermes, `agy` —, its login, what its sandbox holds |
 | [`docs/upgrading.md`](docs/upgrading.md) | what a new version does to your database, configuration and skills |
 | [`docs/architecture.md`](docs/architecture.md) | what runs and which crate holds what |
 | [`docs/README.md`](docs/README.md) | the map of the documentation |

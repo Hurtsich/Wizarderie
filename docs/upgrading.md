@@ -21,36 +21,29 @@ each with the checksum of its text.
   in one transaction each. (The server also writes `wzdr-daily-<instant>.db` once a day and keeps fourteen.)
 - **Nothing to do by hand.** `wzdr status` shows the schema's number once the server answers.
 
-The server refuses to start, with a sentence, in three cases. Nothing was changed when it does.
+What the migrations of the third increment do to a board of the second (schema 4). Each only adds: no
+table is made again, no row is rewritten.
 
-| It says | What happened | What to do |
+| Migration | Adds | What your board looks like after it |
 |---|---|---|
-| `the database is at version <n>, newer than this program knows` | you started an older binary on a home that a newer one upgraded | run the newer binary; or restore the backup made before that upgrade |
-| `migration <number>_<name> differs from the one applied to this database` | the binary was built from sources where a released migration was edited | build from the released sources: a schema change is always a new migration, never an edit |
-| `the database lacks migration <n>` | the record of the migrations was changed by hand | restore a backup |
+| 5, `projects` | a project's description, its status, the number of its specification's current version; the table of the links between projects | every project is `active`, with no description and no link; it has a lane of the board as soon as there are two |
+| 6, `specs` | the table of the specifications' versions | no project has a specification: `wzdr project spec <slug>` prints nothing and « version 0 », and a first save names base 0 |
+| 7, `repositories` | the table of a project's repositories more, and on a card the repository it names; two triggers that hold « a repository is one project's » across the two tables | no project has a repository more, and every card is on its project's own repository — where its branch and its worktree already are |
 
-To go back to the version before an upgrade: stop the server, put the old binary back, and copy the
-`wzdr-before-…` file over `<home>/wzdr.db` (remove `wzdr.db-wal` and `wzdr.db-shm` beside it). What the board
-recorded since the upgrade is lost. A backup of the tool is a whole database; a copy of `wzdr.db` made by
-hand is not one, since the last changes may still be in `wzdr.db-wal`.
+Nothing of your repositories is touched, and nothing is asked of you: the cards, their runs, the requests
+and the deliverables keep their project. Scenario S28 of `crates/wzdr/tests/e2e_org.rs` plays it on a board
+of two projects.
 
-**A restored board does not take git back with it.** The branches `card/<id>` and the worktrees of the cards
-made since the backup are still in your repository, and the board no longer knows them. The next card you
-create gets the number of one of them. Its first run does not take that card's branch and worktree over: it
-puts them away (the server's log says so). **The commits** of the lost card are kept on the branch
-`lost/card-<id>-<first 8 of the commit>`; **its uncommitted files are not**: they go with the worktree, so
-copy out what you want from `<repo>/.worktrees/card-<id>` before you create the card that takes the number.
-Merge the branch or delete it when you like:
-
-    git -C <repo> branch -D lost/card-<id>-<sha>
-
-A lost card whose number no new card has taken yet is left as it was; remove it yourself if you do not want it:
-
-    rm -rf <repo>/.worktrees/card-<id> <home>/objects/card-<id>
-    git -C <repo> worktree prune
-    git -C <repo> branch -D card/<id>
-
-and remove that card's line from `<repo>/.git/objects/info/alternates`.
+**A project registered before this version keeps the path it was given.** From this version on, the path of
+a repository is resolved when a project is registered — links followed, no `..`, no trailing separator —
+so that one repository cannot become two projects under two spellings. A project you registered earlier
+through a link to its repository was stored under the link's path, and stays so: the upgrade does not
+rewrite it. Two things follow. Registering **the same repository again by its real path** is not refused —
+the board compares texts, and these two differ —, and would give you two projects, two merge queues, on one
+repository: do not. And one disk mounted at two places is two paths for the board, at any version. `wzdr
+project list` shows the path each project holds. No command changes it: a project whose path is a link's
+works as it did, and stays the one project of that repository as long as nobody registers the repository
+under another spelling ([`workflow.md`](workflow.md), « Projects »).
 
 ## The configuration
 
@@ -87,7 +80,15 @@ version offers and `newer text beside it` when a `SKILL.md.new` waits. It needs 
 ## What is not upgraded for you
 
 - **The desktop application** is run from the repository in this increment: rebuild it with the binary.
-- **A harness** (Claude Code) upgrades by its own means. The adapter was measured against one version of it
-  ([`harnesses/claude-code.md`](harnesses/claude-code.md)); `wzdr doctor` shows the one you have.
+- **A harness** (Claude Code, Hermes, `agy`) upgrades by its own means. Each adapter was measured against
+  one version of its harness, named in its page ([`harnesses/claude-code.md`](harnesses/claude-code.md),
+  [`harnesses/hermes.md`](harnesses/hermes.md), [`harnesses/agy.md`](harnesses/agy.md)); `wzdr doctor` shows
+  the one you have, and says « unavailable: needs <version> » of an older one. **After an update of
+  Hermes**, send a message to a run at work (`wzdr run message`) and read that it is journaled delivered:
+  the plug-in that hands a session the board's messages reads a function of Hermes's code, which an update
+  may move — the messages are then journaled « not delivered » at the run's end, and nothing else fails.
+- **The logins made for the tool** (`<home>/harness/<id>`) are yours to renew when they expire: `wzdr setup`
+  says which is left, `wzdr harness login <id>` makes it again. A card of Hermes takes a renewed key at its
+  next run.
 - **The project's repositories** hold nothing of the tool but the cards' worktrees under `.worktrees/`, which
   no upgrade touches.

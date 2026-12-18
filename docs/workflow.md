@@ -138,7 +138,9 @@ text, a note (one line), its author (`user` or `lead`) and its instant. A projec
 
 `setup::state` reads six steps, in this order, from facts the engine gathers — the sandbox's self-test, whether
 `git` runs, each harness's own status command, the roles, the projects. Nothing is stored: an installation is
-complete because it is, and a login that expires makes `agents` undone again.
+complete because it is, and a login that expires makes `agents` undone again. A harness's status is asked at
+most once a minute (the engine keeps a probe sixty seconds): the state follows a login that went away within
+that minute, and at once after a start of the server.
 
 | Step | Done when |
 |---|---|
@@ -267,7 +269,12 @@ whose branch moved: the merge then takes exactly the commit that was validated.
 
 A frozen card stays in its column with a reason (1 to 300 characters), who froze it, since when, and
 optionally what thaws it: a list of cards, a request, or both. Nothing is launched on it; a run already going
-is told, not killed. It thaws by hand (user, lead, or the agent on its own card), or by itself once every
+is told, not killed — « The card was frozen by <who>: <reason>. Commit what is sound and end your turn. », on
+its input or, for a harness told through a file, in its run's inbox. **What is built for that run's end**: a
+session that ends its turn there has handed nothing over, so it is nudged once like any other, and its run
+ends `failed` / `no_delivery`; the lead is told of a failed run, and a thaw by hand starts nothing — the
+card « had its run for this entry » and waits for `wzdr card relaunch`. (A freeze the agent asked itself,
+with a request or a gesture, ends its run `asked` and brings it back at the answer.) It thaws by hand (user, lead, or the agent on its own card), or by itself once every
 card of the list is `done` and merged (a gesture: `done` is enough, « Gestures »), and the request is answered
 or withdrawn. Freezing a card for something that already happened is refused (409). Freezing a frozen card
 replaces its reason and triggers. A request or a gesture asked with a freeze from a card that is already

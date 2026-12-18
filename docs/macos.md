@@ -11,7 +11,8 @@ Until then, treat a Mac as a machine whose sandbox is not proven: nothing an age
 for sure, and by the rule of the first increment a machine with no sandbox that runs merges nothing.
 
 You need: Xcode's command line tools, Rust through `rustup`, Node 24 or later, Python 3, git, and Claude
-Code for steps 6 to 9. No system library is needed for the desktop shell on a Mac.
+Code for steps 6 to 9; Hermes for step 14 and `agy` for step 15, if you use them. No system library is needed
+for the desktop shell on a Mac.
 
 ## The checklist
 
@@ -30,11 +31,18 @@ Code for steps 6 to 9. No system library is needed for the desktop shell on a Ma
 | 11 | `make check-app`, then `cd app && npm run tauri dev` | the window opens on the board; the terminal tab starts the lead; closing the window leaves `wzdr status` answering | |
 | 12 | In the lead's terminal: ask it to keep `wzdr wait` running, then approve a card from the board | the lead is told by itself, without a keystroke of yours, and validates by delegation | |
 | 13 | A second card whose agent tries the network with the role's `--network none` | no network at all, the board included; the reason on the card says the role cannot run on a harness that needs the network | |
+| 14 | **Hermes — not verified.** `wzdr harness login hermes`, `wzdr harness list`, then a card worked by a role on `hermes`, with a message sent while it works (`wzdr run message`) | `hermes` is available; the card is delivered; the message is journaled delivered. Written for Linux alone, so note each of these: whether the installation's three folders (the code, `installs`, `tools`) are where the adapter looks for them; whether Hermes's gateway starts **under seatbelt** and is gone after the run (`ps`, as in step 8 — nothing unshares its processes on a Mac); whether the card's home under `<home>/harness/hermes/cards/` is made and removed with the card | |
+| 15 | **`agy` — not verified.** `wzdr harness login agy`, `wzdr harness list`, then a card worked by a role on `agy`, with a message sent while it works | `agy` is available; the card is delivered; the message is journaled delivered. Note: where the sign-in landed — the adapter asks for a file (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`), and on a Mac the keychain is out of a sandbox's reach; that its state is found — on Linux three folders are mounted **over the sandbox's home**, which a Mac cannot do (a path is where the host has it): expect this step to fail until the adapter names `agy` its folder another way, and say what it printed | |
+| 16 | **The lead on each harness**, in the application's terminal: the three trials of [`plans/i3/acceptance.md`](plans/i3/acceptance.md), « Left to make » | each session is woken by a comment that names `@lead`, without a keystroke | |
 
 ## Known before the first run
 
-- **Paths are where the host has them.** `/opt/wzdr/bin/wzdr` and `/opt/claude/claude` are Linux's: on a Mac
-  the command line and the harness are used where they are installed.
+- **Paths are where the host has them.** `/opt/wzdr/bin/wzdr`, `/opt/claude/claude` and `/opt/agy/agy` are
+  Linux's: on a Mac the command line and the harness are used where they are installed.
+- **The two adapters of the third increment were measured on Linux only**, under bubblewrap
+  ([`harnesses/hermes.md`](harnesses/hermes.md), [`harnesses/agy.md`](harnesses/agy.md)): nothing of either
+  was run on a Mac, and two of their means have no twin there — a process namespace that takes Hermes's
+  gateway with the run, and a mount at another path than its own for `agy`'s state.
 - **A file that must read empty cannot be read at all** (`.env*` at the root of the repository).
 - **`wzdr doctor` does not say « experimental » yet**, on any platform: this page and the README do.
 - **The merge queue needs the sandbox twice**: if step 2 fails, steps 4 and 7 cannot pass, and that is the

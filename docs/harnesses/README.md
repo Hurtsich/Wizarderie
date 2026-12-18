@@ -2,7 +2,7 @@
 
 A harness adapter (`crates/wzdr-harness`) tells the engine **how to start** an AI agent CLI and **how to read** its output stream. It never spawns processes, opens pipes, or builds sandboxes on its own — the engine's supervisor owns all process management, sandboxing, and termination.
 
-Every adapter implements `wzdr_harness::Harness` (`Send + Sync`) and is registered in `HarnessSet` (`HarnessSet::standard` holds `claude-code`, `hermes` and `agy` — `agy` is a stub until its adapter is written, `hermes` is [its own](hermes.md) —, plus `fake` and `fake-oneshot` when enabled).
+Every adapter implements `wzdr_harness::Harness` (`Send + Sync`) and is registered in `HarnessSet` (`HarnessSet::standard` holds `claude-code`, `hermes` and `agy`, each with [its own](claude-code.md) [page](hermes.md) [here](agy.md), plus `fake` and `fake-oneshot` when enabled).
 
 ## The eleven methods of `Harness`, and two with a default
 
@@ -123,9 +123,22 @@ A harness whose `capabilities().steer` is `Steer::InboxFile` is not told on its 
 
 `fake-oneshot` (`FakeOneShot`, `crates/wzdr-harness/src/fake.rs`) has `Steer::InboxFile` and `resume: true`, and its events are `fake`'s. Its process is `wzdr fake-agent --oneshot`: it reads its input to its end (and says `input: <n> bytes`), plays **one turn** of the script — a turn ends at each `turn` action — draining `WZDR_INBOX` at each step and printing what it read as an `activity`, ends the turn and leaves. The turns played are counted in a file of the run's temporary folder, which the processes of a run share: a process started with `--resume` plays the turn after the last one counted, and one started without it starts the launch's part over. So a run on it is delivered across two processes when the first ends its turn with nothing handed over — the nudge is the second process's first message.
 
-## The stub
+## A harness that is registered and cannot run here
 
-`agy` is registered so that a role can name it; its card fills it in. Until then the probe is `available: false`, « not built yet », `capabilities` is `Steer::None`, no resume, no usage, `needs_network: true`, `launch` and `lead` are `HarnessError::Unsupported`, and `login` is none. `wzdr harness list` shows it as unavailable. The Hermes adapter is described in [hermes.md](hermes.md).
+No adapter is a stub any more: `hermes` and `agy` were registered empty while their cards were written, and both are filled. What is left of that state is the general case — a role may name any registered harness, whether or not it can run on this machine. `wzdr harness list` and `wzdr doctor` then show it unavailable with the probe's sentence (not installed, older than the version the adapter was measured on, not logged in for the tool), the cards of that role wait with the reason `harness_unavailable`, nothing is launched on it, and the step `roles` of the installation says which command mends it (`docs/workflow.md`, « The installation »).
+
+## The three adapters side by side
+
+| | `claude-code` | `hermes` | `agy` |
+|---|---|---|---|
+| Told while it works | on its input (`Steer::Stdin`) | through the run's inbox, by a plug-in after each tool call (`Steer::InboxFile`) | through the run's inbox, by a plug-in before each model call (`Steer::InboxFile`) |
+| Its process | stays for the whole run | leaves after each turn; resumed once for the nudge | leaves after each turn; resumed once for the nudge |
+| Resumes a session | yes | yes, a discard first | yes, when the conversation is still there |
+| Usage | tokens and a cost | tokens, no cost | tokens of the root conversation, no cost |
+| Kept for a card | nothing of its own | a home, `<home>/harness/hermes/cards/card-<id>` | nothing of its own: one state for the tool |
+| Lowest version measured | see its page | 0.23.6 | 1.5.28 |
+
+What each one's sandbox holds and what its credential is: [`../security.md`](../security.md), « What each harness's sandbox holds, and its credential ».
 
 ## Repository instruction files
 

@@ -47,10 +47,12 @@ Said plainly, so that nobody finds out by accident:
 - **The network is all or nothing.** A role's network is `host` or `none`. With `host` the agent reaches the
   internet **and every service that listens on the host's loopback** — that is how it reaches the board, and
   it holds for a development database or any other local server the user runs. With `none` it has no network
-  at all, the board included: usable only with a harness that needs none. There is no allow-list of hosts yet.
-  This is accepted for the first increment, knowingly: it is the one place where the sandbox is weaker than
-  it reads. A third value — the harness's API, the board and a list of hosts, through a proxy — is planned
-  after it. Until then, do not run agents on a machine whose local services you would not show them.
+  at all, the board included: usable only with a harness that needs none — and the three real ones need it.
+  There is no allow-list of hosts yet. This is accepted through the third increment, knowingly: it is the one
+  place where the sandbox is weaker than it reads. A third value — the harness's API, the board and a list of
+  hosts — was measured before anybody designed it, with the three harnesses under the sandbox
+  ([`plans/i3/network.md`](plans/i3/network.md): three candidates, one recommended), and is built after this
+  increment. Until then, do not run agents on a machine whose local services you would not show them.
 - **A socket in a mounted folder is reachable, whatever the network.** A Unix socket is a file: `none` does
   not close it. Never mount a folder that holds one (a container engine's socket, an agent of the desktop).
   The tool itself mounts the resolver's file alone for that reason (« Linux » below).
@@ -85,6 +87,45 @@ Said plainly, so that nobody finds out by accident:
   agent types. So a secret is never an argument: the tool passes none, and one that an adapter or the
   configuration has to hand over goes in a variable. The environment of those processes is read by the
   user who runs the tool, and by root — like the tool's own files.
+
+## What each harness's sandbox holds, and its credential
+
+The table of « What an agent sees » ends on « what the harness declares ». This is that row, for the three
+harnesses the tool runs; each one's page says how it was measured, and on which version.
+
+| | Claude Code | Hermes | `agy` |
+|---|---|---|---|
+| The program, read-only | `claude`, at `/opt/claude/claude` | the three folders of the installation — the code, `installs`, `tools` — at their own paths, **never the folder that holds them**, which is also the user's own home of Hermes | `agy`, at `/opt/agy/agy` |
+| The tool's own folder for it, read-write | `<home>/harness/claude-code` | the **card's** home and install state, `<home>/harness/hermes/cards/card-<id>`: one home a card, made at its first run, removed with its worktree | `<home>/harness/agy/home`: its three state folders, at the sandbox's own home |
+| Written for the run, read-only | nothing: its first message goes by its input | `<run>/harness`: the prompt's file | `<run>/harness`: the prompt's file, the plug-in, the shell's start file |
+| Told while it works through | its input | the run's `steer` folder, read-write | the run's `steer` folder, read-write |
+| **Its credential** | the dedicated login's file, `.credentials.json`, in the tool's folder — or a long-lived token, handed in a variable | the provider's key, **a file of the card's home** (`.env`, or `auth.json`), copied from the tool's own home of Hermes at the card's first run and again when it changes there | the sign-in's token, a file of the tool's folder (`.gemini/antigravity-cli/antigravity-oauth-token`, 0600), which `agy` renews in place |
+| What is it to the provider | a subscription's login, or a token of one | a key the provider bills by the token | a sign-in whose five-hour and weekly windows are **shared with every other `agy` session of that account** |
+| Page | [`harnesses/claude-code.md`](harnesses/claude-code.md) | [`harnesses/hermes.md`](harnesses/hermes.md) | [`harnesses/agy.md`](harnesses/agy.md) |
+
+Four things hold for the three:
+
+- **The credential is in the sandbox, and the agent's shell can read it** (« What is left open »). It is one
+  made for the tool — `wzdr harness login <id>` —, never the user's own: revoking it touches nothing of the
+  user's. For Hermes it is a provider's key: an agent that sends it out spends on that key until it is
+  revoked, so give the tool a key of its own, with a ceiling where the provider offers one.
+- **Nothing of the user's own harness is mounted**: not its home, its sessions, its memory, its skills, nor —
+  for Hermes — the folder its installation shares with the user's home of it. The tool writes nothing there
+  either: what a session needs switched on in the user's own configuration is shown as lines to add (the
+  lead on Hermes), never added.
+- **No socket of the host enters the sandbox**: no session bus, no keyring, no socket of a container engine,
+  no gateway of the user's. Hermes's own gateway is started **inside** the sandbox by its client and ends
+  with the run; `agy` keeps its sign-in in a file because a keyring would need the session's bus. A harness
+  that could not work without such a socket would run outside the sandbox or not at all, by your own word
+  (`wzdr role set <name> --sandbox off`, below).
+- **An agent sees the repository of its card and no other.** A project's other repositories, another
+  project's, the state another harness keeps: none is a path of its sandbox. Scenarios S21 and S27 of
+  `crates/wzdr/tests/e2e_org.rs` read a run's sandbox on the host's own list of processes and find none of
+  them there.
+
+Outside the sandbox (`--sandbox off`) a harness is the user's own installation again: `agy` then runs on the
+user's own state and sign-in, and a card's Hermes gateway outlives its client by eleven minutes
+([`harnesses/hermes.md`](harnesses/hermes.md), « A run without a sandbox »).
 
 ## Without a sandbox
 
@@ -128,7 +169,7 @@ The command, built by `wzdr-sandbox` from a specification:
 | Part | What it gives |
 |---|---|
 | `--unshare-all` | namespaces of its own: mounts, processes, users, IPC, host name, and the network unless `--share-net` follows |
-| `--die-with-parent`, the process namespace | the whole tree of a run dies with what started it — nothing an agent launched outlives its run. « What started it » is a thread: a sandbox whose spawning thread ends is killed, the process still alive (measured) |
+| `--die-with-parent`, the process namespace | the whole tree of a run dies with what started it — nothing an agent launched outlives its run. « What started it » is a thread: a sandbox whose spawning thread ends is killed, the process still alive (measured). **But for a window at the sandbox's own start** (below) |
 | `--new-session` | no terminal to push keystrokes into |
 | `--clearenv`, `--args <fd>` | the environment is the specification's, plus `PWD`, which bubblewrap sets to the working directory. Its variables are not on the command line: bubblewrap reads one `--setenv` for each from the descriptor `<fd>` (below) |
 | `--tmpfs /home/agent` | the empty home |
@@ -149,6 +190,17 @@ Three rules of the builder are worth knowing when a mount is added:
   files unmasked there.
 - **Paths are checked first.** A relative path, a path with `..`, a host path that does not exist: refused
   before anything starts.
+
+**A sandbox whose launcher dies at the instant it starts it is not killed.** bubblewrap sets
+`--die-with-parent` in each of its processes as that process starts; set when the parent is already dead, it
+kills nothing. Measured ([`plans/i3/network.md`](plans/i3/network.md), « A sandbox that waits can outlive what
+started it »): of twenty sandboxes whose launcher ended at once after starting them, twenty were still
+running; of twenty whose launcher ended half a second later, none. The window is the few milliseconds
+bubblewrap takes to start, and what would have to die in it is the server itself, killed outright — a
+`wzdr stop` ends its runs first, and a run's own end signals its whole process group. What a server killed in
+that window leaves is a sandbox that runs until its program ends: nothing holds it to a run any more, its
+token is not revoked before the next start closes the run, and it shows among the host's processes with the
+run's folder in its command line. How wide the window is exactly, and what would close it, is not measured.
 
 **The environment goes in through a descriptor.** Written as `--setenv <name> <value>` on the command
 line, each value — the run's token among them — was readable by any user of the host for as long as the run
@@ -271,6 +323,10 @@ the journal of events — and is refused (403) what is the user's and the lead's
 | marking an answer applied | its own card's requests only |
 | asking a request or a gesture | from its own card only |
 | a run's log, its own included; the lead's inbox | 403 |
+| a project's specification | reads it (the current text is a file of its run's context too); saving a version is 403 |
+| a project: archiving it, linking it, adding a repository to it, changing its description or status | 403 |
+| the repository of a card, its own included | 403: the user or the lead, and only while the card has not run |
+| the state of the installation (`GET /api/setup`) | 403, before any harness's status command is run |
 
 **A note is never in the journal.** Agents may read the journal (`GET /api/events`), so an event about a note
 carries the note's id and no word of it; the page reads the notes again instead of patching them from the
@@ -278,7 +334,10 @@ stream. One thing follows from what a note is for: **a note you make a card of b
 description**, which every agent reads like any card's. A comment that names you (`@user`) leaves a row with
 its first 200 characters for the home page; the comment itself was already readable by every agent.
 
-Scenario S16 of `crates/wzdr/tests/e2e_human.rs` plays the refusals with the token of a run at work.
+Scenario S16 of `crates/wzdr/tests/e2e_human.rs` plays the refusals with the token of a run at work, and
+scenario S27 of `crates/wzdr/tests/e2e_org.rs` the last four rows. Adding a repository names a path of the
+machine: the route judges the actor before it reads the disk, so an agent's 403 says nothing of what the
+path holds.
 
 ## Links in a written text
 

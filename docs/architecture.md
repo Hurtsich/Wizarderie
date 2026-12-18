@@ -1,8 +1,9 @@
 # Architecture
 
 What runs, which crate holds what, and where things are on disk. The design and its reasons are the plans of
-the two increments ([`plans/I1.md`](plans/I1.md), §3 and after, for the kernel; [`plans/I2.md`](plans/I2.md)
-for the human in the loop); this page is what was built.
+the three increments ([`plans/I1.md`](plans/I1.md), §3 and after, for the kernel; [`plans/I2.md`](plans/I2.md)
+for the human in the loop; [`plans/I3.md`](plans/I3.md) for the projects and the harnesses); this page is what
+was built.
 
 ## One server, a thin shell
 
@@ -27,7 +28,9 @@ for the human in the loop); this page is what was built.
   merges, and it outlives the desktop application: agents work while the window is closed. `wzdr status`
   shows it, `wzdr stop` ends it.
 - **An agent's harness is a child of the server**, in a sandbox. When the server stops, its runs stop with it
-  and are resumed at the next start: nothing is adopted, nothing is orphaned.
+  and are resumed at the next start: nothing is adopted, nothing is orphaned. Three harnesses have an adapter
+  — Claude Code, Hermes, `agy` ([`harnesses/README.md`](harnesses/README.md)) —; a role names one, and
+  nothing else of the engine does.
 - **The desktop application is a shell.** The page it shows is the one `wzdr serve` serves to a browser.
   Only the lead's terminal needs the shell: its bytes travel over Tauri's IPC, never over a network port.
 - **The lead is not a run.** It is an interactive session of the user's harness, on the host, with its own
@@ -40,11 +43,11 @@ does no other.
 
 | Crate | Holds | Does I/O on | Depends on |
 |---|---|---|---|
-| `wzdr-core` | the model, the rules (`rules`) and their French patterns (`refusals`), the dispatcher's decision (`dispatch`), what the lead is told (`lead`, `notice`), who a comment names (`mentions`), what waits for the user and the sessions (`home`), the logbook's window (`logbook`), the configuration's shape, the sentences (`text`), the port the server asks the engine through (`ports`) | nothing: no clock, no file, no process — the time is an argument | — |
+| `wzdr-core` | the model, the rules (`rules`) and their French patterns (`refusals`), the dispatcher's decision (`dispatch`), what the lead is told (`lead`, `notice`), who a comment names (`mentions`), what waits for the user and the sessions (`home`), the logbook's window (`logbook`), the state of the installation (`setup`), the configuration's shape, the sentences (`text`), the port the server asks the engine through (`ports`) | nothing: no clock, no file, no process — the time is an argument | — |
 | `wzdr-store` | the schema and its migrations, every mutation with its event, the reads | the database file, the backups | `wzdr-core` |
 | `wzdr-git` | worktrees, a card's private object store, rebase, import, fast-forward, clean-up | `git` as a child process; the repository | — |
 | `wzdr-sandbox` | a specification turned into a bubblewrap command or a seatbelt profile; detection and self-test | starting the sandbox program | — |
-| `wzdr-harness` | the adapter trait, the Claude Code adapter, the fake harness of the tests | probing a harness's program; a run's context folder | `wzdr-core`, `wzdr-sandbox` |
+| `wzdr-harness` | the adapter trait; the three adapters (`claude`, `hermes`, `agy`) and the plug-in Hermes loads; the inbox of a run (`steer`); the two fake harnesses of the tests | probing a harness's program and its login; a run's own folders (`context`, `harness`, `steer`); the folder the tool keeps for a harness | `wzdr-core`, `wzdr-sandbox` |
 | `wzdr-engine` | the dispatcher's loop, the run supervisor, the merge queue, recovery, the deliverables' files, the installed skills | child processes, the run folders, the home folder | the five above |
 | `wzdr-server` | the routes, the tokens, the live stream, the OpenAPI document, the page's files (embedded from `app/dist`) | the listener | `wzdr-core`, `wzdr-store` |
 | `wzdr` | the binary: `wzdr serve` joins store, engine and server; the client commands; the hidden fake agent | HTTP as a client; its output | all of `crates/` but `wzdr-pty` |
@@ -68,7 +71,7 @@ token (`GET /api/home`); an agent's token sees the board first and no count.
 |---|---|
 | `/` (and any unknown address) | Home |
 | `/board` | the board; `/board?card=<id>` opens that card's panel, closing it removes the parameter, an id that is no card shows the board and a sentence |
-| `/projects`, `/projects/<slug>` | the projects' list and a project's page (stubs of the shell, C35; C38 fills them) |
+| `/projects`, `/projects/<slug>` | the projects' list, with the form that registers one; a project's page: its header, its repositories, its specification and its history |
 | `/mine`, `/deliverables` | the user's board, the deliverables |
 | `/requests/<id>` | a request's page |
 | `/lead` | the lead's terminal (the desktop shell only) |
@@ -118,11 +121,14 @@ hour it runs at.
 <home>/serve.lock           held by the server as long as it lives: what says that one runs
 <home>/server.log           the log of a server started with --detach
 <home>/skills/              the skills as installed, with their manifest
-<home>/lead/                the lead's settings file, written when its session is started
-<home>/runs/<run>/          log.jsonl (the harness's stream), context/ (first message, skills), tmp/
+<home>/lead/                what the lead's session is given: a settings file (Claude Code), PROMPT.md
+                            (Hermes), a plug-in under agy/ — written when its session is started
+<home>/runs/<run>/          log.jsonl (the harness's stream), context/ (first message, skills, spec.md), tmp/;
+                            harness/ (what an adapter writes for this run), steer/inbox (a harness told by a file)
 <home>/objects/card-<id>/   a card's private git object store
 <home>/review/run-<run>/    a review's own worktree          <home>/merge/card-<id>/   the merge's
-<home>/harness/<id>/        a harness's own state and login, for the agents
+<home>/harness/<id>/        a harness's own state and login, for the agents; for Hermes also
+                            cards/card-<id>/, a home a card, removed with the card's worktree
 <home>/projects/<slug>/     deliverables/ and work/ of a project
 <repo>/.worktrees/card-<id> a card's worktree, on the branch card/<id>
 ```
@@ -153,15 +159,18 @@ engine, then listens. Every other command is one request to that server ([`cli.m
 ## The suites
 
 `make check` plays the unit and integration tests of each crate and of the front; `make e2e` builds the page
-and the release binary, then plays two suites on them, with the fake harness in place of a model:
+and the release binary, then plays two suites on them, with the two fake harnesses in place of a model
+(`fake`, told on its input as Claude Code is; `fake-oneshot`, told through its run's inbox and gone after
+each turn, as Hermes and `agy` are):
 
 | Suite | Files | Plays |
 |---|---|---|
-| `core` | `crates/wzdr/tests/e2e_*.rs` | the nineteen hostile scenarios of the two plans' review focus — S1 to S9 (`e2e_scenarios.rs`), S10 to S19 (`e2e_human.rs`) — with the real sandbox, the real git mounts and the merge queue; a first-run smoke; the live stream in a WebKit view |
-| `ui` | `app/e2e/*.spec.ts` | the pages in a browser, each page's own tests and six of the scenarios without a reload (`scenarios.spec.ts`, `human.spec.ts`) |
+| `core` | `crates/wzdr/tests/e2e_*.rs` | the twenty-nine hostile scenarios of the three plans' review focus — S1 to S9 (`e2e_scenarios.rs`), S10 to S19 (`e2e_human.rs`), S20 to S29 (`e2e_org.rs`) — with the real sandbox, the real git mounts and the merge queue; a first-run smoke; the live stream in a WebKit view |
+| `ui` | `app/e2e/*.spec.ts` | the pages in a browser, each page's own tests and nine of the scenarios without a reload (`scenarios.spec.ts`, `human.spec.ts`, `org.spec.ts`) |
 
-What each closing ran beside them, a real harness included, is [`plans/i1/acceptance.md`](plans/i1/acceptance.md)
-and [`plans/i2/acceptance.md`](plans/i2/acceptance.md).
+No suite starts a real harness. What each closing ran beside them, a real harness included, is
+[`plans/i1/acceptance.md`](plans/i1/acceptance.md), [`plans/i2/acceptance.md`](plans/i2/acceptance.md) and
+[`plans/i3/acceptance.md`](plans/i3/acceptance.md).
 
 ## Git
 
@@ -214,7 +223,7 @@ how to read it.
 | `spec` | what an agent sees, as a `SandboxSpec` |
 | `prompt` · `skills` | the first message of a session; the skills embedded in the binary, installed under `<home>/skills` at each start without overwriting an edit |
 | `recover` | at start, the runs a stop left open; each day, a backup (14 kept) and the old run folders |
-| `port` | what the server asks (`EnginePort`): snapshot, status, stop, message, log, the lead's launch |
+| `port` | what the server asks (`EnginePort`): snapshot, status, stop, message, log, the lead's launch, the facts of the installation's state |
 | `merge` | the merge queue (below) |
 | `deliver` | the deliverables' files: the copy into `deliverables/`, the replaced file kept under `versions/`, each element's read-me rewritten from the record ([`deliverables.md`](deliverables.md)) |
 
@@ -225,18 +234,27 @@ claim the store refuses is skipped. **A shutdown** ends the ticks, then every li
 `server_shutdown`.
 
 Git is asked about a repository at its first tick, then about the `done` cards that wait for their merge.
+**A harness's state is asked at most once a minute**: a probe — the program, its version, its login's own
+status command — is kept sixty seconds (`Ctx::probe`), for the dispatcher's snapshot and the installation's
+state alike. A login that expires is seen within that minute, and at once by a server that starts.
 
 ## A run from claim to end
 
 1. **Prepare**: the card's worktree and `work/` folder; for a review, a detached worktree of its own at the
    branch's tip (`<home>/review/run-<run>`); the context folder `<home>/runs/<run>/context` (the first
-   message and the role's skills); what the adapter adds.
+   message, the role's skills, the project's specification as `spec.md` when it has one); what the adapter
+   adds (`inject`, once), and what it needs for each process (`run_needs`: the prompt's file, a plug-in, a
+   card's own home). For a harness told through a file, the run's `steer/inbox`, made empty.
 2. **Start**: the adapter's command, wrapped by the sandbox unless the role has none, in a process group of
    its own, from a thread that lives as long as it. The group's id and start time go to `<run>/pid`.
 3. **Follow**: each line of the output is appended to `<run>/log.jsonl` and parsed. At each end of turn the
    board is asked, never the harness: the card handed over or the verdict given ends the run `delivered`,
    an open request of this run, or a gesture it posted that the card waits for, `asked`; else one nudge, then `no_delivery`.
    A session refused a permission ends `blocked` instead, unless the board shows that it handed over or asked.
+   **A harness that leaves after each turn** (Hermes, `agy`) has no input to be nudged on: its input is closed
+   at once, and when its process ends a turn with nothing handed over the session is **resumed once**, the
+   nudge its first message; a message of the board waits in the inbox, which the session's plug-in takes
+   before its next call of the model. What was never taken is journaled « not delivered » at the run's end.
 4. **Interrupt**: a time limit, a stop asked for, a card that left the run's state (told, then given
    `RECALL_GRACE_MS`) or a shutdown signal the group (SIGTERM, SIGKILL `STOP_GRACE_MS` later). A freeze is
    told to the session and ends nothing.
@@ -252,7 +270,7 @@ Git is asked about a repository at its first tick, then about the `done` cards t
 | the folder of the cards' private stores (`<home>/objects`), under this card's own | read |
 | the context folder, `projects/<slug>/deliverables`, this binary as `/opt/wzdr/bin/wzdr` | read |
 | the worktree (a review: its own), git's writable paths, `projects/<slug>/work/<id>-<slug>` | read-write |
-| `<run>/tmp`, as `/tmp` | read-write |
+| `<run>/tmp`, as `/tmp`; `<run>/steer` at its own path, for a harness told through a file | read-write |
 | what the adapter and `config.toml` add (`{home}` and `~` are expanded) | as declared |
 
 The environment is rebuilt: `PATH` (the command line first), `HOME=/home/agent`, `LANG`, `TERM`,
@@ -279,7 +297,8 @@ commands. The eight steps are those of the plan (§9.4):
 7. the main branch is fast-forwarded. Just before, a stop asked for and a card no longer validated at that
    commit end the run without it. A main branch that moved sends the merge back to step 4,
    `MAIN_MOVED_RETRIES` times;
-8. `card.merged`, then the merge's worktree, the author's, the branch, the store and the alternates line go.
+8. `card.merged`, then the merge's worktree, the author's, the branch, the store, the alternates line and
+   the folder a harness kept for the card (`Harness::card_state`, under `<home>/harness` only) go.
    The author's four go only if nothing appeared there since step 2: `git status` is asked again in the
    sandbox, and the branch holds no commit but the validated one. Else they stay, and
    `Store::keep_worktree` says so on the card and to the lead (`card.worktree_kept`). Nothing fails the run
@@ -317,6 +336,9 @@ to a browser (`app/dist`). Only two things belong to the shell:
   (`docs/decisions/2026-12-11-stop-with-the-window-open.md`).
 - **The lead's terminal (`lead_start`, `lead_write`, `lead_resize`, `lead_stop`)** — owns at most one
   `wzdr-pty` session (`PtySession`). A cold `lead_start` fetches `GET /api/lead/spec` and spawns the
-  configured harness in a PTY; a subsequent `lead_start` while the process is alive re-attaches to it,
+  configured harness in a PTY — or the assistant, `wzdr setup`, while the installation has no lead or no
+  project (`assistant: true`, a launch that carries no token). The command starts in the application's own
+  environment with the launch's variables over it (`launch_env`): a terminal of the user's session, where
+  `agy` and a shell find what they need. A subsequent `lead_start` while the process is alive re-attaches to it,
   returning the 256 KiB scroll-back and routing new output to the new IPC channel. Closing the window
   closes the PTY (`SIGHUP`) while leaving `wzdr serve` running.
