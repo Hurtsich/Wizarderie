@@ -3,6 +3,7 @@
 //! The sentences a command prints for a human are written in these modules; the reasons of the
 //! dispatcher and of a run's end come from `wzdr_core::text`.
 
+pub mod backup;
 pub mod board;
 pub mod card;
 pub mod deliver;
@@ -42,6 +43,10 @@ pub enum Command {
     Doctor,
     /// Print the user's token
     Token,
+    /// Copy the board into `<home>/backups`, whether a server runs or not
+    Backup,
+    /// Put a backup in the board's place; the board it replaces is kept
+    Restore(backup::RestoreArgs),
     /// Register the repository of the current folder as a project
     Init(project::InitArgs),
     /// The projects
@@ -147,6 +152,8 @@ pub fn run(context: &Context, command: Command) -> Result<(), CliError> {
         Command::Status => status::status(context),
         Command::Doctor => status::doctor(context),
         Command::Token => status::token(context),
+        Command::Backup => backup::backup(context),
+        Command::Restore(args) => backup::restore(context, &args),
         Command::Init(args) => project::init(context, &args),
         Command::Project(command) => project::run(context, command),
         Command::Board(args) => board::board(context, &args),

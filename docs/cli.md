@@ -39,6 +39,8 @@ The server and the machine:
 | `wzdr status` | health and dispatcher; with `--json`, one document `{health, dispatcher}` |
 | `wzdr doctor` | the sandbox and its self-test, git, each harness, the toolchains to mount (on macOS it says the support is experimental); exit 1 when the sandbox does not run |
 | `wzdr token` | print the user's token, for the page in a plain browser |
+| `wzdr backup` | copy the board into `<home>/backups/wzdr-manual-<instant>.db` and print the file's path (with `--json`, `{path}`). Whether a server runs or not: the copy is taken through a read-only connection, it is consistent, nothing is migrated and the journal gains nothing. These copies are never pruned: they are yours to remove. Exit 1 on a home that holds no board |
+| `wzdr restore <file>` | put a backup in the board's place. **Refused while a server runs** (exit 1: `wzdr stop` first). The board it replaces is first copied to `<home>/backups/wzdr-before-restore-<instant>.db` — a copy made as a backup is, with what a server that was killed left in the write-ahead file —, then `<file>` becomes the database; `<file>` itself is left where it is. Refused, nothing changed, when `<file>` is not a database or is the board's own. A board that cannot be read is replaced all the same, its files kept as they were. The next `wzdr serve` migrates an older backup as any start does, and refuses one written by a newer version ([Upgrading](upgrading.md), « Going back ») |
 | `wzdr harness list` | the harnesses and their state |
 | `wzdr harness resume <id>` | lift a suspension |
 | `wzdr harness login <id>` | the harness's own login, for the agents of the tool |
