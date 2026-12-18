@@ -743,7 +743,6 @@ impl Session<'_> {
         }
         // Handed over with its process still there: it has a grace to leave by itself.
         if self.handover.is_none()
-            && self.ending.is_none()
             && let Some(cause) = handed_over(self.ctx, self.claimed, self.prepared.since)?
         {
             let grace = self.ctx.handover_grace_ms.load(Ordering::Relaxed);

@@ -431,8 +431,48 @@ async fn t06_a_session_that_asked_and_stays_is_ended_asked() {
         freeze: false,
     };
     rig.store.ask(&rig.agent(&run), card, &ask, 5).unwrap();
-    let run = rig.ended(run.id).await;
+    // The card goes on changing: the grace runs from the first sight of the hand-over all the same.
+    let run = wait("the end of a run whose card is busy", || {
+        rig.store.comment(&Actor::Human, card, "still here?", 6).unwrap();
+        Some(rig.store.run(run.id).unwrap()).filter(|r| r.ended_at.is_some())
+    })
+    .await;
     assert_eq!((run.outcome, run.cause), (Some(Outcome::Succeeded), Some(EndCause::Asked)));
+    engine.shutdown().await;
+}
+
+/// Not one of the numbered: a turn that ends takes the grace away. Here the request is answered
+/// before the turn's end, which finds nothing handed over.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_that_ends_takes_the_grace_of_a_handover_away() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let up = rig.work(card).join("up");
+    // After the nudge, a turn longer than the grace.
+    rig.harness.then(
+        card,
+        format!(
+            "started; echo up > {}; read -r go; turn; read -r nudge; sleep 2; turn; hold",
+            up.display()
+        ),
+    );
+    let engine = rig.start();
+    engine.set_handover_grace_ms(1_000);
+    let run = rig.run(card, 0).await;
+    rig.read(&up).await;
+    let ask = NewRequest {
+        kind: RequestKind::Validation,
+        text: "may I?".into(),
+        form: RequestForm::default(),
+        freeze: false,
+    };
+    let request = rig.store.ask(&rig.agent(&run), card, &ask, 5).unwrap();
+    // Long enough for the run to see it, well within the grace.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    rig.store.withdraw(&rig.agent(&run), request.id, 6).unwrap();
+    send(&engine, run.id, "go").await;
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Failed), Some(EndCause::NoDelivery)));
     engine.shutdown().await;
 }
 

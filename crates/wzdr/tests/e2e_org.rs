@@ -826,9 +826,18 @@ fn s24_a_message_to_a_session_that_has_no_input() {
     assert_eq!(heard(&rig, run).first(), Some(&told), "{over}");
     // It ends its turn: the run is over, nothing of it runs, and the card still waits.
     assert!(over["ended_at"].is_i64() && !left_running(&rig, run), "{over}");
+    assert_eq!((&over["outcome"], &over["cause"]), (&"stopped".into(), &"frozen".into()), "{over}");
+    assert!(of_kind(&rig, "run.nudged").iter().all(|event| event["data"]["run"] != run));
     assert_eq!(rig.card(held)["frozen"]["reason"], "wait for the print");
     assert_eq!(why(&rig, held)["why"]["code"], "frozen");
     assert_eq!(runs(&rig, held).len(), 1);
+    // Thawed, its agent is brought back by itself, in the session it had.
+    rig.run(&["card", "unfreeze", &id(held)]).ok();
+    let again = running(&rig, held);
+    let second = runs(&rig, held).into_iter().find(|r| r["id"] == again).unwrap();
+    assert_eq!(second["resumed_from"], run, "{second}");
+    rig.run(&["run", "stop", &again.to_string()]).ok();
+    ended(&rig, held, "work", 2);
 }
 
 // S25 — a harness that leaves after each turn ends three ways.
