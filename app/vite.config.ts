@@ -4,6 +4,11 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    fs: {
+      allow: ['.', '../docs'],
+    },
+  },
   test: {
     environment: 'jsdom',
     // `e2e/` belongs to Playwright.

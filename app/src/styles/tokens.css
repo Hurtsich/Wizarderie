@@ -47,6 +47,12 @@
   --wz-space-md: 0.75rem;
   --wz-space-lg: 1.25rem;
 
+  /* The measure and vertical rhythm of a documentation page. */
+  --wz-doc-measure: 68ch;
+  --wz-doc-leading: 1.65;
+  --wz-doc-rhythm: 1rem;
+  --wz-doc-heading-gap: 1.5rem;
+
   --wz-shadow-sm: 0 1px 2px rgba(18, 20, 26, 0.06);
   --wz-shadow-md: 0 8px 24px rgba(18, 20, 26, 0.14);
 
@@ -240,4 +246,83 @@ body {
   color: var(--wz-text-muted);
   padding-left: 0.75rem;
   margin: 0.5rem 0;
+}
+
+.wz-doc-markdown {
+  line-height: var(--wz-doc-leading);
+  max-width: var(--wz-doc-measure);
+}
+
+.wz-doc-markdown h1 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  margin-top: 0;
+  margin-bottom: var(--wz-doc-rhythm);
+}
+
+.wz-doc-markdown h2 {
+  font-size: 1.125rem;
+  line-height: 1.3;
+  margin-top: var(--wz-doc-heading-gap);
+  margin-bottom: var(--wz-space);
+  padding-bottom: var(--wz-space-xs);
+  border-bottom: 1px solid var(--wz-border);
+  scroll-margin-top: var(--wz-space-lg);
+}
+
+.wz-doc-markdown h3 {
+  font-size: 1rem;
+  line-height: 1.35;
+  margin-top: var(--wz-doc-rhythm);
+  margin-bottom: var(--wz-space-xs);
+  scroll-margin-top: var(--wz-space-lg);
+}
+
+.wz-doc-markdown p,
+.wz-doc-markdown ul,
+.wz-doc-markdown ol,
+.wz-doc-markdown pre,
+.wz-doc-markdown blockquote,
+.wz-doc-markdown table {
+  margin-bottom: var(--wz-doc-rhythm);
+}
+
+.wz-doc-markdown table {
+  border-collapse: collapse;
+  display: block;
+  font-size: 0.8125rem;
+  max-width: 100%;
+  overflow-x: auto;
+  width: 100%;
+}
+
+.wz-doc-markdown th,
+.wz-doc-markdown td {
+  border: 1px solid var(--wz-border);
+  padding: var(--wz-space-xs) var(--wz-space);
+  text-align: left;
+  vertical-align: top;
+}
+
+.wz-doc-markdown th {
+  background: var(--wz-surface-muted);
+  font-weight: 600;
+}
+
+.wz-doc-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--wz-border);
+  margin: var(--wz-doc-heading-gap) 0;
+}
+
+.wz-doc-markdown a.wz-doc-anchor {
+  color: var(--wz-text-muted);
+  margin-left: var(--wz-space-xs);
+  text-decoration: none;
+}
+
+.wz-doc-markdown a.wz-doc-anchor:hover,
+.wz-doc-markdown a.wz-doc-anchor:focus-visible {
+  color: var(--wz-accent);
+  text-decoration: underline;
 }
