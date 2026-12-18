@@ -3,14 +3,26 @@
 
 mod support;
 
-use support::{Rig, git, sandbox, send, wait};
+use std::sync::Arc;
+
+use support::{Rig, ScriptHarness, git, sandbox, send, wait};
+use wzdr_core::dispatch::plan;
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, Choice, EndCause, Field, FieldKind, FieldValue, NewFreeze, NewGesture, NewRequest,
-    Outcome, RequestAnswer, RequestForm, RequestKind, RunKind, SandboxMode, Status, Verdict,
+    Actor, CardId, Choice, EndCause, Field, FieldKind, FieldValue, NewFreeze, NewGesture,
+    NewRequest, Outcome, RequestAnswer, RequestForm, RequestKind, RunKind, SandboxMode, Status,
+    Verdict,
 };
 use wzdr_core::ports::EnginePort;
+use wzdr_core::snapshot::Why;
+use wzdr_engine::{Engine, EngineConfig};
+use wzdr_git::Repo;
+use wzdr_harness::{
+    Capabilities, CommandSpec, ExitInfo, Harness, HarnessError, HarnessSet, HostEnv, LeadContext,
+    LeadSpec, ParseState, Probe, RunContext, SessionEnd, SessionEvent,
+};
 use wzdr_sandbox::{Access, Mount, SandboxNeeds};
+use wzdr_store::Store;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn t1_a_todo_card_is_claimed_runs_in_its_worktree_and_is_delivered() {
@@ -633,4 +645,174 @@ async fn t13_a_run_finds_the_current_specification_in_its_context_folder() {
     wait("the third launch", || rig.harness.launched(run.id).pop()).await;
     assert_eq!(std::fs::read_to_string(context(&run).join("spec.md")).unwrap(), "# Version two");
     engine.shutdown().await;
+}
+
+/// The lead freezes the card, as `wzdr card freeze` would.
+fn freeze(store: &Store, card: CardId) {
+    let freeze =
+        NewFreeze { reason: "wait for me".into(), until_cards: Vec::new(), until_request: None };
+    store.freeze_card(&Actor::Lead, card, &freeze, 6).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t02_a_card_frozen_under_its_session_ends_frozen_and_its_thaw_resumes_it() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let up = rig.work(card).join("up");
+    // A session that obeys: it ends its turn, and would end a second one after a nudge.
+    rig.harness.then(
+        card,
+        format!(
+            "started sess-f; echo kept > kept; git add kept; git commit -qm kept; echo up > {}; \
+             read -r told; turn; read -r nudge; turn; hold",
+            up.display()
+        ),
+    );
+    rig.harness.then(card, "started sess-f; hold");
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    rig.read(&up).await;
+    freeze(&rig.store, card);
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Stopped), Some(EndCause::Frozen)));
+    assert!(!rig.kinds(card).contains(&"run.nudged".to_owned()));
+    assert_eq!(rig.worktree(card).join("kept").metadata().unwrap().len(), 5);
+    let repo = Repo::open(&rig.repo, "main").unwrap();
+    assert_eq!(repo.ahead(card).unwrap(), Some(1), "the commit is gone");
+    let why = plan(&engine.snapshot().unwrap()).why;
+    assert!(matches!(why[&card], Why::Frozen { .. }), "{:?}", why[&card]);
+
+    rig.store.unfreeze_card(&Actor::Lead, card, 7).unwrap();
+    let again = rig.run(card, 1).await;
+    let launch = wait("the second launch", || rig.harness.launched(again.id).pop()).await;
+    engine.shutdown().await;
+    assert_eq!(launch.resume.as_deref(), Some("sess-f"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t04_a_session_that_works_on_under_a_freeze_and_hands_over_is_delivered() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let work = rig.work(card);
+    rig.harness.then(
+        card,
+        format!(
+            "started; echo up > {0}/up; read -r told; echo read > {0}/told; read go; turn; hold",
+            work.display()
+        ),
+    );
+    let engine = rig.start();
+
+    let run = rig.run(card, 0).await;
+    rig.read(&work.join("up")).await;
+    freeze(&rig.store, card);
+    rig.read(&work.join("told")).await;
+    rig.deliver(&run);
+    send(&engine, run.id, "go").await;
+    let run = rig.ended(run.id).await;
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Succeeded), Some(EndCause::Delivered)));
+    engine.shutdown().await;
+}
+
+/// Where `FreezesThen` freezes the card.
+#[derive(Clone, Copy, PartialEq)]
+enum At {
+    /// As the line that ends a turn is read: before the run's loop can look at the card.
+    TurnEnd,
+    /// Once the process is gone.
+    Exit,
+}
+
+/// The script harness, with a freeze that lands at a chosen point of the run: what a race between
+/// the freeze and the end of a session comes to, without the race.
+struct FreezesThen {
+    scripts: ScriptHarness,
+    store: Arc<Store>,
+    card: CardId,
+    at: At,
+}
+
+impl Harness for FreezesThen {
+    fn id(&self) -> &'static str {
+        self.scripts.id()
+    }
+    fn probe(&self, host: &HostEnv) -> Probe {
+        self.scripts.probe(host)
+    }
+    fn capabilities(&self) -> Capabilities {
+        self.scripts.capabilities()
+    }
+    fn sandbox_needs(&self, host: &HostEnv) -> SandboxNeeds {
+        self.scripts.sandbox_needs(host)
+    }
+    fn inject(&self, run: &RunContext) -> Result<(), HarnessError> {
+        self.scripts.inject(run)
+    }
+    fn launch(&self, run: &RunContext, host: &HostEnv) -> Result<CommandSpec, HarnessError> {
+        self.scripts.launch(run, host)
+    }
+    fn encode_message(&self, text: &str) -> Vec<u8> {
+        self.scripts.encode_message(text)
+    }
+    fn parse(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent> {
+        let events = self.scripts.parse(line, state);
+        let ended = events.iter().any(|e| matches!(e, SessionEvent::TurnEnded { .. }));
+        if ended && self.at == At::TurnEnd {
+            freeze(&self.store, self.card);
+        }
+        events
+    }
+    fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd {
+        if self.at == At::Exit {
+            freeze(&self.store, self.card);
+        }
+        self.scripts.end(state, exit)
+    }
+    fn lead(&self, lead: &LeadContext, host: &HostEnv) -> Result<LeadSpec, HarnessError> {
+        self.scripts.lead(lead, host)
+    }
+    fn login(&self, host: &HostEnv) -> Option<CommandSpec> {
+        self.scripts.login(host)
+    }
+}
+
+/// The end of a run of `script` whose card is frozen at `at`, and whether it was nudged.
+async fn frozen_at(at: At, script: &str) -> (Option<Outcome>, Option<EndCause>, bool) {
+    let rig = Rig::new();
+    let card = rig.card();
+    rig.harness.then(card, script);
+    let harness =
+        FreezesThen { scripts: rig.harness.clone(), store: rig.store.clone(), card, at };
+    let config = EngineConfig {
+        home: rig.home.clone(),
+        config: Rig::config(),
+        fake_harness: false,
+        tick_ms: 100,
+        version: "test",
+    };
+    let harnesses = HarnessSet::standard(false).with(Box::new(harness));
+    let engine = Engine::start_with(rig.store.clone(), config, harnesses).unwrap();
+    let run = rig.run(card, 0).await;
+    let run = rig.ended(run.id).await;
+    let nudged = rig.kinds(card).contains(&"run.nudged".to_owned());
+    engine.shutdown().await;
+    (run.outcome, run.cause, nudged)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t02_a_freeze_the_session_was_not_told_of_is_looked_at_before_the_nudge() {
+    let end = frozen_at(At::TurnEnd, "started; turn; hold").await;
+    assert_eq!(end, (Some(Outcome::Stopped), Some(EndCause::Frozen), false));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t02_a_card_frozen_as_its_process_leaves_ends_frozen() {
+    // Nudged already, its process leaves: without the freeze this is `no_delivery`.
+    let end = frozen_at(At::Exit, "started; turn; read -r nudge; exit 0").await;
+    assert_eq!(end, (Some(Outcome::Stopped), Some(EndCause::Frozen), true));
+    // The same for a session a permission was refused to.
+    let refused = r#"started; say '{"event":"blocked","tool":"Bash"}'; exit 0"#;
+    let end = frozen_at(At::Exit, refused).await;
+    assert_eq!(end, (Some(Outcome::Stopped), Some(EndCause::Frozen), false));
 }

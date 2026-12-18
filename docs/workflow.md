@@ -274,11 +274,13 @@ whose branch moved: the merge then takes exactly the commit that was validated.
 A frozen card stays in its column with a reason (1 to 300 characters), who froze it, since when, and
 optionally what thaws it: a list of cards, a request, or both. Nothing is launched on it; a run already going
 is told, not killed — « The card was frozen by <who>: <reason>. Commit what is sound and end your turn. », on
-its input or, for a harness told through a file, in its run's inbox. **What is built for that run's end**: a
-session that ends its turn there has handed nothing over, so it is nudged once like any other, and its run
-ends `failed` / `no_delivery`; the lead is told of a failed run, and a thaw by hand starts nothing — the
-card « had its run for this entry » and waits for `wzdr card relaunch`. (A freeze the agent asked itself,
-with a request or a gesture, ends its run `asked` and brings it back at the answer.) It thaws by hand (user, lead, or the agent on its own card), or by itself once every
+its input or, for a harness told through a file, in its run's inbox. **What a frozen run becomes**: when the session ends its turn, or its process
+leaves, with nothing handed over and the card still frozen, it is not nudged and its run ends `stopped` /
+`frozen` — not a failure, not counted, the lead is told nothing of that end; its commits and its worktree stay.
+The thaw gives the card a new run, which resumes the session. A session that goes on working under a freeze
+is not stopped by it — a freeze orders work, it does not take it back —: what it hands over ends `delivered`.
+A turn the harness reports as failed ends by the harness's own cause, frozen or not. (A freeze the agent
+asked itself, with a request or a gesture, ends its run `asked` and brings it back at the answer.) It thaws by hand (user, lead, or the agent on its own card), or by itself once every
 card of the list is `done` and merged (a gesture: `done` is enough, « Gestures »), and the request is answered
 or withdrawn. Freezing a card for something that already happened is refused (409). Freezing a frozen card
 replaces its reason and triggers. A request or a gesture asked with a freeze from a card that is already

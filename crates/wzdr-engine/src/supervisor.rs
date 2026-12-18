@@ -755,6 +755,8 @@ impl Session<'_> {
         } else if !ok || failed {
             // The adapter says what went wrong, once the process is over.
             self.close_input();
+        } else if self.told_frozen_now()? {
+            self.settle(Ending::of(EndCause::Frozen));
         } else if turns.nudges < NUDGES {
             self.nudge(turns)?;
             if self.adapter.capabilities().steer == Steer::Stdin {
@@ -766,6 +768,18 @@ impl Session<'_> {
             self.settle(Ending::of(EndCause::NoDelivery));
         }
         Ok(())
+    }
+
+    /// Whether the card is frozen and the session told so. Looked at once more: the freeze may have
+    /// come between the last look and the end of the turn.
+    fn told_frozen_now(&mut self) -> Result<bool, Error> {
+        self.look()?;
+        Ok(self.told_frozen)
+    }
+
+    /// Whether the card is frozen, for a process that is gone: there is nobody left to tell.
+    fn frozen(&self) -> Result<bool, Error> {
+        Ok(self.ctx.store.card(self.claimed.card.id)?.frozen.is_some())
     }
 
     fn nudge(&self, turns: &mut Turns) -> Result<(), Error> {
@@ -789,6 +803,8 @@ impl Session<'_> {
                     Ending::of(cause)
                 } else if recalled(&self.ctx.store.card(self.claimed.card.id)?, kind) {
                     Ending::of(EndCause::Recalled)
+                } else if self.frozen()? {
+                    Ending::of(EndCause::Frozen)
                 } else if !turns.respawned
                     && (turns.nudges < NUDGES || turns.unanswered)
                     && self.adapter.capabilities().resume
@@ -815,6 +831,8 @@ impl Session<'_> {
                     Ending::of(cause)
                 } else if recalled(&self.ctx.store.card(self.claimed.card.id)?, kind) {
                     Ending::of(EndCause::Recalled)
+                } else if self.frozen()? {
+                    Ending::of(EndCause::Frozen)
                 } else {
                     let note = format!("permission refused: {tool} — {reason}");
                     Ending::because(EndCause::Blocked, note)

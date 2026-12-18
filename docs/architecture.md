@@ -250,7 +250,8 @@ state alike. A login that expires is seen within that minute, and at once by a s
    its own, from a thread that lives as long as it. The group's id and start time go to `<run>/pid`.
 3. **Follow**: each line of the output is appended to `<run>/log.jsonl` and parsed. At each end of turn the
    board is asked, never the harness: the card handed over or the verdict given ends the run `delivered`,
-   an open request of this run, or a gesture it posted that the card waits for, `asked`; else one nudge, then `no_delivery`.
+   an open request of this run, or a gesture it posted that the card waits for, `asked`; else, the card frozen,
+   `frozen` with no nudge (also when the process leaves); else one nudge, then `no_delivery`.
    A session refused a permission ends `blocked` instead, unless the board shows that it handed over or asked.
    **A harness that leaves after each turn** (Hermes, `agy`) has no input to be nudged on: its input is closed
    at once, and when its process ends a turn with nothing handed over the session is **resumed once**, the
@@ -258,7 +259,7 @@ state alike. A login that expires is seen within that minute, and at once by a s
    before its next call of the model. What was never taken is journaled « not delivered » at the run's end.
 4. **Interrupt**: a time limit, a stop asked for, a card that left the run's state (told, then given
    `RECALL_GRACE_MS`) or a shutdown signal the group (SIGTERM, SIGKILL `STOP_GRACE_MS` later). A freeze is
-   told to the session and ends nothing.
+   told to the session and interrupts nothing: it words the end of the session's turn (step 3).
 5. **End**, one way out for every cause: the group is killed, the branch's tip recorded, the review's
    worktree discarded, `tmp/` removed, the run closed in the store (which revokes its token), the dispatcher
    poked. The card is not moved; the author's worktree is left as it is.
