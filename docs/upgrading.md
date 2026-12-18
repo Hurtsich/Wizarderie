@@ -97,7 +97,7 @@ that folder lists every card and every count.
 | the card that was at work | launched again with no gesture: its new run resumes the stopped one, in the same session, in a worktree made again |
 | the skills | the edited one left alone with the new text beside it, one that version installed and this one changed replaced, one this version adds written, and the lead told |
 | a card made after the upgrade | worked, reviewed and merged |
-| a second start | no other backup, and nothing in the journal but that start |
+| a second start | no other backup, no skill written again, and nothing in the journal but that start — played with the dispatcher paused: the card that was at work is launched again at every start |
 | `config.toml` | read as that version wrote it: the same bytes, no copy beside it |
 
 `scripts/upgrade-fixture.sh <commit> <version>` writes such a home: it builds that commit and plays the
