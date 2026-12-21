@@ -1527,6 +1527,44 @@
         }
       }
     },
+    "/api/config": {
+      "get": {
+        "summary": "`config.toml` as the server read it at its start.",
+        "operationId": "config",
+        "responses": {
+          "200": {
+            "description": "The configuration and where it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/deliverables": {
       "get": {
         "summary": "List the deliverables of a project: the current files, or every one with `all=1`.",
@@ -1652,7 +1690,7 @@
     },
     "/api/events": {
       "get": {
-        "summary": "Read journal events after `after`, ascending.",
+        "summary": "Read journal events after `after`, ascending; or, with a filter, a page of them newest first.",
         "operationId": "list",
         "parameters": [
           {
@@ -1691,11 +1729,71 @@
               ],
               "minimum": 0
             }
+          },
+          {
+            "name": "before",
+            "in": "path",
+            "description": "Read the journal backwards: the events before this one, newest first.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "A kind (`card.moved`), or a family written with its dot (`run.`).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "description": "A project's slug.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "actor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Events after cursor",
+            "description": "Events after cursor, ascending; filtered: before it, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -1707,8 +1805,28 @@
               }
             }
           },
+          "400": {
+            "description": "A filter with `after` or `tail`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
             "content": {
               "application/json": {
                 "schema": {
@@ -2485,6 +2603,251 @@
           },
           "409": {
             "description": "The note is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ops/consumption": {
+      "get": {
+        "summary": "Tokens and cost by harness, role and day.",
+        "operationId": "consumption",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "path",
+            "description": "The period, in days back from now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consumption of the period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consumption"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ops/diagnostic": {
+      "get": {
+        "summary": "The checks of the installation, each ok, a warning or failing, with what mends it.",
+        "operationId": "diagnostic",
+        "responses": {
+          "200": {
+            "description": "The checks, in their order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Diagnostic"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ops/harnesses": {
+      "get": {
+        "summary": "Each harness the engine knows, what it can do, the roles that run on it, its windows.",
+        "operationId": "harnesses",
+        "responses": {
+          "200": {
+            "description": "One sheet a harness",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HarnessSheet"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ops/incidents": {
+      "get": {
+        "summary": "What is wrong now, and the runs that failed in the last seven days.",
+        "operationId": "incidents",
+        "responses": {
+          "200": {
+            "description": "Open incidents and recent failures",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Incidents"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ops/performance": {
+      "get": {
+        "summary": "How long the board's steps take.",
+        "operationId": "performance",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "path",
+            "description": "The period, in days back from now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Performance of the period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Performance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -5039,6 +5402,41 @@
           }
         }
       },
+      "Check": {
+        "type": "object",
+        "description": "One line of the diagnostic.",
+        "required": [
+          "id",
+          "state",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "fix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command that mends it."
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CheckState"
+          }
+        }
+      },
+      "CheckState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warning",
+          "failing"
+        ]
+      },
       "Choice": {
         "type": "object",
         "description": "One option of a decision (plan §7.1).",
@@ -5121,6 +5519,91 @@
           }
         }
       },
+      "Config": {
+        "type": "object",
+        "description": "A section the file leaves out keeps its initial value.",
+        "required": [
+          "config_version"
+        ],
+        "properties": {
+          "config_version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "harness": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HarnessConfig"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "lead": {
+            "$ref": "#/components/schemas/LeadConfig"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/SandboxConfig"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ServerConfig"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfigView": {
+        "type": "object",
+        "description": "`config.toml` as the server read it at its start.",
+        "required": [
+          "path",
+          "config"
+        ],
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/Config"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "Consumption": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "harnesses",
+          "rows",
+          "truncated"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "harnesses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HarnessUsage"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageRow"
+            }
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The read was cut at [`MAX_USAGE_RUNS`]."
+          }
+        }
+      },
       "CreateCardBody": {
         "type": "object",
         "required": [
@@ -5197,6 +5680,24 @@
           "require"
         ]
       },
+      "DayCount": {
+        "type": "object",
+        "required": [
+          "day",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "day": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Deliverable": {
         "type": "object",
         "required": [
@@ -5260,6 +5761,15 @@
           }
         }
       },
+      "Delivery": {
+        "type": "string",
+        "description": "What became of a message sent to a run (plan I4 §9.2).",
+        "enum": [
+          "written",
+          "queued",
+          "none"
+        ]
+      },
       "DeliveryBody": {
         "type": "object",
         "required": [
@@ -5281,6 +5791,20 @@
               "null"
             ],
             "description": "What the file is."
+          }
+        }
+      },
+      "Diagnostic": {
+        "type": "object",
+        "required": [
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            }
           }
         }
       },
@@ -5629,6 +6153,27 @@
           }
         }
       },
+      "HarnessConfig": {
+        "type": "object",
+        "properties": {
+          "auth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`config_dir` or `token_file`.",
+            "default": null
+          },
+          "program": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "additionalProperties": false
+      },
       "HarnessInfo": {
         "type": "object",
         "required": [
@@ -5665,6 +6210,101 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "HarnessSheet": {
+        "type": "object",
+        "description": "One harness of the settings page (§8.1).",
+        "required": [
+          "id",
+          "available",
+          "detail",
+          "needs_network",
+          "steer",
+          "resume",
+          "usage",
+          "roles",
+          "windows"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "login": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "needs_network": {
+            "type": "boolean"
+          },
+          "resume": {
+            "type": "boolean"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The active roles that run on it."
+          },
+          "steer": {
+            "type": "string"
+          },
+          "suspension": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Suspension"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usage": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaWindow"
+            }
+          }
+        }
+      },
+      "HarnessUsage": {
+        "type": "object",
+        "required": [
+          "harness",
+          "total",
+          "windows"
+        ],
+        "properties": {
+          "harness": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/UsageSum"
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaWindow"
+            }
           }
         }
       },
@@ -5725,6 +6365,125 @@
             }
           }
         }
+      },
+      "Incident": {
+        "type": "object",
+        "description": "Something that is wrong now.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "card": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "cause": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EndCause"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The words of the harness, the probe or the self-test, as they came."
+          },
+          "harness": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IncidentKind"
+          },
+          "run": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "since": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "until": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The instant it is expected to lift by itself."
+          },
+          "why": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Why"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IncidentKind": {
+        "type": "string",
+        "description": "The kinds of the table of §8.2, in its order: the order of [`Incidents::open`].",
+        "enum": [
+          "run_failed",
+          "rework_cap",
+          "project_not_ready",
+          "harness_unavailable",
+          "limit_reached",
+          "harness_suspended",
+          "sandbox_unavailable"
+        ]
+      },
+      "Incidents": {
+        "type": "object",
+        "required": [
+          "open",
+          "recent"
+        ],
+        "properties": {
+          "open": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Incident"
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunBrief"
+            },
+            "description": "The runs that failed and were counted in the last [`INCIDENT_DAYS`], newest first."
+          }
+        }
+      },
+      "LeadConfig": {
+        "type": "object",
+        "properties": {
+          "harness": {
+            "type": "string",
+            "default": "claude-code"
+          }
+        },
+        "additionalProperties": false
       },
       "LeadInboxResponse": {
         "type": "object",
@@ -5991,16 +6750,39 @@
         "type": "object",
         "required": [
           "comment",
-          "delivered"
+          "delivered",
+          "delivery"
         ],
         "properties": {
           "comment": {
             "$ref": "#/components/schemas/Comment"
           },
           "delivered": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True for `written` alone: the session read its input. A `queued` message is in its inbox."
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/Delivery"
           }
         }
+      },
+      "MountConfig": {
+        "type": "object",
+        "description": "`~` and `{home}` in `path` are expanded by the caller.",
+        "required": [
+          "path",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "type": "string",
+            "description": "`ro` or `rw`."
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "MoveCardBody": {
         "type": "object",
@@ -6275,6 +7057,62 @@
           "stopped"
         ]
       },
+      "Performance": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "cycle",
+          "review_wait",
+          "validation_wait",
+          "merge_wait",
+          "answer_wait",
+          "runs",
+          "merged_per_day",
+          "truncated"
+        ],
+        "properties": {
+          "answer_wait": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "cycle": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "from": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "merge_wait": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "merged_per_day": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCount"
+            },
+            "description": "The days that merged something, oldest first."
+          },
+          "review_wait": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunStats"
+            }
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "validation_wait": {
+            "$ref": "#/components/schemas/Stats"
+          }
+        }
+      },
       "Priority": {
         "type": "string",
         "enum": [
@@ -6453,6 +7291,64 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "QuotaSource": {
+        "type": "string",
+        "enum": [
+          "stream",
+          "status"
+        ]
+      },
+      "QuotaWindow": {
+        "type": "object",
+        "description": "The last reading kept of a window.",
+        "required": [
+          "harness",
+          "name",
+          "source",
+          "read_at"
+        ],
+        "properties": {
+          "harness": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "read_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reset_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "source": {
+            "$ref": "#/components/schemas/QuotaSource"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "used": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
           }
         }
       },
@@ -6908,6 +7804,91 @@
           }
         }
       },
+      "RunBrief": {
+        "type": "object",
+        "required": [
+          "id",
+          "card",
+          "kind",
+          "entry_seq",
+          "started_at",
+          "trial"
+        ],
+        "properties": {
+          "card": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cause": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EndCause"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "entry_seq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "harness": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RunKind"
+          },
+          "reset_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trial": {
+            "type": "boolean"
+          }
+        }
+      },
       "RunKind": {
         "type": "string",
         "enum": [
@@ -6915,6 +7896,56 @@
           "review",
           "merge"
         ]
+      },
+      "RunStats": {
+        "type": "object",
+        "required": [
+          "kind",
+          "stats"
+        ],
+        "properties": {
+          "harness": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RunKind"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stats": {
+            "$ref": "#/components/schemas/Stats"
+          }
+        }
+      },
+      "SandboxConfig": {
+        "type": "object",
+        "properties": {
+          "env": {
+            "type": "object",
+            "default": {},
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "mount": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MountConfig"
+            },
+            "default": []
+          }
+        },
+        "additionalProperties": false
       },
       "SandboxMode": {
         "type": "string",
@@ -7004,6 +8035,18 @@
             }
           }
         }
+      },
+      "ServerConfig": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "default": 7717,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       },
       "Session": {
         "type": "object",
@@ -7292,6 +8335,44 @@
           }
         }
       },
+      "Stats": {
+        "type": "object",
+        "description": "Durations in seconds; all none when the count is 0.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "median_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "p90_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "Status": {
         "type": "string",
         "description": "The column of a card.",
@@ -7364,6 +8445,85 @@
           "output_tokens": {
             "type": "integer",
             "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "UsageRow": {
+        "type": "object",
+        "required": [
+          "harness",
+          "day",
+          "sum"
+        ],
+        "properties": {
+          "day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Midnight UTC of the day."
+          },
+          "harness": {
+            "type": "string"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sum": {
+            "$ref": "#/components/schemas/UsageSum"
+          }
+        }
+      },
+      "UsageSum": {
+        "type": "object",
+        "description": "Tokens and cost of a set of runs.",
+        "required": [
+          "runs",
+          "input_tokens",
+          "output_tokens",
+          "cache_read_tokens",
+          "cache_write_tokens",
+          "runs_without_cost"
+        ],
+        "properties": {
+          "cache_read_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "cache_write_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The sum of the costs that were given; none when none was."
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "runs_without_cost": {
+            "type": "integer",
+            "format": "int32",
             "minimum": 0
           }
         }

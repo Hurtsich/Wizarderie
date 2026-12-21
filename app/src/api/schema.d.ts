@@ -280,6 +280,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `config.toml` as the server read it at its start. */
+        get: operations["config"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/deliverables": {
         parameters: {
             query?: never;
@@ -321,7 +338,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read journal events after `after`, ascending. */
+        /** Read journal events after `after`, ascending; or, with a filter, a page of them newest first. */
         get: operations["list"];
         put?: never;
         post?: never;
@@ -550,6 +567,91 @@ export interface paths {
         put?: never;
         /** Discard a note. */
         post: operations["discard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ops/consumption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tokens and cost by harness, role and day. */
+        get: operations["consumption"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ops/diagnostic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The checks of the installation, each ok, a warning or failing, with what mends it. */
+        get: operations["diagnostic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ops/harnesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Each harness the engine knows, what it can do, the roles that run on it, its windows. */
+        get: operations["harnesses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ops/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is wrong now, and the runs that failed in the last seven days. */
+        get: operations["incidents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ops/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How long the board's steps take. */
+        get: operations["performance"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1159,6 +1261,16 @@ export interface components {
             reviewer?: string | null;
             title?: string | null;
         };
+        /** @description One line of the diagnostic. */
+        Check: {
+            detail: string;
+            /** @description The command that mends it. */
+            fix?: string | null;
+            id: string;
+            state: components["schemas"]["CheckState"];
+        };
+        /** @enum {string} */
+        CheckState: "ok" | "warning" | "failing";
         /** @description One option of a decision (plan §7.1). */
         Choice: {
             cons?: string[];
@@ -1183,6 +1295,32 @@ export interface components {
         CommentBody: {
             body: string;
         };
+        /** @description A section the file leaves out keeps its initial value. */
+        Config: {
+            /** Format: int32 */
+            config_version: number;
+            harness?: {
+                [key: string]: components["schemas"]["HarnessConfig"];
+            };
+            lead?: components["schemas"]["LeadConfig"];
+            sandbox?: components["schemas"]["SandboxConfig"];
+            server?: components["schemas"]["ServerConfig"];
+        };
+        /** @description `config.toml` as the server read it at its start. */
+        ConfigView: {
+            config: components["schemas"]["Config"];
+            path: string;
+        };
+        Consumption: {
+            /** Format: int64 */
+            from: number;
+            harnesses: components["schemas"]["HarnessUsage"][];
+            rows: components["schemas"]["UsageRow"][];
+            /** Format: int64 */
+            to: number;
+            /** @description The read was cut at [`MAX_USAGE_RUNS`]. */
+            truncated: boolean;
+        };
         CreateCardBody: {
             assignee?: string | null;
             description?: string;
@@ -1202,6 +1340,12 @@ export interface components {
          * @enum {string}
          */
         CrossHarness: "off" | "prefer" | "require";
+        DayCount: {
+            /** Format: int32 */
+            count: number;
+            /** Format: int64 */
+            day: number;
+        };
         Deliverable: {
             /** Format: int64 */
             card_id: number;
@@ -1221,6 +1365,11 @@ export interface components {
             run_id?: number | null;
             what?: string | null;
         };
+        /**
+         * @description What became of a message sent to a run (plan I4 §9.2).
+         * @enum {string}
+         */
+        Delivery: "written" | "queued" | "none";
         DeliveryBody: {
             /** @description `<domain>/<element>`. */
             element: string;
@@ -1228,6 +1377,9 @@ export interface components {
             file: string;
             /** @description What the file is. */
             what?: string | null;
+        };
+        Diagnostic: {
+            checks: components["schemas"]["Check"][];
         };
         DispatcherStatus: {
             harnesses: components["schemas"]["HarnessInfo"][];
@@ -1318,6 +1470,15 @@ export interface components {
             /** Format: int64 */
             until_request?: number | null;
         };
+        HarnessConfig: {
+            /**
+             * @description `config_dir` or `token_file`.
+             * @default null
+             */
+            auth: string | null;
+            /** @default null */
+            program: string | null;
+        };
         HarnessInfo: {
             available: boolean;
             detail: string;
@@ -1325,6 +1486,27 @@ export interface components {
             needs_network: boolean;
             suspension?: components["schemas"]["Suspension"] | null;
             version?: string | null;
+        };
+        /** @description One harness of the settings page (§8.1). */
+        HarnessSheet: {
+            available: boolean;
+            detail: string;
+            id: string;
+            login?: string | null;
+            needs_network: boolean;
+            resume: boolean;
+            /** @description The active roles that run on it. */
+            roles: string[];
+            steer: string;
+            suspension?: components["schemas"]["Suspension"] | null;
+            usage: boolean;
+            version?: string | null;
+            windows: components["schemas"]["QuotaWindow"][];
+        };
+        HarnessUsage: {
+            harness: string;
+            total: components["schemas"]["UsageSum"];
+            windows: components["schemas"]["QuotaWindow"][];
         };
         HealthResponse: {
             /** Format: int32 */
@@ -1341,6 +1523,40 @@ export interface components {
             /** Format: int64 */
             last_event: number;
             sessions: components["schemas"]["Session"][];
+        };
+        /** @description Something that is wrong now. */
+        Incident: {
+            /** Format: int64 */
+            card?: number | null;
+            cause?: components["schemas"]["EndCause"] | null;
+            /** @description The words of the harness, the probe or the self-test, as they came. */
+            detail?: string | null;
+            harness?: string | null;
+            kind: components["schemas"]["IncidentKind"];
+            /** Format: int64 */
+            run?: number | null;
+            /** Format: int64 */
+            since?: number | null;
+            /**
+             * Format: int64
+             * @description The instant it is expected to lift by itself.
+             */
+            until?: number | null;
+            why?: components["schemas"]["Why"] | null;
+        };
+        /**
+         * @description The kinds of the table of §8.2, in its order: the order of [`Incidents::open`].
+         * @enum {string}
+         */
+        IncidentKind: "run_failed" | "rework_cap" | "project_not_ready" | "harness_unavailable" | "limit_reached" | "harness_suspended" | "sandbox_unavailable";
+        Incidents: {
+            open: components["schemas"]["Incident"][];
+            /** @description The runs that failed and were counted in the last [`INCIDENT_DAYS`], newest first. */
+            recent: components["schemas"]["RunBrief"][];
+        };
+        LeadConfig: {
+            /** @default claude-code */
+            harness: string;
         };
         LeadInboxResponse: {
             /** Format: int64 */
@@ -1421,7 +1637,15 @@ export interface components {
         };
         MessageRunResponse: {
             comment: components["schemas"]["Comment"];
+            /** @description True for `written` alone: the session read its input. A `queued` message is in its inbox. */
             delivered: boolean;
+            delivery: components["schemas"]["Delivery"];
+        };
+        /** @description `~` and `{home}` in `path` are expanded by the caller. */
+        MountConfig: {
+            /** @description `ro` or `rw`. */
+            access: string;
+            path: string;
         };
         MoveCardBody: {
             /** Format: double */
@@ -1504,6 +1728,21 @@ export interface components {
          * @enum {string}
          */
         Outcome: "succeeded" | "failed" | "stopped";
+        Performance: {
+            answer_wait: components["schemas"]["Stats"];
+            cycle: components["schemas"]["Stats"];
+            /** Format: int64 */
+            from: number;
+            merge_wait: components["schemas"]["Stats"];
+            /** @description The days that merged something, oldest first. */
+            merged_per_day: components["schemas"]["DayCount"][];
+            review_wait: components["schemas"]["Stats"];
+            runs: components["schemas"]["RunStats"][];
+            /** Format: int64 */
+            to: number;
+            truncated: boolean;
+            validation_wait: components["schemas"]["Stats"];
+        };
         /** @enum {string} */
         Priority: "low" | "medium" | "high" | "urgent";
         Project: {
@@ -1558,6 +1797,22 @@ export interface components {
         ProposalBody: {
             accept: boolean;
             note?: string | null;
+        };
+        /** @enum {string} */
+        QuotaSource: "stream" | "status";
+        /** @description The last reading kept of a window. */
+        QuotaWindow: {
+            harness: string;
+            label?: string | null;
+            name: string;
+            /** Format: int64 */
+            read_at: number;
+            /** Format: int64 */
+            reset_at?: number | null;
+            source: components["schemas"]["QuotaSource"];
+            status?: string | null;
+            /** Format: double */
+            used?: number | null;
         };
         ReadMentionsBody: {
             /**
@@ -1679,8 +1934,44 @@ export interface components {
             trial: boolean;
             usage: components["schemas"]["Usage"];
         };
+        RunBrief: {
+            /** Format: int64 */
+            card: number;
+            cause?: components["schemas"]["EndCause"] | null;
+            /** Format: int64 */
+            ended_at?: number | null;
+            /** Format: int64 */
+            entry_seq: number;
+            harness?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            instance?: number | null;
+            kind: components["schemas"]["RunKind"];
+            /** Format: int64 */
+            reset_at?: number | null;
+            role?: string | null;
+            session?: string | null;
+            /** Format: int64 */
+            started_at: number;
+            trial: boolean;
+        };
         /** @enum {string} */
         RunKind: "work" | "review" | "merge";
+        RunStats: {
+            harness?: string | null;
+            kind: components["schemas"]["RunKind"];
+            role?: string | null;
+            stats: components["schemas"]["Stats"];
+        };
+        SandboxConfig: {
+            /** @default {} */
+            env: {
+                [key: string]: string;
+            };
+            /** @default [] */
+            mount: components["schemas"]["MountConfig"][];
+        };
         /** @enum {string} */
         SandboxMode: "enforced" | "off";
         SandboxStatus: {
@@ -1702,6 +1993,13 @@ export interface components {
             prompt?: string;
             sandbox: components["schemas"]["SandboxMode"];
             skills?: string[];
+        };
+        ServerConfig: {
+            /**
+             * Format: int32
+             * @default 7717
+             */
+            port: number;
         };
         /** @description One active run. */
         Session: {
@@ -1790,6 +2088,17 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description Durations in seconds; all none when the count is 0. */
+        Stats: {
+            /** Format: int32 */
+            count: number;
+            /** Format: int64 */
+            max_secs?: number | null;
+            /** Format: int64 */
+            median_secs?: number | null;
+            /** Format: int64 */
+            p90_secs?: number | null;
+        };
         /**
          * @description The column of a card.
          * @enum {string}
@@ -1815,6 +2124,36 @@ export interface components {
             input_tokens: number;
             /** Format: int64 */
             output_tokens: number;
+        };
+        UsageRow: {
+            /**
+             * Format: int64
+             * @description Midnight UTC of the day.
+             */
+            day: number;
+            harness: string;
+            role?: string | null;
+            sum: components["schemas"]["UsageSum"];
+        };
+        /** @description Tokens and cost of a set of runs. */
+        UsageSum: {
+            /** Format: int64 */
+            cache_read_tokens: number;
+            /** Format: int64 */
+            cache_write_tokens: number;
+            /**
+             * Format: double
+             * @description The sum of the costs that were given; none when none was.
+             */
+            cost_usd?: number | null;
+            /** Format: int64 */
+            input_tokens: number;
+            /** Format: int64 */
+            output_tokens: number;
+            /** Format: int32 */
+            runs: number;
+            /** Format: int32 */
+            runs_without_cost: number;
         };
         /**
          * @description A card to validate: `lead_validates` is the reason's `delegation` — the lead may validate **this
@@ -3190,6 +3529,44 @@ export interface operations {
             };
         };
     };
+    config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The configuration and where it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list: {
         parameters: {
             query?: {
@@ -3292,12 +3669,20 @@ export interface operations {
                 limit: number | null;
                 /** @description The last n events, ascending (at most 1000); not with `after`. */
                 tail: number | null;
+                /** @description Read the journal backwards: the events before this one, newest first. */
+                before: number | null;
+                /** @description A kind (`card.moved`), or a family written with its dot (`run.`). */
+                kind: string | null;
+                card: number | null;
+                /** @description A project's slug. */
+                project: string | null;
+                actor: string | null;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Events after cursor */
+            /** @description Events after cursor, ascending; filtered: before it, newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3306,8 +3691,26 @@ export interface operations {
                     "application/json": components["schemas"]["Event"][];
                 };
             };
+            /** @description A filter with `after` or `tail` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such project */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3983,6 +4386,220 @@ export interface operations {
             };
             /** @description The note is closed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    consumption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The period, in days back from now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance. */
+                days: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consumption of the period */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Consumption"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    diagnostic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checks, in their order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Diagnostic"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    harnesses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One sheet a harness */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessSheet"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    incidents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open incidents and recent failures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Incidents"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    performance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The period, in days back from now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance. */
+                days: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Performance of the period */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Performance"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

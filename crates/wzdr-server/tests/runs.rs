@@ -3,9 +3,10 @@
 
 mod support;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use support::{FIXED_NOW, TestServer, create_project};
 use wzdr_core::model::{Actor, NewCard, RunKind, Status};
+use wzdr_core::ports::Delivery;
 use wzdr_core::snapshot::Launch;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -51,7 +52,7 @@ async fn t08_message_run_writes_comment_when_undelivered() {
         )
         .unwrap();
 
-    srv.engine.set_message_reply(false);
+    srv.engine.set_message_reply(Delivery::None);
     srv.engine.set_run_log(claimed.run.id, vec!["line 1".into(), "line 2".into()]);
 
     let msg = srv.http(
@@ -117,4 +118,72 @@ async fn t08_message_run_writes_comment_when_undelivered() {
     assert_eq!(after_end.status, 200, "{}", after_end.body);
     assert_eq!(after_end.json()["delivered"], false);
     assert_eq!(after_end.json()["comment"]["body"], "post-end note");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t08b_a_message_says_what_became_of_it() {
+    let srv = TestServer::start().await;
+    create_project(&srv, "demo");
+    let u = srv.user_token.clone();
+    let card = srv
+        .store
+        .create_card(
+            &Actor::Human,
+            &NewCard {
+                project: "demo".into(),
+                title: "running".into(),
+                description: String::new(),
+                status: Some(Status::Todo),
+                priority: None,
+                assignee: Some("worker".into()),
+                reviewer: None,
+                parent_id: None,
+                proposal: false,
+            },
+            FIXED_NOW,
+        )
+        .unwrap();
+    let run = srv
+        .store
+        .claim_run(
+            &Launch {
+                card: card.id,
+                kind: RunKind::Work,
+                role: Some("worker".into()),
+                instance: Some(1),
+                harness: Some("claude-code".into()),
+                entry_seq: card.entry_seq,
+                resumed_from: None,
+                session: None,
+                sandboxed: true,
+                trial: false,
+            },
+            FIXED_NOW + 1,
+        )
+        .unwrap()
+        .run
+        .id;
+    let path = format!("/api/runs/{run}/messages");
+    let said = json!({"text": "go on"}).to_string();
+    for (reply, delivery, delivered) in [
+        (Delivery::Queued, "queued", false),
+        (Delivery::Written, "written", true),
+        (Delivery::None, "none", false),
+    ] {
+        srv.engine.set_message_reply(reply);
+        let body = srv.http("POST", &path, Some(&u), Some(&said)).json();
+        assert_eq!((&body["delivery"], &body["delivered"]), (&json!(delivery), &json!(delivered)));
+    }
+    // The journal says the same, the last three notes in order.
+    let events = srv.http("GET", "/api/events?kind=run.message", Some(&u), None).json();
+    let notes: Vec<(&Value, &Value)> = events
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .map(|e| (&e["data"]["delivery"], &e["data"]["delivered"]))
+        .collect();
+    let (queued, written, none) = (json!("queued"), json!("written"), json!("none"));
+    let (no, yes) = (json!(false), json!(true));
+    assert_eq!(notes, [(&queued, &no), (&written, &yes), (&none, &no)]);
 }

@@ -8,6 +8,7 @@ pub mod health;
 pub mod home;
 pub mod lead;
 pub mod notes;
+pub mod ops;
 pub mod projects;
 pub mod requests;
 pub mod roles;
@@ -43,6 +44,12 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("PATCH", "/api/projects/{slug}/repos/{name}"),
     ("DELETE", "/api/projects/{slug}/repos/{name}"),
     ("GET", "/api/setup"),
+    ("GET", "/api/config"),
+    ("GET", "/api/ops/harnesses"),
+    ("GET", "/api/ops/incidents"),
+    ("GET", "/api/ops/consumption"),
+    ("GET", "/api/ops/performance"),
+    ("GET", "/api/ops/diagnostic"),
     ("GET", "/api/roles"),
     ("PUT", "/api/roles/{name}"),
     ("GET", "/api/settings"),
@@ -111,6 +118,12 @@ pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
         .routes(routes!(projects::repos, projects::add_repo))
         .routes(routes!(projects::update_repo, projects::remove_repo))
         .routes(routes!(setup::state))
+        .routes(routes!(ops::config))
+        .routes(routes!(ops::harnesses))
+        .routes(routes!(ops::incidents))
+        .routes(routes!(ops::consumption))
+        .routes(routes!(ops::performance))
+        .routes(routes!(ops::diagnostic))
         .routes(routes!(roles::list))
         .routes(routes!(roles::save))
         .routes(routes!(settings::get))

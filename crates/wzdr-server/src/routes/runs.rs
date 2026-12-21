@@ -7,6 +7,7 @@ use serde_json::json;
 use utoipa::{IntoParams, ToSchema};
 use wzdr_core::error::Error;
 use wzdr_core::model::{Actor, Comment, Run, RunId};
+use wzdr_core::ports::Delivery;
 use wzdr_core::rules;
 
 use crate::auth::CurrentActor;
@@ -34,7 +35,9 @@ pub(crate) struct MessageRunBody {
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct MessageRunResponse {
     pub comment: Comment,
+    /// True for `written` alone: the session read its input. A `queued` message is in its inbox.
     pub delivered: bool,
+    pub delivery: Delivery,
 }
 
 /// List runs, newest first, optionally filtered to active ones.
@@ -157,7 +160,8 @@ pub(crate) async fn message(
     let card_id = run.card_id;
     let comment =
         state.store(move |s| s.comment(&actor, card_id, &text_for_comment, timestamp)).await?;
-    let delivered = state.engine(move |e| e.message_run(id, &text)).await?;
+    let delivery = state.engine(move |e| e.message_run(id, &text)).await?;
+    let delivered = delivery == Delivery::Written;
     let note_timestamp = now();
     let comment_id = comment.id;
     state
@@ -165,10 +169,10 @@ pub(crate) async fn message(
             s.note_run(
                 id,
                 "run.message",
-                json!({"comment_id": comment_id, "delivered": delivered}),
+                json!({"comment_id": comment_id, "delivered": delivered, "delivery": delivery}),
                 note_timestamp,
             )
         })
         .await?;
-    Ok(Json(MessageRunResponse { comment, delivered }))
+    Ok(Json(MessageRunResponse { comment, delivered, delivery }))
 }

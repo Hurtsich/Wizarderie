@@ -6,11 +6,14 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::oneshot;
 use ureq::Agent;
+use wzdr_core::config::Config;
 use wzdr_core::dispatch::suspension;
 use wzdr_core::error::Error;
 use wzdr_core::model::{Actor, CardId, RunId, Timestamp};
+use wzdr_core::ops::{DiagFacts, HarnessCaps};
 use wzdr_core::ports::{
-    DeliverRequest, Deliverable, EnginePort, EngineStatus, HarnessInfo, LeadLaunch,
+    ConfigView, DeliverRequest, Deliverable, Delivery, EnginePort, EngineStatus, HarnessInfo,
+    LeadLaunch,
 };
 use wzdr_core::setup::{self, SetupFacts, SetupState};
 use wzdr_core::snapshot::{HarnessState, SandboxState, Snapshot};
@@ -26,13 +29,30 @@ struct FakeInner {
     reviewed_shas: HashMap<RunId, String>,
     stop_calls: Vec<RunId>,
     message_calls: Vec<(RunId, String)>,
-    message_reply: Option<bool>,
+    message_reply: Option<Delivery>,
     run_logs: HashMap<RunId, Vec<String>>,
     snapshot_override: Option<Snapshot>,
     harnesses: Option<Vec<HarnessInfo>>,
     sandbox_ok: Option<bool>,
     lead_launch_error: Option<String>,
     setup_calls: usize,
+    snapshot_calls: usize,
+    status_calls: usize,
+    caps_calls: usize,
+    diag_calls: usize,
+    config_calls: usize,
+    /// Asked of `diag_facts`: whether the lead's session was present, and watching.
+    diag_lead: Option<(bool, bool)>,
+}
+
+/// The engine's methods a route of the operations calls, and how many times each was.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct OpsCalls {
+    pub snapshot: usize,
+    pub status: usize,
+    pub harness_caps: usize,
+    pub diag_facts: usize,
+    pub config: usize,
 }
 
 pub struct FakeEngine {
@@ -53,8 +73,8 @@ impl FakeEngine {
         self.inner.lock().unwrap().reviewed_shas.insert(run, sha.into());
     }
 
-    pub fn set_message_reply(&self, delivered: bool) {
-        self.inner.lock().unwrap().message_reply = Some(delivered);
+    pub fn set_message_reply(&self, delivery: Delivery) {
+        self.inner.lock().unwrap().message_reply = Some(delivery);
     }
 
     pub fn set_run_log(&self, run: RunId, lines: Vec<String>) {
@@ -73,6 +93,24 @@ impl FakeEngine {
     /// the route refuses must not count (plan I3 §12.1).
     pub fn setup_calls(&self) -> usize {
         self.inner.lock().unwrap().setup_calls
+    }
+
+    /// How many times a route of the operations asked the engine for each thing it needs: a request
+    /// the route refuses must count in none of them (GC33).
+    pub fn ops_calls(&self) -> OpsCalls {
+        let inner = self.inner.lock().unwrap();
+        OpsCalls {
+            snapshot: inner.snapshot_calls,
+            status: inner.status_calls,
+            harness_caps: inner.caps_calls,
+            diag_facts: inner.diag_calls,
+            config: inner.config_calls,
+        }
+    }
+
+    /// What the last `diag_facts` was told of the lead.
+    pub fn diag_lead(&self) -> Option<(bool, bool)> {
+        self.inner.lock().unwrap().diag_lead
     }
 
     pub fn pokes(&self) -> usize {
@@ -105,6 +143,7 @@ impl EnginePort for FakeEngine {
     }
 
     fn snapshot(&self) -> Result<Snapshot, Error> {
+        self.inner.lock().unwrap().snapshot_calls += 1;
         if let Some(snapshot) = self.inner.lock().unwrap().snapshot_override.clone() {
             return Ok(snapshot);
         }
@@ -138,6 +177,7 @@ impl EnginePort for FakeEngine {
     }
 
     fn status(&self) -> EngineStatus {
+        self.inner.lock().unwrap().status_calls += 1;
         let running = self
             .store
             .runs(None, true)
@@ -197,10 +237,10 @@ impl EnginePort for FakeEngine {
         Ok(())
     }
 
-    fn message_run(&self, run: RunId, text: &str) -> Result<bool, Error> {
+    fn message_run(&self, run: RunId, text: &str) -> Result<Delivery, Error> {
         let mut inner = self.inner.lock().unwrap();
         inner.message_calls.push((run, text.to_owned()));
-        Ok(inner.message_reply.unwrap_or(true))
+        Ok(inner.message_reply.unwrap_or(Delivery::Written))
     }
 
     fn run_log(&self, run: RunId, tail: usize) -> Result<Vec<String>, Error> {
@@ -243,6 +283,53 @@ impl EnginePort for FakeEngine {
 
     fn deliver(&self, _request: &DeliverRequest) -> Result<Deliverable, Error> {
         Err(Error::Internal("not built".into()))
+    }
+
+    fn harness_caps(&self) -> Vec<HarnessCaps> {
+        self.inner.lock().unwrap().caps_calls += 1;
+        vec![HarnessCaps {
+            id: "claude-code".into(),
+            steer: "stdin".into(),
+            resume: true,
+            usage: true,
+            login: Some("wzdr harness login claude-code".into()),
+        }]
+    }
+
+    fn diag_facts(&self, lead_present: bool, lead_armed: bool) -> Result<DiagFacts, Error> {
+        let mut inner = self.inner.lock().unwrap();
+        inner.diag_calls += 1;
+        inner.diag_lead = Some((lead_present, lead_armed));
+        let harnesses = inner.harnesses.clone().unwrap_or_else(Self::default_harnesses);
+        let sandbox_ok = inner.sandbox_ok.unwrap_or(true);
+        drop(inner);
+        Ok(DiagFacts {
+            now: now(),
+            version: "0.0.0-test".into(),
+            schema: wzdr_store::SCHEMA_VERSION,
+            started_at: FIXED_NOW,
+            db_bytes: 4096,
+            wal_bytes: 0,
+            first_event_at: self.store.first_event_at()?,
+            last_backup_at: None,
+            paused: false,
+            last_tick_at: Some(now()),
+            tick_ms: 30_000,
+            sandbox_backend: "bwrap".into(),
+            sandbox: SandboxState { ok: sandbox_ok, detail: "fake sandbox".into() },
+            git: Some("git version 0".into()),
+            repos: Vec::new(),
+            harnesses,
+            roles: self.store.roles()?,
+            skills: Vec::new(),
+            lead_present,
+            lead_armed,
+        })
+    }
+
+    fn config(&self) -> ConfigView {
+        self.inner.lock().unwrap().config_calls += 1;
+        ConfigView { path: "home/config.toml".into(), config: Config::initial() }
     }
 }
 

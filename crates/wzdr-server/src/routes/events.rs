@@ -14,8 +14,8 @@ use tokio::sync::{mpsc, watch};
 use tokio_stream::wrappers::ReceiverStream;
 use utoipa::IntoParams;
 use wzdr_core::error::Error;
-use wzdr_core::model::{Event, EventId};
-use wzdr_store::Store;
+use wzdr_core::model::{CardId, Event, EventId};
+use wzdr_store::{EventFilter, Store};
 
 use crate::reply::{ApiQuery, ReplyError};
 use crate::state::{ServerState, wait_shutdown};
@@ -32,6 +32,16 @@ pub(crate) struct EventsQuery {
     limit: Option<usize>,
     /// The last n events, ascending (at most 1000); not with `after`.
     tail: Option<usize>,
+    /// Read the journal backwards: the events before this one, newest first.
+    #[param(value_type = Option<i64>)]
+    before: Option<EventId>,
+    /// A kind (`card.moved`), or a family written with its dot (`run.`).
+    kind: Option<String>,
+    #[param(value_type = Option<i64>)]
+    card: Option<CardId>,
+    /// A project's slug.
+    project: Option<String>,
+    actor: Option<String>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -40,13 +50,15 @@ pub(crate) struct StreamQuery {
     after: Option<EventId>,
 }
 
-/// Read journal events after `after`, ascending.
+/// Read journal events after `after`, ascending; or, with a filter, a page of them newest first.
 #[utoipa::path(
     get,
     path = "/api/events",
     params(EventsQuery),
     responses(
-        (status = 200, description = "Events after cursor", body = Vec<Event>),
+        (status = 200, description = "Events after cursor, ascending; filtered: before it, newest first", body = Vec<Event>),
+        (status = 400, description = "A filter with `after` or `tail`", body = crate::reply::ErrorBody),
+        (status = 404, description = "No such project", body = crate::reply::ErrorBody),
         (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
     )
 )]
@@ -54,6 +66,23 @@ pub(crate) async fn list(
     State(state): State<ServerState>,
     ApiQuery(query): ApiQuery<EventsQuery>,
 ) -> Result<Json<Vec<Event>>, ReplyError> {
+    // Any of the five narrows the journal and reads it backwards, newest first; none: today's answers.
+    let filtered = query.before.is_some()
+        || query.kind.is_some()
+        || query.card.is_some()
+        || query.project.is_some()
+        || query.actor.is_some();
+    if filtered {
+        if query.after.is_some() || query.tail.is_some() {
+            return Err(Error::Invalid(
+                "a filter and `after` or `tail` are two ways to read the journal: give one".into(),
+            )
+            .into());
+        }
+        let limit = query.limit.unwrap_or(DEFAULT_EVENTS_LIMIT).clamp(1, MAX_EVENTS_LIMIT);
+        let events = state.store(move |s| filtered_page(s, query, limit)).await?;
+        return Ok(Json(events));
+    }
     if let Some(tail) = query.tail {
         if query.after.is_some() {
             return Err(Error::Invalid(
@@ -68,6 +97,29 @@ pub(crate) async fn list(
     let limit = query.limit.unwrap_or(DEFAULT_EVENTS_LIMIT).clamp(1, MAX_EVENTS_LIMIT);
     let events = state.store(move |s| s.events_after(after, limit)).await?;
     Ok(Json(events))
+}
+
+/// The page of the journal a filter asks for; an unknown project is a 404.
+fn filtered_page(store: &Store, query: EventsQuery, limit: usize) -> Result<Vec<Event>, Error> {
+    let project = match &query.project {
+        Some(slug) => Some(
+            store
+                .projects()?
+                .into_iter()
+                .find(|p| p.slug == *slug)
+                .ok_or_else(|| Error::NotFound(format!("there is no project `{slug}`")))?
+                .id,
+        ),
+        None => None,
+    };
+    store.events_page(&EventFilter {
+        before: query.before,
+        kind: query.kind,
+        card: query.card,
+        project,
+        actor: query.actor,
+        limit,
+    })
 }
 
 /// Live SSE stream of journal events after `after`: comments trail each burst, then one every 15 s.
