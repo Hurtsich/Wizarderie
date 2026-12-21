@@ -217,7 +217,7 @@ and `card.moved` for the column.
 | `run.started` | `{run, kind, role, instance, harness, entry_seq, resumed_from, sandboxed, trial}` |
 | `run.session` | `{run, session}` |
 | `run.unsandboxed` | `{run, role}` |
-| `run.message` | `{run, comment_id, delivered}` |
+| `run.message` | `{run, comment_id, delivered, delivery}` — `delivery` is `written`, `queued` or `none` (§ « A message to a run » of [Workflow](workflow.md)); `delivered` is true for `written` alone. The note a run's end writes for a line nobody took holds `{comment_id: null, delivered: false}` and no `delivery` |
 | `run.nudged` | `{run}` |
 | `run.ended` | `{run, kind, outcome, cause, note, reset_at}` |
 | `harness.resumed` | `{harness}` |

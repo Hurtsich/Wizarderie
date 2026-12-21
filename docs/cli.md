@@ -117,13 +117,24 @@ Cards:
 | `wzdr card archive <id>` | take it off the board |
 | `wzdr card triage <id> <accept\|dismiss> [-m <text>]` | answer a proposal |
 
+Operations — the pages of the settings, as lines (`--json`: the route's body):
+
+| Command | |
+|---|---|
+| `wzdr ops harnesses` | each harness: its probe, what its adapter declares, the roles that run on it, its quota windows |
+| `wzdr ops incidents` | what is wrong now — what, since when, what lifts it — or « no incident »; then the runs that failed in the last seven days |
+| `wzdr ops consumption [--days <n>]` | tokens and cost by harness, role and day over 1, 7 (default) or 30 days; a cost nobody gave is « unknown », a sum that lacks some « at least » |
+| `wzdr ops performance [--days <n>]` | the cycle and the waits over 7, 30 (default) or 90 days: count, median, ninth decile, longest |
+| `wzdr ops diagnostic` | the server's own checks, in order: `ok`, `warning` or `failing`, with the command that mends it. **Exit 1 when a check is failing** (`wzdr doctor` is the one that needs no server) |
+| `wzdr events [--kind <k>] [--card <id>] [--project <slug>] [--actor <a>] [--before <id>] [--limit <n>]` | the time line: the last events of the journal, **the newest last** as a log reads, 100 at most (`--limit`); `--kind` takes a kind (`card.moved`) or a family written with its dot (`run.`); `--before` is the page before an event |
+
 Runs:
 
 | Command | |
 |---|---|
 | `wzdr run log <id> [--tail <lines>]` | the harness's stream |
 | `wzdr run stop <id>` | stop a run |
-| `wzdr run message <id> <text>` | write to a running agent; kept as a comment |
+| `wzdr run message <id> <text>` | write to a running agent; the words are kept as a comment, and the answer says what became of them: « written to the session », « queued: the session takes it at its next step » (a harness told through a file) or « not delivered: kept as a comment » (also for a run that is over) |
 
 ## For an agent (and everybody)
 

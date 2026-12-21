@@ -411,6 +411,22 @@ session's turn or its process does. A process that stays, on a command that neve
 (`HANDOVER_GRACE_MS`) from the moment the board shows the hand-over: its process group is then stopped and the
 run ends `succeeded` with that cause, `delivered` or `asked`. What comes next, a review for one, starts then.
 
+### A message to a run
+
+`wzdr run message` (and `POST /api/runs/{id}/messages`) keeps the words as a comment on the card, then hands them to
+the run's session, and says **what became of them** in one of three words:
+
+| `delivery` | When | The command says |
+|---|---|---|
+| `written` | the session reads its input, and the line was written and acknowledged | « written to the session » |
+| `queued` | the harness is told through a file, and the line is in the run's inbox | « queued: the session takes it at its next step » |
+| `none` | no live session, a merge, a harness with no transport, a write that failed, or a run that is over | « not delivered: kept as a comment » |
+
+`delivered`, in the answer and in the `run.message` event, is true for `written` alone: a `queued` line is in the
+inbox, which is not the session having read it. What the engine cannot know — that a queued line *was* taken — it does
+not say: the inbox emptied is the proof, and the run's end with no later `run.message` for it is its trace. A line
+still in the inbox when the run ends is journaled at that end as not delivered.
+
 ### What a merge removes
 
 After a merge, and at every start, the card's worktree, its store and its branch are removed. One rule comes
@@ -450,6 +466,21 @@ Neither moves the main branch.
 | `by_human` · `recalled` | a stop asked for; the card reopened during the check | stays where it is | nothing until a relaunch or a new entry |
 
 A machine's cause that comes back at the second try holds the card: `already_ran`, until a relaunch.
+
+## The operations
+
+The pages of the settings that look at the board's health — the harnesses, the incidents, the consumption, the
+performance, the diagnostic — and the time line are **computed when they are read**. Each is one function of the
+state at that moment (`wzdr_core::ops`) over what the store and the engine see; nothing is acknowledged, dismissed or
+cached, and reading one writes nothing. The only thing kept for them is the last reading of a quota window, because a
+window cannot be computed again. Only the user and the lead read them (`docs/api.md`, `wzdr ops`, `wzdr events`).
+
+What a page says it does not know, it says: a cost a harness did not give is « unknown », never 0; a sum that mixes
+known and unknown says how many runs gave none; a read cut at its cap says so (`truncated`). An incident is open
+while its cause holds — a card waiting for somebody after a run that failed, a card sent back as often as it may be, a
+project whose repository does not open, a harness an active role needs that is not available, a harness held by a
+limit or another loss, a sandbox that fails — and goes when it is mended; a run a person, a freeze or the server
+stopped is not one.
 
 ## Why a card starts, or does not
 

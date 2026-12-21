@@ -35,7 +35,7 @@ unless noted), `—` none.
 |---|---|---|---|
 | `GET /api/health` | — | — | `{version, schema, started_at}` |
 | `GET /api/whoami` | U L A | — | `Actor` |
-| `GET /api/events` | U L A | `?after=<id>&limit=<n>`, or `?tail=<n>` | `[Event]`, ascending by id; `tail`: the last n (at most 1000), not with `after` (400) |
+| `GET /api/events` | U L A | `?after=<id>&limit=<n>`, or `?tail=<n>`, or a filter: `?before=<id>&kind=<k>&card=<id>&project=<slug>&actor=<a>&limit=<n>` | `[Event]`, ascending by id; `tail`: the last n (at most 1000), not with `after` (400). With **any** of the five filters the journal is read backwards, **newest first**, `limit` at most (default 200, at most 1000): `kind` is a kind or a family written with its dot (`run.`), `before` the page before an event, `project` a slug (404 when no project has it); a filter beside `after` or `tail` is a 400, « two ways to read the journal: give one ». With none of the five, the answers above are unchanged |
 | `GET /api/stream` | U L A | `?after=<id>` | SSE `Event` stream; comments trail each burst, then a 15 s keep-alive |
 | `GET /api/projects` | U L A | — | `[Project]` |
 | `POST /api/projects` | U | `NewProject` | `Project` (201); `repo` is resolved (links followed, no `..`, no trailing separator): 400 when it is not absolute or names no folder — **after** the actor is judged, so 403 for anyone else whatever the path —, 409 naming the project that holds it |
@@ -85,7 +85,7 @@ unless noted), `—` none.
 | `GET /api/runs/{id}` | U L A | — | `Run` |
 | `GET /api/runs/{id}/log` | U L | `?tail=<n>` | `[String]` (harness stream lines) |
 | `POST /api/runs/{id}/stop` | U L | — | `{ok}` |
-| `POST /api/runs/{id}/messages` | U L | `{text}` | `{comment, delivered}` |
+| `POST /api/runs/{id}/messages` | U L | `{text}` | `{comment, delivered, delivery}`: `delivery` is what became of the line — `written` (the session reads its input and the line was acknowledged), `queued` (the harness is told through a file and the line is in the run's inbox), `none` (no live session, a merge, a harness with no transport, a write that failed, **a run that is over**) —; `delivered` is true for `written` alone. The words are on the card whatever the answer; `run.message` holds the same two fields |
 | `GET /api/dispatcher` | U L A | — | `{paused, max_runs, running, harnesses, sandbox, lead}`. `?fresh=true` forgets the probes kept (a minute) and asks each harness again: `wzdr setup` reads it after a login |
 | `POST /api/harnesses/{id}/resume` | U | — | `{ok}` |
 | `GET /api/lead/inbox` | U L | — | `{notices, digest, cursor, unapplied}` — `unapplied`: the answers still to apply, `[Request]`; acknowledging does not remove them, applying does |
@@ -93,7 +93,18 @@ unless noted), `—` none.
 | `GET /api/lead/wait` | L | `?timeout=<s>` | `{notices, digest, cursor, unapplied}` or `204` (max 3 600 s) |
 | `POST /api/lead/session` | L | `{harness, session}` | `{present}` |
 | `GET /api/lead/spec` | U L | — | `LeadLaunch` — `assistant: true` while the step `lead` or `project` of the installation is not done: the command is `wzdr setup`, the folder the user's home, the environment names the board's address and the tool's home and carries **no token** |
+| `GET /api/ops/harnesses` | U L | — | `[HarnessSheet]`: each harness the engine knows — its probe, what its adapter declares (`steer`, `resume`, `usage`, `login`), the names of the active roles that run on it, its quota windows |
+| `GET /api/ops/incidents` | U L | — | `Incidents` `{open, recent}`: what is wrong **now** (read from the dispatcher's own picture and plan, so the page and the dispatcher agree) and the runs that failed and are counted in the last seven days, at most 50 |
+| `GET /api/ops/consumption` | U L | `?days=1\|7\|30` (default 7) | `Consumption`: tokens and cost by harness, and by harness, role and UTC day; a cost is summed only where it was given (`runs_without_cost`, `cost_usd` none when no run gave one); `truncated` when more than 50 000 runs began in the period (the newest are summed). Any other `days` is a 400 that names 1, 7 and 30 |
+| `GET /api/ops/performance` | U L | `?days=7\|30\|90` (default 30) | `Performance`: count, median, ninth decile and longest of the cycle and the four waits, the runs by kind, harness and role, the cards merged a day; `truncated` when a cap cut the read. Any other `days` is a 400 |
+| `GET /api/ops/diagnostic` | U L | — | `Diagnostic` `{checks: [{id, state, detail, fix}]}`: `ok`, `warning` or `failing`, in the order `server`, `database`, `backup`, `dispatcher`, `sandbox`, `git`, one `repo:…` for each repository, one `harness:…` for each harness, `skills`, `lead` |
+| `GET /api/config` | U L | — | `ConfigView` `{path, config}`: `config.toml` as the server read it at its start; the files it names are not read |
 | `GET /api/setup` | U L | — | `SetupState` `{complete, steps: [{id, done, detail, fix}]}`, the six steps `sandbox`, `git`, `lead`, `agents`, `roles`, `project` in this order. The actor is judged **before** the engine runs each harness's status command: an agent gets a 403 that starts no probe |
+
+**The six operations routes (`/api/ops/…` and `/api/config`) judge the actor first**, as `GET /api/setup` does: an
+agent's token is a 403 before the engine is asked anything — no probe, no repository opened, no program started.
+Each answer is computed when it is asked; nothing of an operations page is stored, acknowledged or cached, and
+asking changes nothing.
 | `GET /api/home` | U L | — | `Home`: `{awaiting: {requests, validations, reviews, gestures, mentions}, count, answers, sessions, last_event}` — one projection, the page computes none of it |
 | `GET /api/logbook` | U L | `?hours=12\|24\|72` (24 by default; 400 otherwise) | `Logbook`: `{from, to, spans, marks, truncated}` |
 | `GET /api/notes` | U L | `?open=` | `[Note]`, newest first |

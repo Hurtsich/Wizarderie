@@ -158,7 +158,7 @@ What a restore does not do:
   one version of its harness, named in its page ([`harnesses/claude-code.md`](harnesses/claude-code.md),
   [`harnesses/hermes.md`](harnesses/hermes.md), [`harnesses/agy.md`](harnesses/agy.md)); `wzdr doctor` shows
   the one you have, and says « unavailable: needs <version> » of an older one. **After an update of
-  Hermes**, send a message to a run at work (`wzdr run message`) and read that it is journaled delivered:
+  Hermes**, send a message to a run at work (`wzdr run message`), read that it is journaled `queued` and that the session takes it (the run's inbox empties while it works):
   the plug-in that hands a session the board's messages reads a function of Hermes's code, which an update
   may move — the messages are then journaled « not delivered » at the run's end, and nothing else fails.
 - **The logins made for the tool** (`<home>/harness/<id>`) are yours to renew when they expire: `wzdr setup`
