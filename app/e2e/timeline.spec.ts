@@ -69,7 +69,9 @@ test('the time line shows a card’s events newest first, filtered, and the addr
     expect(address).toContain('kind=run.');
     const second = await context.newPage();
     const guards2 = attachPageGuards(second);
-    await second.goto(address);
+    // The token lives in a tab's own session storage: a new tab brings it in the hash, as the board's link does.
+    await second.goto(`${address}#token=${rig.token}`);
+    await expect(second).toHaveURL(address);
     await expect(second.locator('[data-timeline] [data-event-id]').first()).toBeVisible(SLOW);
     const again = await second
       .locator('[data-timeline] [data-event-id]')
