@@ -84,6 +84,10 @@ pub fn doctor(context: &Context) -> Result<(), CliError> {
         })
         .collect::<Result<Vec<Value>, CliError>>()?;
     let mounts = toolchains(std::env::var_os("HOME").map(PathBuf::from).as_deref());
+    // The repository around the current folder, when there is one: its commits' author.
+    let identity = super::project::repository().map(|root| {
+        json!({"repository": root.display().to_string(), "set": git_identity(&root).is_some()})
+    });
     let document = json!({
         "sandbox": {
             "backend": backend_name(&backend),
@@ -94,9 +98,36 @@ pub fn doctor(context: &Context) -> Result<(), CliError> {
         "git": git,
         "harnesses": probes,
         "mounts": mounts,
+        "git_identity": identity,
     });
     context.out.show(&document, &diagnosis);
     tested.map_err(CliError::refused)
+}
+
+/// The name and email git would sign a commit of `root` with, when both are set (never a guess).
+pub(super) fn git_identity(root: &Path) -> Option<(String, String)> {
+    let read = |key: &str| {
+        let out = Command::new("git").arg("-C").arg(root).args(["config", "--get", key]).output();
+        let out = out.ok().filter(|out| out.status.success())?;
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_owned()).filter(|v| !v.is_empty())
+    };
+    Some((read("user.name")?, read("user.email")?))
+}
+
+/// `user.name` and `user.email` of the repository at `root`.
+pub(super) fn set_git_identity(root: &Path, name: &str, email: &str) -> Result<(), String> {
+    for (key, value) in [("user.name", name), ("user.email", email)] {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["config", key, value])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+        }
+    }
+    Ok(())
 }
 
 /// What `doctor` says of a backend nobody has verified: the plan (§12.6, P5) ships macOS as experimental.
@@ -107,7 +138,7 @@ fn experimental(backend: &str) -> Option<&'static str> {
 }
 
 /// The toolchains found under `home`, as the paths `config.toml` takes.
-fn toolchains(home: Option<&Path>) -> Vec<String> {
+pub(super) fn toolchains(home: Option<&Path>) -> Vec<String> {
     let Some(home) = home else { return Vec::new() };
     let found = TOOLCHAINS.iter().filter(|folder| home.join(folder).is_dir());
     found.map(|folder| format!("~/{folder}")).collect()
@@ -131,10 +162,20 @@ fn diagnosis(document: &Value) -> String {
         let backend = field(sandbox, "backend");
         text.insert(1, experimental(&backend).unwrap_or_default().to_owned());
     }
+    let identity = &document["git_identity"];
+    if identity["set"] == false {
+        let root = field(identity, "repository");
+        text.push(format!(
+            "git identity: none for {root} — its commits would carry a guessed one (user@host), \
+             the agents' too. Set it: `git -C {} config user.name \"<name>\"` and `… user.email \
+             <address>` (`wzdr setup` asks for them).",
+            serve::shell_word(&root)
+        ));
+    }
     let mounts: Vec<&str> =
         document["mounts"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     if !mounts.is_empty() {
-        text.push("\nToolchains found. For agents to use them, add to config.toml:".to_owned());
+        text.push("\nToolchains found. For agents to use them, add to config.toml (`wzdr setup` writes them):".to_owned());
         for path in mounts {
             text.push(format!("[[sandbox.mount]]\npath = \"{path}\"\naccess = \"ro\""));
         }
@@ -159,7 +200,7 @@ mod tests {
         json!({
             "sandbox": {"backend": backend, "ok": true, "detail": "",
                         "experimental": experimental(backend).is_some()},
-            "git": "git version 2", "harnesses": [], "mounts": [],
+            "git": "git version 2", "harnesses": [], "mounts": [], "git_identity": null,
         })
     }
 

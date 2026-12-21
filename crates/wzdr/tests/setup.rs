@@ -136,8 +136,9 @@ fn t05_the_answers_on_the_input_are_each_question_with_its_default_and_its_proof
     let lead = at("Which harness is your own, the lead's? [claude-code]");
     let restart = at("start it again? [Y/n]");
     let login = at("Log the tool's agents in on claude-code? [Y/n]");
-    let qc = at("Run the role `qc` (review) on fake? [Y/n]");
-    let worker = at("Run the role `worker` (work) on fake-oneshot? [Y/n]");
+    let qc = at("Which harness runs `qc`? [fake / fake-oneshot, or `keep` it on claude-code]");
+    let worker =
+        at("Which harness runs `worker`? [fake-oneshot / fake, or `keep` it on claude-code]");
     let setting = at("`review.cross_harness`");
     let project = at("as a project? [Y/n]");
     assert!(lead < restart && restart < login && login < qc && qc < worker, "{err}");
@@ -271,7 +272,12 @@ fn t08_with_one_harness_only_nothing_is_proposed_about_another_one() {
     role.ok();
 
     let ran: Ran = plain(&["setup", "--yes"]).output().unwrap().into();
-    assert!(ran.err.contains("Run the role `qc` (review) on claude-code?"), "{}", ran.err);
+    assert!(ran.err.contains("Which harness runs `qc`? [claude-code"), "{}", ran.err);
+    assert!(
+        ran.err.contains("The role `qc` (review) reviews what the others delivered"),
+        "{}",
+        ran.err
+    );
     assert!(!ran.err.contains("review.cross_harness"), "{}", ran.err);
     assert_eq!(role_harness(&rig, "qc"), "claude-code");
     assert_eq!(rig.get("/api/settings")["cross_harness"], "prefer");
@@ -289,8 +295,9 @@ fn t03_a_lead_that_is_not_used_is_said_and_nothing_changes() {
     let before = (events(&rig).len(), config(&rig));
     let said = format!(
         "--lead fake-oneshot was not used: the lead is `fake`. To change it, set `harness` under \
-         `[lead]` in {}, then `wzdr stop` and start again.\n",
-        rig.home.join("config.toml").display()
+         `[lead]` in {}, then `WZDR_HOME={} wzdr stop` and start again.\n",
+        rig.home.join("config.toml").display(),
+        rig.home.display()
     );
 
     for args in [
@@ -338,4 +345,167 @@ fn t10_a_harness_logged_in_during_the_setup_is_probed_again_and_keeps_its_roles(
     // Nothing is moved on the word of a probe that is a minute old.
     assert_eq!(role_harness(&rig, "worker"), "claude-code", "{err}");
     assert_eq!(role_harness(&rig, "qc"), "claude-code", "{err}");
+}
+
+/// What the last lines of a setup hand to the user, on a home that is not the default one.
+#[test]
+fn t11_the_end_gives_the_page_with_its_token_and_the_home_to_export() {
+    let rig = new_home();
+    let ran = rig.run(&["setup", "--yes", "--lead", "fake"]);
+    assert!(ran.code <= 1, "{}", ran.err);
+    let token = std::fs::read_to_string(rig.home.join("token")).unwrap();
+    let port = rig.server_json().unwrap()["port"].clone();
+    let page = format!("http://127.0.0.1:{port}/#token={}", token.trim());
+    assert!(ran.err.contains(&page), "{}", ran.err);
+    assert!(!ran.err.contains("echo \""), "no command to type to get the address:\n{}", ran.err);
+    assert!(ran.err.contains(&format!("export WZDR_HOME={}", rig.home.display())), "{}", ran.err);
+}
+
+#[test]
+fn t12_the_page_is_opened_in_the_browser_when_asked_and_never_with_yes() {
+    let rig = new_home();
+    let seen = rig.root.join("opened.txt");
+    let opener = rig.root.join("browser-stub");
+    write_executable(&opener, &format!("#!/bin/sh\necho \"$1\" > {}\n", seen.display()));
+    let mut command = rig.command(&["setup", "--lead", "fake"]);
+    command.env("BROWSER", &opener);
+    let ran = rig.feed(command, "\n\n\n\n\n\n\n\n");
+    assert!(ran.err.contains("Open it in your browser now? [Y/n]"), "{}", ran.err);
+    let opened =
+        wait("the browser", || std::fs::read_to_string(&seen).ok().filter(|t| !t.is_empty()));
+    let token = std::fs::read_to_string(rig.home.join("token")).unwrap();
+    assert!(opened.trim().ends_with(&format!("#token={}", token.trim())), "{opened}");
+
+    let rig = new_home();
+    let seen = rig.root.join("opened.txt");
+    write_executable(
+        &rig.root.join("browser-stub"),
+        &format!("#!/bin/sh\necho x > {}\n", seen.display()),
+    );
+    let mut command = rig.command(&["setup", "--yes", "--lead", "fake"]);
+    command.env("BROWSER", rig.root.join("browser-stub"));
+    let ran: Ran = command.output().unwrap().into();
+    assert!(!ran.err.contains("Open it in your browser"), "{}", ran.err);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(!seen.exists(), "--yes opens nothing");
+}
+
+#[test]
+fn t13_a_port_held_by_another_server_is_said_and_another_one_is_taken() {
+    let holder = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = holder.local_addr().unwrap().port();
+    let rig = Rig::bare();
+    std::fs::create_dir_all(&rig.home).unwrap();
+    std::fs::write(
+        rig.home.join("config.toml"),
+        format!("config_version = 1\n\n[server]\nport = {port}\n"),
+    )
+    .unwrap();
+    let ran = rig.run(&["setup", "--yes", "--lead", "fake"]);
+    assert!(ran.code <= 1, "{}", ran.err);
+    assert!(ran.err.contains(&format!("Port {port} ")), "{}", ran.err);
+    assert!(ran.err.contains("is taken: another program holds it"), "{}", ran.err);
+    assert!(ran.err.contains("export WZDR_HOME=<its folder>"), "{}", ran.err);
+    let now = rig.server_json().unwrap()["port"].as_u64().unwrap();
+    assert_ne!(now, u64::from(port));
+    assert!(config(&rig).contains(&format!("port = {now}")), "{}", config(&rig));
+
+    // A no: nothing is started, nothing is written, and the way out is said.
+    let rig = Rig::bare();
+    std::fs::create_dir_all(&rig.home).unwrap();
+    let text = format!("config_version = 1\n\n[server]\nport = {port}\n");
+    std::fs::write(rig.home.join("config.toml"), &text).unwrap();
+    let ran = rig.feed(rig.command(&["setup", "--lead", "fake"]), "n\n");
+    assert_eq!(ran.code, 1, "{}", ran.err);
+    assert!(ran.err.contains(&format!("port {port} is taken")), "{}", ran.err);
+    assert!(!rig.home.join("server.json").exists());
+    assert_eq!(config(&rig), text);
+    drop(holder);
+}
+
+#[test]
+fn t14_the_tools_found_are_mounted_on_a_yes_and_left_on_a_no() {
+    let rig = new_home();
+    std::fs::create_dir_all(rig.root.join("user/.cargo/bin")).unwrap();
+    std::fs::create_dir_all(rig.root.join("user/.rustup")).unwrap();
+    let ran = rig.run(&["setup", "--yes", "--lead", "fake"]);
+    assert!(
+        ran.err.contains("Tools found on this machine: ~/.cargo/bin, ~/.rustup"),
+        "{}",
+        ran.err
+    );
+    let written = config(&rig);
+    assert!(
+        written.contains("path = \"~/.cargo/bin\"") && written.contains("path = \"~/.rustup\""),
+        "{written}"
+    );
+    assert!(written.contains("access = \"ro\""), "{written}");
+    // The server that runs reads them: it was started again after the write.
+    assert!(!ran.err.contains("not started again"), "{}", ran.err);
+
+    let rig = new_home();
+    std::fs::create_dir_all(rig.root.join("user/.cargo/bin")).unwrap();
+    let before = config(&rig);
+    let ran = rig.feed(rig.command(&["setup", "--lead", "fake"]), "n\n\n\n\n\n\n\n\n");
+    assert!(ran.err.contains("wzdr doctor"), "{}", ran.err);
+    assert!(!config(&rig).contains(".cargo"), "{}", config(&rig));
+    assert!(config(&rig).starts_with(&before[..10]));
+}
+
+#[test]
+fn t15_a_guessed_git_identity_is_said_by_setup_and_by_doctor_and_set_on_an_answer() {
+    let rig = new_home();
+    let unset = |rig: &Rig| {
+        for key in ["user.name", "user.email"] {
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&rig.repo)
+                .args(["config", "--unset", key])
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+        }
+    };
+    unset(&rig);
+    let doctor = rig.run(&["doctor"]);
+    assert!(doctor.out.contains("git identity: none for"), "{}", doctor.out);
+
+    let ran = rig.run(&["setup", "--yes", "--lead", "fake"]);
+    assert!(ran.err.contains("git has no name and email for"), "{}", ran.err);
+    assert!(ran.err.contains("config user.name"), "{}", ran.err);
+
+    let rig = new_home();
+    unset(&rig);
+    let ran = rig.feed(
+        rig.command(&["setup", "--lead", "fake"]),
+        "\n\n\n\n\n\nAda Test\nada@example.org\n\n",
+    );
+    assert!(ran.err.contains("are set for"), "{}", ran.err);
+    let get = |key: &str| {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&rig.repo)
+            .args(["config", "--get", key])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    assert_eq!(
+        (get("user.name").as_str(), get("user.email").as_str()),
+        ("Ada Test", "ada@example.org")
+    );
+    // Set: nothing more is said.
+    let again = new_home();
+    let doctor = again.run(&["doctor"]);
+    assert!(!doctor.out.contains("git identity"), "{}", doctor.out);
+}
+
+#[test]
+fn t16_a_tool_already_mounted_is_not_proposed_again() {
+    let rig = Rig::bare();
+    fresh(&rig, "\n[[sandbox.mount]]\npath = \"~/.cargo/bin\"\naccess = \"ro\"\n");
+    std::fs::create_dir_all(rig.root.join("user/.cargo/bin")).unwrap();
+    let ran = rig.run(&["setup", "--yes", "--lead", "fake"]);
+    assert!(!ran.err.contains("Tools found"), "{}", ran.err);
+    assert_eq!(config(&rig).matches("~/.cargo/bin").count(), 1, "{}", config(&rig));
 }

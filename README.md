@@ -46,10 +46,15 @@ takes it), each step ending on the line that proves it. **It starts the server f
 when you gave an address, or when it has nobody to ask. Then it asks which of the harnesses on your machine
 is your own, the lead's — a change of `config.toml` that the server reads only at its start, so it offers to
 start it again, on the same port, unless a run is active —, offers the logins of the harnesses that are
-installed and not logged in, gives each role a harness (the review on another one when there is one, and
-`review.cross_harness = require`), and registers the repository of the folder you are in as a project (or
-asks for the path of one). It ends on the six steps of the installation, the address of the page and, when
-your lead is Hermes, the three lines to add to Hermes's own configuration. `wzdr setup --yes` takes every
+installed and not logged in, says what each role is for and asks which harness runs it (the review on
+another one when there is one, and `review.cross_harness = require`), proposes to mount the toolchains it
+finds under your home (`~/.cargo/bin`, `~/.rustup`…) in the agents' sandbox, and registers the repository of
+the folder you are in as a project (or asks for the path of one) — saying so when git has no name and email
+for it, and offering to set them. If the configured port is held by another server (another home), it says so
+and offers a port of its own. It ends on the six steps of the installation, the address of the page **with
+your token** (and an offer to open it in your browser), the `export WZDR_HOME=…` that makes the next commands
+reach this home when it is not the default one and, when your lead is Hermes, the three lines to add to
+Hermes's own configuration. `wzdr setup --yes` takes every
 default but the logins (it connects only the harnesses `--agents` names); `wzdr setup --status` only reads. Run it again whenever a login expires: it says what is left, or
 that nothing is.
 

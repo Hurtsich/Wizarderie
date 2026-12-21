@@ -1,5 +1,7 @@
 //! `wzdr harness …`.
 
+use std::io::Write as _;
+
 use clap::Subcommand;
 use serde_json::{Value, json};
 use wzdr_harness::{HarnessSet, HostEnv};
@@ -95,6 +97,14 @@ pub(super) fn login(id: &str) -> Result<(), CliError> {
             false => format!("`{id}` cannot be logged in: {}", probe.detail),
         }));
     };
+    // Hermes runs its `model` screen only while no provider is chosen: the key it asks for is then
+    // one the agents' sandbox will hold, and it is said only when that screen opens.
+    if spec.args.iter().any(|arg| arg.contains("\"$@\" model")) {
+        let _ = writeln!(
+            std::io::stderr(),
+            "{id} asks for a provider's key: the one you give is one the agents' sandbox will hold."
+        );
+    }
     let status = std::process::Command::new(&spec.program)
         .args(&spec.args)
         .envs(spec.env.iter().map(|(name, value)| (name, value)))

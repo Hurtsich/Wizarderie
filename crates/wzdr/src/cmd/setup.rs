@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use clap::Args;
 use serde_json::{Value, json};
 
-use super::{Context, encoded, field, harness, project, role};
+use super::{Context, encoded, field, harness, project, role, status};
 use crate::client::CliError;
-use crate::serve;
+use crate::serve::{self, command};
 
 /// How many times a question is asked again after an answer it does not know.
 const TRIES: usize = 3;
@@ -101,6 +101,7 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     let named =
         context.url.is_some() || std::env::var("WZDR_URL").is_ok_and(|url| !url.trim().is_empty());
     if converses && !named && !serve::answers() {
+        free_port(&talk)?;
         serve::start_detached(None)?;
     }
     let first = state(context)?;
@@ -114,6 +115,9 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     }
 
     say("The installation, step by step. An empty answer takes the default in brackets.");
+    // A server reads `config.toml` at its start: what is written before the loop is read by the one
+    // the lead's step starts again, else by the restart the end of the loop asks for.
+    let mut stale = tools(&talk)?;
     for id in wzdr_core::setup::STEPS {
         // Each step reads the board as the one before left it.
         let now = state(context)?;
@@ -122,22 +126,28 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
             "sandbox" | "git" if this["done"] != true => {
                 say(&format!("{id}: {}", field(this, "detail")));
                 if id == "sandbox" {
-                    say("Without a sandbox the roles that ask for one do not start. A role runs \
-                         without it by your own choice: `wzdr role set <name> --sandbox off`.");
+                    say(&format!(
+                        "Without a sandbox the roles that ask for one do not start. A role runs \
+                         without it by your own choice: `{}`.",
+                        command("wzdr role set <name> --sandbox off")
+                    ));
                 } else {
-                    say("Install git, then run `wzdr setup` again.");
+                    say(&format!("Install git, then run `{}` again.", command("wzdr setup")));
                 }
             }
-            "lead" if this["done"] != true => lead(context, &talk, args)?,
+            "lead" if this["done"] != true => stale &= !lead(context, &talk, args)?,
             "agents" => agents(context, &talk, args, this["done"] == true)?,
             "roles" if this["done"] != true => roles(context, &talk)?,
             "project" if this["done"] != true => project_step(context, &talk, args)?,
             _ => {}
         }
     }
+    if stale {
+        reload(context, &talk, "The tools you chose are read by the server at its start")?;
+    }
     let last = state(context)?;
     context.out.show(&last, &human);
-    advice();
+    advice(&talk);
     if last["complete"] == true {
         return Ok(());
     }
@@ -155,8 +165,9 @@ fn unused_lead(args: &SetupArgs, state: &Value) -> Result<(), CliError> {
     if *named != current {
         say(&format!(
             "--lead {named} was not used: the lead is `{current}`. To change it, set `harness` under \
-             `[lead]` in {}, then `wzdr stop` and start again.",
-            serve::home().join("config.toml").display()
+             `[lead]` in {}, then `{}` and start again.",
+            serve::home().join("config.toml").display(),
+            command("wzdr stop")
         ));
     }
     Ok(())
@@ -170,13 +181,31 @@ fn conclude_quietly(state: &Value) -> Result<(), CliError> {
     Err(CliError::refused("the installation is not complete"))
 }
 
-/// What the user does next: the page, and the lines their own configuration needs.
-fn advice() {
+/// What the user does next: the page, whole with its token, and the home of this session.
+fn advice(talk: &Talk) {
     if let Some(info) = serve::server_info() {
+        let page = format!("http://127.0.0.1:{}/", info.port);
+        let token = std::fs::read_to_string(serve::home().join("token")).unwrap_or_default();
+        let token = token.trim();
+        if token.is_empty() {
+            say(&format!("The page: {page} — its token: `{}`.", command("wzdr token")));
+        } else {
+            let address = format!("{page}#token={token}");
+            say(&format!("The page, to open in your browser (this machine only): {address}"));
+            if let Some(opener) = opener()
+                && !talk.yes
+                && talk.confirm("Open it in your browser now?", true)
+                && let Err(error) = open(&opener, &address)
+            {
+                say(&format!("The browser did not open ({error}): copy the address above."));
+            }
+        }
+    }
+    if !serve::home_is_default() {
         say(&format!(
-            "The page: http://127.0.0.1:{}/ — its address with your token: `echo \
-             \"http://127.0.0.1:{}/#token=$(wzdr token)\"`.",
-            info.port, info.port
+            "This is not the default home: in this shell, `export WZDR_HOME={}` makes every `wzdr` \
+             command reach this server.",
+            serve::shell_word(&serve::home().to_string_lossy())
         ));
     }
     if serve::read_config().is_ok_and(|config| config.lead.harness == "hermes") {
@@ -184,6 +213,75 @@ fn advice() {
              session hear the board, add to `config.yaml` in your Hermes home:\n\n    hooks:\n      \
              pre_llm_call:\n        - command: wzdr lead hook turn --format hermes\n");
     }
+}
+
+/// The program that opens an address in the user's browser: `$BROWSER`, else the desktop's own — and
+/// only where a desktop is (a session with no display has none to open).
+fn opener() -> Option<PathBuf> {
+    if let Some(browser) = std::env::var_os("BROWSER").filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(browser));
+    }
+    let (name, display) = if cfg!(target_os = "macos") {
+        ("open", true)
+    } else {
+        let shown = ["DISPLAY", "WAYLAND_DISPLAY"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
+        ("xdg-open", shown)
+    };
+    let path = std::env::var_os("PATH")?;
+    let found = std::env::split_paths(&path).map(|dir| dir.join(name)).find(|file| file.is_file());
+    found.filter(|_| display)
+}
+
+/// The opener, started away from this terminal: it is not waited for.
+fn open(opener: &Path, address: &str) -> Result<(), String> {
+    let mut child = std::process::Command::new(opener)
+        .arg(address)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+/// The configured port, when another server holds it: said, and another is proposed — a second home
+/// on the default port is the usual cause.
+fn free_port(talk: &Talk) -> Result<(), CliError> {
+    let mut config = serve::read_config()?;
+    let port = config.server.port;
+    if port == 0 || std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+        return Ok(());
+    }
+    let holder = if serve::healthy(port) {
+        "another wzdr server holds it — the one of another home"
+    } else {
+        "another program holds it"
+    };
+    say(&format!(
+        "Port {port} (`[server] port` of {}) is taken: {holder}. This home needs a port of its own, \
+         or the home of that server is the one you wanted: then `export WZDR_HOME=<its folder>` \
+         and run `wzdr setup` again.",
+        serve::home().join("config.toml").display()
+    ));
+    let other = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .map_err(|e| CliError::refused(format!("no free port to propose: {e}")))?;
+    if !talk.confirm(&format!("Give this home port {other} instead?"), true) {
+        return Err(CliError::refused(format!(
+            "port {port} is taken: change `[server] port` in {}, or use the home of that server",
+            serve::home().join("config.toml").display()
+        )));
+    }
+    config.server.port = other;
+    serve::write_config(&config)?;
+    say(&format!("`[server] port = {other}` is written to config.toml."));
+    Ok(())
 }
 
 /// A terminal, a pipe or a file is an input somebody wrote answers on; `/dev/null`, closed, is none.
@@ -281,7 +379,7 @@ fn available(harness: &Value) -> bool {
 }
 
 /// Step `lead`: which harness is the user's own, written where the server reads it at its start.
-fn lead(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), CliError> {
+fn lead(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<bool, CliError> {
     let dispatcher = harnesses(context)?;
     say("The harnesses on this machine:");
     for harness in dispatcher["harnesses"].as_array().into_iter().flatten() {
@@ -289,8 +387,11 @@ fn lead(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), CliError
     }
     let present = ids(&dispatcher, installed);
     if present.is_empty() {
-        say("None is installed. Install the one you work with, then run `wzdr setup` again.");
-        return Ok(());
+        say(&format!(
+            "None is installed. Install the one you work with, then run `{}` again.",
+            command("wzdr setup")
+        ));
+        return Ok(false);
     }
     let mut config = serve::read_config()?;
     let default = if present.contains(&config.lead.harness) {
@@ -311,31 +412,42 @@ fn lead(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), CliError
         }),
     };
     if chosen == config.lead.harness {
-        return Ok(());
+        return Ok(false);
     }
     config.lead.harness.clone_from(&chosen);
     serve::write_config(&config)?;
     say(&format!("`[lead] harness = \"{chosen}\"` is written to config.toml."));
 
+    let restarted = reload(context, talk, "The server reads it at its start")?;
+    if restarted {
+        say(&step_line(step(&state(context)?, "lead")));
+    }
+    Ok(restarted)
+}
+
+/// A server reads `config.toml` at its start: start it again, on the port it had, unless a run is
+/// active — then the two commands to give later. Whether it was started again.
+fn reload(context: &Context, talk: &Talk, why: &str) -> Result<bool, CliError> {
     let later = || {
-        say(
-            "To make the server read it, when no run is active:\n    wzdr stop\n    wzdr serve --detach",
-        );
+        say(&format!(
+            "To make the server read it, when no run is active:\n    {}\n    {}",
+            command("wzdr stop"),
+            command("wzdr serve --detach")
+        ));
     };
-    let running = dispatcher["running"].as_u64().unwrap_or(0);
+    let running = harnesses(context)?["running"].as_u64().unwrap_or(0);
     if running > 0 {
         say(&format!("{running} run(s) are active: the server is not started again now."));
         later();
-        return Ok(());
+        return Ok(false);
     }
-    if !talk.confirm("The server reads it at its start: start it again?", true) {
+    if !talk.confirm(&format!("{why}: start it again?"), true) {
         later();
-        return Ok(());
+        return Ok(false);
     }
     // On the port it had: a server started on any free port must not come back on the configured one.
     serve::restart(serve::server_info().map(|info| info.port))?;
-    say(&step_line(step(&state(context)?, "lead")));
-    Ok(())
+    Ok(true)
 }
 
 /// Step `agents`: the logins of the harnesses that are installed and not logged in for the tool.
@@ -431,15 +543,27 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
             };
             say(&format!("`{on}` {why}."));
         }
-        let question = format!("Run the role `{name}` ({duty}) on {target}?");
-        if !talk.confirm(&question, true) {
+        say(&format!("The role `{name}` ({duty}) {}.", role_phrase(&name, duty)));
+        let mut options = vec![target.clone()];
+        options.extend(usable.iter().filter(|id| *id != target).cloned());
+        let shown = format!("{}, or `keep` it on {on}", options.join(" / "));
+        let question = format!("Which harness runs `{name}`?");
+        let valid = |answer: &str| {
+            let answer = answer.to_lowercase();
+            if matches!(answer.as_str(), "keep" | "n" | "no") {
+                return Some("keep".to_owned());
+            }
+            options.iter().find(|id| id.as_str() == answer).cloned()
+        };
+        let chosen = talk.ask(&question, &shown, target, &valid);
+        if chosen == "keep" {
             continue;
         }
         let mut changed = role.clone();
-        changed["harness"] = json!(target);
+        changed["harness"] = json!(chosen);
         let saved = client.send("PUT", &format!("/api/roles/{}", encoded(&name)), &changed)?;
         say(&role::line(&saved));
-        moved_review |= duty == "review" && *target != work;
+        moved_review |= duty == "review" && chosen != work;
     }
     let settings = client.get("/api/settings")?;
     if moved_review
@@ -453,6 +577,84 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
         say("review.cross_harness = require");
     }
     Ok(())
+}
+
+/// What a role is for, in a phrase: the user chooses a harness for something they know.
+fn role_phrase(name: &str, duty: &str) -> &'static str {
+    match (name, duty) {
+        ("worker", _) => {
+            "does the cards you give it: it changes the code in its own copy of the repository"
+        }
+        ("researcher", _) => {
+            "investigates a question and writes its findings on the card, without changing your code"
+        }
+        ("qc", _) | (_, "review") => {
+            "reviews what the others delivered and says approve or changes — it is better done by another harness than the one that did the work"
+        }
+        _ => "works on the cards you give it",
+    }
+}
+
+/// What the tools of the project need in the sandbox: the toolchains found under the user's home,
+/// proposed as read-only mounts and written to `config.toml`. Whether the server must read it again.
+fn tools(talk: &Talk) -> Result<bool, CliError> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut config = serve::read_config()?;
+    let mounted: Vec<String> = config.sandbox.mount.iter().map(|m| m.path.clone()).collect();
+    let found: Vec<String> = status::toolchains(home.as_deref())
+        .into_iter()
+        .filter(|path| !mounted.contains(path))
+        .collect();
+    if found.is_empty() {
+        return Ok(false);
+    }
+    say(&format!(
+        "Tools found on this machine: {}. The agents' sandbox sees none of your home unless a folder \
+         is mounted, so a project that builds with them fails there.",
+        found.join(", ")
+    ));
+    if !talk.confirm("Mount them read-only in the sandbox (`[[sandbox.mount]]`)?", true) {
+        say(&format!("Later, with `{}`: it lists what to add.", command("wzdr doctor")));
+        return Ok(false);
+    }
+    for path in found {
+        config.sandbox.mount.push(wzdr_core::config::MountConfig { path, access: "ro".to_owned() });
+    }
+    serve::write_config(&config)?;
+    say("The mounts are written to config.toml.");
+    Ok(true)
+}
+
+/// The author a commit of this repository would carry: said when git would guess it, and the two
+/// commands that settle it asked for here.
+fn identity(talk: &Talk, root: &Path) {
+    if status::git_identity(root).is_some() {
+        return;
+    }
+    say(&format!(
+        "git has no name and email for {}: its commits would carry a guessed identity (user@host), \
+         and the agents commit there.",
+        root.display()
+    ));
+    if talk.yes {
+        say(&format!(
+            "Set them for this project: `git -C {} config user.name \"<name>\"` and `… user.email \
+             <address>`.",
+            serve::shell_word(&root.to_string_lossy())
+        ));
+        return;
+    }
+    let valid = |answer: &str| Some(answer.to_owned());
+    let name = talk.ask("The name for this project's commits", "empty: later", "", &valid);
+    let email = talk.ask("Its email", "empty: later", "", &valid);
+    if name.is_empty() || email.is_empty() {
+        say("Left as it is; `git config user.name` and `user.email` settle it any time.");
+        return;
+    }
+    match status::set_git_identity(root, &name, &email) {
+        Ok(()) => say(&format!("`user.name` and `user.email` are set for {}.", root.display())),
+        Err(error) => say(&format!("git did not take them: {error}")),
+    }
 }
 
 /// Step `project`: the repository of the folder, or the one the user names.
@@ -498,6 +700,7 @@ fn project_step(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), 
         Ok(body) => {
             let registered: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
             say(&project::line(&registered));
+            identity(talk, &root);
         }
         Err(error) => say(&format!("The project was not registered: {error}\n{later}")),
     }

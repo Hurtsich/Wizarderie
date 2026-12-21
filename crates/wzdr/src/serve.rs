@@ -68,6 +68,32 @@ pub fn home() -> PathBuf {
     std::path::absolute(&home).unwrap_or(home)
 }
 
+/// `wzdr …` as the user must type it: with its home in front when that is not the default one — a
+/// command copied from the assistant must reach the same server.
+pub(crate) fn command(text: &str) -> String {
+    if home_is_default() {
+        return text.to_owned();
+    }
+    format!("WZDR_HOME={} {text}", shell_word(&home().to_string_lossy()))
+}
+
+/// Whether the commands of this shell reach the default home: no `WZDR_HOME`, or one that names it.
+pub(crate) fn home_is_default() -> bool {
+    if std::env::var_os("WZDR_HOME").is_none_or(|value| value.is_empty()) {
+        return true;
+    }
+    dirs::data_dir().map(|dir| dir.join("wzdr")).is_some_and(|dir| dir == home())
+}
+
+/// A word for a shell: bare when it has only safe characters, else in single quotes.
+pub(crate) fn shell_word(word: &str) -> String {
+    let safe = |c: char| c.is_ascii_alphanumeric() || "/._-+@:,=~".contains(c);
+    if !word.is_empty() && word.chars().all(safe) {
+        return word.to_owned();
+    }
+    format!("'{}'", word.replace('\'', "'\\''"))
+}
+
 pub(crate) fn server_info() -> Option<ServerInfo> {
     let text = fs::read(home().join("server.json")).ok()?;
     serde_json::from_slice(&text).ok()
@@ -407,7 +433,7 @@ fn since(log: &Path, from: u64) -> String {
 }
 
 /// Whether `/api/health`, the one route without a token, answers there.
-fn healthy(port: u16) -> bool {
+pub(crate) fn healthy(port: u16) -> bool {
     let agent = ureq::config::Config::builder()
         .proxy(None)
         .timeout_global(Some(Duration::from_secs(1)))
