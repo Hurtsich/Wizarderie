@@ -1,7 +1,7 @@
 // The time line, in a browser: a card is created, worked and handed over; the journal shows its events newest
 // first; filtered on the card and on the family `run.`, only its runs' events; the address is the view.
 import { expect } from '@playwright/test';
-import { attachPageGuards, gotoWithStream, openSettingsTab, Rig, test } from './support';
+import { attachPageGuards, gotoWithStream, Rig, test } from './support';
 
 interface Card {
   id: number;
@@ -37,7 +37,9 @@ test('the time line shows a card’s events newest first, filtered, and the addr
     await expect(page.locator(`[data-column="review"] [data-card-id="${id}"]`)).toBeVisible(SLOW);
     await expect(tile.locator('[data-badge="running"]')).toHaveCount(0, SLOW);
 
-    await openSettingsTab(page, 'timeline');
+    // Not `openSettingsTab`: it counts the tab once, before the page it just opened has drawn it.
+    await page.getByRole('navigation').getByRole('link', { name: /^Settings/ }).click();
+    await page.locator('#settings-tab-timeline').click();
     const rows = page.locator('[data-timeline] [data-event-id]');
     await expect(rows.first()).toBeVisible(SLOW);
 
