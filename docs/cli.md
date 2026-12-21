@@ -17,11 +17,11 @@ it reads the user's token in `<home>/token`. `<home>` is `WZDR_HOME`, else the p
 (`~/.local/share/wzdr` on Linux). A text given as `-` is read from standard input.
 
 `WZDR_LANG=fr` (any value whose first tag starts with `fr`) puts the command line in French: `--help`, the
-usage errors, its own sentences and lines, and the refusals of the server it asks for in French (`Accept-Language`,
+usage errors, its own sentences and lines (the `message` of an error under `--json` included), and the refusals of the server it asks for in French (`Accept-Language`,
 [API](api.md)). The default is English, and agents set nothing. What stays English even then: what a harness reads
-(the lead's hooks and the board's digest), `--json`, the words one types back (commands, flags, columns,
+(the lead's hooks and the board's digest), the documents, keys and codes of `--json`, the words one types back (commands, flags, columns,
 priorities, verdicts, ids, settings) and what the server composed (why a card waits, the details of `setup`,
-`doctor` and `ops`). Decision: [interface languages](decisions/2026-12-11-interface-languages.md).
+`doctor` and `ops`). The lead started by the desktop application does not get the variable. Decision: [interface languages](decisions/2026-12-11-interface-languages.md).
 
 | Exit code | |
 |---|---|

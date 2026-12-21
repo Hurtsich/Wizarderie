@@ -2,7 +2,7 @@
 //! English — agents set nothing). A sentence is written where it is said, both languages side by
 //! side ([`tr!`]); what clap says is in [`help`] and [`usage`].
 //!
-//! Not translated: what a harness reads (the hooks), `--json`, the words a user types back (columns,
+//! Not translated: what a harness reads (the hooks), the documents, keys and codes of `--json`, the words a user types back (columns,
 //! priorities, ids, settings) and what the server composed. Decision
 //! `2026-12-11-interface-languages`.
 

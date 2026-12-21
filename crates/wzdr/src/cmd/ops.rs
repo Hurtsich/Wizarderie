@@ -187,7 +187,7 @@ fn incidents_text(page: &Incidents) -> String {
                 .map_or(String::new(), |at| format!(" · {}", instant(&Value::from(at))));
             lines.push(tr!(
                 "  run {} · card #{}{ended}{cause}",
-                "  passe {} · carte #{}{ended}{cause}",
+                "  run {} · carte #{}{ended}{cause}",
                 run.id,
                 run.card
             ));
@@ -209,7 +209,7 @@ fn incident_text(incident: &Incident) -> String {
         IncidentKind::RunFailed => (
             incident
                 .cause
-                .map_or_else(|| tr!("a run failed", "une passe a échoué"), |c| why_ended(c).into()),
+                .map_or_else(|| tr!("a run failed", "un run a échoué"), |c| why_ended(c).into()),
             tr!(
                 "`wzdr card relaunch {card}`, once what went wrong is mended",
                 "`wzdr card relaunch {card}`, une fois la panne réparée"
@@ -311,12 +311,12 @@ fn usage_text(sum: &UsageSum) -> String {
         (Some(usd), 0) => format!("${usd:.4}"),
         (Some(usd), missing) => tr!(
             "at least ${usd:.4} ({missing} runs gave none)",
-            "au moins ${usd:.4} ({missing} passes sans coût)"
+            "au moins ${usd:.4} ({missing} runs sans coût)"
         ),
     };
     tr!(
         "{} runs · in {} · out {} · cache read {} · cache write {} · {cost}",
-        "{} passes · entrée {} · sortie {} · cache lu {} · cache écrit {} · {cost}",
+        "{} runs · entrée {} · sortie {} · cache lu {} · cache écrit {} · {cost}",
         sum.runs,
         sum.input_tokens,
         sum.output_tokens,
@@ -328,7 +328,7 @@ fn usage_text(sum: &UsageSum) -> String {
 fn consumption_text(page: &Consumption) -> String {
     let mut lines = vec![period(page.from, page.to)];
     if page.harnesses.is_empty() {
-        lines.push(tr!("no run in this period", "aucune passe sur cette période"));
+        lines.push(tr!("no run in this period", "aucun run sur cette période"));
     }
     for harness in &page.harnesses {
         lines.push(format!("{}: {}", harness.harness, usage_text(&harness.total)));
@@ -346,7 +346,7 @@ fn consumption_text(page: &Consumption) -> String {
     if page.truncated {
         lines.push(tr!(
             "the read was cut: only the newest runs are counted",
-            "la lecture est coupée : seules les passes les plus récentes sont comptées"
+            "la lecture est coupée : seuls les runs les plus récents sont comptés"
         ));
     }
     lines.join("\n")
@@ -380,10 +380,7 @@ fn stats_text(name: &str, stats: &Stats) -> String {
 fn performance_text(page: &Performance) -> String {
     let mut lines = vec![period(page.from, page.to)];
     for (name, stats) in [
-        (
-            pick("cycle (first work run to merge)", "cycle (première passe à la fusion)"),
-            &page.cycle,
-        ),
+        (pick("cycle (first work run to merge)", "cycle (premier run à la fusion)"), &page.cycle),
         (pick("wait for a review", "attente d'une relecture"), &page.review_wait),
         (
             pick("wait for the user's validation", "attente de la validation de l'utilisateur"),
@@ -401,10 +398,8 @@ fn performance_text(page: &Performance) -> String {
             .flatten()
             .collect::<Vec<_>>()
             .join("/");
-        lines.push(stats_text(
-            &tr!("runs · {kind} · {who}", "passes · {kind} · {who}"),
-            &group.stats,
-        ));
+        lines
+            .push(stats_text(&tr!("runs · {kind} · {who}", "runs · {kind} · {who}"), &group.stats));
     }
     let merged: u32 = page.merged_per_day.iter().map(|d| d.count).sum();
     let days = page.merged_per_day.len();
@@ -519,7 +514,7 @@ fn event_line(event: &Value) -> String {
         line.push_str(&tr!(" · card #{}", " · carte #{}", field(event, "card_id")));
     }
     if !event["run_id"].is_null() {
-        line.push_str(&tr!(" · run {}", " · passe {}", field(event, "run_id")));
+        line.push_str(&tr!(" · run {}", " · run {}", field(event, "run_id")));
     }
     if !event["data"].is_null() && event["data"] != serde_json::json!({}) {
         line.push_str(&format!(" · {}", event["data"]));

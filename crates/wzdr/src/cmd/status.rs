@@ -40,7 +40,7 @@ fn report(status: &Value) -> String {
         ),
         tr!(
             "dispatcher: {} · {} of {} runs",
-            "répartiteur : {} · {} passes sur {}",
+            "dispatcher : {} · {} runs sur {}",
             state(
                 board["paused"] == true,
                 pick("paused", "en pause"),
@@ -62,7 +62,7 @@ fn report(status: &Value) -> String {
             state(lead["present"] == true, pick("present", "présent"), "absent"),
             state(
                 lead["armed"] == true,
-                pick("watching", "aux aguets"),
+                pick("watching", "en veille"),
                 pick("not watching", "sans veille")
             ),
             field(lead, "pending")

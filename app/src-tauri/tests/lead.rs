@@ -117,14 +117,20 @@ fn texts(list: &[(&str, &str)]) -> Vec<(String, String)> {
 
 #[test]
 fn t20_the_terminal_starts_in_the_users_environment_with_the_launch_over_it() {
-    let inherited =
-        vec![pair("PATH", "/usr/bin"), pair("HOME", "/srv/user"), pair("WZDR_TOKEN", "inherited")];
+    let inherited = vec![
+        pair("PATH", "/usr/bin"),
+        pair("HOME", "/srv/user"),
+        pair("WZDR_TOKEN", "inherited"),
+        pair("WZDR_LANG", "fr"),
+    ];
 
     // A variable of the inherited environment is kept; the inherited token is gone.
     let env = launch_env(inherited.clone().into_iter(), &texts(&[("WZDR_URL", "http://x")]));
     assert!(env.contains(&("PATH".into(), "/usr/bin".into())), "{env:?}");
     assert!(env.contains(&("HOME".into(), "/srv/user".into())), "{env:?}");
     assert!(env.iter().all(|(name, _)| name != "WZDR_TOKEN"), "{env:?}");
+    // The lead is an agent: the user's language does not reach its command line.
+    assert!(env.iter().all(|(name, _)| name != "WZDR_LANG"), "{env:?}");
     assert_eq!(env.last(), Some(&("WZDR_URL".into(), "http://x".into())));
 
     // The launch wins on a name both have; its token is the one there is.

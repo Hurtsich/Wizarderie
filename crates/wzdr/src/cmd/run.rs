@@ -46,7 +46,7 @@ pub enum RunCommand {
 
 pub fn list(context: &Context, args: &RunsArgs) -> Result<(), CliError> {
     let path = if args.active { "/api/runs?active=true" } else { "/api/runs" };
-    context.get(path, &|runs| each(runs, pick("No run.", "Aucune passe."), line))
+    context.get(path, &|runs| each(runs, pick("No run.", "Aucun run."), line))
 }
 
 pub fn run(context: &Context, command: RunCommand) -> Result<(), CliError> {
@@ -71,13 +71,13 @@ pub fn run(context: &Context, command: RunCommand) -> Result<(), CliError> {
         }
         RunCommand::Stop { id } => {
             context.send("POST", &format!("/api/runs/{id}/stop"), &json!({}), &|_| {
-                tr!("Run {id} is told to stop.", "La passe {id} reçoit l'ordre de s'arrêter.")
+                tr!("Run {id} is told to stop.", "Le run {id} reçoit l'ordre de s'arrêter.")
             })
         }
         RunCommand::Message { id, text } => {
             let body = json!({"text": text_or_stdin(&text)?});
             context.send("POST", &format!("/api/runs/{id}/messages"), &body, &|answer| {
-                tr!("Run {id}: {}", "Passe {id} : {}", fate(answer))
+                tr!("Run {id}: {}", "Run {id} : {}", fate(answer))
             })
         }
     }
@@ -94,7 +94,7 @@ fn line(run: &Value) -> String {
     };
     let mut line = tr!(
         "run {} · card #{} · {} by {who} · {} · {state}",
-        "passe {} · carte #{} · {} par {who} · {} · {state}",
+        "run {} · carte #{} · {} par {who} · {} · {state}",
         field(run, "id"),
         field(run, "card_id"),
         field(run, "kind"),

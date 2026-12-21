@@ -225,6 +225,28 @@ fn t08_the_review_goes_to_the_other_harness_and_a_no_leaves_things_as_they_were(
     assert_eq!(rig.get("/api/settings")["cross_harness"], "prefer");
 }
 
+/// `WZDR_LANG=fr`: the questions are French, and so are the answers it reads, beside the English.
+#[test]
+fn a_french_setup_asks_in_french_and_reads_garder_and_non() {
+    let rig = new_home();
+    let mut command = rig.command(&["setup", "--lead", "fake"]);
+    command.env("WZDR_LANG", "fr");
+    // The login, `qc` kept, the two other roles, the project.
+    let ran = rig.feed(command, "non\ngarder\n\n\no\n");
+    for said in
+        ["Quel harnais fait tourner `qc` ?", "`garder` pour le laisser sur claude-code", "[O/n]"]
+    {
+        assert!(ran.err.contains(said), "`{said}` is not in:\n{}", ran.err);
+    }
+    assert!(
+        !ran.err.contains("is not an answer") && !ran.err.contains("n'est pas une réponse"),
+        "{}",
+        ran.err
+    );
+    assert_eq!(role_harness(&rig, "qc"), "claude-code");
+    assert_eq!(role_harness(&rig, "worker"), "fake");
+}
+
 #[test]
 fn t09_the_server_is_not_started_again_while_a_run_is_active() {
     if !sandbox() {

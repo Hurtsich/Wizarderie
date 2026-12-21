@@ -301,7 +301,7 @@ fn show(context: &Context, id: i64) -> Result<(), CliError> {
         if !card["running"].is_null() {
             let run = &card["running"];
             let (id, since) = (field(run, "id"), instant(&run["started_at"]));
-            text.push(tr!("run {id} since {since}", "passe {id} depuis {since}"));
+            text.push(tr!("run {id} since {since}", "run {id} depuis {since}"));
         }
         for sub in card["sub_cards"].as_array().into_iter().flatten() {
             text.push(tr!("sub-card {}", "sous-carte {}", card_line(sub)));

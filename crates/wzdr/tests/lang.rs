@@ -99,6 +99,12 @@ fn the_sentences_of_a_command_follow_the_language_and_json_does_not() {
     assert_eq!(refused.code, 1);
     assert!(refused.err.contains("archivée"), "{}", refused.err);
 
+    // With `--json`, the document and its keys do not change; an error's message follows the language.
+    let nobody_json = french(&nobody, &["--json", "board"]);
+    let error: serde_json::Value = serde_json::from_str(&nobody_json.err).unwrap();
+    assert_eq!(error["error"]["code"], "unreachable");
+    let message = error["error"]["message"].as_str().unwrap();
+    assert!(message.contains("aucun serveur"), "{message}");
     let json = french(&rig, &["--json", "request", "list"]).ok();
     assert_eq!(json, rig.run(&["--json", "request", "list"]).ok());
 }

@@ -167,7 +167,7 @@ impl LeadManager {
 
 /// What the terminal's command starts with: `inherited` — the environment as the system gives it,
 /// `std::env::vars_os()` — without `WZDR_TOKEN` and without any variable whose name or value is not
-/// UTF-8, then `launch` over it: the launch wins on a name both have, and its `WZDR_TOKEN` is the only
+/// UTF-8, and without `WZDR_LANG` (the lead is an agent: its command line stays English), then `launch` over it: the launch wins on a name both have, and its `WZDR_TOKEN` is the only
 /// one there is (measured, Q10). This is the one place where the system's strings become text; the
 /// reading that returns text panics on a variable that is not.
 pub fn launch_env(
@@ -176,7 +176,11 @@ pub fn launch_env(
 ) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = inherited
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
-        .filter(|(name, _)| name != "WZDR_TOKEN" && !launch.iter().any(|(set, _)| set == name))
+        .filter(|(name, _)| {
+            name != "WZDR_TOKEN"
+                && name != "WZDR_LANG"
+                && !launch.iter().any(|(set, _)| set == name)
+        })
         .collect();
     env.extend(launch.iter().cloned());
     env

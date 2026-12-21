@@ -40,12 +40,17 @@ would have meant a key at every one of the 217 sites, and a catalogue in the pag
   on the clap command before it parses. A test fails on a sentence with no French and on a French nobody says.
 - **Usage errors:** clap has no catalogue, so the common kinds are written again from the error's context; an
   uncommon one is left in clap's English. Streams and exit codes are clap's.
+- **The lead of the desktop application** is an agent: its terminal does not inherit `WZDR_LANG`. A run's
+  environment is built by the server and never held it.
+- **The words** are the page's (`fr.json`) and the refusals': run, harnais, bac à sable, worktree, gel.
 - **The renderers of the core the command line prints** (`home::lines_in`, `EndCause::french_sentence`,
   `answer_words_in`) take the language as an argument: the core still reads no environment.
 
 ## What stays in English
 
-What a harness reads (the hooks, the digest), `--json`, stored words (statuses, priorities, run kinds, column
+What a harness reads (the hooks, the digest), the documents, keys and codes of `--json` (an error's `message`
+follows the language, as the server's refusals do), the field names a command prints (`status:`, `main_branch:`),
+the parser's detail inside a usage error (« invalid digit found in string »), stored words (statuses, priorities, run kinds, column
 names), what one types back, and what the server composed: why a card waits, the lead's digest, the details of
 a harness, of the sandbox, of `setup` and of the diagnostic, the refusals no pattern knows, the engine's lines
 about oversized skills. The errors of the desktop shell too. What people and agents write (titles, comments,

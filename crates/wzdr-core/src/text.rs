@@ -25,7 +25,7 @@ macro_rules! causes {
             /// The same sentence, for a reader who asked for French (the command line).
             pub fn french_sentence(&self) -> &'static str {
                 match self {
-                    $(EndCause::$cause => concat!("La passe s'est terminée : ", $french, "."),)*
+                    $(EndCause::$cause => concat!("Le run s'est terminé : ", $french, "."),)*
                 }
             }
         }
@@ -34,28 +34,28 @@ macro_rules! causes {
 
 causes! {
     Delivered => "its work was delivered", "son travail a été livré";
-    Asked => "the agent asked the user and stopped", "l'agent a interrogé l'utilisateur et s'est arrêté";
+    Asked => "the agent asked the user and stopped", "l'agent a posé une question à l'utilisateur et s'est arrêté";
     Merged => "the branch was merged", "la branche a été fusionnée";
     NothingToMerge => "there was nothing to merge", "il n'y avait rien à fusionner";
     HarnessAuth => "the provider refused the harness's credentials", "le fournisseur a refusé les identifiants du harnais";
     HarnessLimit => "the harness reached its usage limit", "le harnais a atteint sa limite d'usage";
     HarnessError => "the harness failed", "le harnais a échoué";
-    SandboxUnavailable => "the sandbox could not be set up", "le bac à sable n'a pas pu être mis en place";
-    Workspace => "the workspace could not be used", "l'espace de travail n'a pas pu être utilisé";
-    Launch => "the harness could not be started", "le harnais n'a pas pu être lancé";
-    Timeout => "it went past its time limit", "elle a dépassé sa limite de temps";
-    MainMoved => "the main branch kept moving", "la branche principale n'a pas cessé d'avancer";
+    SandboxUnavailable => "the sandbox could not be set up", "le bac à sable n'a pas pu être préparé";
+    Workspace => "the workspace could not be used", "l'espace de travail est inutilisable";
+    Launch => "the harness could not be started", "le harnais n'a pas pu démarrer";
+    Timeout => "it went past its time limit", "il a dépassé sa durée maximale";
+    MainMoved => "the main branch kept moving", "la branche principale n'a cessé de bouger";
     Internal => "the tool itself failed", "l'outil lui-même a échoué";
     NoDelivery => "the session ended without delivering or asking anything", "la session s'est terminée sans rien livrer ni demander";
-    Blocked => "a tool it needed was refused", "un outil nécessaire a été refusé";
+    Blocked => "a tool it needed was refused", "un outil nécessaire lui a été refusé";
     RebaseConflict => "the branch conflicts with the main branch", "la branche est en conflit avec la branche principale";
     VerifyFailed => "the project's check failed", "la vérification du projet a échoué";
-    DirtyWorktree => "the worktree has uncommitted changes", "l'arbre de travail a des changements non commités";
+    DirtyWorktree => "the worktree has uncommitted changes", "le worktree contient des changements non commités";
     ShaMismatch => "the branch moved after its validation", "la branche a bougé après sa validation";
-    ByHuman => "it was stopped on request", "elle a été arrêtée sur demande";
-    Recalled => "the card left the state the run was for", "la carte a quitté l'état pour lequel la passe tournait";
+    ByHuman => "it was stopped on request", "il a été arrêté à la demande";
+    Recalled => "the card left the state the run was for", "la carte a quitté l'état pour lequel il tournait";
     ServerShutdown => "the server stopped", "le serveur s'est arrêté";
-    Frozen => "its card was frozen", "la carte a été gelée";
+    Frozen => "its card was frozen", "sa carte a été gelée";
 }
 
 /// A field's value as a word: a number as a number, a tick as yes or no.
