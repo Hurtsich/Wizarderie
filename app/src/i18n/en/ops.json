@@ -29,6 +29,8 @@
   "ops.incidents.suspendedDetail": "{cause} (next trial at {at})",
   "ops.diagnostic.failingOne": "1 check fails",
   "ops.diagnostic.failingMany": "{count} checks fail",
+  "ops.diagnostic.warningOne": "1 warning",
+  "ops.diagnostic.warningMany": "{count} warnings",
   "ops.diagnostic.allOk": "All checks pass",
   "ops.diagnostic.empty": "No checks reported.",
   "ops.diagnostic.state.ok": "OK",

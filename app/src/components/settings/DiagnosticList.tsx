@@ -70,6 +70,23 @@ export function DiagnosticList() {
 
   const checks = diagnostic.data?.checks ?? [];
   const failingCount = checks.filter((c) => c.state === 'failing').length;
+  const warningCount = checks.filter((c) => c.state === 'warning').length;
+  const summaryStyle =
+    failingCount > 0
+      ? STATE_STYLE.failing
+      : warningCount > 0
+        ? STATE_STYLE.warning
+        : STATE_STYLE.ok;
+  const summaryText =
+    failingCount > 0
+      ? failingCount === 1
+        ? t('ops.diagnostic.failingOne')
+        : t('ops.diagnostic.failingMany', { count: failingCount })
+      : warningCount > 0
+        ? warningCount === 1
+          ? t('ops.diagnostic.warningOne')
+          : t('ops.diagnostic.warningMany', { count: warningCount })
+        : t('ops.diagnostic.allOk');
 
   return (
     <section data-settings-tab="diagnostic" className="flex flex-col gap-3">
@@ -82,17 +99,13 @@ export function DiagnosticList() {
             data-testid="diagnostic-summary"
             className="inline-flex items-center px-2 py-0.5 text-xs font-medium"
             style={{
-              backgroundColor: failingCount > 0 ? 'var(--wz-danger-soft)' : 'var(--wz-success-soft)',
-              color: failingCount > 0 ? 'var(--wz-danger)' : 'var(--wz-success)',
+              backgroundColor: summaryStyle.bg,
+              color: summaryStyle.fg,
               borderRadius: 'var(--wz-radius-sm)',
             }}
           >
-            <StateMark shape={failingCount > 0 ? 'cross' : 'check'} />
-            {failingCount === 0
-              ? t('ops.diagnostic.allOk')
-              : failingCount === 1
-                ? t('ops.diagnostic.failingOne')
-                : t('ops.diagnostic.failingMany', { count: failingCount })}
+            <StateMark shape={summaryStyle.shape} />
+            {summaryText}
           </span>
         ) : null}
       </div>

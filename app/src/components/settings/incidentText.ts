@@ -52,7 +52,7 @@ export function incidentText(incident: Incident): { title: string; detail: strin
           ? t('ops.incidents.kind.harness_unavailable.named', { harness: incident.harness })
           : t('ops.incidents.kind.harness_unavailable'),
         detail: incident.detail ?? '',
-        fix: 'wzdr doctor',
+        ...(incident.harness ? { fix: `wzdr harness login ${incident.harness}` } : {}),
       };
     case 'limit_reached': {
       const parts: string[] = [];

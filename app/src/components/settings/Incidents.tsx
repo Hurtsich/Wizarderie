@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useIncidents, useRelaunchCard, useResumeHarness } from '../../api/hooks';
-import type { Incident, Incidents as IncidentsData } from '../../api/types';
+import { useIncidents, useRelaunchCard, useResumeHarness, useCardRuns } from '../../api/hooks';
+import type { Incident, Incidents as IncidentsData, Run } from '../../api/types';
 import { t } from '../../i18n';
 import { StateMark } from '../StateMark';
 import { duration } from './format';
@@ -28,7 +28,12 @@ function isWarningKind(kind: Incident['kind']): boolean {
   return kind === 'limit_reached' || kind === 'harness_suspended';
 }
 
-function hasRanAgain(run: RunBrief, recent: readonly RunBrief[], open: readonly Incident[]): boolean {
+function hasRanAgain(
+  run: RunBrief,
+  recent: readonly RunBrief[],
+  open: readonly Incident[],
+  cardRuns?: readonly Run[],
+): boolean {
   const newerRecent = recent.some(
     (other) =>
       other.card === run.card &&
@@ -36,7 +41,73 @@ function hasRanAgain(run: RunBrief, recent: readonly RunBrief[], open: readonly 
       (other.started_at > run.started_at || (other.started_at === run.started_at && other.id > run.id)),
   );
   if (newerRecent) return true;
-  return open.some((inc) => inc.card === run.card && inc.run != null && inc.run > run.id);
+  if (open.some((inc) => inc.card === run.card && inc.run != null && inc.run > run.id)) {
+    return true;
+  }
+  return (
+    cardRuns?.some(
+      (other) =>
+        other.id !== run.id &&
+        (other.started_at > run.started_at || (other.started_at === run.started_at && other.id > run.id)),
+    ) ?? false
+  );
+}
+
+function RecentRunRow({
+  run,
+  recent,
+  open,
+  nowMs,
+}: {
+  run: RunBrief;
+  recent: readonly RunBrief[];
+  open: readonly Incident[];
+  nowMs: number;
+}) {
+  const cardRuns = useCardRuns(run.card);
+  const ranAgain = hasRanAgain(run, recent, open, cardRuns.data);
+  const when = ageLabel(run.ended_at ?? run.started_at, nowMs);
+  const cause = run.cause ? causeText(run.cause) : '';
+  return (
+    <li
+      data-recent-run={run.id}
+      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
+      style={{
+        backgroundColor: 'var(--wz-surface)',
+        border: '1px solid var(--wz-border)',
+        borderRadius: 'var(--wz-radius)',
+      }}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Link
+          to={`/board?card=${run.card}`}
+          className="font-mono text-xs font-medium underline"
+          style={{ color: 'var(--wz-accent)' }}
+        >
+          {t('ops.incidents.cardLink', { id: run.card })}
+        </Link>
+        {cause ? <span style={{ color: 'var(--wz-text)' }}>{cause}</span> : null}
+        {ranAgain ? (
+          <span
+            data-ran-again="true"
+            className="px-1.5 py-0.5 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--wz-neutral-soft)',
+              color: 'var(--wz-neutral)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            {t('ops.incidents.ranAgain')}
+          </span>
+        ) : null}
+      </div>
+      {when ? (
+        <span className="font-mono text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+          {when}
+        </span>
+      ) : null}
+    </li>
+  );
 }
 
 function ageLabel(timestampMs: number | null | undefined, nowMs: number): string | null {
@@ -232,54 +303,9 @@ export function Incidents({ canEdit }: { canEdit: boolean }) {
           </p>
         ) : (
           <ul className="flex flex-col gap-1.5">
-            {recent.map((run) => {
-              const ranAgain = hasRanAgain(run, recent, open);
-              const when = ageLabel(run.ended_at ?? run.started_at, nowMs);
-              const cause = run.cause ? causeText(run.cause) : '';
-              return (
-                <li
-                  key={run.id}
-                  data-recent-run={run.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
-                  style={{
-                    backgroundColor: 'var(--wz-surface)',
-                    border: '1px solid var(--wz-border)',
-                    borderRadius: 'var(--wz-radius)',
-                  }}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      to={`/board?card=${run.card}`}
-                      className="font-mono text-xs font-medium underline"
-                      style={{ color: 'var(--wz-accent)' }}
-                    >
-                      {t('ops.incidents.cardLink', { id: run.card })}
-                    </Link>
-                    {cause ? (
-                      <span style={{ color: 'var(--wz-text)' }}>{cause}</span>
-                    ) : null}
-                    {ranAgain ? (
-                      <span
-                        data-ran-again="true"
-                        className="px-1.5 py-0.5 text-xs font-medium"
-                        style={{
-                          backgroundColor: 'var(--wz-neutral-soft)',
-                          color: 'var(--wz-neutral)',
-                          borderRadius: 'var(--wz-radius-sm)',
-                        }}
-                      >
-                        {t('ops.incidents.ranAgain')}
-                      </span>
-                    ) : null}
-                  </div>
-                  {when ? (
-                    <span className="font-mono text-xs" style={{ color: 'var(--wz-text-muted)' }}>
-                      {when}
-                    </span>
-                  ) : null}
-                </li>
-              );
-            })}
+            {recent.map((run) => (
+              <RecentRunRow key={run.id} run={run} recent={recent} open={open} nowMs={nowMs} />
+            ))}
           </ul>
         )}
       </div>

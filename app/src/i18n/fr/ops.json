@@ -29,6 +29,8 @@
   "ops.incidents.suspendedDetail": "{cause} (prochain essai à {at})",
   "ops.diagnostic.failingOne": "1 vérification échoue",
   "ops.diagnostic.failingMany": "{count} vérifications échouent",
+  "ops.diagnostic.warningOne": "1 avertissement",
+  "ops.diagnostic.warningMany": "{count} avertissements",
   "ops.diagnostic.allOk": "Toutes les vérifications passent",
   "ops.diagnostic.empty": "Aucune vérification signalée.",
   "ops.diagnostic.state.ok": "OK",

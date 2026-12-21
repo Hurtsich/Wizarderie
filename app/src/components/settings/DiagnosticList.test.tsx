@@ -77,4 +77,21 @@ describe('DiagnosticList', () => {
     expect(sandboxItem.querySelector('[data-shape="cross"]')).not.toBeNull();
     expect(within(sandboxItem).getByText('Failing')).toBeTruthy();
   });
+
+  it('t03_shows_warning_count_in_warning_color_when_no_checks_fail', async () => {
+    const warningsOnly: Diagnostic = {
+      checks: [
+        { id: 'server', state: 'ok', detail: 'ok' },
+        { id: 'backup', state: 'warning', detail: 'no backup', fix: 'wzdr backup' },
+        { id: 'dispatcher', state: 'warning', detail: 'paused', fix: 'wzdr setting set dispatcher.paused off' },
+      ],
+    };
+
+    renderDiagnostic(warningsOnly);
+
+    const summary = await screen.findByTestId('diagnostic-summary');
+    expect(summary.textContent).toContain('2 warnings');
+    expect(summary.querySelector('[data-shape="bars"]')).not.toBeNull();
+    expect(summary.style.color).toBe('var(--wz-warning)');
+  });
 });

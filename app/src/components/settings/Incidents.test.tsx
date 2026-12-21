@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Incidents as IncidentsData } from '../../api/types';
+import type { Incidents as IncidentsData, Run } from '../../api/types';
 import { setLocale } from '../../i18n';
 import { Incidents } from './Incidents';
 
@@ -15,11 +15,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderIncidents(data: IncidentsData, canEdit: boolean) {
+function renderIncidents(
+  data: IncidentsData,
+  canEdit: boolean,
+  cardRunsByCard: Record<number, Run[]> = {},
+) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
     if (url.endsWith('/api/ops/incidents')) {
       return new Response(JSON.stringify(data), { status: 200 });
+    }
+    const runsMatch = url.match(/\/api\/cards\/(\d+)\/runs$/);
+    if (runsMatch) {
+      const cardId = Number(runsMatch[1]);
+      return new Response(JSON.stringify(cardRunsByCard[cardId] ?? []), { status: 200 });
     }
     if (url.includes('/api/cards/7/relaunch') && init?.method === 'POST') {
       return new Response(JSON.stringify({ id: 7 }), { status: 200 });
@@ -124,5 +133,64 @@ describe('Incidents', () => {
     renderIncidents({ open: [], recent: [] }, true);
     await waitFor(() => expect(screen.getByTestId('incidents-empty')).toBeTruthy());
     expect(screen.getByTestId('incidents-empty').textContent).toBe('No open incidents.');
+  });
+
+  it('t02_marks_lately_run_when_a_newer_card_run_succeeded', async () => {
+    const now = Date.now();
+    const failedOnly: IncidentsData = {
+      open: [],
+      recent: [
+        {
+          id: 10,
+          card: 7,
+          kind: 'work',
+          entry_seq: 1,
+          started_at: now - 600_000,
+          ended_at: now - 540_000,
+          cause: 'no_delivery',
+          trial: false,
+        },
+      ],
+    };
+    const emptyUsage = {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+    };
+    const runs: Run[] = [
+      {
+        id: 25,
+        card_id: 7,
+        kind: 'work',
+        entry_seq: 2,
+        started_at: now - 120_000,
+        ended_at: now - 60_000,
+        outcome: 'succeeded',
+        sandboxed: true,
+        trial: false,
+        usage: emptyUsage,
+      },
+      {
+        id: 10,
+        card_id: 7,
+        kind: 'work',
+        entry_seq: 1,
+        started_at: now - 600_000,
+        ended_at: now - 540_000,
+        outcome: 'failed',
+        cause: 'no_delivery',
+        sandboxed: true,
+        trial: false,
+        usage: emptyUsage,
+      },
+    ];
+
+    const { container } = renderIncidents(failedOnly, true, { 7: runs });
+    await waitFor(() => {
+      const row = container.querySelector('[data-recent-run="10"]');
+      expect(row).not.toBeNull();
+      expect(row!.querySelector('[data-ran-again="true"]')).not.toBeNull();
+    });
   });
 });

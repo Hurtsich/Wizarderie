@@ -88,4 +88,12 @@ describe('incidentText', () => {
     expect(res.detail).toBe('raw server detail for unknown reason');
     expect(res.fix).toBe('wzdr card relaunch 9');
   });
+
+  it('t01_uses_harness_login_for_harness_unavailable_and_doctor_for_sandbox', () => {
+    setLocale('en');
+    const harnessInc = incidentText(ALL_KINDS[3]);
+    expect(harnessInc.fix).toBe('wzdr harness login claude-code');
+    const sandboxInc = incidentText(ALL_KINDS[6]);
+    expect(sandboxInc.fix).toBe('wzdr doctor');
+  });
 });

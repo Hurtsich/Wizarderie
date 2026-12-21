@@ -16,7 +16,7 @@ test('t04_incidents_live_relaunch_dot_and_diagnostic_repo_check', async ({ page 
     rig.wzdr(['role', 'set', 'qc', '--harness', 'fake']);
     rig.wzdr(['role', 'set', 'researcher', '--harness', 'fake']);
     const script =
-      'comment nothing delivered\nnext\nsleep 800\ncommit notes/ok.txt ok\ncomment done\nmove review';
+      'comment nothing delivered\nnext\nsleep 800\ncommit notes/ok.txt ok\ncomment done\nmove review\nreview approve ok';
     const card = rig.wzdrJson<Card>([
       'card',
       'create',
