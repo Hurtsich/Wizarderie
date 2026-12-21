@@ -333,7 +333,7 @@ sandbox, finds it clean.
 ## The desktop shell
 
 `wzdr-app` (`app/src-tauri`) is a thin Tauri 2 shell around the same React page that `wzdr serve` serves
-to a browser (`app/dist`). Only two things belong to the shell:
+to a browser (`app/dist`). Three things belong to the shell:
 
 - **Server discovery (`server_info`)** — reads `<home>/server.json` and checks `GET /api/health`. If no
   server answers, it spawns `wzdr serve --detach` (serialized so concurrent calls start it once) and waits
@@ -341,6 +341,7 @@ to a browser (`app/dist`). Only two things belong to the shell:
   After a `wzdr stop` it does not spawn: `wzdr stop` leaves `<home>/stopped`, which `wzdr serve` and the
   launch of the shell lift, and `server_info` answers `server_stopped: …` while it stands
   (`docs/decisions/2026-12-11-stop-with-the-window-open.md`).
+- **Opening a link (`open_external`)** — an `http(s)` address handed to the system's opener; the page routes the click of a `target="_blank"` link to it (`docs/decisions/2026-12-21-a-link-opens-through-the-shell.md`).
 - **The lead's terminal (`lead_start`, `lead_write`, `lead_resize`, `lead_stop`)** — owns at most one
   `wzdr-pty` session (`PtySession`). A cold `lead_start` fetches `GET /api/lead/spec` and spawns the
   configured harness in a PTY — or the assistant, `wzdr setup`, while the installation has no lead or no

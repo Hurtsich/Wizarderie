@@ -345,7 +345,7 @@ path holds.
 A link written in Markdown (`MarkdownText`) or in a form (`RequestView`) opens outside the page
 (`target="_blank"`, `rel="noreferrer noopener"`) and only an `http` or `https` address is one (GC19): a `mailto:`,
 a `file:`, a relative path or any other scheme is drawn as plain text, so a click never makes the desktop
-shell's window leave the application. An image is drawn as such a link, never fetched.
+shell's window leave the application. In the desktop shell, `target="_blank"` alone does nothing: the page hands the click of such a link to the shell's `open_external` command, which re-checks the address (`http`/`https`, no space or control character) and gives it to the system's opener (`docs/decisions/2026-12-21-a-link-opens-through-the-shell.md`). An image is drawn as such a link, never fetched.
 
 ## The lead
 
@@ -353,8 +353,8 @@ The lead's terminal lives inside the desktop shell (`wzdr-app` + `wzdr-pty`), ne
 local WebSocket: PTY bytes and keystrokes travel exclusively over Tauri IPC (`lead_start` channel,
 `lead_write`, `lead_resize`, `lead_stop`).
 
-- **Capabilities.** `app/src-tauri/capabilities/default.json` grants the `main` window only the five
-  application commands (`server_info`, `lead_start`, `lead_write`, `lead_resize`, `lead_stop`), with no
+- **Capabilities.** `app/src-tauri/capabilities/default.json` grants the `main` window only the six
+  application commands (`server_info`, `open_external`, `lead_start`, `lead_write`, `lead_resize`, `lead_stop`), with no
   filesystem, shell, or HTTP plugin permissions.
 - **CSP and token delivery.** The user token from `<home>/token` is passed to the page over IPC by
   `server_info`; `app/src-tauri/tauri.conf.json` restricts `connect-src` to `'self'`, Tauri IPC, and

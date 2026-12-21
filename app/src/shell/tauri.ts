@@ -52,4 +52,7 @@ export const tauriShell: Shell = {
     return invoke<ServerInfo>('server_info');
   },
   lead: tauriLead,
+  async openExternal(url) {
+    await invoke('open_external', { url });
+  },
 };

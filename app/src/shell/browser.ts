@@ -57,4 +57,5 @@ export const browserShell: Shell = {
     return { url, token: getStoredToken() };
   },
   lead: null,
+  openExternal: null,
 };

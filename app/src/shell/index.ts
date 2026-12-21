@@ -20,6 +20,8 @@ export interface LeadTerminal {
 export interface Shell {
   serverInfo(): Promise<ServerInfo>;
   lead: LeadTerminal | null;
+  /** Opens an http(s) address outside the application; null where the page itself can (a browser). */
+  openExternal: ((url: string) => Promise<void>) | null;
 }
 
 /** Returns the active shell bridge (desktop Tauri shell or browser shell). */

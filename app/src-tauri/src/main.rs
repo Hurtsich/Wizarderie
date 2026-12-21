@@ -1,6 +1,7 @@
 //! The desktop shell: the board's page and the lead's terminal.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod external;
 mod lead;
 mod server;
 
@@ -18,6 +19,7 @@ fn main() -> tauri::Result<()> {
         .manage(Arc::clone(&lead_manager))
         .invoke_handler(tauri::generate_handler![
             server::server_info,
+            external::open_external,
             lead::lead_start,
             lead::lead_write,
             lead::lead_resize,

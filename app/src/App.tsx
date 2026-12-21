@@ -25,6 +25,7 @@ import { Projects } from './pages/Projects';
 import { RequestPage } from './pages/RequestPage';
 import { Settings } from './pages/Settings';
 import { getShell } from './shell';
+import { routeExternalLinks } from './shell/externalLinks';
 import { clearStoredToken, setStoredToken } from './shell/browser';
 import { followServerTheme } from './theme';
 
@@ -57,6 +58,8 @@ function AppShell() {
   const [hasToken, setHasToken] = useState(false);
   const [tokenInput, setTokenInput] = useState('');
   const [tokenRejected, setTokenRejected] = useState(false);
+
+  useEffect(() => routeExternalLinks(document, getShell()), []);
 
   useEffect(() => {
     let active = true;
