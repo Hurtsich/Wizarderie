@@ -45,6 +45,10 @@ impl EnginePort for EngineHandle {
         Self::status_of(&self.ctx)
     }
 
+    fn reprobe(&self) {
+        self.ctx.forget_probes();
+    }
+
     fn branch_tip(&self, card: CardId) -> Result<Option<String>, Error> {
         let card = self.ctx.store.card(card)?;
         let project = self.ctx.project_of(&card)?;

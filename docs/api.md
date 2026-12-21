@@ -86,7 +86,7 @@ unless noted), `—` none.
 | `GET /api/runs/{id}/log` | U L | `?tail=<n>` | `[String]` (harness stream lines) |
 | `POST /api/runs/{id}/stop` | U L | — | `{ok}` |
 | `POST /api/runs/{id}/messages` | U L | `{text}` | `{comment, delivered}` |
-| `GET /api/dispatcher` | U L A | — | `{paused, max_runs, running, harnesses, sandbox, lead}` |
+| `GET /api/dispatcher` | U L A | — | `{paused, max_runs, running, harnesses, sandbox, lead}`. `?fresh=true` forgets the probes kept (a minute) and asks each harness again: `wzdr setup` reads it after a login |
 | `POST /api/harnesses/{id}/resume` | U | — | `{ok}` |
 | `GET /api/lead/inbox` | U L | — | `{notices, digest, cursor, unapplied}` — `unapplied`: the answers still to apply, `[Request]`; acknowledging does not remove them, applying does |
 | `POST /api/lead/inbox/ack` | L | `{cursor}` | `{cursor}` (never backwards) |

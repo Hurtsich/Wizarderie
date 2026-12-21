@@ -3246,7 +3246,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Probe the harnesses again instead of answering what the last probe (under a minute old) said. */
+                fresh: string | null;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -3258,6 +3261,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DispatcherStatus"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description Unauthorized */

@@ -206,6 +206,8 @@ fn t08_the_review_goes_to_the_other_harness_and_a_no_leaves_things_as_they_were(
     let rig = new_home();
     let ran = rig.feed(rig.command(&["setup", "--lead", "fake"]), "\n\n\n\nn\nn\n");
     assert!(ran.err.contains("`review.cross_harness`"), "{}", ran.err);
+    // A move says why: the harness it leaves.
+    assert!(ran.err.contains("`claude-code` is not installed"), "{}", ran.err);
     assert_eq!(role_harness(&rig, "qc"), "fake-oneshot");
     assert_eq!(rig.get("/api/settings")["cross_harness"], "prefer");
 
@@ -303,4 +305,37 @@ fn t03_a_lead_that_is_not_used_is_said_and_nothing_changes() {
 
     let same = rig.run(&["setup", "--yes", "--lead", "fake"]);
     assert_eq!((same.code, same.err.as_str()), (0, ""));
+}
+
+/// A `claude` that is logged in once `auth login` ran: it writes the file the adapter looks for.
+fn claude_with_a_login(rig: &Rig) {
+    let program = rig.root.join("claude-login");
+    let credentials = rig.home.join("harness/claude-code/.credentials.json");
+    let script = format!(
+        "#!/bin/sh\nif [ \"$1\" = auth ]; then mkdir -p \"$(dirname {c})\" && echo {{}} > {c}; \
+         else echo '2.0.0 (stub)'; fi\n",
+        c = credentials.display()
+    );
+    write_executable(&program, &script);
+    let extra = format!(
+        "\n[lead]\nharness = \"fake-oneshot\"\n\n[harness.claude-code]\nprogram = \"{}\"\n",
+        program.display()
+    );
+    fresh(rig, &extra);
+}
+
+#[test]
+fn t10_a_harness_logged_in_during_the_setup_is_probed_again_and_keeps_its_roles() {
+    let rig = Rig::bare();
+    claude_with_a_login(&rig);
+    // The server probes before the login (its answer is kept a minute), the login runs, the roles
+    // are asked about: Enter takes the login, then whatever is left.
+    let ran = rig.feed(rig.command(&["setup", "--lead", "fake-oneshot"]), "\n\n\n\n\n\n\n\n");
+    assert!(ran.code <= 1, "{}", ran.err);
+    let err = ran.err;
+    assert!(err.contains("claude-code · available"), "the line after the login:\n{err}");
+    assert!(!err.contains("claude-code · unavailable"), "{err}");
+    // Nothing is moved on the word of a probe that is a minute old.
+    assert_eq!(role_harness(&rig, "worker"), "claude-code", "{err}");
+    assert_eq!(role_harness(&rig, "qc"), "claude-code", "{err}");
 }

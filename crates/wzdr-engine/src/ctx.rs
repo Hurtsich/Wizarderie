@@ -223,6 +223,11 @@ impl Ctx {
         Some(probe)
     }
 
+    /// The next `probe` of every harness asks the adapter again.
+    pub(crate) fn forget_probes(&self) {
+        lock(&self.probes).clear();
+    }
+
     /// Whether the sandbox runs here. A success holds; a failure is tried again after a while.
     pub(crate) fn sandbox_state(&self) -> SandboxState {
         let mut held = lock(&self.sandbox);

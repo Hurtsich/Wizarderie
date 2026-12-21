@@ -1602,6 +1602,20 @@
       "get": {
         "summary": "Dispatcher status: settings, harnesses, sandbox, and lead watch.",
         "operationId": "status",
+        "parameters": [
+          {
+            "name": "fresh",
+            "in": "path",
+            "description": "Probe the harnesses again instead of answering what the last probe (under a minute old) said.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Dispatcher status",
@@ -1609,6 +1623,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DispatcherStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }

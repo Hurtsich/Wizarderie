@@ -257,6 +257,11 @@ fn harnesses(context: &Context) -> Result<Value, CliError> {
     context.client()?.get("/api/dispatcher")
 }
 
+/// The same, with the probes made again: after a login the answer kept before it is stale.
+fn harnesses_fresh(context: &Context) -> Result<Value, CliError> {
+    context.client()?.get("/api/dispatcher?fresh=true")
+}
+
 /// The harness the probe knows by `id`.
 fn known<'a>(dispatcher: &'a Value, id: &str) -> Option<&'a Value> {
     dispatcher["harnesses"].as_array()?.iter().find(|harness| harness["id"] == id)
@@ -380,7 +385,7 @@ fn agents(context: &Context, talk: &Talk, args: &SetupArgs, done: bool) -> Resul
             say(&format!("The login of `{id}` did not end well: {error}"));
             continue;
         }
-        if let Some(probe) = known(&harnesses(context)?, &id) {
+        if let Some(probe) = known(&harnesses_fresh(context)?, &id) {
             say(&harness::line(probe));
         }
     }
@@ -391,7 +396,7 @@ fn agents(context: &Context, talk: &Talk, args: &SetupArgs, done: bool) -> Resul
 /// than the work when there is one.
 fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
     let client = context.client()?;
-    let dispatcher = harnesses(context)?;
+    let dispatcher = harnesses_fresh(context)?;
     let usable = ids(&dispatcher, available);
     let Some(first) = usable.first() else {
         say(
@@ -404,6 +409,7 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
     let review = usable.iter().find(|id| **id != work).unwrap_or(&work).clone();
     let all = client.get("/api/roles")?;
     let mut moved_review = false;
+    let mut explained = std::collections::BTreeSet::new();
     for role in all.as_array().into_iter().flatten() {
         let on = field(role, "harness");
         if role["active"] != true || usable.contains(&on) {
@@ -414,6 +420,17 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
             Some("review") => ("review", &review),
             _ => ("work", &work),
         };
+        // Said once a harness, and in the probe's own words: a move is never proposed unexplained.
+        if explained.insert(on.clone()) {
+            let why = match known(&dispatcher, &on) {
+                Some(probe) if !installed(probe) => {
+                    format!("is not installed ({})", field(probe, "detail"))
+                }
+                Some(probe) => format!("is not usable: {}", field(probe, "detail")),
+                None => "is not a harness this server knows".to_owned(),
+            };
+            say(&format!("`{on}` {why}."));
+        }
         let question = format!("Run the role `{name}` ({duty}) on {target}?");
         if !talk.confirm(&question, true) {
             continue;

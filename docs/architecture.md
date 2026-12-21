@@ -237,7 +237,7 @@ claim the store refuses is skipped. **A shutdown** ends the ticks, then every li
 Git is asked about a repository at its first tick, then about the `done` cards that wait for their merge.
 **A harness's state is asked at most once a minute**: a probe — the program, its version, its login's own
 status command — is kept sixty seconds (`Ctx::probe`), for the dispatcher's snapshot and the installation's
-state alike. A login that expires is seen within that minute, and at once by a server that starts.
+state alike. A login that expires is seen within that minute, and at once by a server that starts. `GET /api/dispatcher?fresh=true` forgets the kept probes first (`EnginePort::reprobe`): the one reader that cannot wait is `wzdr setup`, just after a login.
 
 ## A run from claim to end
 

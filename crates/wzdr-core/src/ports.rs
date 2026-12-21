@@ -76,6 +76,9 @@ pub trait EnginePort: Send + Sync {
     fn poke(&self);
     fn snapshot(&self) -> Result<Snapshot, Error>;
     fn status(&self) -> EngineStatus;
+    /// Forget what the probes of the harnesses answered, so the next `status` asks again: a login
+    /// that just ran must not be read through an answer kept before it.
+    fn reprobe(&self) {}
     fn branch_tip(&self, card: CardId) -> Result<Option<String>, Error>;
     /// The commit a live review run reads.
     fn reviewed_sha(&self, run: RunId) -> Result<Option<String>, Error>;

@@ -2,15 +2,15 @@
 
 use axum::Json;
 use axum::extract::State;
-use serde::Serialize;
-use utoipa::ToSchema;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 use wzdr_core::error::Error;
 use wzdr_core::ports::HarnessInfo;
 use wzdr_core::rules;
 
 use crate::auth::CurrentActor;
 use crate::clock::now;
-use crate::reply::{ApiPath, OkResponse, ReplyError};
+use crate::reply::{ApiPath, ApiQuery, OkResponse, ReplyError, parse_bool_flag};
 use crate::routes::lead::collect_inbox;
 use crate::state::ServerState;
 
@@ -38,21 +38,34 @@ pub(crate) struct DispatcherStatus {
     pub lead: LeadStatus,
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+pub(crate) struct StatusQuery {
+    /// Probe the harnesses again instead of answering what the last probe (under a minute old) said.
+    fresh: Option<String>,
+}
+
 /// Dispatcher status: settings, harnesses, sandbox, and lead watch.
 #[utoipa::path(
     get,
     path = "/api/dispatcher",
+    params(StatusQuery),
     responses(
+        (status = 400, description = "Invalid query", body = crate::reply::ErrorBody),
         (status = 200, description = "Dispatcher status", body = DispatcherStatus),
         (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
     )
 )]
 pub(crate) async fn status(
     State(state): State<ServerState>,
+    ApiQuery(query): ApiQuery<StatusQuery>,
 ) -> Result<Json<DispatcherStatus>, ReplyError> {
+    let fresh = parse_bool_flag(query.fresh.as_deref(), "fresh")?;
     let watch = std::sync::Arc::clone(&state.app.watch);
     let engine = std::sync::Arc::clone(&state.app.engine);
     let current = now();
+    if fresh {
+        engine.reprobe();
+    }
     let reply = state
         .store(move |s| {
             let settings = s.settings()?;
