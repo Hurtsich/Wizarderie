@@ -4,7 +4,7 @@ A harness adapter (`crates/wzdr-harness`) tells the engine **how to start** an A
 
 Every adapter implements `wzdr_harness::Harness` (`Send + Sync`) and is registered in `HarnessSet` (`HarnessSet::standard` holds `claude-code`, `hermes` and `agy`, each with [its own](claude-code.md) [page](hermes.md) [here](agy.md), plus `fake` and `fake-oneshot` when enabled).
 
-## The eleven methods of `Harness`, and two with a default
+## The eleven methods of `Harness`, and three with a default
 
 Below is each method of `Harness` in declaration order, walked through with `FakeHarness` (`crates/wzdr-harness/src/fake.rs`, `id = "fake"`) as the reference example.
 
@@ -65,8 +65,8 @@ Parses one line of stdout from the running process into zero or more normalized 
 Important conventions on `ParseState`:
 
 - `session`: record the first `Started` session id.
-- `usage`: `SessionEvent::Usage` values are **cumulative per process**, so `state.usage` is replaced, never summed.
-- `rate_limit` / `error`: record `state.limit_reset_at` (when rate-limited) and `state.last_error` so `end` can classify the exit accurately.
+- `usage`: `SessionEvent::Usage` values are **cumulative per process**, so `state.usage` is replaced, never summed. When `state.cost_before` is set, an adapter whose `total_cost_usd` is the session's total subtracts it (clamped at 0).
+- `rate_limit` / `error`: record `state.limit_reset_at` (when rate-limited) and `state.last_error` so `end` can classify the exit accurately; `SessionEvent::Quota` reports individual quota windows as they arrive.
 
 In `FakeHarness`: reads lines prefixed by `FAKE_EVENT_PREFIX` (`"wzdr-fake "`) followed by a JSON object with `"event"` in `"started"`, `"activity"`, `"turn_ended"`, `"usage"`, `"rate_limit"`, `"error"`, or `"blocked"` (`tool`, `reason`: a refused permission, after which the turns end `ok: false`). Lines without the prefix yield `Vec::new()`.
 
@@ -93,9 +93,9 @@ Returns the foreground command run by `wzdr harness login <id>` to authenticate 
 
 In `FakeHarness`: returns `None`.
 
-## Two methods with a default
+## Three methods with a default
 
-Both have a default body, so an adapter that needs neither says nothing. The `FakeHarness` leaves both.
+All three have a default body, so an adapter that needs none says nothing. The `FakeHarness` leaves all three.
 
 ### `fn run_needs(&self, run: &RunContext, host: &HostEnv) -> Result<SandboxNeeds, HarnessError>`
 
@@ -104,6 +104,10 @@ What *this* run needs: `sandbox_needs`, and what is the run's own — the folder
 ### `fn card_state(&self, card: CardId, host: &HostEnv) -> Option<PathBuf>`
 
 The folder the harness keeps for a card (a session, a home of its own). The default is `None`. The engine removes it where it removes the card's worktree and private object store (the card is merged, or archived with nothing left to lose), never while the card may run again, and **only if the path is under `<home>/harness`**: any other path an adapter names is refused and logged.
+
+### `fn quota(&self, host: &HostEnv, now: Timestamp) -> Vec<QuotaReading>`
+
+Reads the harness's quota windows using its own status command on the tool's own login. Never fails: what cannot be read is no reading. The default returns `Vec::new()`; the dispatcher calls it at most once per `QUOTA_POLL_SECS` (1 800 s) for available harnesses that ran within `QUOTA_IDLE_SECS` (86 400 s).
 
 ## The line the parser reads, and its clock
 
@@ -134,7 +138,8 @@ No adapter is a stub any more: `hermes` and `agy` were registered empty while th
 | Told while it works | on its input (`Steer::Stdin`) | through the run's inbox, by a plug-in after each tool call (`Steer::InboxFile`) | through the run's inbox, by a plug-in before each model call (`Steer::InboxFile`) |
 | Its process | stays for the whole run | leaves after each turn; resumed once for the nudge | leaves after each turn; resumed once for the nudge |
 | Resumes a session | yes | yes, a discard first | yes, when the conversation is still there |
-| Usage | tokens and a cost | tokens, no cost | tokens of the root conversation, no cost |
+| Usage | tokens and a cost (per-process difference) | tokens, no cost | tokens of the root conversation, no cost |
+| Quota windows | from `rate_limit_event` in the stream | none | from `agy usage --json` (`Harness::quota`) |
 | Kept for a card | nothing of its own | a home, `<home>/harness/hermes/cards/card-<id>` | nothing of its own: one state for the tool |
 | Lowest version measured | see its page | 0.23.6 | 1.5.28 |
 

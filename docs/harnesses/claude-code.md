@@ -48,8 +48,8 @@ A line is proved by the measure it cites; « assumption » means no run has show
 | Activity | each `tool_use` of an `assistant` line: the tool's name and its description, 120 characters | M4 |
 | Turn end | a `result` line. One with `num_turns: 0` is ignored | M4.2, M6 |
 | Not logged in | an `assistant` line with `error: "authentication_failed"` → `AuthFailed` | M4.4 |
-| Usage | the last `result`'s `usage` and `total_cost_usd`, cumulative for the process | M4.3 |
-| Rate limit | `rate_limit_event.rate_limit_info`: `status`, `resetsAt` in epoch seconds | M4 (the shape, status `allowed`) |
+| Usage | the last `result`'s `usage` and `total_cost_usd` minus `ParseState::cost_before` (clamped at 0), so each run records the process's own cost from this version; rows recorded by an earlier version counted the whole session | M4.3, V3 |
+| Rate limit | `rate_limit_event.rate_limit_info`: `status`, `resetsAt` in epoch seconds; also emits `SessionEvent::Quota` for each member of `unifiedWindows` (`utilization`, `resetsAt`, `status`), or without it one named by `rateLimitType` with no share | M4 (the shape, status `allowed`), V3 |
 | Limit reached | a status that does not start with `allowed`, then an erroring `result` → `UsageLimit` with the reset instant. `allowed_warning` is not a limit. Any other erroring `result` → `ApiError` | **assumption (U3)**: a limit cannot be provoked; record the first real one here |
 | Permission mode | `bypassPermissions` in a sandbox; without one, `auto` | M12; M14 |
 | Credentials | never your own `~/.claude`: mode `config_dir` (default) or `token_file`, see « Logging in » | `config_dir`: M12, M13. `token_file`: the command exists (M7), **not run** |

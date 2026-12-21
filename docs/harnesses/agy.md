@@ -42,6 +42,14 @@ same Google account.
 non-zero exit reports both possibilities: « not signed in, or the sign-in could not be verified (the check
 needs the network): run `wzdr harness login agy` ».
 
+## Quota
+
+`Harness::quota` runs `agy usage --json` on the tool's own login (`HOME=<home>/harness/agy/home`,
+`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, `AGY_CLI_DISABLE_AUTO_UPDATE=true`, 10 s timeout) and passes its
+stdout to `agy::parse_quota`. Each bucket yields one `QuotaReading` named by `id`, labelled `<family> — <window>`,
+with `used = 1 - remaining_fraction` and `reset_at` parsed from `reset_time` as a UTC instant ending in `Z`
+(absent or malformed instants yield `None`). `agy`'s own stream is not used for quota windows.
+
 ## The command and sandbox
 
 Inside the sandbox, `agy` is mounted read-only at `/opt/agy/agy` (`agy::GUEST_PROGRAM`). `run_needs` writes

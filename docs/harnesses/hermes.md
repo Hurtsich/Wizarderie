@@ -157,6 +157,9 @@ One JSON object a line, each with a `timestamp`.
 before its first `result` line leaves the board no id, and the card's next run starts a new session at once,
 where the resume of a cut turn would wait.
 
+**Quota windows:** Hermes has none (`Harness::quota` keeps the default `Vec::new()`), because a provider billed
+by the token has no quota window.
+
 **An `error` is classified by its head** — `HTTP <status>: `, Hermes's own words before the provider's message
 (X2, point 4) — never by a word of the agent's text: `HTTP 401` or `HTTP 403` → authentication; `HTTP 429` → a
 limit; anything else → the provider's, `HTTP 402` (a key without credit, which neither a login nor a later
