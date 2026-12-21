@@ -37,6 +37,17 @@ fn t1_serve_listens_on_the_loopback_and_stops_cleanly() {
 }
 
 #[test]
+fn t1_stop_folds_the_journal_into_the_database_file() {
+    let mut rig = Rig::new();
+    rig.run(&["stop"]).ok();
+    let ended = wait("the server's end", || rig.server_mut().try_wait().unwrap());
+    assert!(ended.success(), "{ended}");
+    let wal = std::fs::metadata(rig.home.join("wzdr.db-wal")).map_or(0, |m| m.len());
+    assert_eq!(wal, 0, "the write-ahead file still holds the board after a clean stop");
+    assert!(std::fs::metadata(rig.home.join("wzdr.db")).unwrap().len() > 4096);
+}
+
+#[test]
 fn t1_stop_leaves_a_marker_that_the_next_serve_lifts() {
     let mut rig = Rig::new();
     rig.run(&["stop"]).ok();

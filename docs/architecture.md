@@ -155,7 +155,7 @@ drawn by the application from the stored form: no page is written by an agent
 ([`security.md`](security.md)).
 
 The binary's `serve` opens the store (migrating it first, see [`upgrading.md`](upgrading.md)), starts the
-engine, then listens. Every other command is one request to that server ([`cli.md`](cli.md)).
+engine, then listens; at a clean stop, once the runs have ended, it folds the write-ahead file into `wzdr.db`. Every other command is one request to that server ([`cli.md`](cli.md)).
 
 ## The suites
 

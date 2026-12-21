@@ -98,6 +98,13 @@ impl Store {
         migrate::snapshot(&lock(&self.writer), to)
     }
 
+    /// Folds the write-ahead file into the database file and empties it, so that the one file `wzdr.db`
+    /// holds the whole board. Called at a clean stop; a reader still open only makes it fold less.
+    pub fn checkpoint(&self) -> Result<(), Error> {
+        let conn = lock(&self.writer);
+        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).map_err(db)
+    }
+
     /// Every event from now on, in order, each after its transaction commits.
     pub fn subscribe(&self) -> Receiver<Event> {
         let (sender, receiver) = channel();

@@ -148,8 +148,9 @@ What a restore does not do:
   the backup was written, and a card made since is not on it.
 - **`config.toml` and the skills are not in a backup**: they are files of the home, left as they are.
 - **Never copy `wzdr.db` by hand.** Beside it, `wzdr.db-wal` holds what was written and is not in the
-  file yet — after a clean stop too, and all of a young board. `wzdr backup` reads both; a copy of the one
-  file is an older board, or none.
+  file yet — while the server runs, and after a kill or a crash. A clean `wzdr stop` folds it into
+  `wzdr.db` and empties it, but `wzdr backup` reads both whatever happened: a copy of the one file taken
+  at any other time is an older board, or none.
 
 ## What is not upgraded for you
 

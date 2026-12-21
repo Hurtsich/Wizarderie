@@ -314,3 +314,20 @@ fn t12_the_journal_is_read_backwards_through_its_filters() {
     assert_eq!(page(EventFilter { limit: 5_000, ..Default::default() }).len(), 1000);
     assert_eq!(page(EventFilter { limit: 0, ..Default::default() }).len(), 0);
 }
+
+#[test]
+fn checkpoint_folds_the_journal_into_the_one_file() {
+    let (home, store, _conn) = planted();
+    store.note_system("server.started", serde_json::json!({}), 2).unwrap();
+    let path = home.path().join("wzdr.db");
+    let wal = home.path().join("wzdr.db-wal");
+    assert!(std::fs::metadata(&wal).unwrap().len() > 0, "the write is in the journal before");
+    store.checkpoint().unwrap();
+    assert_eq!(std::fs::metadata(&wal).map_or(0, |m| m.len()), 0, "the journal is emptied");
+    // The one file, copied by hand, holds the project and the event.
+    let alone = home.path().join("alone.db");
+    std::fs::copy(&path, &alone).unwrap();
+    let copy = Connection::open(&alone).unwrap();
+    let projects: i64 = copy.query_row("SELECT count(*) FROM projects", [], |r| r.get(0)).unwrap();
+    assert_eq!(projects, 1);
+}

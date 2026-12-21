@@ -272,6 +272,7 @@ async fn serve(home: &Path, port: Option<u16>) -> Result<(), CliError> {
         }
     };
 
+    let closing = store.clone();
     let state = AppState {
         store,
         engine: engine.clone(),
@@ -294,6 +295,10 @@ async fn serve(home: &Path, port: Option<u16>) -> Result<(), CliError> {
     let served = wzdr_server::serve(state, listener, shutdown).await;
     // A server that failed on its own leaves no run behind either.
     engine.shutdown().await;
+    // The runs are over, nothing writes any more: the board is whole in `wzdr.db`, not beside it in the journal.
+    if let Err(error) = closing.checkpoint() {
+        tracing::warn!("the write-ahead file was not folded at stop: {}", error.message());
+    }
     let _ = fs::remove_file(&server_json);
     served.map_err(failed)
 }
