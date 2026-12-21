@@ -1,0 +1,66 @@
+import type { UsageSum } from '../../api/types';
+import { t } from '../../i18n';
+
+export function duration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
+    return t('settings.format.none');
+  }
+  const total = Math.round(seconds);
+  if (total < 60) {
+    return t('settings.format.seconds', { s: total });
+  }
+  if (total < 3600) {
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return s > 0
+      ? t('settings.format.minutesSeconds', { m, s: String(s).padStart(2, '0') })
+      : t('settings.format.minutes', { m });
+  }
+  if (total < 86_400) {
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    return m > 0
+      ? t('settings.format.hoursMinutes', { h, m: String(m).padStart(2, '0') })
+      : t('settings.format.hours', { h });
+  }
+  const d = Math.floor(total / 86_400);
+  const h = Math.floor((total % 86_400) / 3600);
+  return h > 0 ? t('settings.format.daysHours', { d, h }) : t('settings.format.days', { d });
+}
+
+export function share(used: number | null | undefined): string {
+  if (used === null || used === undefined || !Number.isFinite(used)) {
+    return t('settings.format.unknown');
+  }
+  const pct = Math.round(used * 100);
+  return t('settings.format.percent', { pct });
+}
+
+export function cost(sum: UsageSum): string {
+  if (
+    sum.cost_usd === null ||
+    sum.cost_usd === undefined ||
+    !Number.isFinite(sum.cost_usd) ||
+    (sum.runs > 0 && sum.runs_without_cost >= sum.runs)
+  ) {
+    return t('settings.format.unknown');
+  }
+  const amount = `$${sum.cost_usd.toFixed(2)}`;
+  if (sum.runs_without_cost > 0) {
+    return t('settings.format.atLeast', { amount });
+  }
+  return amount;
+}
+
+export function tokens(count: number): string {
+  if (!Number.isFinite(count) || count < 0) {
+    return t('settings.format.none');
+  }
+  if (count >= 1_000_000) {
+    return t('settings.format.tokensM', { count: (count / 1_000_000).toFixed(1) });
+  }
+  if (count >= 1_000) {
+    return t('settings.format.tokensK', { count: (count / 1_000).toFixed(1) });
+  }
+  return String(Math.round(count));
+}

@@ -267,3 +267,16 @@ export const test = base.extend({
     await use(context);
   },
 });
+
+/** Opens the settings page (if not already there) and selects `tab` by id or accessible name. */
+export async function openSettingsTab(page: Page, tab: string): Promise<void> {
+  if (!new URL(page.url()).pathname.startsWith('/settings')) {
+    await page.getByRole('navigation').getByRole('link', { name: /^Settings/ }).click();
+  }
+  const byId = page.locator(`#settings-tab-${tab}`);
+  if ((await byId.count()) > 0) {
+    await byId.click();
+  } else {
+    await page.getByRole('tab', { name: tab }).click();
+  }
+}

@@ -3,20 +3,26 @@ import en from './en.json';
 import enDeliverables from './en/deliverables.json';
 import enDocs from './en/docs.json';
 import enHome from './en/home.json';
+import enInsights from './en/insights.json';
 import enLanes from './en/lanes.json';
 import enMine from './en/mine.json';
+import enOps from './en/ops.json';
 import enProjects from './en/projects.json';
 import enRequest from './en/request.json';
+import enSettings from './en/settings.json';
 import enSetup from './en/setup.json';
 import enTheme from './en/theme.json';
 import fr from './fr.json';
 import frDeliverables from './fr/deliverables.json';
 import frDocs from './fr/docs.json';
 import frHome from './fr/home.json';
+import frInsights from './fr/insights.json';
 import frLanes from './fr/lanes.json';
 import frMine from './fr/mine.json';
+import frOps from './fr/ops.json';
 import frProjects from './fr/projects.json';
 import frRequest from './fr/request.json';
+import frSettings from './fr/settings.json';
 import frSetup from './fr/setup.json';
 import frTheme from './fr/theme.json';
 
@@ -43,6 +49,9 @@ export const CATALOGUE_FILES: Record<Locale, Record<string, Record<string, strin
     lanes: enLanes,
     setup: enSetup,
     docs: enDocs,
+    settings: enSettings,
+    ops: enOps,
+    insights: enInsights,
   },
   fr: {
     base: fr,
@@ -55,6 +64,9 @@ export const CATALOGUE_FILES: Record<Locale, Record<string, Record<string, strin
     lanes: frLanes,
     setup: frSetup,
     docs: frDocs,
+    settings: frSettings,
+    ops: frOps,
+    insights: frInsights,
   },
 };
 

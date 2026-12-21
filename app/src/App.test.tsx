@@ -36,7 +36,9 @@ function open(actor: Actor, path = '/', count = 3): string[] {
           ? { delegation: true, ui_language: null, ui_theme: null }
           : url.pathname === '/api/home'
             ? { count, answers: [], sessions: [], last_event: 0, awaiting: {} }
-            : [];
+            : url.pathname === '/api/ops/incidents'
+              ? { open: [], recent: [] }
+              : [];
     return new Response(JSON.stringify(body), { status: 200 });
   });
   render(<App />);
@@ -102,6 +104,108 @@ describe('the shell', () => {
       expect(docsLink.getAttribute('href')).toBe('/docs');
       await screen.findByRole('heading', { level: 1, name: 'wzdr guide' });
       expect(requests.filter((r) => r.startsWith('GET /api/docs'))).toEqual([]);
+      cleanup();
+      window.sessionStorage.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('the settings', () => {
+  it('t01_settings_tab_is_shown_for_user_and_lead_not_for_agent', async () => {
+    for (const actor of [{ type: 'human' }, { type: 'lead' }] as const) {
+      open(actor);
+      const settingsLink = await screen.findByRole('link', { name: en['nav.settings'] });
+      expect(settingsLink.getAttribute('href')).toBe('/settings');
+      const navLinks = screen.getAllByRole('link').map((link) => link.textContent);
+      expect(navLinks.indexOf(en['nav.settings'])).toBeGreaterThan(navLinks.indexOf(en['nav.lead']));
+      expect(navLinks.indexOf(en['nav.settings'])).toBeLessThan(navLinks.indexOf(en['nav.docs']));
+      cleanup();
+      window.sessionStorage.clear();
+      vi.unstubAllGlobals();
+    }
+
+    const requests = open(
+      {
+        type: 'agent',
+        role: 'worker',
+        instance: 1,
+        run: 3,
+        card: 10,
+        kind: 'work',
+        harness: 'fake',
+      },
+      '/settings',
+    );
+    await screen.findByRole('link', { name: en['nav.board'] });
+    expect(screen.queryByRole('link', { name: en['nav.settings'] })).toBeNull();
+    expect(document.querySelector('main[data-page="home"]')).not.toBeNull();
+    expect(requests).not.toContain('GET /api/ops/incidents');
+  });
+
+  it('t01_settings_dot_tracks_open_incidents', async () => {
+    const withIncident = (count: number) => {
+      window.sessionStorage.setItem('wzdr.token', 'token');
+      vi.stubGlobal('fetch', async (input: string) => {
+        const url = new URL(input);
+        if (url.pathname === '/api/stream') return new Response(new ReadableStream({ start() {} }));
+        if (url.pathname === '/api/dispatcher') return new Response('{}', { status: 503 });
+        if (url.pathname === '/api/whoami') return new Response(JSON.stringify({ type: 'human' }), { status: 200 });
+        if (url.pathname === '/api/settings') {
+          return new Response(JSON.stringify({ delegation: true, ui_language: null, ui_theme: null }), { status: 200 });
+        }
+        if (url.pathname === '/api/home') {
+          return new Response(JSON.stringify({ count: 0, answers: [], sessions: [], last_event: 0, awaiting: {} }), { status: 200 });
+        }
+        if (url.pathname === '/api/ops/incidents') {
+          return new Response(
+            JSON.stringify({
+              open: count > 0 ? [{ kind: 'run_failed' }] : [],
+              recent: [],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response('[]', { status: 200 });
+      });
+      render(<App />);
+    };
+
+    withIncident(1);
+    await screen.findByTestId('settings-incident-dot');
+    expect(screen.getByText(en['nav.incidentsOpenOne'])).toBeTruthy();
+    cleanup();
+    window.sessionStorage.clear();
+    vi.unstubAllGlobals();
+
+    withIncident(0);
+    await screen.findByRole('link', { name: en['nav.settings'] });
+    expect(screen.queryByTestId('settings-incident-dot')).toBeNull();
+  });
+
+  it('t01_each_of_the_nine_addresses_draws_its_tab_as_chosen', async () => {
+    const addresses: Array<[string, string]> = [
+      ['/settings', 'general'],
+      ['/settings/harnesses', 'harnesses'],
+      ['/settings/roles', 'roles'],
+      ['/settings/configuration', 'configuration'],
+      ['/settings/incidents', 'incidents'],
+      ['/settings/diagnostic', 'diagnostic'],
+      ['/settings/consumption', 'consumption'],
+      ['/settings/performance', 'performance'],
+      ['/settings/timeline', 'timeline'],
+    ];
+
+    for (const [path, tabId] of addresses) {
+      open({ type: 'human' }, path);
+      await waitFor(() => {
+        expect(document.querySelector('main[data-page="settings"]')).not.toBeNull();
+      });
+      const chosen = screen
+        .getAllByRole('tab')
+        .find((el) => el.getAttribute('aria-selected') === 'true');
+      expect(chosen?.id, path).toBe(`settings-tab-${tabId}`);
+      expect(document.querySelector(`section[data-settings-tab="${tabId}"]`), path).not.toBeNull();
       cleanup();
       window.sessionStorage.clear();
       vi.unstubAllGlobals();

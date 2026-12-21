@@ -2,7 +2,15 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router';
 import { ApiError } from './api/client';
-import { queryKeys, useBoardStream, useHome, useSetLanguage, useSettings, useWhoami } from './api/hooks';
+import {
+  queryKeys,
+  useBoardStream,
+  useHome,
+  useIncidents,
+  useSetLanguage,
+  useSettings,
+  useWhoami,
+} from './api/hooks';
 import type { Actor } from './api/types';
 import { followServer, LOCALES, setLocale, t, useLocale, type Locale } from './i18n';
 import { ThemeSwitch } from './components/ThemeSwitch';
@@ -15,6 +23,7 @@ import { Mine } from './pages/Mine';
 import { ProjectPage } from './pages/ProjectPage';
 import { Projects } from './pages/Projects';
 import { RequestPage } from './pages/RequestPage';
+import { Settings } from './pages/Settings';
 import { getShell } from './shell';
 import { clearStoredToken, setStoredToken } from './shell/browser';
 import { followServerTheme } from './theme';
@@ -85,6 +94,8 @@ function AppShell() {
   const hasHome = whoami.data?.type === 'human' || whoami.data?.type === 'lead';
   const home = useHome(hasHome);
   const waiting = hasHome ? (home.data?.count ?? 0) : 0;
+  const incidents = useIncidents(hasHome);
+  const openIncidents = hasHome ? (incidents.data?.open?.length ?? 0) : 0;
 
   useEffect(() => {
     if (serverLanguage !== undefined) followServer(serverLanguage, isUser);
@@ -242,6 +253,26 @@ function AppShell() {
             <NavLink to="/lead" className={NAV_CLASS} style={navStyle}>
               {t('nav.lead')}
             </NavLink>
+            {hasHome ? (
+              <NavLink to="/settings" className={NAV_CLASS} style={navStyle}>
+                {t('nav.settings')}
+                {openIncidents > 0 ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      data-testid="settings-incident-dot"
+                      className="inline-block h-2 w-2 rounded-full"
+                      style={{ backgroundColor: 'var(--wz-danger)' }}
+                    />
+                    <span className="sr-only">
+                      {openIncidents === 1
+                        ? t('nav.incidentsOpenOne')
+                        : t('nav.incidentsOpen', { count: openIncidents })}
+                    </span>
+                  </>
+                ) : null}
+              </NavLink>
+            ) : null}
             <NavLink to="/docs" className={NAV_CLASS} style={navStyle}>
               {t('nav.docs')}
             </NavLink>
@@ -299,6 +330,8 @@ function AppShell() {
         <Route path="/requests/:id" element={<RequestPage actor={whoami.data} />} />
         <Route path="/deliverables" element={<Deliverables />} />
         <Route path="/lead" element={<Lead />} />
+        {hasHome ? <Route path="/settings" element={<Settings actor={whoami.data} />} /> : null}
+        {hasHome ? <Route path="/settings/:tab" element={<Settings actor={whoami.data} />} /> : null}
         <Route path="/docs" element={<Docs />} />
         <Route path="/docs/*" element={<Docs />} />
         <Route path="*" element={<Home actor={whoami.data} />} />
