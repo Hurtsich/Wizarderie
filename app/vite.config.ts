@@ -11,6 +11,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    setupFiles: ['src/test-clock.ts'],
     // `e2e/` belongs to Playwright.
     include: ['src/**/*.test.{ts,tsx}'],
   },

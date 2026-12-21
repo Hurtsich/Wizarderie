@@ -91,6 +91,17 @@ describe('startTheme', () => {
     for (const name of MOVING) expect(inline(root, name), name).toBe('');
   });
 
+  it('t08_the_system_clock_in_the_hour_of_the_turn_paints_without_a_base_and_does_not_throw', () => {
+    // No injected clock: `setThemeMode` reads `Date`, frozen by `test-clock.ts` inside the hour of the dusk.
+    vi.setSystemTime(new Date(2026, 5, 21, 18, 45));
+    expect(() => setThemeMode('auto')).not.toThrow();
+    expect(document.documentElement.dataset.theme).toBe('light');
+    vi.setSystemTime(new Date(2026, 5, 21, 20, 0));
+    setThemeMode('auto');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    for (const name of MOVING) expect(document.documentElement.style.getPropertyValue(`--wz-${name}`), name).toBe('');
+  });
+
   it('t08_ticks_on_the_next_minute', () => {
     vi.useFakeTimers();
     try {
@@ -103,7 +114,6 @@ describe('startTheme', () => {
     } finally {
       stop?.();
       stop = null;
-      vi.useRealTimers();
     }
   });
 });
