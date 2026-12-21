@@ -48,6 +48,12 @@ enum Action {
     Limit(i64),
     /// The named tool is refused; the script goes on, as a model would.
     Blocked(String),
+    /// Emits a `quota` event for the named window.
+    Quota {
+        name: String,
+        used: f64,
+        status: Option<String>,
+    },
 }
 
 fn action(line: &str) -> Option<Action> {
@@ -70,6 +76,14 @@ fn action(line: &str) -> Option<Action> {
         "auth-fail" if rest.is_empty() => Action::AuthFail,
         "limit" => Action::Limit(rest.parse().ok()?),
         "blocked" => Action::Blocked(named(rest)?),
+        "quota" => {
+            let name = named(first)?;
+            let (used_str, status_str) =
+                others.trim().split_once(' ').unwrap_or((others.trim(), ""));
+            let used = used_str.parse::<f64>().ok()?;
+            let status = named(status_str.trim());
+            Action::Quota { name, used, status }
+        }
         _ => return None,
     })
 }
@@ -207,6 +221,15 @@ fn perform(action: &Action, client: &Client, card: i64, review: bool) -> Result<
                 "reset_at": reset_at,
             }));
             Ok(Next::Leave(1))
+        }
+        Action::Quota { name, used, status } => {
+            say(&json!({
+                "event": "quota",
+                "name": name,
+                "used": used,
+                "status": status,
+            }));
+            Ok(Next::On)
         }
     }
 }

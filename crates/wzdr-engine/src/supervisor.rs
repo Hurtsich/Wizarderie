@@ -16,6 +16,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until};
 use wzdr_core::error::Error;
 use wzdr_core::model::{Card, EndCause, EventId, Project, Role, RunKind, Status, Timestamp, Usage};
+use wzdr_core::ops::QuotaSource;
 use wzdr_git::{GitMounts, Repo};
 use wzdr_harness::{
     ExitInfo, Harness, ParseState, RoleSpec, RunContext, SessionEnd, SessionEvent, Steer, steer,
@@ -1000,6 +1001,14 @@ async fn session(
         told_frozen: false,
     };
     let mut state = ParseState::new();
+    if let Some(session_id) = &prepared.context.resume {
+        let stored = ctx.store.session_cost(claimed.card.id, session_id).map_err(internal)?;
+        let in_run = lock(held).usage.cost_usd;
+        state.cost_before = match (stored, in_run) {
+            (Some(a), Some(b)) => Some(a + b),
+            (a, b) => a.or(b),
+        };
+    }
     let mut usage = Usage::default();
     let mut recorded = claimed.run.session.clone();
     let (mut exit, mut open, mut drain_at) = (None, true, None);
@@ -1033,6 +1042,21 @@ async fn session(
                         SessionEvent::TurnEnded { ok } => {
                             let failed = state.last_error.is_some();
                             this.turn_ended(ok, failed, turns).map_err(internal)?;
+                        }
+                        SessionEvent::Quota(reading) => {
+                            if let Err(error) = ctx.store.record_quota(
+                                harness,
+                                &reading,
+                                QuotaSource::Stream,
+                                ctx.now(),
+                            ) {
+                                tracing::warn!(
+                                    run,
+                                    harness,
+                                    window = %reading.name,
+                                    "quota not recorded: {error}"
+                                );
+                            }
                         }
                         SessionEvent::Activity { .. }
                         | SessionEvent::RateLimit { .. }

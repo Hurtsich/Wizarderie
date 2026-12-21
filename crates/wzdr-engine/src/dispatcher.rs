@@ -13,6 +13,7 @@ use tokio::time::sleep;
 use wzdr_core::dispatch::plan;
 use wzdr_core::error::Error;
 use wzdr_core::model::{EndCause, Event, Repository, RunKind, Status};
+use wzdr_core::ops::QuotaSource;
 use wzdr_core::snapshot::{HarnessState, Launch, Snapshot, Why};
 use wzdr_store::{Claimed, RunEnding};
 
@@ -23,6 +24,10 @@ const DEBOUNCE: Duration = Duration::from_millis(500);
 const HOUSEKEEPING: Duration = Duration::from_secs(3_600);
 /// How often the thread that reads the store's events looks whether it is to stop.
 const LISTEN: Duration = Duration::from_millis(200);
+/// How often a harness's status command is polled for quota windows (plan §5).
+pub const QUOTA_POLL_SECS: u64 = 1_800;
+/// Only harnesses with a run active or ended within this window are polled (plan §5).
+pub const QUOTA_IDLE_SECS: u64 = 86_400;
 
 /// The dispatcher's picture of the board, git and the harnesses included.
 pub(crate) fn snapshot(ctx: &Ctx) -> Result<Snapshot, Error> {
@@ -143,11 +148,74 @@ fn start(ctx: &Arc<Ctx>, runtime: &Handle, claimed: Claimed) {
     });
 }
 
+fn poll_quotas(
+    ctx: &Arc<Ctx>,
+    runtime: &Handle,
+    snapshot: &Snapshot,
+    asked: &std::sync::Mutex<BTreeMap<String, std::time::Instant>>,
+) {
+    let idle_ms = i64::try_from(QUOTA_IDLE_SECS).unwrap_or(i64::MAX).saturating_mul(1000);
+    let idle_since = snapshot.now.saturating_sub(idle_ms);
+    let period = Duration::from_secs(QUOTA_POLL_SECS);
+    let mut due_harnesses = Vec::new();
+    {
+        let mut asked = lock(asked);
+        for harness in &snapshot.harnesses {
+            if !harness.available {
+                continue;
+            }
+            let active = snapshot
+                .active
+                .iter()
+                .any(|run| run.harness.as_deref() == Some(harness.id.as_str()));
+            let recent = harness
+                .recent
+                .first()
+                .and_then(|run| run.ended_at)
+                .is_some_and(|ended_at| ended_at >= idle_since);
+            if !active && !recent {
+                continue;
+            }
+            let due = asked.get(&harness.id).is_none_or(|at| at.elapsed() >= period);
+            if !due {
+                continue;
+            }
+            asked.insert(harness.id.clone(), std::time::Instant::now());
+            due_harnesses.push(harness.id.clone());
+        }
+    }
+    for id in due_harnesses {
+        let ctx = ctx.clone();
+        runtime.spawn_blocking(move || {
+            let Some(adapter) = ctx.harnesses.get(&id) else {
+                return;
+            };
+            let now = ctx.now();
+            let host = ctx.host_for(&id);
+            for reading in adapter.quota(&host, now) {
+                if let Err(error) = ctx.store.record_quota(&id, &reading, QuotaSource::Status, now)
+                {
+                    tracing::warn!(
+                        harness = %id,
+                        window = %reading.name,
+                        "quota not recorded: {error}"
+                    );
+                }
+            }
+        });
+    }
+}
+
 /// One tick. Returns the instant of the next retry the plan waits for.
-fn tick(ctx: &Arc<Ctx>, runtime: &Handle) -> Result<Option<i64>, Error> {
+fn tick(
+    ctx: &Arc<Ctx>,
+    runtime: &Handle,
+    asked: &std::sync::Mutex<BTreeMap<String, std::time::Instant>>,
+) -> Result<Option<i64>, Error> {
     let snapshot = snapshot(ctx)?;
     let plan = plan(&snapshot);
     launch_all(ctx, runtime, &plan.launches);
+    poll_quotas(ctx, runtime, &snapshot, asked);
     Ok(plan
         .why
         .values()
@@ -200,6 +268,7 @@ pub(crate) async fn run(
     mut stop: watch::Receiver<bool>,
 ) {
     let runtime = Handle::current();
+    let asked = Arc::new(std::sync::Mutex::new(BTreeMap::new()));
     let mut housekeeping_at = tokio::time::Instant::now();
     while !*stop.borrow() {
         if tokio::time::Instant::now() >= housekeeping_at {
@@ -211,8 +280,8 @@ pub(crate) async fn run(
                 }
             });
         }
-        let (its_ctx, its_runtime) = (ctx.clone(), runtime.clone());
-        let retry = runtime.spawn_blocking(move || tick(&its_ctx, &its_runtime)).await;
+        let (its_ctx, its_runtime, its_asked) = (ctx.clone(), runtime.clone(), asked.clone());
+        let retry = runtime.spawn_blocking(move || tick(&its_ctx, &its_runtime, &its_asked)).await;
         *lock(&ctx.ticked_at) = Some(ctx.now());
         let retry = match retry {
             Ok(Ok(retry)) => retry,

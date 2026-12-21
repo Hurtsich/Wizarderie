@@ -5,13 +5,23 @@ mod support;
 
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use support::{Rig, git, send, wait};
+use support::{Rig, ScriptHarness, git, send, wait};
+use wzdr_core::config::Config;
 use wzdr_core::dispatch::plan;
-use wzdr_core::model::{Actor, SandboxMode, Status};
-use wzdr_core::ports::EnginePort;
+use wzdr_core::model::{Actor, SandboxMode, Status, Timestamp};
+use wzdr_core::ops::{QuotaReading, QuotaSource};
+use wzdr_core::ports::{EnginePort, HarnessInfo};
 use wzdr_core::snapshot::Why;
+use wzdr_engine::{Engine, EngineConfig};
+use wzdr_harness::{
+    Capabilities, CommandSpec, ExitInfo, Harness, HarnessError, HarnessSet, HostEnv, LeadContext,
+    LeadSpec, ParseState, Probe, RunContext, SessionEnd, SessionEvent,
+};
+use wzdr_sandbox::SandboxNeeds;
 
 /// Set for the child process of test 12.
 const CHILD: &str = "WZDR_ENGINE_TEST_CHILD";
@@ -175,5 +185,166 @@ async fn t20_the_lead_is_launched_with_its_token_and_its_files() {
     let launch = engine.lead_launch().unwrap();
     assert!(launch.resumed);
     assert!(launch.env.contains(&("WZDR_URL".into(), "http://127.0.0.1:41234".into())));
+    engine.shutdown().await;
+}
+
+#[derive(Clone)]
+struct QuotaPollHarness {
+    id: &'static str,
+    available: bool,
+    calls: Arc<AtomicUsize>,
+    inner: ScriptHarness,
+}
+
+impl Harness for QuotaPollHarness {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn probe(&self, _host: &HostEnv) -> Probe {
+        Probe {
+            available: self.available,
+            version: Some("1".into()),
+            detail: if self.available { "ok" } else { "unavailable" }.into(),
+        }
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        self.inner.capabilities()
+    }
+
+    fn sandbox_needs(&self, host: &HostEnv) -> SandboxNeeds {
+        self.inner.sandbox_needs(host)
+    }
+
+    fn inject(&self, run: &RunContext) -> Result<(), HarnessError> {
+        self.inner.inject(run)
+    }
+
+    fn launch(&self, run: &RunContext, host: &HostEnv) -> Result<CommandSpec, HarnessError> {
+        self.inner.launch(run, host)
+    }
+
+    fn encode_message(&self, text: &str) -> Vec<u8> {
+        self.inner.encode_message(text)
+    }
+
+    fn parse(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent> {
+        self.inner.parse(line, state)
+    }
+
+    fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd {
+        self.inner.end(state, exit)
+    }
+
+    fn lead(&self, lead: &LeadContext, host: &HostEnv) -> Result<LeadSpec, HarnessError> {
+        self.inner.lead(lead, host)
+    }
+
+    fn login(&self, host: &HostEnv) -> Option<CommandSpec> {
+        self.inner.login(host)
+    }
+
+    fn quota(&self, _host: &HostEnv, _now: Timestamp) -> Vec<QuotaReading> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        vec![QuotaReading {
+            name: "five_hour".into(),
+            label: None,
+            used: Some(0.33),
+            reset_at: None,
+            status: Some("allowed".into()),
+        }]
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn c50_t08_dispatcher_polls_quota_once_for_recent_available_harnesses() {
+    let rig = Rig::with(SandboxMode::Off);
+    let active_calls = Arc::new(AtomicUsize::new(0));
+    let idle_calls = Arc::new(AtomicUsize::new(0));
+    let unavail_calls = Arc::new(AtomicUsize::new(0));
+
+    let active = QuotaPollHarness {
+        id: "active-h",
+        available: true,
+        calls: active_calls.clone(),
+        inner: ScriptHarness::default(),
+    };
+    let idle = QuotaPollHarness {
+        id: "idle-h",
+        available: true,
+        calls: idle_calls.clone(),
+        inner: ScriptHarness::default(),
+    };
+    let unavail = QuotaPollHarness {
+        id: "unavail-h",
+        available: false,
+        calls: unavail_calls.clone(),
+        inner: ScriptHarness::default(),
+    };
+
+    // Seed worker role to use `active-h`.
+    let known = [
+        HarnessInfo {
+            id: "active-h".into(),
+            available: true,
+            version: None,
+            detail: String::new(),
+            needs_network: false,
+            suspension: None,
+        },
+        HarnessInfo {
+            id: "idle-h".into(),
+            available: true,
+            version: None,
+            detail: String::new(),
+            needs_network: false,
+            suspension: None,
+        },
+    ];
+    let mut role = rig.store.roles().unwrap().into_iter().find(|r| r.name == "worker").unwrap();
+    role.harness = "active-h".into();
+    role.sandbox = SandboxMode::Off;
+    rig.store.save_role(&Actor::Human, &role, &known, 2).unwrap();
+
+    let card = rig.card();
+    let up: PathBuf = rig.work(card).join("up");
+    active.inner.then(card, format!("started\necho up > {}\nread go\nturn\nhold", up.display()));
+
+    let mut cfg = Config::initial();
+    cfg.lead.harness = "active-h".into();
+    let config = EngineConfig {
+        home: rig.home.clone(),
+        config: cfg,
+        fake_harness: false,
+        tick_ms: 100,
+        version: "test",
+    };
+    let harnesses = HarnessSet::standard(false)
+        .with(Box::new(active))
+        .with(Box::new(idle))
+        .with(Box::new(unavail));
+    let engine = Engine::start_with(rig.store.clone(), config, harnesses).unwrap();
+
+    rig.read(&up).await;
+    let run = rig.run(card, 0).await;
+    rig.deliver(&run);
+    send(&engine, run.id, "go").await;
+    rig.ended(run.id).await;
+
+    let windows = wait("status quota window", || {
+        let windows = rig.store.quota_windows().unwrap();
+        windows.into_iter().find(|w| w.harness == "active-h" && w.source == QuotaSource::Status)
+    })
+    .await;
+    assert_eq!(windows.name, "five_hour");
+    assert_eq!(windows.used, Some(0.33));
+
+    // Wait across several ticks: still asked only once, and never for idle or unavailable.
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    assert_eq!(active_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(idle_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(unavail_calls.load(Ordering::SeqCst), 0);
+
     engine.shutdown().await;
 }

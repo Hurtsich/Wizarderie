@@ -259,3 +259,16 @@ fn t40_a_script_cut_by_next_plays_the_part_of_each_launch() {
     ended_count(&rig, whole, 2);
     assert_eq!(comment_bodies(whole), ["whole", "whole"]);
 }
+
+#[test]
+fn c50_t05_fake_agent_prints_quota_line() {
+    let Some(rig) = rig() else { return };
+    let id = card(&rig, "quota five_hour 0.42 allowed");
+    let ended = ended(&rig, id);
+    let run = ended["id"].as_i64().unwrap().to_string();
+    let log = rig.run(&["run", "log", &run]).ok();
+    assert!(log.contains(r#""event":"quota""#), "{log}");
+    assert!(log.contains(r#""name":"five_hour""#), "{log}");
+    assert!(log.contains(r#""used":0.42"#), "{log}");
+    assert!(log.contains(r#""status":"allowed""#), "{log}");
+}
