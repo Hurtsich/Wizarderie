@@ -128,6 +128,12 @@ describe('General settings', () => {
     expect(alert.textContent).toContain('at least 1');
     expect(maxRuns.value).toBe('0');
 
+    const callsBeforeRevert = putCalls.length;
+    fireEvent.change(maxRuns, { target: { value: '4' } });
+    fireEvent.blur(maxRuns);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(putCalls).toHaveLength(callsBeforeRevert);
+
     cleanup();
     putCalls = [];
     renderGeneral(false);

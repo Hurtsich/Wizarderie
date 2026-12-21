@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useConfig, useHarnessSheets, useResumeHarness } from '../../api/hooks';
 import type { HarnessSheet } from '../../api/types';
 import { dateLocale, t } from '../../i18n';
@@ -270,7 +270,14 @@ export function Harnesses({ canEdit }: { canEdit: boolean }) {
   const resume = useResumeHarness();
   const [resumingId, setResumingId] = useState<string | null>(null);
   const [resumeErrors, setResumeErrors] = useState<Record<string, string>>({});
-  const [now] = useState(() => Math.floor(Date.now() / 1000));
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(Math.floor(Date.now() / 1000));
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const leadHarness = config.data?.config.lead?.harness ?? null;
 

@@ -68,6 +68,7 @@ function BlurTextField({
   placeholder,
   mono,
   onSave,
+  onRevert,
 }: {
   id: string;
   value: string;
@@ -76,6 +77,7 @@ function BlurTextField({
   placeholder?: string;
   mono?: boolean;
   onSave: (next: string) => Promise<void>;
+  onRevert?: () => void;
 }) {
   const [draft, setDraft] = useState(value);
   const [prevValue, setPrevValue] = useState(value);
@@ -94,7 +96,11 @@ function BlurTextField({
       disabled={!canEdit}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {
-        if (!canEdit || draft === value) return;
+        if (!canEdit) return;
+        if (draft === value) {
+          onRevert?.();
+          return;
+        }
         void onSave(draft);
       }}
       className="w-full px-2.5 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-75"
@@ -189,6 +195,7 @@ function GeneralForm({ settings, canEdit }: { settings: Settings; canEdit: boole
               onSave={async (next) => {
                 await saveKey('dispatcher.max_runs', next.trim());
               }}
+              onRevert={() => clearError('dispatcher.max_runs')}
             />
           </FieldRow>
 
@@ -206,6 +213,7 @@ function GeneralForm({ settings, canEdit }: { settings: Settings; canEdit: boole
               onSave={async (next) => {
                 await saveKey('run.max_secs', next.trim());
               }}
+              onRevert={() => clearError('run.max_secs')}
             />
           </FieldRow>
 
@@ -223,6 +231,7 @@ function GeneralForm({ settings, canEdit }: { settings: Settings; canEdit: boole
               onSave={async (next) => {
                 await saveKey('merge.verify_max_secs', next.trim());
               }}
+              onRevert={() => clearError('merge.verify_max_secs')}
             />
           </FieldRow>
 
@@ -240,6 +249,7 @@ function GeneralForm({ settings, canEdit }: { settings: Settings; canEdit: boole
               onSave={async (next) => {
                 await saveKey('runs.keep_days', next.trim());
               }}
+              onRevert={() => clearError('runs.keep_days')}
             />
           </FieldRow>
         </div>
@@ -383,6 +393,7 @@ function GeneralForm({ settings, canEdit }: { settings: Settings; canEdit: boole
                 setThemePlace(trimmed || null);
               }
             }}
+            onRevert={() => clearError('ui.location')}
           />
         </FieldRow>
       </section>

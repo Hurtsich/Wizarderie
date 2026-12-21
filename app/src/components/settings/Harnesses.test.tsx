@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigView, HarnessSheet } from '../../api/types';
 import { setLocale } from '../../i18n';
@@ -136,5 +136,21 @@ describe('Harnesses settings', () => {
     renderHarnesses(false);
     expect(await screen.findByText('Suspended')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Lift suspension' })).toBeNull();
+  });
+
+  it('updates_countdown_as_time_advances', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(NOW * 1000);
+    try {
+      renderHarnesses(true);
+      expect(await screen.findByText('Next trial in 20 min')).toBeTruthy();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(screen.getByText('Next trial in 19 min')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
