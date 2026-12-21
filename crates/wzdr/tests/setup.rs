@@ -97,7 +97,11 @@ fn t04_a_new_home_gets_a_server_a_lead_two_kinds_of_role_and_a_project() {
     let mut command = rig.command(&["setup", "--yes", "--lead", "fake"]);
     command.current_dir(&elsewhere);
     let alone: Ran = command.output().unwrap().into();
-    assert!(alone.err.contains("`wzdr init`"), "{}", alone.err);
+    assert!(
+        alone.err.contains(&format!("`WZDR_HOME={} wzdr init`", rig.home.display())),
+        "{}",
+        alone.err
+    );
     assert_eq!(rig.get("/api/projects").as_array().unwrap().len(), 0);
     let repo = rig.repo.to_string_lossy().into_owned();
     let mut command = rig.command(&["setup", "--yes", "--repo", &repo]);
@@ -508,4 +512,16 @@ fn t16_a_tool_already_mounted_is_not_proposed_again() {
     let ran = rig.run(&["setup", "--yes", "--lead", "fake"]);
     assert!(!ran.err.contains("Tools found"), "{}", ran.err);
     assert_eq!(config(&rig).matches("~/.cargo/bin").count(), 1, "{}", config(&rig));
+}
+
+#[test]
+fn t17_the_commands_it_prints_carry_the_home_and_a_login_says_no_hermes_key() {
+    let rig = Rig::bare();
+    claude_with_a_login(&rig);
+    let ran = rig.run(&["setup", "--yes", "--lead", "fake-oneshot"]);
+    assert!(ran.code <= 1, "{}", ran.err);
+    let home = rig.home.display();
+    let login = format!("`WZDR_HOME={home} wzdr harness login claude-code`");
+    assert!(ran.err.contains(&login), "{}", ran.err);
+    assert!(!ran.err.contains("provider's key"), "{}", ran.err);
 }

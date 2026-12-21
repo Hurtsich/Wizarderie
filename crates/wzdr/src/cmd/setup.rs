@@ -209,9 +209,12 @@ fn advice(talk: &Talk) {
         ));
     }
     if serve::read_config().is_ok_and(|config| config.lead.harness == "hermes") {
-        say("Hermes runs a hook of its configuration once you accepted it. To let the lead's \
+        say(&format!(
+            "Hermes runs a hook of its configuration once you accepted it. To let the lead's \
              session hear the board, add to `config.yaml` in your Hermes home:\n\n    hooks:\n      \
-             pre_llm_call:\n        - command: wzdr lead hook turn --format hermes\n");
+             pre_llm_call:\n        - command: {}\n",
+            command("wzdr lead hook turn --format hermes")
+        ));
     }
 }
 
@@ -464,7 +467,10 @@ fn agents(context: &Context, talk: &Talk, args: &SetupArgs, done: bool) -> Resul
     let named: Vec<&String> = args.agents.iter().collect();
     if candidates.is_empty() && named.is_empty() {
         if !done {
-            say("No harness can be logged in: install one, then run `wzdr setup` again.");
+            say(&format!(
+                "No harness can be logged in: install one, then run `{}` again.",
+                command("wzdr setup")
+            ));
         }
         return Ok(());
     }
@@ -478,8 +484,8 @@ fn agents(context: &Context, talk: &Talk, args: &SetupArgs, done: bool) -> Resul
             true
         } else if talk.yes {
             say(&format!(
-                "`{id}` is installed and not logged in for the tool; when you want it: \
-                 `wzdr harness login {id}`."
+                "`{id}` is installed and not logged in for the tool; when you want it: `{}`.",
+                command(&format!("wzdr harness login {id}"))
             ));
             false
         } else {
@@ -487,11 +493,6 @@ fn agents(context: &Context, talk: &Talk, args: &SetupArgs, done: bool) -> Resul
         };
         if !yes {
             continue;
-        }
-        if id == "hermes" {
-            say(
-                "Hermes asks for a provider's key: the one you give is one the agents' sandbox will hold.",
-            );
         }
         if let Err(error) = harness::login(&id) {
             say(&format!("The login of `{id}` did not end well: {error}"));
@@ -511,9 +512,10 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
     let dispatcher = harnesses_fresh(context)?;
     let usable = ids(&dispatcher, available);
     let Some(first) = usable.first() else {
-        say(
-            "No harness is available for the agents: log one in first (`wzdr harness login <id>`).",
-        );
+        say(&format!(
+            "No harness is available for the agents: log one in first (`{}`).",
+            command("wzdr harness login <id>")
+        ));
         return Ok(());
     };
     let lead = serve::read_config()?.lead.harness;
@@ -659,7 +661,7 @@ fn identity(talk: &Talk, root: &Path) {
 
 /// Step `project`: the repository of the folder, or the one the user names.
 fn project_step(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), CliError> {
-    let later = "To register one later, from its folder: `wzdr init`.";
+    let later = &format!("To register one later, from its folder: `{}`.", command("wzdr init"));
     let root = match (&args.repo, project::repository()) {
         (Some(path), _) => match project::repository_around(&expand(path)) {
             Some(root) => root,

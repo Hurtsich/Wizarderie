@@ -168,8 +168,9 @@ fn diagnosis(document: &Value) -> String {
         text.push(format!(
             "git identity: none for {root} — its commits would carry a guessed one (user@host), \
              the agents' too. Set it: `git -C {} config user.name \"<name>\"` and `… user.email \
-             <address>` (`wzdr setup` asks for them).",
-            serve::shell_word(&root)
+             <address>` (`{}` asks for them).",
+            serve::shell_word(&root),
+            serve::command("wzdr setup")
         ));
     }
     let mounts: Vec<&str> =
