@@ -13,6 +13,7 @@ pub mod steer;
 use std::path::PathBuf;
 
 use wzdr_core::model::{CardId, RunId, RunKind, Timestamp, Usage};
+use wzdr_core::ops::QuotaReading;
 use wzdr_sandbox::SandboxNeeds;
 
 /// Host paths and configuration overrides passed to a harness adapter.
@@ -100,6 +101,8 @@ pub struct ParseState {
     pub scratch: serde_json::Value,
     /// The engine's clock at the line being parsed, for a harness that says « in 38 minutes ».
     pub now: Timestamp,
+    /// What the session had cost before this process, for a harness whose total is the session's.
+    pub cost_before: Option<f64>,
 }
 
 impl ParseState {
@@ -124,6 +127,7 @@ pub enum SessionEvent {
     TurnEnded { ok: bool },
     Usage(Usage),
     RateLimit { status: String, reset_at: Option<Timestamp> },
+    Quota(QuotaReading),
     Error(SessionError),
 }
 
@@ -240,6 +244,13 @@ pub trait Harness: Send + Sync {
     fn card_state(&self, card: CardId, host: &HostEnv) -> Option<PathBuf> {
         let _ = (card, host);
         None
+    }
+
+    /// The harness's quota windows, by its own status command on the tool's own login. Never fails:
+    /// what cannot be read is no reading.
+    fn quota(&self, host: &HostEnv, now: Timestamp) -> Vec<QuotaReading> {
+        let _ = (host, now);
+        Vec::new()
     }
 }
 

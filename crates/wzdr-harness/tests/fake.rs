@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use wzdr_core::model::{RunKind, Usage};
 use wzdr_harness::claude::ClaudeCode;
-use wzdr_harness::fake::{FAKE_EVENT_PREFIX, FakeHarness};
+use wzdr_harness::fake::{FAKE_EVENT_PREFIX, FakeHarness, FakeOneShot};
 use wzdr_harness::{
     Capabilities, CommandSpec, ExitInfo, Harness, HarnessError, HarnessSet, HostEnv, LeadContext,
     ParseState, Probe, RoleSpec, RunContext, SessionEnd, SessionError, SessionEvent, Steer,
@@ -421,4 +421,19 @@ fn c30_t04_the_oneshot_is_told_by_a_file() {
     let mut state = ParseState::new();
     let line = r#"wzdr-fake {"event":"turn_ended"}"#;
     assert_eq!(oneshot.parse(line, &mut state), vec![SessionEvent::TurnEnded { ok: true }]);
+}
+
+#[test]
+fn c50_t05_fake_parses_quota_event() {
+    let mut state = ParseState::new();
+    let line = r#"wzdr-fake {"event":"quota","name":"five_hour","used":0.42,"status":"allowed"}"#;
+    let expected = vec![SessionEvent::Quota(wzdr_core::ops::QuotaReading {
+        name: "five_hour".into(),
+        label: None,
+        used: Some(0.42),
+        reset_at: None,
+        status: Some("allowed".into()),
+    })];
+    assert_eq!(FakeHarness.parse(line, &mut state), expected);
+    assert_eq!(FakeOneShot.parse(line, &mut state), expected);
 }

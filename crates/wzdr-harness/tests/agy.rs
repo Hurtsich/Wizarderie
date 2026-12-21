@@ -8,7 +8,8 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use wzdr_core::model::{RunKind, Usage};
-use wzdr_harness::agy::{ARG_MAX, Agy, GUEST_PROGRAM, MIN_VERSION, STATE_DIR};
+use wzdr_core::ops::QuotaReading;
+use wzdr_harness::agy::{ARG_MAX, Agy, GUEST_PROGRAM, MIN_VERSION, STATE_DIR, parse_quota};
 use wzdr_harness::steer::INBOX_VAR;
 use wzdr_harness::{
     ExitInfo, Harness, HostEnv, LeadContext, ParseState, RoleSpec, RunContext, SessionEnd,
@@ -625,4 +626,73 @@ fn t16_subagent_step() {
     let events = feed(subagent_lines, &mut state);
     assert_eq!(events, vec![SessionEvent::Activity { summary: "invoke_subagent".to_owned() }]);
     assert_eq!(state.usage, usage_before);
+}
+
+#[test]
+fn c50_t03_parse_quota_on_fixture() {
+    let raw = include_str!("fixtures/agy-usage.json");
+    let readings = parse_quota(raw);
+    assert_eq!(readings.len(), 4, "{readings:?}");
+    assert_eq!(readings[0].name, "alpha-weekly");
+    assert_eq!(readings[0].label.as_deref(), Some("Alpha — weekly"));
+    assert!((readings[0].used.unwrap() - 0.11).abs() < 1e-12, "{:?}", readings[0].used);
+    assert!(readings[0].reset_at.is_some());
+
+    assert_eq!(readings[1].name, "alpha-5h");
+    assert_eq!(readings[1].label.as_deref(), Some("Alpha — 5h"));
+    assert!((readings[1].used.unwrap() - 0.02).abs() < 1e-12, "{:?}", readings[1].used);
+    assert_eq!(readings[1].reset_at, None);
+
+    assert_eq!(readings[2].name, "beta-weekly");
+    assert!((readings[2].used.unwrap() - 0.25).abs() < 1e-12, "{:?}", readings[2].used);
+    assert!(readings[2].reset_at.is_some());
+
+    assert_eq!(readings[3].name, "beta-5h");
+    assert!((readings[3].used.unwrap() - 0.0).abs() < 1e-12, "{:?}", readings[3].used);
+    assert!(readings[3].reset_at.is_some());
+
+    assert!(parse_quota("not json").is_empty());
+    assert!(parse_quota(r#"{"status":"SUCCESS"}"#).is_empty());
+}
+
+#[test]
+fn c50_t04_parse_quota_utc_instants() {
+    let json_with = |reset: &str| {
+        serde_json::json!({
+            "command": {
+                "name": "usage",
+                "data": {
+                    "groups": [{
+                        "name": "Alpha",
+                        "buckets": [{
+                            "id": "alpha-5h",
+                            "window": "5h",
+                            "remaining_fraction": 0.5,
+                            "reset_time": reset,
+                        }]
+                    }]
+                }
+            }
+        })
+        .to_string()
+    };
+
+    // 2026-12-24T17:48:09Z -> 1798134489 seconds -> 1798134489000 ms
+    let valid = parse_quota(&json_with("2026-12-24T17:48:09Z"));
+    assert_eq!(
+        valid,
+        vec![QuotaReading {
+            name: "alpha-5h".into(),
+            label: Some("Alpha — 5h".into()),
+            used: Some(0.5),
+            reset_at: Some(1_798_134_489_000),
+            status: None,
+        }]
+    );
+
+    let with_offset = parse_quota(&json_with("2026-12-24T17:48:09+01:00"));
+    assert_eq!(with_offset[0].reset_at, None);
+
+    let without_seconds = parse_quota(&json_with("2026-12-24T17:48Z"));
+    assert_eq!(without_seconds[0].reset_at, None);
 }

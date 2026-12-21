@@ -11,6 +11,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use wzdr_core::model::{RunKind, Usage};
+use wzdr_core::ops::QuotaReading;
 use wzdr_harness::claude::{ClaudeCode, GUEST_PROGRAM, STATE_DIR, TOKEN_FILE};
 use wzdr_harness::{
     CommandSpec, ExitInfo, Harness, HarnessError, HostEnv, LeadContext, ParseState, RoleSpec,
@@ -597,4 +598,100 @@ fn t20_launch_without_a_state_folder_is_not_logged_in() {
 
     let refused = ClaudeCode.launch(&run("worker"), &m.host);
     assert!(matches!(refused, Err(HarnessError::NotLoggedIn(_))), "{refused:?}");
+}
+
+#[test]
+fn c50_t01_rate_limit_emits_quota_windows() {
+    let line = include_str!("fixtures/claude-rate-limit.jsonl").trim();
+    let mut state = ParseState::new();
+    let events = ClaudeCode.parse(line, &mut state);
+    assert_eq!(
+        events[0],
+        SessionEvent::RateLimit { status: "allowed".into(), reset_at: Some(1_900_000_000_000) }
+    );
+    let quotas: Vec<&QuotaReading> = events
+        .iter()
+        .filter_map(|e| match e {
+            SessionEvent::Quota(reading) => Some(reading),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(quotas.len(), 2, "{quotas:?}");
+    assert_eq!(
+        quotas[0],
+        &QuotaReading {
+            name: "five_hour".into(),
+            label: None,
+            used: Some(0.04),
+            reset_at: Some(1_900_000_000_000),
+            status: Some("allowed".into()),
+        }
+    );
+    assert_eq!(
+        quotas[1],
+        &QuotaReading {
+            name: "seven_day".into(),
+            label: None,
+            used: Some(0.46),
+            reset_at: Some(1_900_500_000_000),
+            status: Some("allowed_warning".into()),
+        }
+    );
+
+    // Without `unifiedWindows`: one reading named by `rateLimitType` with no share.
+    let no_windows = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1900000000,"rateLimitType":"five_hour"}}"#;
+    let events = ClaudeCode.parse(no_windows, &mut ParseState::new());
+    assert_eq!(
+        events,
+        vec![
+            SessionEvent::RateLimit { status: "allowed".into(), reset_at: Some(1_900_000_000_000) },
+            SessionEvent::Quota(QuotaReading {
+                name: "five_hour".into(),
+                label: None,
+                used: None,
+                reset_at: Some(1_900_000_000_000),
+                status: Some("allowed".into()),
+            }),
+        ]
+    );
+
+    // A member that is a string or lacks a numeric utilization is skipped without panicking.
+    let bad_member = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1900000000,"unifiedWindows":{"bad":"not-an-object","no_num":{"utilization":"nan"},"ok":{"utilization":0.12,"resetsAt":1900000000,"status":"allowed"}}}}"#;
+    let events = ClaudeCode.parse(bad_member, &mut ParseState::new());
+    assert_eq!(
+        events,
+        vec![
+            SessionEvent::RateLimit { status: "allowed".into(), reset_at: Some(1_900_000_000_000) },
+            SessionEvent::Quota(QuotaReading {
+                name: "ok".into(),
+                label: None,
+                used: Some(0.12),
+                reset_at: Some(1_900_000_000_000),
+                status: Some("allowed".into()),
+            }),
+        ]
+    );
+}
+
+#[test]
+fn c50_t02_result_subtracts_cost_before() {
+    let result_line = r#"{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total_cost_usd":0.0046,"usage":{"input_tokens":10,"output_tokens":5}}"#;
+
+    let mut state = ParseState { cost_before: Some(0.0029), ..ParseState::new() };
+    let events = ClaudeCode.parse(result_line, &mut state);
+    let cost = match &events[0] {
+        SessionEvent::Usage(u) => u.cost_usd.unwrap(),
+        other => panic!("expected usage, got {other:?}"),
+    };
+    assert!((cost - 0.0017).abs() < 1e-12, "cost={cost}");
+
+    // With `cost_before` none: the total.
+    let mut state = ParseState::new();
+    let events = ClaudeCode.parse(result_line, &mut state);
+    assert!(matches!(&events[0], SessionEvent::Usage(u) if u.cost_usd == Some(0.0046)));
+
+    // A total below `cost_before`: clamped at 0.
+    let mut state = ParseState { cost_before: Some(0.01), ..ParseState::new() };
+    let events = ClaudeCode.parse(result_line, &mut state);
+    assert!(matches!(&events[0], SessionEvent::Usage(u) if u.cost_usd == Some(0.0)));
 }

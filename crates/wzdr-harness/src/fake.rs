@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 use wzdr_core::model::{Timestamp, Usage};
+use wzdr_core::ops::QuotaReading;
 use wzdr_sandbox::SandboxNeeds;
 
 use crate::{
@@ -116,6 +117,9 @@ impl Harness for FakeHarness {
                     state.limit_reset_at = reset_at;
                 }
                 vec![SessionEvent::RateLimit { status, reset_at }]
+            }
+            RawEvent::Quota { name, label, used, reset_at, status } => {
+                vec![SessionEvent::Quota(QuotaReading { name, label, used, reset_at, status })]
             }
             RawEvent::Error { kind, detail, reset_at } => {
                 let error = match kind {
@@ -288,6 +292,17 @@ enum RawEvent {
         status: String,
         #[serde(default)]
         reset_at: Option<Timestamp>,
+    },
+    Quota {
+        name: String,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        used: Option<f64>,
+        #[serde(default)]
+        reset_at: Option<Timestamp>,
+        #[serde(default)]
+        status: Option<String>,
     },
     Error {
         kind: ErrorKind,

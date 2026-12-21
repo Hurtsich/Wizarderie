@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use wzdr_core::model::Usage;
+use wzdr_core::ops::QuotaReading;
 use wzdr_sandbox::{Access, Mount, SandboxNeeds};
 
 use crate::{
@@ -142,14 +143,18 @@ fn denials(line: &Value) -> Vec<String> {
     tools
 }
 
-fn usage(line: &Value) -> Usage {
+fn usage(line: &Value, cost_before: Option<f64>) -> Usage {
     let count = |name: &str| line["usage"][name].as_u64().unwrap_or(0);
+    let cost_usd = line["total_cost_usd"].as_f64().map(|total| match cost_before {
+        Some(before) => (total - before).max(0.0),
+        None => total,
+    });
     Usage {
         input_tokens: count("input_tokens"),
         output_tokens: count("output_tokens"),
         cache_read_tokens: count("cache_read_input_tokens"),
         cache_write_tokens: count("cache_creation_input_tokens"),
-        cost_usd: line["total_cost_usd"].as_f64(),
+        cost_usd,
     }
 }
 
@@ -189,7 +194,35 @@ fn rate_limit(line: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
     let limited = !status.starts_with("allowed");
     state.limit_reset_at = if limited { reset_at } else { None };
     state.scratch["limited"] = Value::Bool(limited);
-    vec![SessionEvent::RateLimit { status: status.to_owned(), reset_at }]
+    let mut events = vec![SessionEvent::RateLimit { status: status.to_owned(), reset_at }];
+    if let Some(windows) = info["unifiedWindows"].as_object() {
+        for (name, window) in windows {
+            if !window.is_object() {
+                continue;
+            }
+            let Some(used) = window["utilization"].as_f64() else {
+                continue;
+            };
+            let reset_at = window["resetsAt"].as_i64().map(|seconds| seconds.saturating_mul(1000));
+            let status = window["status"].as_str().map(str::to_owned);
+            events.push(SessionEvent::Quota(QuotaReading {
+                name: name.clone(),
+                label: None,
+                used: Some(used),
+                reset_at,
+                status,
+            }));
+        }
+    } else if let Some(name) = info["rateLimitType"].as_str() {
+        events.push(SessionEvent::Quota(QuotaReading {
+            name: name.to_owned(),
+            label: None,
+            used: None,
+            reset_at,
+            status: Some(status.to_owned()),
+        }));
+    }
+    events
 }
 
 fn result(line: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
@@ -198,7 +231,7 @@ fn result(line: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
         return Vec::new();
     }
     state.turns = state.turns.saturating_add(1);
-    state.usage = usage(line);
+    state.usage = usage(line, state.cost_before);
     let mut events = vec![SessionEvent::Usage(state.usage.clone())];
     let failed = line["is_error"].as_bool().unwrap_or(false);
     let refused = denials(line);

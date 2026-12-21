@@ -12,6 +12,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use wzdr_core::model::Timestamp;
+use wzdr_core::ops::QuotaReading;
 use wzdr_sandbox::{Access, Mount, SandboxNeeds};
 
 use crate::{
@@ -281,6 +283,109 @@ fn parse_reset_at(error: &str, now: i64) -> Option<i64> {
     let idx = lower.find("resets in ")?;
     let rest = &error[idx + "resets in ".len()..];
     parse_duration_ms(rest).map(|ms| now.saturating_add(ms))
+}
+
+fn days_in_month(year: i64, month: u32) -> u32 {
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = year - i64::from(month <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let m = i64::from(month);
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Reads a UTC instant ending in `Z` (`YYYY-MM-DDTHH:MM:SSZ`); anything else is no instant.
+fn parse_utc_z(text: &str) -> Option<Timestamp> {
+    let body = text.strip_suffix('Z')?;
+    let (date, time) = body.split_once('T')?;
+    let mut date_parts = date.split('-');
+    let (y_s, m_s, d_s) = (date_parts.next()?, date_parts.next()?, date_parts.next()?);
+    if date_parts.next().is_some()
+        || y_s.len() != 4
+        || m_s.len() != 2
+        || d_s.len() != 2
+        || !y_s.bytes().chain(m_s.bytes()).chain(d_s.bytes()).all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let mut time_parts = time.split(':');
+    let (h_s, min_s, s_s) = (time_parts.next()?, time_parts.next()?, time_parts.next()?);
+    if time_parts.next().is_some()
+        || h_s.len() != 2
+        || min_s.len() != 2
+        || s_s.len() != 2
+        || !h_s.bytes().chain(min_s.bytes()).chain(s_s.bytes()).all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let year: i64 = y_s.parse().ok()?;
+    let month: u32 = m_s.parse().ok()?;
+    let day: u32 = d_s.parse().ok()?;
+    let hour: i64 = h_s.parse().ok()?;
+    let minute: i64 = min_s.parse().ok()?;
+    let second: i64 = s_s.parse().ok()?;
+    if !(1..=12).contains(&month)
+        || !(1..=days_in_month(year, month)).contains(&day)
+        || !(0..=23).contains(&hour)
+        || !(0..=59).contains(&minute)
+        || !(0..=59).contains(&second)
+    {
+        return None;
+    }
+    let days = days_from_civil(year, month, day);
+    let secs = days.checked_mul(86_400)? + hour * 3_600 + minute * 60 + second;
+    secs.checked_mul(1_000)
+}
+
+/// Parses `agy usage --json` output into one [`QuotaReading`] per bucket (plan §10.1).
+pub fn parse_quota(output: &str) -> Vec<QuotaReading> {
+    let Ok(root) = serde_json::from_str::<Value>(output) else {
+        return Vec::new();
+    };
+    let Some(groups) = root["command"]["data"]["groups"].as_array() else {
+        return Vec::new();
+    };
+    let mut readings = Vec::new();
+    for group in groups {
+        let family = group["name"].as_str();
+        let Some(buckets) = group["buckets"].as_array() else {
+            continue;
+        };
+        for bucket in buckets {
+            let Some(name) = bucket["id"].as_str().filter(|id| !id.is_empty()) else {
+                continue;
+            };
+            let label = match (family, bucket["window"].as_str()) {
+                (Some(family), Some(window)) => Some(format!("{family} — {window}")),
+                (None, Some(window)) => Some(window.to_owned()),
+                (Some(family), None) => Some(family.to_owned()),
+                (None, None) => None,
+            };
+            let used =
+                bucket["remaining_fraction"].as_f64().map(|left| (1.0 - left).clamp(0.0, 1.0));
+            let reset_at = bucket["reset_time"].as_str().and_then(parse_utc_z);
+            readings.push(QuotaReading {
+                name: name.to_owned(),
+                label,
+                used,
+                reset_at,
+                status: None,
+            });
+        }
+    }
+    readings
 }
 
 fn parse_step_update(step: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
@@ -573,5 +678,23 @@ impl Harness for Agy {
             ],
             stdin: Vec::new(),
         })
+    }
+
+    fn quota(&self, host: &HostEnv, _now: Timestamp) -> Vec<QuotaReading> {
+        let Some(program) = program(host) else {
+            return Vec::new();
+        };
+        let home = text(&tool_home(host));
+        let Some((ok, out)) = run_probe_cmd(
+            &program,
+            &["usage", "--json"],
+            &[("HOME", home.as_str()), (FILE_TOKEN_VAR, "1"), (DISABLE_UPDATE_VAR, "true")],
+        ) else {
+            return Vec::new();
+        };
+        if !ok {
+            return Vec::new();
+        }
+        parse_quota(&out)
     }
 }
