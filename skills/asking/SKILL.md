@@ -28,10 +28,12 @@ or `--recommend` to it, the command refuses them.
 wzdr request ask <card> --source <file> --freeze
 ```
 
-Without a file, a short request is asked with flags only:
+Without a file, a short request is asked with flags only. A decision takes 2 to 5 `--option` and exactly one
+`--recommend`; a validation takes neither (a trial needs its steps, so a `--source` file):
 
 ```text
-wzdr request ask <card> "<the question>" --kind decision|validation --option <label>... --recommend <n> --freeze
+wzdr request ask <card> "<the question>" --kind decision --option <label> --option <label>... --recommend <n> --freeze
+wzdr request ask <card> "<the question>" --kind validation --freeze
 ```
 
 A decision, two options, one recommended, and why:

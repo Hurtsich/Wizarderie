@@ -46,4 +46,4 @@ wzdr card review <id> changes -m "<numbered list of defects to fix, with files a
 
 `-m` is mandatory for `changes`. A `changes` verdict returns the card to `in_progress` and counts one rework round. Keep non-blocking notes separate, or propose unrelated follow-up work via `wzdr card propose <title> [-d <text>]`.
 
-If a requirement itself is ambiguous and blocks a verdict, post a comment and open a frozen request (`wzdr request ask <card> <text> --kind decision --option "<A>" --option "<B>" --freeze`, or `--kind validation` / `--kind trial`), then end your turn. Never move the card yourself.
+If a requirement itself is ambiguous and blocks a verdict, post a comment and open a frozen request (`wzdr request ask <card> <text> --kind decision --option "<A>" --option "<B>" --recommend 1 --freeze`; a `--kind validation` takes no `--option`, a `--kind trial` needs `--source` — see the `asking` skill), then end your turn. Never move the card yourself.
