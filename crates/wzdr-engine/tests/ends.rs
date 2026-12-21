@@ -448,16 +448,18 @@ async fn a_turn_that_ends_takes_the_grace_of_a_handover_away() {
     let rig = Rig::new();
     let card = rig.card();
     let up = rig.work(card).join("up");
-    // After the nudge, a turn longer than the grace.
+    // After the nudge, a turn longer than the grace. The grace is wide: it runs from the first
+    // sight of the request, and under load the ask, the withdrawal and the first line of input
+    // may be far apart — a run ended Asked by then takes no input.
     rig.harness.then(
         card,
         format!(
-            "started; echo up > {}; read -r go; turn; read -r nudge; sleep 3; turn; hold",
+            "started; echo up > {}; read -r go; turn; read -r nudge; sleep 8; turn; hold",
             up.display()
         ),
     );
     let engine = rig.start();
-    engine.set_handover_grace_ms(2_000);
+    engine.set_handover_grace_ms(6_000);
     let run = rig.run(card, 0).await;
     rig.read(&up).await;
     let ask = NewRequest {
