@@ -5,9 +5,9 @@ mod support;
 
 use serde_json::json;
 use support::{Recorder, Rig, sandbox};
-use wzdr_core::model::{RunKind, Timestamp};
+use wzdr_core::model::{EndCause, RunKind, Timestamp, Usage};
 use wzdr_core::snapshot::Launch;
-use wzdr_store::Store;
+use wzdr_store::{RunEnding, Store};
 
 /// A card nothing is launched for: it waits in the backlog.
 fn card(rig: &Rig, title: &str) -> i64 {
@@ -212,6 +212,19 @@ fn t7_each_command_is_the_request_of_its_route() {
             Some("setting.changed"),
         ),
         (&["harness", "list"], &user, "GET /api/dispatcher", None),
+        (&["ops", "harnesses"], &user, "GET /api/ops/harnesses", None),
+        (&["ops", "incidents"], &user, "GET /api/ops/incidents", None),
+        (&["ops", "consumption"], &user, "GET /api/ops/consumption", None),
+        (&["ops", "consumption", "--days", "30"], &user, "GET /api/ops/consumption?days=30", None),
+        (&["ops", "performance", "--days", "90"], &user, "GET /api/ops/performance?days=90", None),
+        (&["events", "--limit", "5"], &user, "GET /api/events?tail=5", None),
+        (
+            &["events", "--kind", "run.", "--card", "1", "--project", "repo", "--actor", "user"],
+            &user,
+            "GET /api/events?kind=run.&card=1&project=repo&actor=user&limit=100",
+            None,
+        ),
+        (&["events", "--before", "9"], &user, "GET /api/events?before=9&limit=100", None),
         (&["inbox"], &lead, "GET /api/lead/inbox", None),
         (&["inbox", "--ack"], &lead, "POST /api/lead/inbox/ack", None),
         (&["wait", "--timeout", "0"], &lead, "GET /api/lead/wait?timeout=0", None),
@@ -936,4 +949,115 @@ fn t02_a_repository_more_of_an_archived_project_is_its_folder_too() {
     // The innermost repository that holds the folder is the one that counts.
     let made = run_from(&rig, &inner, &["--json", "card", "create", "y"]).json();
     assert_eq!(made["project_id"], rig.get("/api/projects/third")["id"], "{made}");
+}
+
+#[test]
+fn t10_the_operations_are_read_from_the_command_line() {
+    let rig = Rig::with_project();
+    // The roles run on the fake harness, which is there: a quiet board.
+    for role in ["worker", "qc", "researcher"] {
+        rig.run(&["role", "set", role, "--harness", "fake"]).ok();
+    }
+    let quiet = rig.run(&["ops", "incidents"]);
+    assert_eq!((quiet.code, quiet.out.trim()), (0, "no incident"), "{}", quiet.err);
+
+    // The body of the route, as it came.
+    // (its period is read from the clock: only the instants differ between two asks.)
+    let json = rig.run(&["--json", "ops", "consumption", "--days", "7"]).json();
+    let route = rig.get("/api/ops/consumption?days=7");
+    assert_eq!(json["to"].as_i64().unwrap() - json["from"].as_i64().unwrap(), 7 * 86_400_000 + 1);
+    assert_eq!(json["rows"], route["rows"]);
+    assert_eq!(
+        (&json["harnesses"], &json["truncated"]),
+        (&route["harnesses"], &route["truncated"])
+    );
+    let refused = rig.run(&["ops", "consumption", "--days", "2"]);
+    assert_eq!(refused.code, 1, "{}", refused.out);
+    assert!(refused.err.contains("1, 7, 30"), "{}", refused.err);
+    let text = rig.run(&["ops", "consumption"]).ok();
+    assert!(text.contains("no run in this period"), "{text}");
+    let performance = rig.run(&["ops", "performance"]).ok();
+    assert!(performance.contains("cycle (first work run to merge): none"), "{performance}");
+    assert!(rig.run(&["ops", "harnesses"]).ok().contains("fake"));
+
+    // The checks, in the order of the plan, and exit 1 when one is failing.
+    let diagnostic = rig.run(&["ops", "diagnostic"]);
+    let ids: Vec<&str> = diagnostic
+        .out
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("fix:"))
+        .filter_map(|line| line.split_whitespace().nth(1))
+        .collect();
+    let at = |id: &str| {
+        ids.iter().position(|found| *found == id).unwrap_or_else(|| panic!("{id}: {ids:?}"))
+    };
+    let order = ["server", "database", "backup", "dispatcher", "sandbox", "git", "repo:repo"];
+    assert!(order.windows(2).all(|pair| at(pair[0]) < at(pair[1])), "{ids:?}");
+    assert!(at("repo:repo") < at("lead"), "{ids:?}");
+    if sandbox() {
+        assert_eq!(diagnostic.code, 0, "{}\n{}", diagnostic.out, diagnostic.err);
+    }
+    let moved = rig.root.join("moved");
+    std::fs::rename(&rig.repo, &moved).unwrap();
+    let broken = rig.command(&["ops", "diagnostic"]).current_dir(&rig.root).output().unwrap();
+    let broken = support::Ran::from(broken);
+    assert_eq!(broken.code, 1, "{}\n{}", broken.out, broken.err);
+    let line = broken.out.lines().find(|line| line.contains("repo:repo")).unwrap();
+    assert!(line.starts_with("failing"), "{line}");
+    std::fs::rename(&moved, &rig.repo).unwrap();
+
+    // The time line reads as a log: at most the limit, the oldest first.
+    for id in 1..=4 {
+        rig.run(&["card", "create", &format!("card {id}")]).ok();
+    }
+    let log = rig.run(&["events", "--kind", "card.", "--limit", "3"]).ok();
+    let ids: Vec<i64> =
+        log.lines().map(|l| l.split(" · ").next().unwrap().parse().unwrap()).collect();
+    assert_eq!(ids.len(), 3, "{log}");
+    assert!(ids.windows(2).all(|w| w[0] < w[1]), "oldest first: {log}");
+    let last = rig.run(&["events", "--limit", "2"]).ok();
+    assert_eq!(last.lines().count(), 2, "{last}");
+    let nobody = rig.run(&["events", "--kind", "never.heard"]).ok();
+    assert_eq!(nobody.trim(), "No event.");
+}
+
+#[test]
+fn t10_a_message_to_a_run_that_ended_is_kept_as_a_comment() {
+    let rig = Rig::with_project();
+    let id = rig
+        .run(&["--json", "card", "create", "t", "--assignee", "worker", "--status", "todo"])
+        .json()["id"]
+        .as_i64()
+        .unwrap();
+    // A run claimed beside the server and ended: nothing of it is live.
+    let store = Store::open(&rig.home.join("wzdr.db"), &rig.home.join("backups"), now()).unwrap();
+    let launch = Launch {
+        card: id,
+        kind: RunKind::Work,
+        role: Some("worker".into()),
+        instance: Some(1),
+        harness: Some("claude-code".into()),
+        entry_seq: store.card(id).unwrap().entry_seq,
+        resumed_from: None,
+        session: None,
+        sandboxed: true,
+        trial: false,
+    };
+    let run = store.claim_run(&launch, now()).unwrap().run.id;
+    let ending = RunEnding {
+        cause: EndCause::Delivered,
+        note: None,
+        reset_at: None,
+        head_sha: None,
+        usage: Usage::default(),
+    };
+    store.end_run(run, &ending, now()).unwrap();
+
+    let said = rig.run(&["run", "message", &run.to_string(), "are you there?"]).ok();
+    assert!(said.contains("not delivered: kept as a comment"), "{said}");
+    let json = rig.run(&["--json", "run", "message", &run.to_string(), "again"]).json();
+    assert_eq!(
+        (json["delivery"].as_str(), json["delivered"].as_bool()),
+        (Some("none"), Some(false))
+    );
 }

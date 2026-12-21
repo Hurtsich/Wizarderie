@@ -205,7 +205,8 @@ fn t15_a_message_reaches_the_oneshot_agent_by_its_inbox() {
         wait("the run", || rig.get(&format!("/api/cards/{id}/runs"))[0]["id"].as_i64()).to_string();
     wait("the message to be taken", || {
         let sent = rig.run(&["--json", "run", "message", &run, "are you there?"]);
-        (sent.json()["delivered"] == true).then_some(())
+        // Told through a file: its line is queued, and the log below shows it was taken.
+        (sent.json()["delivery"] == "queued").then_some(())
     });
     let ended = ended(&rig, id);
     assert_eq!(ended["cause"], "delivered", "{ended}");
@@ -218,7 +219,7 @@ fn t15_a_message_reaches_the_oneshot_agent_by_its_inbox() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|e| e["kind"] == "run.message" && e["data"]["delivered"] == true);
+        .any(|e| e["kind"] == "run.message" && e["data"]["delivery"] == "queued");
     assert!(taken, "{journal}");
 }
 

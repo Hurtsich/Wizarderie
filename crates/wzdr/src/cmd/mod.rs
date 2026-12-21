@@ -13,6 +13,7 @@ pub mod home;
 pub mod hook;
 pub mod lead;
 pub mod note;
+pub mod ops;
 pub mod project;
 pub mod request;
 pub mod role;
@@ -62,6 +63,11 @@ pub enum Command {
         /// The card's number
         id: i64,
     },
+    /// The operations pages: harnesses, incidents, consumption, performance, the diagnostic
+    #[command(subcommand)]
+    Ops(ops::OpsCommand),
+    /// The time line: the journal's events, the newest last
+    Events(ops::EventsArgs),
     /// The runs, newest first
     Runs(run::RunsArgs),
     /// One run: read it, stop it, write to it
@@ -159,6 +165,8 @@ pub fn run(context: &Context, command: Command) -> Result<(), CliError> {
         Command::Board(args) => board::board(context, &args),
         Command::Card(command) => card::run(context, command),
         Command::Why { id } => card::why(context, id),
+        Command::Ops(command) => ops::run(context, command),
+        Command::Events(args) => ops::events(context, &args),
         Command::Runs(args) => run::list(context, &args),
         Command::Run(command) => run::run(context, command),
         Command::Request(command) => request::run(context, command),

@@ -75,12 +75,8 @@ pub fn run(context: &Context, command: RunCommand) -> Result<(), CliError> {
         }
         RunCommand::Message { id, text } => {
             let body = json!({"text": text_or_stdin(&text)?});
-            context.send("POST", &format!("/api/runs/{id}/messages"), &body, &|answer| match answer
-                ["delivered"]
-                == true
-            {
-                true => format!("Sent to run {id}."),
-                false => format!("Kept on the card: run {id} did not take it."),
+            context.send("POST", &format!("/api/runs/{id}/messages"), &body, &|answer| {
+                format!("Run {id}: {}", fate(answer))
             })
         }
     }
@@ -106,4 +102,16 @@ fn line(run: &Value) -> String {
         line.push_str(" · unsandboxed");
     }
     line
+}
+
+/// What became of a message, in the three words of the plan (§9.2): the server's `delivery`.
+/// An answer from a server that does not say it (`delivered` alone) is read as it was.
+fn fate(answer: &Value) -> &'static str {
+    match answer["delivery"].as_str() {
+        Some("written") => "written to the session",
+        Some("queued") => "queued: the session takes it at its next step",
+        Some(_) => "not delivered: kept as a comment",
+        None if answer["delivered"] == true => "written to the session",
+        None => "not delivered: kept as a comment",
+    }
 }

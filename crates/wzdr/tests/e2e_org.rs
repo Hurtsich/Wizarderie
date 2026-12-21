@@ -343,16 +343,24 @@ fn logged(rig: &Rig, run: i64, needle: &str) -> usize {
     log.lines().filter(|line| line.contains(needle)).count()
 }
 
-/// The `run.message` events of that run: whether each was delivered, oldest first.
-fn deliveries(rig: &Rig, run: i64) -> Vec<bool> {
+/// The `run.message` events of that run: what became of each, oldest first. The note a run's end
+/// writes for a message nobody took holds no `delivery`: it is « untaken ».
+fn fates(rig: &Rig, run: i64) -> Vec<String> {
     let said = of_kind(rig, "run.message").into_iter().filter(|event| event["data"]["run"] == run);
-    said.map(|event| event["data"]["delivered"].as_bool().unwrap()).collect()
+    said.map(|event| {
+        let fate = event["data"]["delivery"].as_str().unwrap_or("untaken");
+        // `delivered` is true for a session that read its input alone.
+        assert_eq!(event["data"]["delivered"], fate == "written", "{event}");
+        fate.to_owned()
+    })
+    .collect()
 }
 
-/// A message to the run, written by the user: whether the board could hand it to the session.
-fn message(rig: &Rig, run: i64, words: &str) -> bool {
+/// A message to the run, written by the user: what the board answered (`delivery`).
+fn message(rig: &Rig, run: i64, words: &str) -> String {
     let sent = rig.run(&["--json", "run", "message", &run.to_string(), words]).json();
-    sent["delivered"] == true
+    assert_eq!(sent["delivered"], sent["delivery"] == "written", "{sent}");
+    sent["delivery"].as_str().unwrap().to_owned()
 }
 
 /// The run of a session told through a file, once its inbox is made.
@@ -767,11 +775,11 @@ fn s24_a_message_to_a_session_that_has_no_input() {
     // While it works: read at the session's next step, and journaled delivered.
     let working = card(&rig, "at work", "sleep 1500\ncomment woke\nmove review", BY_HAND);
     let run = with_inbox(&rig, working);
-    assert!(message(&rig, run, "are you there?"));
+    assert_eq!(message(&rig, run, "are you there?"), "queued");
     let over = ended(&rig, working, "work", 1).remove(0);
     assert_eq!(over["cause"], "delivered", "{over}");
     assert_eq!(heard(&rig, run), [block("are you there?")]);
-    assert_eq!(deliveries(&rig, run), [true]);
+    assert_eq!(fates(&rig, run), ["queued"]);
     // Its input was closed at once: what it is told comes by the file alone.
     assert_eq!(logged(&rig, run, "input: 0 bytes"), 1);
 
@@ -782,7 +790,7 @@ fn s24_a_message_to_a_session_that_has_no_input() {
     let run = with_inbox(&rig, busy);
     let notes: Vec<String> = (1..=12).map(|n| format!("note {n:02} of twelve")).collect();
     for note in &notes {
-        assert!(message(&rig, run, note), "{note}");
+        assert_eq!(message(&rig, run, note), "queued", "{note}");
     }
     let over = ended(&rig, busy, "work", 1).remove(0);
     assert_eq!(over["cause"], "delivered", "{over}");
@@ -792,7 +800,7 @@ fn s24_a_message_to_a_session_that_has_no_input() {
         let times = taken.iter().map(|said| said.matches(note.as_str()).count()).sum::<usize>();
         assert_eq!(times, 1, "{note}: {taken:?}");
     }
-    assert_eq!(deliveries(&rig, run), [true; 12]);
+    assert_eq!(fates(&rig, run), ["queued"; 12]);
     assert_eq!(text(&rig.home.join(format!("runs/{run}")).join(steer::INBOX)), "");
 
     // After its last step: the session handed over and takes its inbox no more — its last command
@@ -802,12 +810,12 @@ fn s24_a_message_to_a_session_that_has_no_input() {
         card(&rig, "past its last step", "commit late.txt done\nmove review\nsleep 60000", BY_HAND);
     in_review(&rig, late);
     let run = with_inbox(&rig, late);
-    assert!(message(&rig, run, "too late for you"));
+    assert_eq!(message(&rig, run, "too late for you"), "queued");
     rig.run(&["run", "stop", &run.to_string()]).ok();
     let over = ended(&rig, late, "work", 1).remove(0);
     assert_eq!((&over["outcome"], &over["cause"]), (&"stopped".into(), &"by_human".into()));
     assert_eq!(heard(&rig, run), [""; 0]);
-    assert_eq!(deliveries(&rig, run), [true, false]);
+    assert_eq!(fates(&rig, run), ["queued", "untaken"]);
     let journal = events(&rig);
     let at = |kind: &str| {
         journal.iter().rposition(|e| e["kind"] == kind && e["data"]["run"] == run).unwrap()
