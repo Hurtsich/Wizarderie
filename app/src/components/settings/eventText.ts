@@ -67,6 +67,8 @@ const MAX_VALUE = 60;
 
 function word(value: unknown): string {
   if (value === null || value === undefined) return t('settings.format.none');
+  // A list reads as its count (`server.recovered` runs, `skills.synced` files): never raw JSON in a sentence.
+  if (Array.isArray(value)) return String(value.length);
   const text = typeof value === 'string' ? value : JSON.stringify(value);
   return text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}…` : text;
 }

@@ -40,6 +40,17 @@ describe('eventText', () => {
     expect(eventText(event('card.moved', { from: 'todo', to: 'review' }))).toBe('Carte déplacée de todo à review');
   });
 
+  it('t04_a_list_in_the_data_is_a_count_never_raw_json', () => {
+    expect(eventText(event('server.recovered', { runs: [] }))).toBe('Server recovered: 0 open run(s) closed');
+    expect(eventText(event('server.recovered', { runs: [4, 7] }))).toBe('Server recovered: 2 open run(s) closed');
+    const synced = eventText(
+      event('skills.synced', { written: [], replaced: ['code-review/SKILL.md'], kept: ['a', 'b'] }),
+    );
+    expect(synced).toBe('Skills synced: 0 written, 1 replaced, 2 kept');
+    setLocale('fr');
+    expect(eventText(event('server.recovered', { runs: [4, 7] }))).not.toMatch(/[[\]"]/);
+  });
+
   it('t04_an_unknown_kind_is_its_name_and_the_keys_of_its_data', () => {
     expect(eventText(event('future.thing'))).toBe('future.thing');
     expect(eventText(event('future.thing', { a: 1, b: 2 }))).toBe('future.thing (a, b)');
