@@ -1,0 +1,78 @@
+import { dateLocale } from '../../i18n';
+
+const DAY_MS = 86_400_000;
+
+/** The UTC days from the one holding `from` to the one holding `to`, inclusive, as midnights. */
+export function utcDays(from: number, to: number): number[] {
+  const first = Math.floor(from / DAY_MS) * DAY_MS;
+  const last = Math.floor(to / DAY_MS) * DAY_MS;
+  const days: number[] = [];
+  for (let day = first; day <= last; day += DAY_MS) days.push(day);
+  return days;
+}
+
+/** A UTC day worded in the language of the page. */
+export function dayLabel(day: number): string {
+  return new Date(day).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+export interface DayBar {
+  /** Midnight UTC of the day, in milliseconds. */
+  day: number;
+  value: number;
+  /** The day, worded: said to assistive technology and shown on focus. */
+  label: string;
+}
+
+/**
+ * A bar a day. The tallest is the scale; there is no axis to decode: each bar says its own figure to assistive
+ * technology and shows it on focus or hover. A day with nothing is a thin mark, never a missing bar.
+ */
+export function DayBars({ days, unit }: { days: DayBar[]; unit: string }) {
+  const scale = Math.max(0, ...days.map((d) => d.value));
+  return (
+    <ul
+      data-day-bars
+      className="flex h-28 items-end gap-1 overflow-x-auto pt-6"
+      style={{ borderBottom: '1px solid var(--wz-border)' }}
+    >
+      {days.map((d) => {
+        const ratio = scale > 0 ? d.value / scale : 0;
+        const figure = `${d.label}: ${d.value.toLocaleString()} ${unit}`;
+        return (
+          <li
+            key={d.day}
+            data-day-bar={d.day}
+            tabIndex={0}
+            title={figure}
+            className="group relative flex h-full min-w-2 flex-1 flex-col justify-end"
+          >
+            <span className="sr-only">{figure}</span>
+            <span
+              aria-hidden="true"
+              data-bar-fill
+              className="block w-full"
+              style={{
+                height: d.value > 0 ? `${Math.max(ratio * 100, 2)}%` : '2px',
+                backgroundColor: d.value > 0 ? 'var(--wz-accent)' : 'var(--wz-border-strong)',
+                borderRadius: 'var(--wz-radius-sm) var(--wz-radius-sm) 0 0',
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap px-2 py-1 text-xs group-hover:block group-focus:block"
+              style={{
+                backgroundColor: 'var(--wz-surface)',
+                color: 'var(--wz-text)',
+                border: '1px solid var(--wz-border)',
+                borderRadius: 'var(--wz-radius)',
+              }}
+            >
+              {figure}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -1,0 +1,159 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BoardEvent } from '../../api/types';
+import { setStoredToken } from '../../shell/browser';
+
+let push: ((e: BoardEvent) => void) | null = null;
+let stopped = 0;
+vi.mock('../../api/stream', () => ({
+  follow: (_after: number, onEvent: (e: BoardEvent) => void) => {
+    push = onEvent;
+    return () => {
+      stopped += 1;
+      push = null;
+    };
+  },
+}));
+
+import { Timeline } from './Timeline';
+
+const ev = (id: number, over: Partial<BoardEvent> = {}): BoardEvent =>
+  ({ id, at: 1_700_000_000_000 + id, actor: 'user', kind: 'card.created', card_id: id, project_id: 1, data: { title: `T${id}` }, ...over }) as BoardEvent;
+
+const page = (from: number, n: number) => Array.from({ length: n }, (_, i) => ev(from - i));
+
+function Where() {
+  const loc = useLocation();
+  return <output data-testid="where">{loc.pathname + loc.search}</output>;
+}
+
+describe('Timeline', () => {
+  let asked: string[];
+  let replies: (url: URL) => unknown;
+  beforeEach(() => {
+    setStoredToken('user-token');
+    asked = [];
+    stopped = 0;
+    push = null;
+    replies = (url) => {
+      if (url.pathname === '/api/projects') return [{ id: 1, slug: 'demo', name: 'Demo' }];
+      if (url.searchParams.has('tail')) return url.searchParams.get('tail') === '1' ? [ev(500)] : page(500, 100).reverse();
+      return page(Number(url.searchParams.get('before') ?? 500) - 1, 3);
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        asked.push(`${url.pathname}${url.search}`);
+        return new Response(JSON.stringify(replies(url)), { status: 200 });
+      }),
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const show = (address = '/settings/timeline') =>
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[address]}>
+          <Timeline />
+          <Where />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  const ids = () => [...document.querySelectorAll('[data-event-id]')].map((e) => Number(e.getAttribute('data-event-id')));
+
+  it('t05_a_filter_is_read_from_the_address_and_written_to_it', async () => {
+    show('/settings/timeline?kind=run.&card=7');
+    await waitFor(() => expect(asked.some((u) => u.startsWith('/api/events?kind=run.&card=7'))).toBe(true));
+    expect((screen.getByLabelText('Card number') as HTMLInputElement).value).toBe('7');
+    expect((screen.getByLabelText('Family') as HTMLSelectElement).value).toBe('run.');
+
+    fireEvent.change(screen.getByLabelText('Actor'), { target: { value: 'worker-1' } });
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toContain('actor=worker-1'));
+    expect(screen.getByTestId('where').textContent).toContain('kind=run.');
+    await waitFor(() => expect(asked.some((u) => u.includes('actor=worker-1'))).toBe(true));
+
+    fireEvent.change(screen.getByLabelText('Family'), { target: { value: '' } });
+    await waitFor(() => expect(screen.getByTestId('where').textContent).not.toContain('kind='));
+  });
+
+  it('t05_older_adds_a_page_under_the_first_with_nothing_twice', async () => {
+    show();
+    await waitFor(() => expect(ids()).toHaveLength(100));
+    expect(ids()[0]).toBe(500); // newest first
+    replies = (url) => {
+      if (url.searchParams.has('before')) return [ev(401), ev(400), ev(399)];
+      return page(500, 100).reverse();
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Older' }));
+    await waitFor(() => expect(ids()).toHaveLength(102));
+    expect(new Set(ids()).size).toBe(ids().length);
+    expect(ids()[ids().length - 1]).toBe(399);
+    expect(asked.some((u) => u.includes('before=401'))).toBe(true);
+  });
+
+  it('t05_an_event_of_the_stream_that_passes_the_filter_comes_on_top_and_one_that_does_not_does_not', async () => {
+    replies = (url) => {
+      if (url.pathname === '/api/projects') return [{ id: 1, slug: 'demo', name: 'Demo' }];
+      if (url.searchParams.has('tail')) return [ev(10, { kind: 'run.ended', card_id: 3 })];
+      return [ev(10, { kind: 'run.ended', card_id: 3 })];
+    };
+    show('/settings/timeline?kind=run.&card=3');
+    await waitFor(() => expect(ids()).toEqual([10]));
+    await waitFor(() => expect(push).not.toBeNull());
+
+    act(() => push?.(ev(11, { kind: 'run.started', card_id: 3 })));
+    expect(ids()).toEqual([11, 10]);
+    // Another card, another family, another actor: none of them.
+    act(() => push?.(ev(12, { kind: 'run.started', card_id: 4 })));
+    act(() => push?.(ev(13, { kind: 'card.moved', card_id: 3 })));
+    // An event the page already read from the journal is not added again.
+    act(() => push?.(ev(10, { kind: 'run.ended', card_id: 3 })));
+    // The same event twice is one.
+    act(() => push?.(ev(11, { kind: 'run.started', card_id: 3 })));
+    expect(ids()).toEqual([11, 10]);
+  });
+
+  it('t05_the_actor_and_the_project_of_a_streamed_event_are_judged_too', async () => {
+    replies = (url) => {
+      if (url.pathname === '/api/projects') return [{ id: 1, slug: 'demo', name: 'Demo' }];
+      return [ev(10, { actor: 'worker-1' })];
+    };
+    show('/settings/timeline?actor=worker-1&project=demo');
+    await waitFor(() => expect(ids()).toEqual([10]));
+    await waitFor(() => expect(push).not.toBeNull());
+    act(() => push?.(ev(11, { actor: 'worker-2' })));
+    act(() => push?.(ev(12, { actor: 'worker-1', project_id: 2 })));
+    expect(ids()).toEqual([10]);
+    act(() => push?.(ev(13, { actor: 'worker-1', project_id: 1 })));
+    expect(ids()).toEqual([13, 10]);
+  });
+
+  it('t05_the_stream_is_followed_again_when_the_filter_changes_and_stopped_on_leaving', async () => {
+    const view = show();
+    await waitFor(() => expect(push).not.toBeNull());
+    fireEvent.change(screen.getByLabelText('Actor'), { target: { value: 'x' } });
+    await waitFor(() => expect(stopped).toBeGreaterThanOrEqual(1));
+    view.unmount();
+    expect(stopped).toBeGreaterThanOrEqual(2);
+  });
+
+  it('t05_each_event_has_its_card_as_a_link_and_a_sentence', async () => {
+    show();
+    await waitFor(() => expect(ids()).toHaveLength(100));
+    const first = document.querySelector('[data-event-id="500"]')!;
+    expect(first.textContent).toContain('Card created: T500');
+    expect(first.querySelector('a')?.getAttribute('href')).toBe('/board?card=500');
+  });
+
+  it('t05_a_filter_with_no_event_says_so', async () => {
+    replies = (url) => (url.pathname === '/api/projects' ? [] : []);
+    show('/settings/timeline?card=9');
+    expect(await screen.findByText('No event matches.')).toBeTruthy();
+  });
+});
