@@ -16,11 +16,11 @@ import { t } from '../i18n';
 function renderTab(tab: SettingsTabId, canEdit: boolean) {
   switch (tab) {
     case 'general':
-      return <General />;
+      return <General canEdit={canEdit} />;
     case 'harnesses':
-      return <Harnesses />;
+      return <Harnesses canEdit={canEdit} />;
     case 'roles':
-      return <Roles />;
+      return <Roles canEdit={canEdit} />;
     case 'configuration':
       return <Configuration />;
     case 'incidents':
