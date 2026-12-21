@@ -11,16 +11,24 @@ import {
   useAllCards,
   useArchiveProject,
   useBoardStream,
+  useConfig,
+  useConsumption,
   useCreateProject,
+  useDiagnostic,
+  useHarnessSheets,
+  useIncidents,
   useLinkProject,
+  usePerformance,
   useProject,
   useRemoveRepo,
   useRepos,
+  useSaveRole,
   useSaveSpec,
   useSetup,
   useSpec,
   useSpecVersion,
   useSpecVersions,
+  useTimeline,
   useUpdateProject,
   useUpdateRepo,
 } from './hooks';
@@ -434,5 +442,156 @@ describe('the hooks of a project\'s repositories', () => {
       expect(invalidated(seed, queryKeys.repos('app')), kind).toBe(true);
       for (const key of others) expect(invalidated(seed, key), `${kind} ${key.join('/')}`).toBe(false);
     }
+  });
+});
+
+describe('the settings and operations hooks', () => {
+  let sent: Array<{ method: string; url: string; body: unknown }>;
+  let qc: QueryClient;
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  );
+
+  beforeEach(() => {
+    setStoredToken('ops-token');
+    sent = [];
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const parsed = new URL(String(input));
+        sent.push({
+          method: init?.method ?? 'GET',
+          url: `${parsed.pathname}${parsed.search}`,
+          body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        });
+        return new Response(JSON.stringify([]), { status: 200 });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('t02_each_hook_asks_its_route_with_its_parameters', async () => {
+    const { result } = renderHook(
+      () => ({
+        harnesses: useHarnessSheets(),
+        incidents: useIncidents(),
+        consumption: useConsumption(7),
+        performance: usePerformance(30),
+        diagnostic: useDiagnostic(),
+        config: useConfig(),
+        saveRole: useSaveRole(),
+      }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.config.isSuccess).toBe(true));
+    await result.current.saveRole.mutateAsync({
+      name: 'worker',
+      body: {
+        active: true,
+        duty: 'work',
+        harness: 'claude-code',
+        max_instances: 2,
+        network: 'none',
+        sandbox: 'enforced',
+      },
+    });
+
+    const gets = sent.filter((c) => c.method === 'GET').map((c) => c.url);
+    expect(gets).toContain('/api/ops/harnesses');
+    expect(gets).toContain('/api/ops/incidents');
+    expect(gets).toContain('/api/ops/consumption?days=7');
+    expect(gets).toContain('/api/ops/performance?days=30');
+    expect(gets).toContain('/api/ops/diagnostic');
+    expect(gets).toContain('/api/config');
+    expect(sent.find((c) => c.method === 'PUT')).toEqual({
+      method: 'PUT',
+      url: '/api/roles/worker',
+      body: {
+        active: true,
+        duty: 'work',
+        harness: 'claude-code',
+        max_instances: 2,
+        network: 'none',
+        sandbox: 'enforced',
+      },
+    });
+  });
+
+  it('t02_events_invalidate_the_expected_operations_queries', () => {
+    const qcRun = seeded(
+      queryKeys.opsIncidents,
+      queryKeys.opsConsumption(7),
+      queryKeys.opsPerformance(30),
+      queryKeys.opsHarnesses,
+    );
+    invalidateForEvent(qcRun, event('run.ended', 1));
+    expect(invalidated(qcRun, queryKeys.opsIncidents)).toBe(true);
+    expect(invalidated(qcRun, queryKeys.opsConsumption(7))).toBe(true);
+    expect(invalidated(qcRun, queryKeys.opsPerformance(30))).toBe(true);
+    expect(invalidated(qcRun, queryKeys.opsHarnesses)).toBe(true);
+
+    const qcQuota = seeded(
+      queryKeys.opsHarnesses,
+      queryKeys.opsConsumption(1),
+      queryKeys.opsIncidents,
+      queryKeys.opsPerformance(30),
+    );
+    invalidateForEvent(qcQuota, event('harness.quota'));
+    expect(invalidated(qcQuota, queryKeys.opsHarnesses)).toBe(true);
+    expect(invalidated(qcQuota, queryKeys.opsConsumption(1))).toBe(true);
+    expect(invalidated(qcQuota, queryKeys.opsIncidents)).toBe(true);
+    expect(invalidated(qcQuota, queryKeys.opsPerformance(30))).toBe(false);
+
+    const qcRole = seeded(queryKeys.roles, queryKeys.opsHarnesses, queryKeys.opsConsumption(7));
+    invalidateForEvent(qcRole, event('role.saved'));
+    expect(invalidated(qcRole, queryKeys.roles)).toBe(true);
+    expect(invalidated(qcRole, queryKeys.opsHarnesses)).toBe(true);
+    expect(invalidated(qcRole, queryKeys.opsConsumption(7))).toBe(false);
+  });
+
+  it('t02_timeline_pages_backwards_with_last_id_and_deduplicates', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({
+      id: 200 - i,
+      at: 1000 - i,
+      actor: 'user',
+      kind: 'card.created',
+      card_id: null,
+      data: {},
+    }));
+    const secondPage = [
+      // Duplicate of the last id from page 1, plus an older event.
+      { id: 101, at: 901, actor: 'user', kind: 'card.created', card_id: null, data: {} },
+      { id: 100, at: 900, actor: 'user', kind: 'card.created', card_id: null, data: {} },
+    ];
+
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const parsed = new URL(String(input));
+        const url = `${parsed.pathname}${parsed.search}`;
+        calls.push(url);
+        const page = parsed.searchParams.has('before') ? secondPage : firstPage;
+        return new Response(JSON.stringify(page), { status: 200 });
+      }),
+    );
+
+    const { result } = renderHook(() => useTimeline({ kind: 'card.' }), { wrapper });
+    await waitFor(() => expect(result.current.events).toHaveLength(100));
+    expect(result.current.hasOlder).toBe(true);
+
+    await result.current.fetchOlder();
+    await waitFor(() => expect(result.current.events).toHaveLength(101));
+
+    expect(calls[0]).toBe('/api/events?kind=card.&limit=100');
+    expect(calls[1]).toBe('/api/events?kind=card.&before=101&limit=100');
+    expect(result.current.events.map((e) => e.id).filter((id) => id === 101)).toHaveLength(1);
+    expect(result.current.events[result.current.events.length - 1].id).toBe(100);
   });
 });

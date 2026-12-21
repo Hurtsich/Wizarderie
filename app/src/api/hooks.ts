@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import { follow } from './stream';
 import type {
@@ -11,11 +11,16 @@ import type {
   CardPatch,
   Comment,
   CommentBody,
+  ConfigView,
+  Consumption,
   CreateCardBody,
   Deliverable,
+  Diagnostic,
   DispatcherStatus,
   FreezeCardBody,
+  HarnessSheet,
   Home,
+  Incidents,
   Logbook,
   MessageRunBody,
   MessageRunResponse,
@@ -27,6 +32,7 @@ import type {
   NewRequest,
   Note,
   OkResponse,
+  Performance,
   Project,
   ProjectPatch,
   PromoteNote,
@@ -40,6 +46,7 @@ import type {
   ReviewCardBody,
   Role,
   Run,
+  SaveRoleBody,
   Settings,
   SetupState,
   Spec,
@@ -80,6 +87,16 @@ export const queryKeys = {
   myCards: ['cards', 'mine'] as const,
   deliverables: (project: string | null, all: boolean) =>
     ['deliverables', project ?? 'all', all] as const,
+  opsHarnesses: ['ops', 'harnesses'] as const,
+  opsIncidents: ['ops', 'incidents'] as const,
+  opsConsumptionAll: ['ops', 'consumption'] as const,
+  opsConsumption: (days: 1 | 7 | 30) => ['ops', 'consumption', days] as const,
+  opsPerformanceAll: ['ops', 'performance'] as const,
+  opsPerformance: (days: 7 | 30 | 90) => ['ops', 'performance', days] as const,
+  opsDiagnostic: ['ops', 'diagnostic'] as const,
+  config: ['config'] as const,
+  timelines: ['events', 'timeline'] as const,
+  timeline: (filter: TimelineFilter) => ['events', 'timeline', filter] as const,
 };
 
 export function useWhoami(enabled = true) {
@@ -718,9 +735,130 @@ export function useResumeHarness() {
     mutationFn: (id: string) => api<OkResponse>('POST', `/api/harnesses/${encodeURIComponent(id)}/resume`),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
+      void qc.invalidateQueries({ queryKey: queryKeys.opsHarnesses });
+      void qc.invalidateQueries({ queryKey: queryKeys.opsIncidents });
       void qc.invalidateQueries({ queryKey: ['cards'] });
     },
   });
+}
+
+export function useHarnessSheets(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.opsHarnesses,
+    queryFn: () => api<HarnessSheet[]>('GET', '/api/ops/harnesses'),
+    enabled,
+  });
+}
+
+export function useIncidents(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.opsIncidents,
+    queryFn: () => api<Incidents>('GET', '/api/ops/incidents'),
+    enabled,
+  });
+}
+
+export function useConsumption(days: 1 | 7 | 30) {
+  return useQuery({
+    queryKey: queryKeys.opsConsumption(days),
+    queryFn: () => api<Consumption>('GET', `/api/ops/consumption?days=${days}`),
+  });
+}
+
+export function usePerformance(days: 7 | 30 | 90) {
+  return useQuery({
+    queryKey: queryKeys.opsPerformance(days),
+    queryFn: () => api<Performance>('GET', `/api/ops/performance?days=${days}`),
+  });
+}
+
+export function useDiagnostic(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.opsDiagnostic,
+    queryFn: () => api<Diagnostic>('GET', '/api/ops/diagnostic'),
+    enabled,
+  });
+}
+
+export function useConfig(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.config,
+    queryFn: () => api<ConfigView>('GET', '/api/config'),
+    enabled,
+  });
+}
+
+export function useSaveRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, body }: { name: string; body: SaveRoleBody }) =>
+      api<Role>('PUT', `/api/roles/${encodeURIComponent(name)}`, body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.roles });
+      void qc.invalidateQueries({ queryKey: queryKeys.opsHarnesses });
+      void qc.invalidateQueries({ queryKey: queryKeys.setup });
+      void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
+    },
+  });
+}
+
+export interface TimelineFilter {
+  kind?: string;
+  card?: number;
+  project?: string;
+  actor?: string;
+}
+
+const TIMELINE_PAGE = 100;
+
+export function useTimeline(filter: TimelineFilter) {
+  const query = useInfiniteQuery({
+    queryKey: queryKeys.timeline(filter),
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (filter.kind) params.set('kind', filter.kind);
+      if (filter.card !== undefined) params.set('card', String(filter.card));
+      if (filter.project) params.set('project', filter.project);
+      if (filter.actor) params.set('actor', filter.actor);
+      if (pageParam !== undefined) params.set('before', String(pageParam));
+
+      const filtered =
+        pageParam !== undefined ||
+        Boolean(filter.kind || filter.card !== undefined || filter.project || filter.actor);
+      if (filtered) {
+        params.set('limit', String(TIMELINE_PAGE));
+        return api<BoardEvent[]>('GET', `/api/events?${params.toString()}`);
+      }
+      params.set('tail', String(TIMELINE_PAGE));
+      const rows = await api<BoardEvent[]>('GET', `/api/events?${params.toString()}`);
+      return [...rows].reverse();
+    },
+    getNextPageParam: (lastPage) =>
+      lastPage.length < TIMELINE_PAGE ? undefined : lastPage[lastPage.length - 1]?.id,
+  });
+
+  const events = useMemo(() => {
+    const seen = new Set<number>();
+    const merged: BoardEvent[] = [];
+    for (const page of query.data?.pages ?? []) {
+      for (const item of page) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
+        }
+      }
+    }
+    return merged;
+  }, [query.data]);
+
+  return {
+    ...query,
+    events,
+    fetchOlder: () => query.fetchNextPage(),
+    hasOlder: query.hasNextPage,
+    isFetchingOlder: query.isFetchingNextPage,
+  };
 }
 
 const PROJECT_EVENTS: ReadonlySet<string> = new Set([
@@ -774,6 +912,10 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     invalidateLogbook();
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
+    if (kind.startsWith('card.')) {
+      void qc.invalidateQueries({ queryKey: queryKeys.opsIncidents });
+      void qc.invalidateQueries({ queryKey: queryKeys.opsPerformanceAll });
+    }
     invalidateOpenCardsAndWhy();
     if (cardId !== null) {
       void qc.invalidateQueries({ queryKey: queryKeys.card(cardId) });
@@ -787,6 +929,15 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     void qc.invalidateQueries({ queryKey: ['cards'] });
     void qc.invalidateQueries({ queryKey: queryKeys.activeRuns });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
+    if (kind === 'run.ended') {
+      void qc.invalidateQueries({ queryKey: queryKeys.opsIncidents });
+      void qc.invalidateQueries({ queryKey: queryKeys.opsConsumptionAll });
+      void qc.invalidateQueries({ queryKey: queryKeys.opsPerformanceAll });
+      void qc.invalidateQueries({ queryKey: queryKeys.opsHarnesses });
+    } else if (kind === 'run.started') {
+      void qc.invalidateQueries({ queryKey: queryKeys.opsIncidents });
+      void qc.invalidateQueries({ queryKey: queryKeys.opsHarnesses });
+    }
     invalidateOpenCardsAndWhy();
     if (cardId !== null) {
       void qc.invalidateQueries({ queryKey: queryKeys.cardRuns(cardId) });
@@ -856,14 +1007,26 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
 
   if (kind.startsWith('role.')) {
     void qc.invalidateQueries({ queryKey: queryKeys.roles });
+    void qc.invalidateQueries({ queryKey: queryKeys.opsHarnesses });
     void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
     void qc.invalidateQueries({ queryKey: ['cards'] });
     invalidateOpenCardsAndWhy();
     return;
   }
 
+  if (kind === 'harness.quota') {
+    void qc.invalidateQueries({ queryKey: queryKeys.opsHarnesses });
+    void qc.invalidateQueries({ queryKey: queryKeys.opsConsumptionAll });
+    void qc.invalidateQueries({ queryKey: queryKeys.opsIncidents });
+    return;
+  }
+
   if (kind === 'harness.resumed') {
     void qc.invalidateQueries({ queryKey: queryKeys.setup });
+    void qc.invalidateQueries({ queryKey: queryKeys.opsHarnesses });
+    void qc.invalidateQueries({ queryKey: queryKeys.opsIncidents });
+    void qc.invalidateQueries({ queryKey: queryKeys.dispatcher });
+    return;
   }
 
   // `setting.*` and the rest: the lead's button and the count follow `delegation` and `review.cross_harness`.
