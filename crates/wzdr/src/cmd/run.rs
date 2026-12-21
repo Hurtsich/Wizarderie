@@ -1,5 +1,6 @@
 //! `wzdr runs` and `wzdr run …`.
 
+use crate::text::{pick, tr};
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
@@ -45,7 +46,7 @@ pub enum RunCommand {
 
 pub fn list(context: &Context, args: &RunsArgs) -> Result<(), CliError> {
     let path = if args.active { "/api/runs?active=true" } else { "/api/runs" };
-    context.get(path, &|runs| each(runs, "No run.", line))
+    context.get(path, &|runs| each(runs, pick("No run.", "Aucune passe."), line))
 }
 
 pub fn run(context: &Context, command: RunCommand) -> Result<(), CliError> {
@@ -70,13 +71,13 @@ pub fn run(context: &Context, command: RunCommand) -> Result<(), CliError> {
         }
         RunCommand::Stop { id } => {
             context.send("POST", &format!("/api/runs/{id}/stop"), &json!({}), &|_| {
-                format!("Run {id} is told to stop.")
+                tr!("Run {id} is told to stop.", "La passe {id} reçoit l'ordre de s'arrêter.")
             })
         }
         RunCommand::Message { id, text } => {
             let body = json!({"text": text_or_stdin(&text)?});
             context.send("POST", &format!("/api/runs/{id}/messages"), &body, &|answer| {
-                format!("Run {id}: {}", fate(answer))
+                tr!("Run {id}: {}", "Passe {id} : {}", fate(answer))
             })
         }
     }
@@ -84,22 +85,23 @@ pub fn run(context: &Context, command: RunCommand) -> Result<(), CliError> {
 
 fn line(run: &Value) -> String {
     let who = match run["role"].is_null() {
-        true => "the merge queue".to_owned(),
+        true => tr!("the merge queue", "la file de fusion"),
         false => format!("{}-{}", field(run, "role"), field(run, "instance")),
     };
     let state = match run["ended_at"].is_null() {
-        true => "running".to_owned(),
+        true => tr!("running", "en cours"),
         false => format!("{} ({})", field(run, "outcome"), field(run, "cause")),
     };
-    let mut line = format!(
+    let mut line = tr!(
         "run {} · card #{} · {} by {who} · {} · {state}",
+        "passe {} · carte #{} · {} par {who} · {} · {state}",
         field(run, "id"),
         field(run, "card_id"),
         field(run, "kind"),
         instant(&run["started_at"])
     );
     if run["sandboxed"] == false {
-        line.push_str(" · unsandboxed");
+        line.push_str(pick(" · unsandboxed", " · hors bac à sable"));
     }
     line
 }
@@ -107,11 +109,16 @@ fn line(run: &Value) -> String {
 /// What became of a message, in the three words of the plan (§9.2): the server's `delivery`.
 /// An answer from a server that does not say it (`delivered` alone) is read as it was.
 fn fate(answer: &Value) -> &'static str {
+    let written = pick("written to the session", "écrit dans la session");
+    let kept = pick("not delivered: kept as a comment", "non remis : gardé en commentaire");
     match answer["delivery"].as_str() {
-        Some("written") => "written to the session",
-        Some("queued") => "queued: the session takes it at its next step",
-        Some(_) => "not delivered: kept as a comment",
-        None if answer["delivered"] == true => "written to the session",
-        None => "not delivered: kept as a comment",
+        Some("written") => written,
+        Some("queued") => pick(
+            "queued: the session takes it at its next step",
+            "en file : la session le prend à sa prochaine étape",
+        ),
+        Some(_) => kept,
+        None if answer["delivered"] == true => written,
+        None => kept,
     }
 }

@@ -1,13 +1,14 @@
 //! `wzdr request …`: what somebody waits for from the user.
 
+use crate::text::{french, pick, tr};
 use std::io::Read as _;
 
 use clap::Subcommand;
 use serde_json::{Map, Value, json};
 use wzdr_core::model::{FieldKind, Request};
-use wzdr_core::text::answer_words;
+use wzdr_core::text::answer_words_in;
 
-use super::{Context, each, field, instant, text_or_stdin};
+use super::{Context, each, field, instant, text_or_stdin, unreadable_stdin};
 use crate::client::CliError;
 
 #[derive(Subcommand)]
@@ -110,7 +111,8 @@ pub fn run(context: &Context, command: RequestCommand) -> Result<(), CliError> {
         }
         RequestCommand::List { open } => {
             let path = if open { "/api/requests?open=true" } else { "/api/requests" };
-            context.get(path, &|requests| each(requests, "No request.", line))
+            context
+                .get(path, &|requests| each(requests, pick("No request.", "Aucune demande."), line))
         }
     }
 }
@@ -123,14 +125,16 @@ fn from_flags(
     recommend: Option<usize>,
 ) -> Result<Value, CliError> {
     let kind = kind.ok_or_else(|| {
-        CliError::Usage(
-            "give `--kind decision|trial|validation`, or the whole request in `--source`".into(),
-        )
+        CliError::Usage(tr!(
+            "give `--kind decision|trial|validation`, or the whole request in `--source`",
+            "donnez `--kind decision|trial|validation`, ou toute la demande dans `--source`"
+        ))
     })?;
     let text = text.ok_or_else(|| {
-        CliError::Usage(
-            "give the question: `wzdr request ask <card> \"<question>\" --kind …`".into(),
-        )
+        CliError::Usage(tr!(
+            "give the question: `wzdr request ask <card> \"<question>\" --kind …`",
+            "donnez la question : `wzdr request ask <carte> \"<question>\" --kind …`"
+        ))
     })?;
     let text = text_or_stdin(&text)?;
     let options: Vec<Value> = options
@@ -153,24 +157,31 @@ fn from_source(
     recommend: Option<usize>,
 ) -> Result<Value, CliError> {
     if text.is_some() || kind.is_some() || !options.is_empty() || recommend.is_some() {
-        return Err(CliError::Usage(
+        return Err(CliError::Usage(tr!(
             "`--source` holds the whole request: leave out the text, `--kind`, `--option` and \
+             `--recommend`",
+            "`--source` contient toute la demande : retirez le texte, `--kind`, `--option` et \
              `--recommend`"
-                .into(),
-        ));
+        )));
     }
     let raw = if source == "-" {
         let mut read = String::new();
-        std::io::stdin()
-            .read_to_string(&mut read)
-            .map_err(|e| CliError::Usage(format!("cannot read standard input: {e}")))?;
+        std::io::stdin().read_to_string(&mut read).map_err(unreadable_stdin)?;
         read
     } else {
-        std::fs::read_to_string(source)
-            .map_err(|e| CliError::Usage(format!("cannot read `{source}`: {e}")))?
+        std::fs::read_to_string(source).map_err(|e| {
+            CliError::Usage(tr!(
+                "cannot read `{source}`: {e}",
+                "impossible de lire `{source}` : {e}"
+            ))
+        })?
     };
-    serde_json::from_str(&raw)
-        .map_err(|e| CliError::Usage(format!("`{source}` is not a JSON request: {e}")))
+    serde_json::from_str(&raw).map_err(|e| {
+        CliError::Usage(tr!(
+            "`{source}` is not a JSON request: {e}",
+            "`{source}` n'est pas une demande en JSON : {e}"
+        ))
+    })
 }
 
 /// `--set field=value` as the field's own type: a tick, a number, or a text.
@@ -178,23 +189,32 @@ fn values(request: &Value, set: &[String]) -> Result<Map<String, Value>, CliErro
     let fields = request["form"]["fields"].as_array().cloned().unwrap_or_default();
     let mut out = Map::new();
     for pair in set {
-        let (key, raw) = pair
-            .split_once('=')
-            .ok_or_else(|| CliError::Usage(format!("`--set {pair}`: write `<field>=<value>`")))?;
+        let (key, raw) = pair.split_once('=').ok_or_else(|| {
+            CliError::Usage(tr!(
+                "`--set {pair}`: write `<field>=<value>`",
+                "`--set {pair}` : écrivez `<champ>=<valeur>`"
+            ))
+        })?;
         let kind = fields.iter().find(|f| f["id"] == key).map(|f| f["kind"]["type"].clone());
         let value = match kind.as_ref().and_then(Value::as_str) {
             Some("check") => match raw {
                 "true" => json!(true),
                 "false" => json!(false),
                 _ => {
-                    return Err(CliError::Usage(format!(
-                        "`{key}` is a tick: write `true` or `false`"
+                    return Err(CliError::Usage(tr!(
+                        "`{key}` is a tick: write `true` or `false`",
+                        "`{key}` est une case à cocher : écrivez `true` ou `false`"
                     )));
                 }
             },
             Some("number") => {
                 raw.parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| json!(n)).ok_or_else(
-                    || CliError::Usage(format!("`{key}` is a number: `{raw}` is not")),
+                    || {
+                        CliError::Usage(tr!(
+                            "`{key}` is a number: `{raw}` is not",
+                            "`{key}` est un nombre : `{raw}` n'en est pas un"
+                        ))
+                    },
                 )?
             }
             _ => json!(raw),
@@ -206,19 +226,20 @@ fn values(request: &Value, set: &[String]) -> Result<Map<String, Value>, CliErro
 
 fn state(request: &Value) -> &'static str {
     if !request["applied_at"].is_null() {
-        "applied"
+        pick("applied", "appliquée")
     } else if !request["answered_at"].is_null() {
-        "answered, to apply"
+        pick("answered, to apply", "répondue, à appliquer")
     } else if !request["withdrawn_at"].is_null() {
-        "withdrawn"
+        pick("withdrawn", "retirée")
     } else {
-        "open"
+        pick("open", "ouverte")
     }
 }
 
 fn line(request: &Value) -> String {
-    let mut text = format!(
+    let mut text = tr!(
         "request {} · card #{} · {} by {} · {}\n  {}",
+        "demande {} · carte #{} · {} par {} · {}\n  {}",
         field(request, "id"),
         field(request, "card_id"),
         field(request, "kind"),
@@ -227,19 +248,28 @@ fn line(request: &Value) -> String {
         field(request, "text")
     );
     for option in request["form"]["options"].as_array().into_iter().flatten() {
-        let star = if option["recommended"] == true { " (recommended)" } else { "" };
+        let star = if option["recommended"] == true { recommended() } else { "" };
         text.push_str(&format!("\n  {} · {}{star}", field(option, "id"), field(option, "label")));
     }
     if let Ok(typed) = serde_json::from_value::<Request>(request.clone())
         && typed.answer.is_some()
     {
-        text.push_str(&format!("\n  → {}", answer_words(&typed)));
+        text.push_str(&format!("\n  → {}", answer_words_in(&typed, french())));
         if let Some(by) = &typed.applied_by {
-            let note = typed.applied_note.as_deref().map(|n| format!(": {n}")).unwrap_or_default();
-            text.push_str(&format!("\n  applied by {by}{note}"));
+            let note = noted(typed.applied_note.as_deref());
+            text.push_str(&tr!("\n  applied by {by}{note}", "\n  appliquée par {by}{note}"));
         }
     }
     text
+}
+
+fn recommended() -> &'static str {
+    pick(" (recommended)", " (recommandée)")
+}
+
+/// The note of who applied an answer, after their name.
+fn noted(note: Option<&str>) -> String {
+    note.map(|n| tr!(": {n}", " : {n}")).unwrap_or_default()
 }
 
 fn list(title: &str, items: &Value) -> Option<String> {
@@ -250,7 +280,7 @@ fn list(title: &str, items: &Value) -> Option<String> {
         .filter_map(Value::as_str)
         .map(|item| format!("  - {item}"))
         .collect();
-    (!lines.is_empty()).then(|| format!("{title}:\n{}", lines.join("\n")))
+    (!lines.is_empty()).then(|| tr!("{title}:\n{}", "{title} :\n{}", lines.join("\n")))
 }
 
 /// The request as its page reads it: each part of the form that is not empty, under its name.
@@ -259,8 +289,9 @@ fn show(value: &Value) -> String {
         return line(value);
     };
     let form = &value["form"];
-    let mut parts = vec![format!(
+    let mut parts = vec![tr!(
         "request {} · card #{} · {} · {}\n{}\nasked by {} on {}",
+        "demande {} · carte #{} · {} · {}\n{}\nposée par {} le {}",
         request.id,
         request.card_id,
         field(value, "kind"),
@@ -270,15 +301,15 @@ fn show(value: &Value) -> String {
         instant(&value["asked_at"]),
     )];
     if !request.form.context.trim().is_empty() {
-        parts.push(format!("Context:\n{}", request.form.context.trim()));
+        parts.push(tr!("Context:\n{}", "Contexte :\n{}", request.form.context.trim()));
     }
     if !request.form.options.is_empty() {
-        let mut text = String::from("Options:");
+        let mut text = tr!("Options:", "Options :");
         for o in &request.form.options {
-            let star = if o.recommended { " (recommended)" } else { "" };
+            let star = if o.recommended { recommended() } else { "" };
             text.push_str(&format!("\n  {} · {}{star}", o.id, o.label));
             if !o.implies.is_empty() {
-                text.push_str(&format!("\n      implies: {}", o.implies));
+                text.push_str(&tr!("\n      implies: {}", "\n      implique : {}", o.implies));
             }
             for pro in &o.pros {
                 text.push_str(&format!("\n      + {pro}"));
@@ -290,22 +321,24 @@ fn show(value: &Value) -> String {
         parts.push(text);
     }
     if !request.form.why.trim().is_empty() {
-        parts.push(format!("Why:\n{}", request.form.why.trim()));
+        parts.push(tr!("Why:\n{}", "Pourquoi :\n{}", request.form.why.trim()));
     }
-    parts.extend(list("Steps", &form["steps"]));
-    parts.extend(list("Criteria", &form["criteria"]));
+    parts.extend(list(pick("Steps", "Étapes"), &form["steps"]));
+    parts.extend(list(pick("Criteria", "Critères"), &form["criteria"]));
     if !request.form.fields.is_empty() {
-        let mut text = String::from("Fields:");
+        let mut text = tr!("Fields:", "Champs :");
         for f in &request.form.fields {
             let kind = match &f.kind {
-                FieldKind::Text => "text".to_owned(),
-                FieldKind::Long => "long text".to_owned(),
-                FieldKind::Number { unit: Some(unit) } => format!("number, {unit}"),
-                FieldKind::Number { unit: None } => "number".to_owned(),
-                FieldKind::Check => "tick".to_owned(),
-                FieldKind::Choice { options } => format!("one of {}", options.join(", ")),
+                FieldKind::Text => tr!("text", "texte"),
+                FieldKind::Long => tr!("long text", "texte long"),
+                FieldKind::Number { unit: Some(unit) } => tr!("number, {unit}", "nombre, {unit}"),
+                FieldKind::Number { unit: None } => tr!("number", "nombre"),
+                FieldKind::Check => tr!("tick", "case à cocher"),
+                FieldKind::Choice { options } => {
+                    tr!("one of {}", "un parmi {}", options.join(", "))
+                }
             };
-            let required = if f.required { ", required" } else { "" };
+            let required = if f.required { pick(", required", ", obligatoire") } else { "" };
             text.push_str(&format!("\n  {} · {} ({kind}{required})", f.id, f.label));
         }
         parts.push(text);
@@ -313,19 +346,24 @@ fn show(value: &Value) -> String {
     if !request.form.links.is_empty() {
         let links: Vec<String> =
             request.form.links.iter().map(|l| format!("  {} · {}", l.text, l.url)).collect();
-        parts.push(format!("Links:\n{}", links.join("\n")));
+        parts.push(tr!("Links:\n{}", "Liens :\n{}", links.join("\n")));
     }
     if request.answer.is_some() {
         let who = request.answered_by.as_deref().unwrap_or("?");
-        parts.push(format!(
+        parts.push(tr!(
             "Answer by {who} on {}:\n  {}",
+            "Réponse de {who} le {} :\n  {}",
             instant(&value["answered_at"]),
-            answer_words(&request)
+            answer_words_in(&request, french())
         ));
     }
     if let (Some(by), Some(at)) = (&request.applied_by, &value["applied_at"].as_i64()) {
-        let note = request.applied_note.as_deref().map(|n| format!(": {n}")).unwrap_or_default();
-        parts.push(format!("Applied by {by} on {}{note}", instant(&json!(at))));
+        let note = noted(request.applied_note.as_deref());
+        parts.push(tr!(
+            "Applied by {by} on {}{note}",
+            "Appliquée par {by} le {}{note}",
+            instant(&json!(at))
+        ));
     }
     parts.join("\n\n")
 }

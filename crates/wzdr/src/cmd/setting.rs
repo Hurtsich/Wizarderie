@@ -1,5 +1,6 @@
 //! `wzdr setting …`. `GET /api/settings` answers with all of them under the names of its fields.
 
+use crate::text::tr;
 use clap::Subcommand;
 use serde_json::{Value, json};
 use wzdr_core::model::Settings;
@@ -55,8 +56,9 @@ pub fn run(context: &Context, command: SettingCommand) -> Result<(), CliError> {
 fn field_of(key: &str) -> Result<&'static str, CliError> {
     let found = Settings::KEYS.iter().zip(FIELDS).find(|(name, _)| **name == key);
     found.map(|(_, field)| field).ok_or_else(|| {
-        CliError::Usage(format!(
+        CliError::Usage(tr!(
             "unknown setting `{key}`: use one of {}",
+            "réglage inconnu `{key}` : prenez l'un de {}",
             Settings::KEYS.join(", ")
         ))
     })

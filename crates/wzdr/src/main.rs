@@ -4,11 +4,12 @@ mod client;
 mod cmd;
 mod fake;
 mod serve;
+mod text;
 
 use std::io::Write as _;
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{CommandFactory as _, FromArgMatches as _, Parser};
 
 use crate::client::{CliError, Out};
 use crate::cmd::{Command, Context};
@@ -34,7 +35,7 @@ struct Cli {
 
 fn main() -> ExitCode {
     // A usage error exits 2, as clap does.
-    let cli = Cli::parse();
+    let cli = if text::french() { parse_french() } else { Cli::parse() };
     let context = Context { url: cli.url, out: Out { json: cli.json } };
     match cmd::run(&context, cli.command) {
         Ok(()) => ExitCode::SUCCESS,
@@ -43,6 +44,21 @@ fn main() -> ExitCode {
             ExitCode::from(error.exit_code())
         }
     }
+}
+
+/// [`Cli::parse`] with clap's words in French: the same streams and the same exit codes.
+fn parse_french() -> Cli {
+    let mut command = text::help::french(Cli::command());
+    let parsed = command
+        .try_get_matches_from_mut(std::env::args_os())
+        .and_then(|matches| Cli::from_arg_matches(&matches));
+    parsed.unwrap_or_else(|error| match text::usage::french(&error) {
+        Some(said) => {
+            let _ = writeln!(std::io::stderr(), "{said}");
+            std::process::exit(error.exit_code())
+        }
+        None => error.exit(),
+    })
 }
 
 fn report(error: &CliError, json: bool) {

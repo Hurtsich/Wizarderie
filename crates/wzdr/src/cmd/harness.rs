@@ -1,5 +1,6 @@
 //! `wzdr harness …`.
 
+use crate::text::{pick, tr};
 use std::io::Write as _;
 
 use clap::Subcommand;
@@ -30,21 +31,26 @@ pub fn run(context: &Context, command: HarnessCommand) -> Result<(), CliError> {
     match command {
         HarnessCommand::List => {
             let status = context.client()?.get("/api/dispatcher")?;
-            context
-                .out
-                .show(&status["harnesses"], &|harnesses| each(harnesses, "No harness.", line));
+            context.out.show(&status["harnesses"], &|harnesses| {
+                each(harnesses, pick("No harness.", "Aucun harnais."), line)
+            });
             Ok(())
         }
         HarnessCommand::Resume { id } => {
             let path = format!("/api/harnesses/{}/resume", encoded(&id));
-            context.send("POST", &path, &json!({}), &|_| format!("{id} is tried again."))
+            context.send("POST", &path, &json!({}), &|_| {
+                tr!("{id} is tried again.", "{id} est de nouveau essayé.")
+            })
         }
         HarnessCommand::Login { id } => login(&id),
     }
 }
 
 pub(super) fn line(harness: &Value) -> String {
-    let state = if harness["available"] == true { "available" } else { "unavailable" };
+    let state = match harness["available"] == true {
+        true => pick("available", "disponible"),
+        false => pick("unavailable", "indisponible"),
+    };
     let mut line = format!(
         "{} · {state} · {} {}",
         field(harness, "id"),
@@ -52,7 +58,7 @@ pub(super) fn line(harness: &Value) -> String {
         field(harness, "detail")
     );
     if !harness["suspension"].is_null() {
-        line.push_str(" · suspended");
+        line.push_str(pick(" · suspended", " · suspendu"));
     }
     line
 }
@@ -61,8 +67,7 @@ pub(super) fn line(harness: &Value) -> String {
 pub(super) fn host(id: &str) -> Result<HostEnv, CliError> {
     let config = serve::read_config()?;
     let configured = config.harness.get(id);
-    let self_exe = std::env::current_exe()
-        .map_err(|e| CliError::refused(format!("the running program has no path: {e}")))?;
+    let self_exe = std::env::current_exe().map_err(serve::no_path)?;
     let path = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect());
     Ok(HostEnv {
         home: serve::home(),
@@ -84,8 +89,9 @@ pub(super) fn has_login(id: &str) -> bool {
 pub(super) fn login(id: &str) -> Result<(), CliError> {
     let harnesses = HarnessSet::standard(serve::fake_harness());
     let adapter = harnesses.get(id).ok_or_else(|| {
-        CliError::refused(format!(
+        CliError::refused(tr!(
             "there is no harness `{id}`: there is {}",
+            "il n'y a pas de harnais `{id}` : il y a {}",
             harnesses.ids().join(", ")
         ))
     })?;
@@ -93,25 +99,39 @@ pub(super) fn login(id: &str) -> Result<(), CliError> {
     let Some(spec) = adapter.login(&host) else {
         let probe = adapter.probe(&host);
         return Err(CliError::refused(match probe.available {
-            true => "this harness has no login".to_owned(),
-            false => format!("`{id}` cannot be logged in: {}", probe.detail),
+            true => tr!("this harness has no login", "ce harnais n'a pas de connexion"),
+            false => tr!(
+                "`{id}` cannot be logged in: {}",
+                "impossible de connecter `{id}` : {}",
+                probe.detail
+            ),
         }));
     };
     // Hermes runs its `model` screen only while no provider is chosen: the key it asks for is then
     // one the agents' sandbox will hold, and it is said only when that screen opens.
     if spec.args.iter().any(|arg| arg.contains("\"$@\" model")) {
-        let _ = writeln!(
-            std::io::stderr(),
-            "{id} asks for a provider's key: the one you give is one the agents' sandbox will hold."
+        let said = tr!(
+            "{id} asks for a provider's key: the one you give is one the agents' sandbox will hold.",
+            "{id} demande la clé d'un fournisseur : celle que vous donnez sera dans le bac à sable des agents."
         );
+        let _ = writeln!(std::io::stderr(), "{said}");
     }
     let status = std::process::Command::new(&spec.program)
         .args(&spec.args)
         .envs(spec.env.iter().map(|(name, value)| (name, value)))
         .status()
-        .map_err(|e| CliError::refused(format!("cannot start {}: {e}", spec.program.display())))?;
+        .map_err(|e| {
+            let program = spec.program.display();
+            CliError::refused(tr!(
+                "cannot start {program}: {e}",
+                "impossible de lancer {program} : {e}"
+            ))
+        })?;
     match status.success() {
         true => Ok(()),
-        false => Err(CliError::refused(format!("the login of `{id}` ended with {status}"))),
+        false => Err(CliError::refused(tr!(
+            "the login of `{id}` ended with {status}",
+            "la connexion de `{id}` s'est terminée avec {status}"
+        ))),
     }
 }

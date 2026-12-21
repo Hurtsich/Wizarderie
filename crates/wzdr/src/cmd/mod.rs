@@ -1,7 +1,7 @@
 //! The commands (plan §13.3), one module for each family, and what they share.
 //!
-//! The sentences a command prints for a human are written in these modules; the reasons of the
-//! dispatcher and of a run's end come from `wzdr_core::text`.
+//! The sentences a command prints for a human are written in these modules, in both languages
+//! (`crate::text`); the reasons of the dispatcher and of a run's end come from `wzdr_core::text`.
 
 pub mod backup;
 pub mod board;
@@ -23,6 +23,7 @@ pub mod setup;
 pub mod skills;
 pub mod status;
 
+use crate::text::{pick, tr};
 use std::io::Read as _;
 
 use clap::Subcommand;
@@ -198,10 +199,15 @@ fn text_or_stdin(text: &str) -> Result<String, CliError> {
         return Ok(text.to_owned());
     }
     let mut read = String::new();
-    std::io::stdin()
-        .read_to_string(&mut read)
-        .map_err(|e| CliError::Usage(format!("cannot read standard input: {e}")))?;
+    std::io::stdin().read_to_string(&mut read).map_err(unreadable_stdin)?;
     Ok(read)
+}
+
+fn unreadable_stdin(error: std::io::Error) -> CliError {
+    CliError::Usage(tr!(
+        "cannot read standard input: {error}",
+        "impossible de lire l'entrée standard : {error}"
+    ))
 }
 
 /// A name as one segment of a path, or one value of a query.
@@ -277,20 +283,24 @@ fn card_line(card: &Value) -> String {
         field(card, "title"),
         field(card, "priority")
     );
-    for (name, label) in [("assignee", "for"), ("reviewer", "review"), ("review_state", "verdict")]
-    {
+    for (name, label) in [
+        ("assignee", pick("for", "pour")),
+        ("reviewer", pick("review", "relecture")),
+        ("review_state", "verdict"),
+    ] {
         if !card[name].is_null() {
             line.push_str(&format!(" · {label} {}", field(card, name)));
         }
     }
     if !card["gesture_for"].is_null() {
-        line.push_str(&format!(" · gesture for #{}", field(card, "gesture_for")));
+        let asking = field(card, "gesture_for");
+        line.push_str(&tr!(" · gesture for #{asking}", " · geste pour #{asking}"));
     }
     if card["proposal"] == "open" {
-        line.push_str(" · proposal");
+        line.push_str(pick(" · proposal", " · proposition"));
     }
     if !card["frozen"].is_null() {
-        line.push_str(" · frozen");
+        line.push_str(pick(" · frozen", " · gelée"));
     }
     line
 }

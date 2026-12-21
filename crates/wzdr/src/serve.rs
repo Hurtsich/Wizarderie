@@ -5,6 +5,7 @@
 //! says whether a server runs. A file left by a server that was killed names a pid that is nobody's,
 //! or somebody else's, and is never signalled.
 
+use crate::text::{french, pick, tr};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -101,15 +102,32 @@ pub(crate) fn server_info() -> Option<ServerInfo> {
 
 /// What the machine refused: said, with the path, as a refusal.
 fn io(what: &str, path: &Path, error: std::io::Error) -> CliError {
-    CliError::refused(format!("cannot {what} {}: {error}", path.display()))
+    CliError::refused(tr!(
+        "cannot {what} {}: {error}",
+        "impossible de {what} {} : {error}",
+        path.display()
+    ))
 }
 
 pub(crate) fn failed(error: Error) -> CliError {
     CliError::Refused {
         status: error.status(),
         code: error.code().to_owned(),
-        message: error.message().to_owned(),
+        message: said(error.message()),
     }
+}
+
+/// A refusal of the core in the language asked for, where this side of the wire words it.
+fn said(message: &str) -> String {
+    let french = french().then(|| wzdr_core::refusals::french(message)).flatten();
+    french.unwrap_or_else(|| message.to_owned())
+}
+
+pub(crate) fn no_path(error: std::io::Error) -> CliError {
+    CliError::refused(tr!(
+        "the running program has no path: {error}",
+        "le programme en cours n'a pas de chemin : {error}"
+    ))
 }
 
 fn now() -> Timestamp {
@@ -123,7 +141,7 @@ fn make_home(home: &Path) -> Result<(), CliError> {
         .recursive(true)
         .mode(0o700)
         .create(home)
-        .map_err(|e| io("create", home, e))
+        .map_err(|e| io(pick("create", "créer"), home, e))
 }
 
 /// A file only its owner reads, replaced whole.
@@ -139,7 +157,7 @@ fn write_private(path: &Path, text: &str) -> Result<(), CliError> {
         .open(&staged)
         .and_then(|mut file| file.write_all(text.as_bytes()))
         .and_then(|()| fs::rename(&staged, path))
-        .map_err(|e| io("write", path, e))
+        .map_err(|e| io(pick("write", "écrire"), path, e))
 }
 
 /// The lock of the home, when nobody holds it: a server is alive exactly while it is held.
@@ -151,21 +169,26 @@ fn lock(home: &Path) -> Result<Option<File>, CliError> {
         .write(true)
         .mode(0o600)
         .open(&path)
-        .map_err(|e| io("open", &path, e))?;
+        .map_err(|e| io(pick("open", "ouvrir"), &path, e))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(fs::TryLockError::WouldBlock) => Ok(None),
-        Err(fs::TryLockError::Error(e)) => Err(io("lock", &path, e)),
+        Err(fs::TryLockError::Error(e)) => Err(io(pick("lock", "verrouiller"), &path, e)),
     }
 }
 
 fn already_running() -> CliError {
     CliError::refused(match server_info() {
-        Some(info) => format!(
+        Some(info) => tr!(
             "a server is already running (pid {}, port {}): stop it with `wzdr stop`",
-            info.pid, info.port
+            "un serveur tourne déjà (pid {}, port {}) : arrêtez-le avec `wzdr stop`",
+            info.pid,
+            info.port
         ),
-        None => "a server is already starting on this home".to_owned(),
+        None => tr!(
+            "a server is already starting on this home",
+            "un serveur démarre déjà sur ce dossier"
+        ),
     })
 }
 
@@ -182,7 +205,7 @@ fn load_config(home: &Path, parse: Parse) -> Result<Config, CliError> {
             write_private(&path, &config.to_toml())?;
             return Ok(config);
         }
-        Err(e) => return Err(io("read", &path, e)),
+        Err(e) => return Err(io(pick("read", "lire"), &path, e)),
     };
     let (config, migrated) = parse(&text).map_err(failed)?;
     if let Some(from) = migrated {
@@ -198,7 +221,7 @@ pub(crate) fn read_config() -> Result<Config, CliError> {
     match fs::read_to_string(&path) {
         Ok(text) => Config::parse(&text).map(|(config, _)| config).map_err(failed),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::initial()),
-        Err(e) => Err(io("read", &path, e)),
+        Err(e) => Err(io(pick("read", "lire"), &path, e)),
     }
 }
 
@@ -238,10 +261,13 @@ pub fn run(args: &ServeArgs) -> Result<(), CliError> {
     // An explicit start: the stop that came before is over.
     let _ = fs::remove_file(home.join(STOPPED_MARKER));
     tracing_subscriber::fmt().with_writer(std::io::stderr).with_ansi(false).init();
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| CliError::refused(format!("cannot start the runtime: {e}")))?;
+    let runtime =
+        tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| {
+            CliError::refused(tr!(
+                "cannot start the runtime: {e}",
+                "impossible de lancer le runtime : {e}"
+            ))
+        })?;
     let served = runtime.block_on(serve(&home, args.port));
     // The lock goes last: until here the server is alive.
     drop(runtime);
@@ -253,7 +279,12 @@ async fn serve(home: &Path, port: Option<u16>) -> Result<(), CliError> {
     let config = load_config(home, Config::parse)?;
     // Listening for the signals before anybody can learn the pid: none is lost.
     let heard = |kind| {
-        signal(kind).map_err(|e| CliError::refused(format!("cannot listen to signals: {e}")))
+        signal(kind).map_err(|e| {
+            CliError::refused(tr!(
+                "cannot listen to signals: {e}",
+                "impossible d'écouter les signaux : {e}"
+            ))
+        })
     };
     let mut terminate = heard(SignalKind::terminate())?;
     let mut interrupt = heard(SignalKind::interrupt())?;
@@ -336,9 +367,20 @@ pub(crate) fn fake_harness() -> bool {
 
 fn busy(port: u16, error: &Error) -> CliError {
     let named = server_info()
-        .map(|info| format!(" (server.json names pid {} on port {})", info.pid, info.port))
+        .map(|info| {
+            tr!(
+                " (server.json names pid {} on port {})",
+                " (server.json nomme le pid {} sur le port {})",
+                info.pid,
+                info.port
+            )
+        })
         .unwrap_or_default();
-    CliError::refused(format!("port {port} cannot be used{named}: {}", error.message()))
+    CliError::refused(tr!(
+        "port {port} cannot be used{named}: {}",
+        "le port {port} ne peut pas servir{named} : {}",
+        said(error.message())
+    ))
 }
 
 /// The same command without `--detach`, away from this terminal, and the wait for its first answer.
@@ -347,17 +389,16 @@ fn detach(home: &Path, port: Option<u16>) -> Result<(), CliError> {
         Some(free) => drop(free),
         None => return Err(already_running()),
     }
-    let exe = std::env::current_exe()
-        .map_err(|e| CliError::refused(format!("the running program has no path: {e}")))?;
+    let exe = std::env::current_exe().map_err(no_path)?;
     let log_path = home.join("server.log");
     let log = OpenOptions::new()
         .create(true)
         .append(true)
         .mode(0o600)
         .open(&log_path)
-        .map_err(|e| io("open", &log_path, e))?;
+        .map_err(|e| io(pick("open", "ouvrir"), &log_path, e))?;
     let from = log.metadata().map(|m| m.len()).unwrap_or_default();
-    let errors = log.try_clone().map_err(|e| io("open", &log_path, e))?;
+    let errors = log.try_clone().map_err(|e| io(pick("open", "ouvrir"), &log_path, e))?;
 
     let mut command = new_session(&exe);
     command.arg("serve");
@@ -366,13 +407,16 @@ fn detach(home: &Path, port: Option<u16>) -> Result<(), CliError> {
     }
     command.env("WZDR_HOME", home).current_dir(home);
     command.stdin(Stdio::null()).stdout(log).stderr(errors);
-    let mut child = command.spawn().map_err(|e| io("start", &exe, e))?;
+    let mut child = command.spawn().map_err(|e| io(pick("start", "lancer"), &exe, e))?;
 
     let deadline = Instant::now() + START_WAIT;
     loop {
-        if let Some(status) = child.try_wait().map_err(|e| io("wait for", &exe, e))? {
-            return Err(CliError::refused(format!(
+        if let Some(status) =
+            child.try_wait().map_err(|e| io(pick("wait for", "attendre"), &exe, e))?
+        {
+            return Err(CliError::refused(tr!(
                 "the server ended at its start ({status}): {}",
+                "le serveur s'est arrêté au démarrage ({status}) : {}",
                 since(&log_path, from)
             )));
         }
@@ -380,19 +424,21 @@ fn detach(home: &Path, port: Option<u16>) -> Result<(), CliError> {
             && healthy(info.port)
         {
             // News, not a body: stdout stays what `--json` promises.
-            let _ = writeln!(
-                std::io::stderr(),
+            let answers = tr!(
                 "The server answers on http://127.0.0.1:{} (pid {}).",
+                "Le serveur répond sur http://127.0.0.1:{} (pid {}).",
                 info.port,
                 info.pid
             );
+            let _ = writeln!(std::io::stderr(), "{answers}");
             return Ok(());
         }
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(CliError::Unreachable(format!(
+            return Err(CliError::Unreachable(tr!(
                 "the server did not answer within {} s: {}",
+                "le serveur n'a pas répondu en {} s : {}",
                 START_WAIT.as_secs(),
                 since(&log_path, from)
             )));
@@ -429,7 +475,7 @@ fn since(log: &Path, from: u64) -> String {
     let text = String::from_utf8_lossy(&text[from..]);
     let mut lines: Vec<&str> = text.lines().rev().take(5).collect();
     lines.reverse();
-    if lines.is_empty() { format!("see {}", log.display()) } else { lines.join(" / ") }
+    if lines.is_empty() { tr!("see {}", "voir {}", log.display()) } else { lines.join(" / ") }
 }
 
 /// Whether `/api/health`, the one route without a token, answers there.
@@ -444,7 +490,7 @@ pub(crate) fn healthy(port: u16) -> bool {
 
 pub fn stop() -> Result<(), CliError> {
     let home = home();
-    let nobody = || CliError::Unreachable("no server is running".into());
+    let nobody = || CliError::Unreachable(tr!("no server is running", "aucun serveur ne tourne"));
     if !home.is_dir() {
         return Err(nobody());
     }
@@ -455,7 +501,10 @@ pub fn stop() -> Result<(), CliError> {
         return Err(nobody());
     }
     let info = server_info().ok_or_else(|| {
-        CliError::refused("a server is starting and has not named itself yet: try again")
+        CliError::refused(tr!(
+            "a server is starting and has not named itself yet: try again",
+            "un serveur démarre et ne s'est pas encore nommé : réessayez"
+        ))
     })?;
     // Before the signal: the shell that sees the server go must already find the word that it is not to come back.
     let marker = home.join(STOPPED_MARKER);
@@ -464,7 +513,11 @@ pub fn stop() -> Result<(), CliError> {
     let sent = Command::new("kill").arg(info.pid.to_string()).status();
     if !sent.as_ref().is_ok_and(std::process::ExitStatus::success) {
         let _ = fs::remove_file(&marker);
-        return Err(CliError::refused(format!("cannot signal the server, pid {}", info.pid)));
+        return Err(CliError::refused(tr!(
+            "cannot signal the server, pid {}",
+            "impossible de signaler le serveur, pid {}",
+            info.pid
+        )));
     }
     let deadline = Instant::now() + STOP_WAIT;
     while lock(&home)?.is_none() {
@@ -473,7 +526,9 @@ pub fn stop() -> Result<(), CliError> {
         }
         std::thread::sleep(POLL);
     }
-    let _ = writeln!(std::io::stderr(), "The server (pid {}) is stopped.", info.pid);
+    let stopped =
+        tr!("The server (pid {}) is stopped.", "Le serveur (pid {}) est arrêté.", info.pid);
+    let _ = writeln!(std::io::stderr(), "{stopped}");
     Ok(())
 }
 

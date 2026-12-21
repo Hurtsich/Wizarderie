@@ -1,5 +1,6 @@
 //! `wzdr card …` and `wzdr why`.
 
+use crate::text::{pick, tr};
 use clap::{Args, Subcommand};
 use serde_json::{Map, Value, json};
 
@@ -167,7 +168,11 @@ pub fn run(context: &Context, command: CardCommand) -> Result<(), CliError> {
         CardCommand::Comment { id, text } => {
             let body = json!({"body": text_or_stdin(&text)?});
             context.send("POST", &format!("/api/cards/{id}/comments"), &body, &|comment| {
-                format!("Comment {} added to card #{id}.", field(comment, "id"))
+                let comment = field(comment, "id");
+                tr!(
+                    "Comment {comment} added to card #{id}.",
+                    "Commentaire {comment} ajouté à la carte #{id}."
+                )
             })
         }
         CardCommand::Comments { id } => {
@@ -202,7 +207,8 @@ pub fn run(context: &Context, command: CardCommand) -> Result<(), CliError> {
                 body["description"] = json!(text_or_stdin(&description)?);
             }
             context.send("POST", "/api/cards", &body, &|card| {
-                format!("Proposed as card #{}.", field(card, "id"))
+                let card = field(card, "id");
+                tr!("Proposed as card #{card}.", "Proposée sous la carte #{card}.")
             })
         }
         CardCommand::Triage { id, decision, message } => {
@@ -263,7 +269,10 @@ fn edit(context: &Context, args: EditArgs) -> Result<(), CliError> {
     put(&mut body, "parent_id", args.parent);
     put(&mut body, "repo", args.repo);
     if body.is_empty() {
-        return Err(CliError::Usage("nothing to change: give a field, as `--title`".into()));
+        return Err(CliError::Usage(tr!(
+            "nothing to change: give a field, as `--title`",
+            "rien à changer : donnez un champ, comme `--title`"
+        )));
     }
     let path = format!("/api/cards/{}", args.id);
     context.send("PATCH", &path, &Value::Object(body), &card_line)
@@ -287,14 +296,15 @@ fn show(context: &Context, id: i64) -> Result<(), CliError> {
         if !card["frozen"].is_null() {
             let frozen = &card["frozen"];
             let (by, reason) = (field(frozen, "by"), field(frozen, "reason"));
-            text.push(format!("frozen by {by}: {reason}"));
+            text.push(tr!("frozen by {by}: {reason}", "gelée par {by} : {reason}"));
         }
         if !card["running"].is_null() {
             let run = &card["running"];
-            text.push(format!("run {} since {}", field(run, "id"), instant(&run["started_at"])));
+            let (id, since) = (field(run, "id"), instant(&run["started_at"]));
+            text.push(tr!("run {id} since {since}", "passe {id} depuis {since}"));
         }
         for sub in card["sub_cards"].as_array().into_iter().flatten() {
-            text.push(format!("sub-card {}", card_line(sub)));
+            text.push(tr!("sub-card {}", "sous-carte {}", card_line(sub)));
         }
         if !field(card, "description").is_empty() {
             text.push(format!("\n{}", field(card, "description")));
@@ -306,7 +316,7 @@ fn show(context: &Context, id: i64) -> Result<(), CliError> {
 }
 
 fn comments(list: &Value) -> String {
-    each(list, "No comment.", |comment| {
+    each(list, pick("No comment.", "Aucun commentaire."), |comment| {
         format!(
             "— {}, {}\n{}",
             field(comment, "author"),

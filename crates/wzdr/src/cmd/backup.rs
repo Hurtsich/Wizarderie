@@ -5,6 +5,7 @@
 //! read-only connection (`wzdr_store::backup_file`), so that what a server killed in the middle left in
 //! the write-ahead file is in it.
 
+use crate::text::{pick, tr};
 use std::fs::{self, File, OpenOptions};
 use std::io::Read as _;
 use std::os::unix::fs::OpenOptionsExt;
@@ -39,7 +40,11 @@ fn now() -> Timestamp {
 }
 
 fn io(what: &str, path: &Path, error: &std::io::Error) -> CliError {
-    CliError::refused(format!("cannot {what} {}: {error}", path.display()))
+    CliError::refused(tr!(
+        "cannot {what} {}: {error}",
+        "impossible de {what} {} : {error}",
+        path.display()
+    ))
 }
 
 /// `path` with `suffix` after its name.
@@ -52,7 +57,7 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
 /// The folder of the backups, made when it is not there.
 fn backups(home: &Path) -> Result<PathBuf, CliError> {
     let folder = home.join("backups");
-    fs::create_dir_all(&folder).map_err(|e| io("create", &folder, &e))?;
+    fs::create_dir_all(&folder).map_err(|e| io(pick("create", "créer"), &folder, &e))?;
     Ok(folder)
 }
 
@@ -66,17 +71,18 @@ fn lock(home: &Path) -> Result<Option<File>, CliError> {
         .write(true)
         .mode(0o600)
         .open(&path)
-        .map_err(|e| io("open", &path, &e))?;
+        .map_err(|e| io(pick("open", "ouvrir"), &path, &e))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(fs::TryLockError::WouldBlock) => Ok(None),
-        Err(fs::TryLockError::Error(e)) => Err(io("lock", &path, &e)),
+        Err(fs::TryLockError::Error(e)) => Err(io(pick("lock", "verrouiller"), &path, &e)),
     }
 }
 
 fn no_board(home: &Path) -> CliError {
-    CliError::refused(format!(
+    CliError::refused(tr!(
         "there is no board in {}: the server makes one at its first start",
+        "il n'y a pas de tableau dans {} : le serveur en crée un à son premier démarrage",
         home.display()
     ))
 }
@@ -100,18 +106,18 @@ pub fn backup(context: &Context) -> Result<(), CliError> {
 /// one — as an empty database, and the next start would make a new board of it.
 fn is_database(file: &Path) -> Result<bool, CliError> {
     let mut start = [0u8; HEADER];
-    let mut held = File::open(file).map_err(|e| io("read", file, &e))?;
+    let mut held = File::open(file).map_err(|e| io(pick("read", "lire"), file, &e))?;
     match held.read_exact(&mut start) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(false),
-        Err(e) => return Err(io("read", file, &e)),
+        Err(e) => return Err(io(pick("read", "lire"), file, &e)),
     }
     // Bytes 16 and 17: the page's size, where 1 stands for 65 536.
     let page = match u64::from(u16::from_be_bytes([start[16], start[17]])) {
         1 => 65_536,
         size => size,
     };
-    let length = held.metadata().map_err(|e| io("read", file, &e))?.len();
+    let length = held.metadata().map_err(|e| io(pick("read", "lire"), file, &e))?.len();
     Ok(start[..MAGIC.len()] == *MAGIC && page >= 512 && length >= page)
 }
 
@@ -124,11 +130,12 @@ fn keep(database: &Path, to: &Path) -> Result<bool, CliError> {
     }
     // A database nobody can read is the one a restore is most needed on: it is not refused.
     let _ = fs::remove_file(to);
-    fs::copy(database, to).map_err(|e| io("copy", database, &e))?;
+    fs::copy(database, to).map_err(|e| io(pick("copy", "copier"), database, &e))?;
     for suffix in BESIDE {
         let file = beside(database, suffix);
         if file.is_file() {
-            fs::copy(&file, beside(to, suffix)).map_err(|e| io("copy", &file, &e))?;
+            fs::copy(&file, beside(to, suffix))
+                .map_err(|e| io(pick("copy", "copier"), &file, &e))?;
         }
     }
     Ok(false)
@@ -143,21 +150,29 @@ pub fn restore(context: &Context, args: &RestoreArgs) -> Result<(), CliError> {
     let database = home.join(DATABASE);
     let Some(held) = lock(&home)? else {
         return Err(CliError::refused(match serve::server_info() {
-            Some(info) => format!(
+            Some(info) => tr!(
                 "a server is running (pid {}, port {}): stop it with `wzdr stop`, then restore",
-                info.pid, info.port
+                "un serveur tourne (pid {}, port {}) : arrêtez-le avec `wzdr stop`, puis restaurez",
+                info.pid,
+                info.port
             ),
-            None => "a server is starting on this home: stop it with `wzdr stop`, then restore"
-                .to_owned(),
+            None => tr!(
+                "a server is starting on this home: stop it with `wzdr stop`, then restore",
+                "un serveur démarre sur ce dossier : arrêtez-le avec `wzdr stop`, puis restaurez"
+            ),
         }));
     };
     let same = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
     if same(&args.file, &database) {
-        return Err(CliError::refused("this file is the board's own database: name a backup"));
+        return Err(CliError::refused(tr!(
+            "this file is the board's own database: name a backup",
+            "ce fichier est la base du tableau lui-même : nommez une sauvegarde"
+        )));
     }
     if !is_database(&args.file)? {
-        return Err(CliError::refused(format!(
+        return Err(CliError::refused(tr!(
             "{} is not a database: name a file of {}",
+            "{} n'est pas une base de données : nommez un fichier de {}",
             args.file.display(),
             home.join("backups").display()
         )));
@@ -181,10 +196,10 @@ pub fn restore(context: &Context, args: &RestoreArgs) -> Result<(), CliError> {
         match fs::remove_file(&file) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(io("remove", &file, &e)),
+            Err(e) => return Err(io(pick("remove", "supprimer"), &file, &e)),
         }
     }
-    fs::rename(&staged, &database).map_err(|e| io("write", &database, &e))?;
+    fs::rename(&staged, &database).map_err(|e| io(pick("write", "écrire"), &database, &e))?;
     drop(held);
 
     let restored = args.file.display().to_string();
@@ -194,18 +209,27 @@ pub fn restore(context: &Context, args: &RestoreArgs) -> Result<(), CliError> {
         "kept_readable": kept.as_ref().map(|(_, whole)| *whole),
     });
     context.out.show(&document, &|_| {
-        let mut lines = vec![format!("The board is the one of {restored}.")];
+        let mut lines =
+            vec![tr!("The board is the one of {restored}.", "Le tableau est celui de {restored}.")];
         match &kept {
             Some((path, true)) => {
-                lines.push(format!("The one it replaced is kept: {}", path.display()));
+                lines.push(tr!(
+                    "The one it replaced is kept: {}",
+                    "Celui qu'il a remplacé est gardé : {}",
+                    path.display()
+                ));
             }
-            Some((path, false)) => lines.push(format!(
+            Some((path, false)) => lines.push(tr!(
                 "The one it replaced could not be read; its files are kept as they were: {}",
+                "Celui qu'il a remplacé était illisible ; ses fichiers sont gardés tels quels : {}",
                 path.display()
             )),
             None => {}
         }
-        lines.push("Start the server: wzdr serve --detach".to_owned());
+        lines.push(tr!(
+            "Start the server: wzdr serve --detach",
+            "Démarrez le serveur : wzdr serve --detach"
+        ));
         lines.join("\n")
     });
     Ok(())

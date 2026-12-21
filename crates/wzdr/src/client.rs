@@ -1,5 +1,6 @@
 //! The HTTP side of the command line: where the server is, who asks, and what it answered.
 
+use crate::text::{pick, tr};
 use std::fmt;
 use std::io::Write as _;
 use std::time::Duration;
@@ -60,7 +61,7 @@ impl fmt::Display for CliError {
         match self {
             CliError::Refused { message, .. } => f.write_str(message),
             CliError::Unreachable(message) | CliError::Usage(message) => f.write_str(message),
-            CliError::Timeout => f.write_str("timed out"),
+            CliError::Timeout => f.write_str(pick("timed out", "délai dépassé")),
         }
     }
 }
@@ -88,8 +89,9 @@ impl Client {
             None => {
                 let path = serve::home().join("token");
                 std::fs::read_to_string(&path).map_err(|e| {
-                    CliError::Unreachable(format!(
+                    CliError::Unreachable(tr!(
                         "no token: set `WZDR_TOKEN`, or start the server once ({}: {e})",
+                        "pas de jeton : posez `WZDR_TOKEN`, ou démarrez le serveur une fois ({} : {e})",
                         path.display()
                     ))
                 })?
@@ -171,10 +173,16 @@ impl Client {
             .build()
             .new_agent();
         let unreachable = |e: ureq::Error| match e {
-            ureq::Error::Timeout(_) => {
-                CliError::Unreachable(format!("the server at {} did not answer in time", self.url))
-            }
-            other => CliError::Unreachable(format!("no server answers at {}: {other}", self.url)),
+            ureq::Error::Timeout(_) => CliError::Unreachable(tr!(
+                "the server at {} did not answer in time",
+                "le serveur à {} n'a pas répondu à temps",
+                self.url
+            )),
+            other => CliError::Unreachable(tr!(
+                "no server answers at {}: {other}",
+                "aucun serveur ne répond à {} : {other}",
+                self.url
+            )),
         };
         let sent = match (method, body) {
             ("GET", _) => agent
@@ -207,7 +215,12 @@ impl Client {
                 .header("Authorization", &bearer)
                 .header("Accept-Language", &language)
                 .send_json(body),
-            _ => return Err(CliError::Usage(format!("`{method}` is not a method of the API"))),
+            _ => {
+                return Err(CliError::Usage(tr!(
+                    "`{method}` is not a method of the API",
+                    "`{method}` n'est pas une méthode de l'API"
+                )));
+            }
         };
         let mut response = sent.map_err(unreachable)?;
         let status = response.status().as_u16();
@@ -225,7 +238,10 @@ impl Client {
 }
 
 fn no_server() -> CliError {
-    CliError::Unreachable("no server is running: start one with `wzdr serve --detach`".into())
+    CliError::Unreachable(tr!(
+        "no server is running: start one with `wzdr serve --detach`",
+        "aucun serveur ne tourne : démarrez-en un avec `wzdr serve --detach`"
+    ))
 }
 
 fn refusal(status: u16, body: &str) -> CliError {
@@ -234,9 +250,10 @@ fn refusal(status: u16, body: &str) -> CliError {
     CliError::Refused {
         status,
         code: error["code"].as_str().unwrap_or("error").to_owned(),
-        message: error["message"]
-            .as_str()
-            .map_or_else(|| format!("the server answered {status}"), str::to_owned),
+        message: error["message"].as_str().map_or_else(
+            || tr!("the server answered {status}", "le serveur a répondu {status}"),
+            str::to_owned,
+        ),
     }
 }
 
@@ -244,8 +261,15 @@ fn parsed(body: &str) -> Result<Value, CliError> {
     if body.trim().is_empty() {
         return Ok(Value::Null);
     }
-    serde_json::from_str(body)
-        .map_err(|e| CliError::Unreachable(format!("the server's answer is not JSON: {e}")))
+    serde_json::from_str(body).map_err(not_json)
+}
+
+/// What is said of an answer of the server that cannot be read.
+pub(crate) fn not_json(error: serde_json::Error) -> CliError {
+    CliError::Unreachable(tr!(
+        "the server's answer is not JSON: {error}",
+        "la réponse du serveur n'est pas du JSON : {error}"
+    ))
 }
 
 /// How a command prints: lines for a human, or the JSON document alone.

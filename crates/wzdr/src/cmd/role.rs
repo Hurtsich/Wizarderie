@@ -1,5 +1,6 @@
 //! `wzdr role …`. A role is saved whole (`PUT`): a change reads it, changes it and writes it back.
 
+use crate::text::{pick, tr};
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
@@ -52,7 +53,9 @@ pub struct SetArgs {
 
 pub fn run(context: &Context, command: RoleCommand) -> Result<(), CliError> {
     match command {
-        RoleCommand::List => context.get("/api/roles", &|roles| each(roles, "No role.", line)),
+        RoleCommand::List => {
+            context.get("/api/roles", &|roles| each(roles, pick("No role.", "Aucun rôle."), line))
+        }
         RoleCommand::Show { name } => {
             let roles = context.client()?.get("/api/roles")?;
             let role = find(&roles, &name).ok_or_else(|| unknown(&name))?;
@@ -77,11 +80,11 @@ fn find<'a>(roles: &'a Value, name: &str) -> Option<&'a Value> {
     roles.as_array()?.iter().find(|role| role["name"] == name)
 }
 
-fn unknown(name: &str) -> CliError {
+pub(super) fn unknown(name: &str) -> CliError {
     CliError::Refused {
         status: 404,
         code: "not_found".into(),
-        message: format!("there is no role `{name}`"),
+        message: tr!("there is no role `{name}`", "il n'y a pas de rôle `{name}`"),
     }
 }
 
@@ -102,8 +105,9 @@ fn set(context: &Context, args: SetArgs) -> Result<(), CliError> {
         Some(role) => role.clone(),
         None => {
             if args.duty.is_none() || args.harness.is_none() {
-                return Err(CliError::Usage(format!(
+                return Err(CliError::Usage(tr!(
                     "there is no role `{}`: a new one needs `--duty` and `--harness`",
+                    "il n'y a pas de rôle `{}` : un nouveau a besoin de `--duty` et `--harness`",
                     args.name
                 )));
             }
@@ -142,9 +146,10 @@ fn set(context: &Context, args: SetArgs) -> Result<(), CliError> {
 }
 
 pub(super) fn line(role: &Value) -> String {
-    let active = if role["active"] == true { "" } else { " · disabled" };
-    format!(
+    let active = if role["active"] == true { "" } else { pick(" · disabled", " · désactivé") };
+    tr!(
         "{} · {} on {} · at most {} · network {} · sandbox {}{active}",
+        "{} · {} sur {} · au plus {} · réseau {} · bac à sable {}{active}",
         field(role, "name"),
         field(role, "duty"),
         field(role, "harness"),

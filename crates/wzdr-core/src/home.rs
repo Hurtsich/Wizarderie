@@ -197,37 +197,62 @@ pub(crate) fn who(run: &Run) -> String {
 
 /// What `wzdr awaiting` prints: one line for each thing that waits, then what the lead may validate.
 pub fn lines(home: &Home) -> Vec<String> {
+    lines_in(home, false)
+}
+
+/// [`lines`] for a reader who asked for French (the command line); titles and words stay as written.
+pub fn lines_in(home: &Home, french: bool) -> Vec<String> {
+    let say = |en: String, fr: String| if french { fr } else { en };
     let a = &home.awaiting;
     let mut out = Vec::new();
     for r in &a.requests {
-        out.push(format!("request {} (card {}) from {}: {}", r.id, r.card_id, r.asked_by, r.text));
-    }
-    for v in a.validations.iter().filter(|v| !v.lead_validates) {
-        out.push(format!(
-            "to validate: card {} {} (approved by {})",
-            v.card.id, v.card.title, v.approved_by
+        let (id, card, by, text) = (r.id, r.card_id, &r.asked_by, &r.text);
+        out.push(say(
+            format!("request {id} (card {card}) from {by}: {text}"),
+            format!("demande {id} (carte {card}) de {by} : {text}"),
         ));
+    }
+    let validation = |v: &Validation, en: &str, fr: &str| {
+        let (id, title, by) = (v.card.id, &v.card.title, &v.approved_by);
+        say(
+            format!("{en}: card {id} {title} (approved by {by})"),
+            format!("{fr} : carte {id} {title} (approuvée par {by})"),
+        )
+    };
+    for v in a.validations.iter().filter(|v| !v.lead_validates) {
+        out.push(validation(v, "to validate", "à valider"));
     }
     for c in &a.reviews {
-        out.push(format!("to review: card {} {}", c.id, c.title));
-    }
-    for c in &a.gestures {
-        let of = c.gesture_for.map(|id| format!(" (for card {id})")).unwrap_or_default();
-        out.push(format!("gesture: card {} {}{of}", c.id, c.title));
-    }
-    for m in &a.mentions {
-        out.push(format!("mention on card {} by {}: {}", m.card_id, m.author, m.excerpt));
-    }
-    for v in a.validations.iter().filter(|v| v.lead_validates) {
-        out.push(format!(
-            "the lead may validate: card {} {} (approved by {})",
-            v.card.id, v.card.title, v.approved_by
+        out.push(say(
+            format!("to review: card {} {}", c.id, c.title),
+            format!("à relire : carte {} {}", c.id, c.title),
         ));
     }
+    for c in &a.gestures {
+        let of = c
+            .gesture_for
+            .map(|id| say(format!(" (for card {id})"), format!(" (pour la carte {id})")));
+        let of = of.unwrap_or_default();
+        out.push(say(
+            format!("gesture: card {} {}{of}", c.id, c.title),
+            format!("geste : carte {} {}{of}", c.id, c.title),
+        ));
+    }
+    for m in &a.mentions {
+        let (card, author, excerpt) = (m.card_id, &m.author, &m.excerpt);
+        out.push(say(
+            format!("mention on card {card} by {author}: {excerpt}"),
+            format!("mention sur la carte {card} par {author} : {excerpt}"),
+        ));
+    }
+    for v in a.validations.iter().filter(|v| v.lead_validates) {
+        out.push(validation(v, "the lead may validate", "le lead peut valider"));
+    }
     if out.is_empty() {
-        out.push("nothing waits for you".into());
+        out.push(say("nothing waits for you".into(), "rien ne vous attend".into()));
     } else {
-        out.insert(0, format!("{} waiting for you", home.count));
+        let count = home.count;
+        out.insert(0, say(format!("{count} waiting for you"), format!("{count} en attente")));
     }
     out
 }

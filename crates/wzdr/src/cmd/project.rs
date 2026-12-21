@@ -1,5 +1,6 @@
 //! `wzdr init` and `wzdr project …`.
 
+use crate::text::{pick, tr};
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
@@ -143,7 +144,10 @@ fn slug(name: &str) -> String {
 
 pub fn init(context: &Context, args: &InitArgs) -> Result<(), CliError> {
     let root = repository().ok_or_else(|| {
-        CliError::refused("this folder is in no git repository: run `git init` and commit first")
+        CliError::refused(tr!(
+            "this folder is in no git repository: run `git init` and commit first",
+            "ce dossier n'est dans aucun dépôt git : lancez `git init` et commitez d'abord"
+        ))
     })?;
     let verify = args.verify.as_deref().map(text_or_stdin).transpose()?;
     let body = register(context, &root, args.name.clone(), verify)?;
@@ -189,9 +193,11 @@ pub(super) fn current(context: &Context) -> Result<String, CliError> {
             match holding(&client, &all, &here)? {
                 Some(project) if !project["archived_at"].is_null() => {
                     let slug = field(project, "slug");
-                    return Err(CliError::refused(format!(
+                    return Err(CliError::refused(tr!(
                         "this folder is the repository of project `{slug}`, which is archived: bring \
-                         it back with `wzdr project unarchive {slug}`, or name a project with --project"
+                         it back with `wzdr project unarchive {slug}`, or name a project with --project",
+                        "ce dossier est le dépôt du projet `{slug}`, qui est archivé : ramenez-le avec \
+                         `wzdr project unarchive {slug}`, ou nommez un projet avec --project"
                     )));
                 }
                 Some(project) => Some(field(project, "slug")),
@@ -200,9 +206,10 @@ pub(super) fn current(context: &Context) -> Result<String, CliError> {
         }
     };
     found.ok_or_else(|| {
-        CliError::Usage(
-            "which project? name one with `--project`, or register one with `wzdr init`".into(),
-        )
+        CliError::Usage(tr!(
+            "which project? name one with `--project`, or register one with `wzdr init`",
+            "quel projet ? nommez-en un avec `--project`, ou enregistrez-en un avec `wzdr init`"
+        ))
     })
 }
 
@@ -244,9 +251,9 @@ pub(super) fn repo_here(context: &Context, slug: &str) -> Result<Option<String>,
 
 pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
     match command {
-        ProjectCommand::List => {
-            context.get("/api/projects", &|projects| each(projects, "No project.", line))
-        }
+        ProjectCommand::List => context.get("/api/projects", &|projects| {
+            each(projects, pick("No project.", "Aucun projet."), line)
+        }),
         ProjectCommand::Show { slug } => {
             let client = context.client()?;
             let raw = client.get_raw(&format!("/api/projects/{}", encoded(&slug)))?;
@@ -266,7 +273,7 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
                 ];
                 let mut text = format!("{}\n{}", line(project), fields(project, &names));
                 for repo in more.as_array().into_iter().flatten() {
-                    text.push_str(&format!("\nrepository: {}", repo_line(repo)));
+                    text.push_str(&tr!("\nrepository: {}", "\ndépôt : {}", repo_line(repo)));
                 }
                 text
             })
@@ -313,7 +320,11 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
                 }
                 (None, Some(version)) => restore_version(context, &path, version),
                 (None, None) if history => context.get(&format!("{path}/versions"), &|versions| {
-                    each(versions, "No version yet.", version_line)
+                    each(
+                        versions,
+                        pick("No version yet.", "Aucune version pour l'instant."),
+                        version_line,
+                    )
                 }),
                 (None, None) => read_spec(context, &path, version),
             }
@@ -329,9 +340,10 @@ fn repos(context: &Context, command: RepoCommand) -> Result<(), CliError> {
                 Some(path) => path,
                 None => repository()
                     .ok_or_else(|| {
-                        CliError::refused(
+                        CliError::refused(tr!(
                             "this folder is in no git repository: go into one, or give `--path`",
-                        )
+                            "ce dossier n'est dans aucun dépôt git : allez dans l'un d'eux, ou donnez `--path`"
+                        ))
                     })?
                     .to_string_lossy()
                     .into_owned(),
@@ -348,7 +360,9 @@ fn repos(context: &Context, command: RepoCommand) -> Result<(), CliError> {
         }
         RepoCommand::List { slug } => {
             let route = format!("/api/projects/{}/repos", encoded(&slug));
-            context.get(&route, &|repos| each(repos, "No repository more.", repo_line))
+            context.get(&route, &|repos| {
+                each(repos, pick("No repository more.", "Aucun dépôt supplémentaire."), repo_line)
+            })
         }
         RepoCommand::Set { slug, name, main_branch, verify } => {
             let verify = verify.as_deref().map(text_or_stdin).transpose()?;
@@ -359,7 +373,11 @@ fn repos(context: &Context, command: RepoCommand) -> Result<(), CliError> {
         RepoCommand::Remove { slug, name } => {
             let route = format!("/api/projects/{}/repos/{}", encoded(&slug), encoded(&name));
             context.send("DELETE", &route, &json!({}), &|left| {
-                each(left, "No repository more is left.", repo_line)
+                each(
+                    left,
+                    pick("No repository more is left.", "Il ne reste aucun dépôt supplémentaire."),
+                    repo_line,
+                )
             })
         }
     }
@@ -374,7 +392,7 @@ fn repo_line(repo: &Value) -> String {
         field(repo, "main_branch")
     );
     if let Some(command) = repo["verify_cmd"].as_str().filter(|c| !c.is_empty()) {
-        line.push_str(&format!(" · check: {command}"));
+        line.push_str(&tr!(" · check: {command}", " · vérification : {command}"));
     }
     line
 }
@@ -398,8 +416,9 @@ fn read_source(source: &str) -> Result<String, CliError> {
     if source == "-" {
         return text_or_stdin(source);
     }
-    std::fs::read_to_string(source)
-        .map_err(|e| CliError::Usage(format!("cannot read {source}: {e}")))
+    std::fs::read_to_string(source).map_err(|e| {
+        CliError::Usage(tr!("cannot read {source}: {e}", "impossible de lire {source} : {e}"))
+    })
 }
 
 /// What a saved version says of itself.
@@ -438,7 +457,11 @@ fn read_spec(context: &Context, path: &str, version: Option<u32>) -> Result<(), 
     if !context.out.json {
         let current = context.client()?.get(path)?;
         let n = field(&current, "version");
-        eprintln!("version {n} — to change it: --set <file> --base {n}");
+        let said = tr!(
+            "version {n} — to change it: --set <file> --base {n}",
+            "version {n} — pour la changer : --set <fichier> --base {n}"
+        );
+        eprintln!("{said}");
     }
     Ok(())
 }

@@ -1,13 +1,14 @@
 //! `wzdr skills`: what the sessions of the tool are told to read (plan I3 §12.4) — the proof of the
 //! installation's last word, and the answer to « what does this agent know ».
 
+use crate::text::{pick, tr};
 use clap::Args;
 use serde_json::{Value, json};
 use wzdr_core::model::Role;
 use wzdr_engine::SkillRef;
 use wzdr_engine::skills::{self, SkillInfo};
 
-use super::{Context, field};
+use super::{Context, field, role};
 use crate::client::CliError;
 use crate::serve;
 
@@ -20,13 +21,19 @@ pub struct SkillsArgs {
 }
 
 fn line(skill: &SkillInfo) -> String {
-    let mut line =
-        format!("{} · {} · {} · {} bytes", skill.name, skill.duty, skill.read, skill.bytes);
+    let mut line = tr!(
+        "{} · {} · {} · {} bytes",
+        "{} · {} · {} · {} octets",
+        skill.name,
+        skill.duty,
+        skill.read,
+        skill.bytes
+    );
     if skill.edited {
-        line.push_str(" · edited");
+        line.push_str(pick(" · edited", " · modifiée"));
     }
     if skill.newer {
-        line.push_str(" · newer text beside it");
+        line.push_str(pick(" · newer text beside it", " · texte plus récent à côté"));
     }
     line
 }
@@ -34,7 +41,10 @@ fn line(skill: &SkillInfo) -> String {
 fn listing(infos: &[SkillInfo]) -> String {
     let mut lines: Vec<String> = infos.iter().map(line).collect();
     if lines.is_empty() {
-        lines.push("No skill is installed: the server installs them at its start.".to_owned());
+        lines.push(tr!(
+            "No skill is installed: the server installs them at its start.",
+            "Aucune compétence n'est installée : le serveur les installe à son démarrage."
+        ));
     }
     lines.extend(skills::oversize(infos));
     lines.join("\n")
@@ -49,13 +59,13 @@ pub fn run(context: &Context, args: &SkillsArgs) -> Result<(), CliError> {
     };
     let roles = context.client()?.get("/api/roles")?;
     let found = roles.as_array().into_iter().flatten().find(|role| field(role, "name") == *name);
-    let found = found.ok_or_else(|| CliError::Refused {
-        status: 404,
-        code: "not_found".into(),
-        message: format!("there is no role `{name}`"),
+    let found = found.ok_or_else(|| role::unknown(name))?;
+    let role: Role = serde_json::from_value(found.clone()).map_err(|e| {
+        CliError::Unreachable(tr!(
+            "the server's role is unreadable: {e}",
+            "le rôle du serveur est illisible : {e}"
+        ))
     })?;
-    let role: Role = serde_json::from_value(found.clone())
-        .map_err(|e| CliError::Unreachable(format!("the server's role is unreadable: {e}")))?;
     let infos = skills::for_role(&home, &role).map_err(serve::failed)?;
     let refs: Vec<SkillRef> = infos
         .iter()

@@ -1,5 +1,6 @@
 //! `wzdr deliver` (plan §14).
 
+use crate::text::tr;
 use clap::Args;
 use serde_json::{Value, json};
 
@@ -22,10 +23,15 @@ pub struct DeliverArgs {
 
 pub fn deliver(client: &Client, out: &Out, args: &DeliverArgs) -> Result<(), CliError> {
     // The server reads the file: it needs the path from the root, not from here.
-    let file = std::path::absolute(&args.file)
-        .map_err(|e| CliError::Usage(format!("`{}` is not a path: {e}", args.file)))?;
+    let file = std::path::absolute(&args.file).map_err(|e| {
+        CliError::Usage(tr!("`{}` is not a path: {e}", "`{}` n'est pas un chemin : {e}", args.file))
+    })?;
     let Some(file) = file.to_str() else {
-        return Err(CliError::Usage(format!("`{}` is not written in UTF-8", args.file)));
+        return Err(CliError::Usage(tr!(
+            "`{}` is not written in UTF-8",
+            "`{}` n'est pas écrit en UTF-8",
+            args.file
+        )));
     };
     let body = json!({"file": file, "element": args.element, "what": args.what});
     let path = format!("/api/cards/{}/deliveries", args.card);
@@ -34,8 +40,9 @@ pub fn deliver(client: &Client, out: &Out, args: &DeliverArgs) -> Result<(), Cli
 }
 
 fn delivered(row: &Value) -> String {
-    format!(
+    tr!(
         "delivered {} to deliverables/{}/{}/ for card #{}",
+        "{} livré dans deliverables/{}/{}/ pour la carte #{}",
         field(row, "file"),
         field(row, "domain"),
         field(row, "element"),

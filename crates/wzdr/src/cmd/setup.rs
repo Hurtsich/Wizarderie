@@ -3,6 +3,7 @@
 //! its default, each step ending on the line that proves it — and changes the board through the routes
 //! of the commands it names, with the user's token, so every change is the user's in the journal.
 
+use crate::text::{french, pick, tr};
 use std::io::{IsTerminal as _, Write as _};
 use std::os::fd::AsFd as _;
 use std::os::unix::fs::FileTypeExt as _;
@@ -12,7 +13,7 @@ use clap::Args;
 use serde_json::{Value, json};
 
 use super::{Context, encoded, field, harness, project, role, status};
-use crate::client::CliError;
+use crate::client::{CliError, not_json};
 use crate::serve::{self, command};
 
 /// How many times a question is asked again after an answer it does not know.
@@ -48,7 +49,7 @@ fn step_line(step: &Value) -> String {
     );
     let fix = field(step, "fix");
     if !done && !fix.is_empty() {
-        line.push_str(&format!(" — to do: {fix}"));
+        line.push_str(&tr!(" — to do: {fix}", " — à faire : {fix}"));
     }
     line
 }
@@ -83,14 +84,13 @@ fn conclude(context: &Context, state: &Value) -> Result<(), CliError> {
     if state["complete"] == true {
         return Ok(());
     }
-    Err(CliError::refused("the installation is not complete"))
+    Err(incomplete())
 }
 
 pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     if args.status {
         let body = context.client()?.get_raw("/api/setup")?;
-        let state: Value = serde_json::from_str(&body)
-            .map_err(|e| CliError::Unreachable(format!("the server's answer is not JSON: {e}")))?;
+        let state: Value = serde_json::from_str(&body).map_err(not_json)?;
         context.out.body(&body, &human)?;
         return conclude_quietly(&state);
     }
@@ -107,14 +107,22 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     let first = state(context)?;
     unused_lead(args, &first)?;
     if first["complete"] == true {
-        context.out.show(&first, &|_| "The installation is complete: nothing to ask.".to_owned());
+        context.out.show(&first, &|_| {
+            tr!(
+                "The installation is complete: nothing to ask.",
+                "L'installation est complète : rien à demander."
+            )
+        });
         return Ok(());
     }
     if !converses {
         return conclude(context, &first);
     }
 
-    say("The installation, step by step. An empty answer takes the default in brackets.");
+    say(&tr!(
+        "The installation, step by step. An empty answer takes the default in brackets.",
+        "L'installation, étape par étape. Une réponse vide prend la valeur entre crochets."
+    ));
     // A server reads `config.toml` at its start: what is written before the loop is read by the one
     // the lead's step starts again, else by the restart the end of the loop asks for.
     let mut stale = tools(&talk)?;
@@ -126,13 +134,19 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
             "sandbox" | "git" if this["done"] != true => {
                 say(&format!("{id}: {}", field(this, "detail")));
                 if id == "sandbox" {
-                    say(&format!(
+                    say(&tr!(
                         "Without a sandbox the roles that ask for one do not start. A role runs \
                          without it by your own choice: `{}`.",
+                        "Sans bac à sable, les rôles qui en demandent un ne démarrent pas. Un rôle \
+                         tourne sans lui si vous le choisissez : `{}`.",
                         command("wzdr role set <name> --sandbox off")
                     ));
                 } else {
-                    say(&format!("Install git, then run `{}` again.", command("wzdr setup")));
+                    say(&tr!(
+                        "Install git, then run `{}` again.",
+                        "Installez git, puis relancez `{}`.",
+                        command("wzdr setup")
+                    ));
                 }
             }
             "lead" if this["done"] != true => stale &= !lead(context, &talk, args)?,
@@ -143,7 +157,11 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
         }
     }
     if stale {
-        reload(context, &talk, "The tools you chose are read by the server at its start")?;
+        let why = tr!(
+            "The tools you chose are read by the server at its start",
+            "Les outils choisis sont lus par le serveur à son démarrage"
+        );
+        reload(context, &talk, &why)?;
     }
     let last = state(context)?;
     context.out.show(&last, &human);
@@ -151,7 +169,7 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     if last["complete"] == true {
         return Ok(());
     }
-    Err(CliError::refused("the installation is not complete"))
+    Err(incomplete())
 }
 
 /// `--lead` answers the step `lead` alone, which is asked only while it is undone: an answer that is
@@ -163,9 +181,11 @@ fn unused_lead(args: &SetupArgs, state: &Value) -> Result<(), CliError> {
     }
     let current = serve::read_config()?.lead.harness;
     if *named != current {
-        say(&format!(
+        say(&tr!(
             "--lead {named} was not used: the lead is `{current}`. To change it, set `harness` under \
              `[lead]` in {}, then `{}` and start again.",
+            "--lead {named} n'a pas servi : le lead est `{current}`. Pour le changer, posez `harness` \
+             sous `[lead]` dans {}, puis `{}` et recommencez.",
             serve::home().join("config.toml").display(),
             command("wzdr stop")
         ));
@@ -178,7 +198,11 @@ fn conclude_quietly(state: &Value) -> Result<(), CliError> {
     if state["complete"] == true {
         return Ok(());
     }
-    Err(CliError::refused("the installation is not complete"))
+    Err(incomplete())
+}
+
+fn incomplete() -> CliError {
+    CliError::refused(tr!("the installation is not complete", "l'installation n'est pas complète"))
 }
 
 /// What the user does next: the page, whole with its token, and the home of this session.
@@ -188,31 +212,52 @@ fn advice(talk: &Talk) {
         let token = std::fs::read_to_string(serve::home().join("token")).unwrap_or_default();
         let token = token.trim();
         if token.is_empty() {
-            say(&format!("The page: {page} — its token: `{}`.", command("wzdr token")));
+            say(&tr!(
+                "The page: {page} — its token: `{}`.",
+                "La page : {page} — son jeton : `{}`.",
+                command("wzdr token")
+            ));
         } else {
             let address = format!("{page}#token={token}");
-            say(&format!("The page, to open in your browser (this machine only): {address}"));
+            say(&tr!(
+                "The page, to open in your browser (this machine only): {address}",
+                "La page, à ouvrir dans votre navigateur (cette machine seulement) : {address}"
+            ));
             if let Some(opener) = opener()
                 && !talk.yes
-                && talk.confirm("Open it in your browser now?", true)
+                && talk.confirm(
+                    pick(
+                        "Open it in your browser now?",
+                        "L'ouvrir maintenant dans le navigateur ?",
+                    ),
+                    true,
+                )
                 && let Err(error) = open(&opener, &address)
             {
-                say(&format!("The browser did not open ({error}): copy the address above."));
+                say(&tr!(
+                    "The browser did not open ({error}): copy the address above.",
+                    "Le navigateur ne s'est pas ouvert ({error}) : copiez l'adresse ci-dessus."
+                ));
             }
         }
     }
     if !serve::home_is_default() {
-        say(&format!(
+        say(&tr!(
             "This is not the default home: in this shell, `export WZDR_HOME={}` makes every `wzdr` \
              command reach this server.",
+            "Ce n'est pas le dossier par défaut : dans ce terminal, `export WZDR_HOME={}` fait que chaque \
+             commande `wzdr` atteint ce serveur.",
             serve::shell_word(&serve::home().to_string_lossy())
         ));
     }
     if serve::read_config().is_ok_and(|config| config.lead.harness == "hermes") {
-        say(&format!(
+        say(&tr!(
             "Hermes runs a hook of its configuration once you accepted it. To let the lead's \
              session hear the board, add to `config.yaml` in your Hermes home:\n\n    hooks:\n      \
              pre_llm_call:\n        - command: {}\n",
+            "Hermes lance un hook de sa configuration une fois que vous l'avez accepté. Pour que la \
+             session du lead entende le tableau, ajoutez à `config.yaml` dans votre dossier Hermes :\n\n    \
+             hooks:\n      pre_llm_call:\n        - command: {}\n",
             command("wzdr lead hook turn --format hermes")
         ));
     }
@@ -261,29 +306,46 @@ fn free_port(talk: &Talk) -> Result<(), CliError> {
         return Ok(());
     }
     let holder = if serve::healthy(port) {
-        "another wzdr server holds it — the one of another home"
+        pick(
+            "another wzdr server holds it — the one of another home",
+            "un autre serveur wzdr le tient — celui d'un autre dossier",
+        )
     } else {
-        "another program holds it"
+        pick("another program holds it", "un autre programme le tient")
     };
-    say(&format!(
+    say(&tr!(
         "Port {port} (`[server] port` of {}) is taken: {holder}. This home needs a port of its own, \
          or the home of that server is the one you wanted: then `export WZDR_HOME=<its folder>` \
          and run `wzdr setup` again.",
+        "Le port {port} (`[server] port` de {}) est pris : {holder}. Ce dossier a besoin d'un port à \
+         lui, ou bien c'est le dossier de ce serveur que vous vouliez : alors \
+         `export WZDR_HOME=<son dossier>` et relancez `wzdr setup`.",
         serve::home().join("config.toml").display()
     ));
     let other = std::net::TcpListener::bind(("127.0.0.1", 0))
         .and_then(|listener| listener.local_addr())
         .map(|address| address.port())
-        .map_err(|e| CliError::refused(format!("no free port to propose: {e}")))?;
-    if !talk.confirm(&format!("Give this home port {other} instead?"), true) {
-        return Err(CliError::refused(format!(
+        .map_err(|e| {
+            CliError::refused(tr!(
+                "no free port to propose: {e}",
+                "aucun port libre à proposer : {e}"
+            ))
+        })?;
+    let question =
+        tr!("Give this home port {other} instead?", "Donner plutôt le port {other} à ce dossier ?");
+    if !talk.confirm(&question, true) {
+        return Err(CliError::refused(tr!(
             "port {port} is taken: change `[server] port` in {}, or use the home of that server",
+            "le port {port} est pris : changez `[server] port` dans {}, ou prenez le dossier de ce serveur",
             serve::home().join("config.toml").display()
         )));
     }
     config.server.port = other;
     serve::write_config(&config)?;
-    say(&format!("`[server] port = {other}` is written to config.toml."));
+    say(&tr!(
+        "`[server] port = {other}` is written to config.toml.",
+        "`[server] port = {other}` est écrit dans config.toml."
+    ));
     Ok(())
 }
 
@@ -318,7 +380,7 @@ impl Talk {
         valid: &dyn Fn(&str) -> Option<String>,
     ) -> String {
         if self.yes {
-            say(&format!("{question} [{shown}] — {default} (--yes)"));
+            say(&format!("{question} [{shown}] — {} (--yes)", answer_shown(default)));
             return default.to_owned();
         }
         for _ in 0..TRIES {
@@ -336,21 +398,46 @@ impl Talk {
             }
             match valid(answer) {
                 Some(value) => return value,
-                None => say(&format!("`{answer}` is not an answer.")),
+                None => {
+                    say(&tr!("`{answer}` is not an answer.", "`{answer}` n'est pas une réponse."))
+                }
             }
         }
-        say(&format!("Taking the default: {}.", if default.is_empty() { "none" } else { default }));
+        let taken = if default.is_empty() { pick("none", "aucune") } else { answer_shown(default) };
+        say(&tr!("Taking the default: {taken}.", "Valeur par défaut retenue : {taken}."));
         default.to_owned()
     }
 
     fn confirm(&self, question: &str, default: bool) -> bool {
-        let shown = if default { "Y/n" } else { "y/N" };
-        let valid = |answer: &str| match answer.to_lowercase().as_str() {
-            "y" | "yes" => Some("yes".to_owned()),
-            "n" | "no" => Some("no".to_owned()),
-            _ => None,
-        };
+        let shown = if default { pick("Y/n", "O/n") } else { pick("y/N", "o/N") };
+        let valid = |answer: &str| yes_or_no(answer, french()).map(str::to_owned);
         self.ask(question, shown, if default { "yes" } else { "no" }, &valid) == "yes"
+    }
+}
+
+/// `yes` or `no` as typed; in French the French words are answers too.
+fn yes_or_no(answer: &str, french: bool) -> Option<&'static str> {
+    match answer.to_lowercase().as_str() {
+        "y" | "yes" => Some("yes"),
+        "o" | "oui" if french => Some("yes"),
+        "n" | "no" => Some("no"),
+        "non" if french => Some("no"),
+        _ => None,
+    }
+}
+
+/// Whether the answer to « which harness? » leaves the role where it is.
+fn keeps(answer: &str, french: bool) -> bool {
+    matches!(answer, "keep" | "n" | "no") || french && matches!(answer, "garder" | "non")
+}
+
+/// An answer as the reader is shown it: the values the questions work on stay English.
+fn answer_shown(value: &str) -> &str {
+    match value {
+        "yes" => pick("yes", "oui"),
+        "no" => pick("no", "non"),
+        "keep" => pick("keep", "garder"),
+        other => other,
     }
 }
 
@@ -384,14 +471,15 @@ fn available(harness: &Value) -> bool {
 /// Step `lead`: which harness is the user's own, written where the server reads it at its start.
 fn lead(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<bool, CliError> {
     let dispatcher = harnesses(context)?;
-    say("The harnesses on this machine:");
+    say(&tr!("The harnesses on this machine:", "Les harnais de cette machine :"));
     for harness in dispatcher["harnesses"].as_array().into_iter().flatten() {
         say(&format!("  {}", harness::line(harness)));
     }
     let present = ids(&dispatcher, installed);
     if present.is_empty() {
-        say(&format!(
+        say(&tr!(
             "None is installed. Install the one you work with, then run `{}` again.",
+            "Aucun n'est installé. Installez celui avec lequel vous travaillez, puis relancez `{}`.",
             command("wzdr setup")
         ));
         return Ok(false);
@@ -405,23 +493,34 @@ fn lead(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<bool, CliErr
     let chosen = match &args.lead {
         Some(id) if present.contains(id) => id.clone(),
         Some(id) => {
-            return Err(CliError::Usage(format!(
+            return Err(CliError::Usage(tr!(
                 "`{id}` is not an installed harness: {}",
+                "`{id}` n'est pas un harnais installé : {}",
                 present.join(", ")
             )));
         }
-        None => talk.ask("Which harness is your own, the lead's?", &default, &default, &|answer| {
-            present.iter().find(|id| id.as_str() == answer).cloned()
-        }),
+        None => {
+            let question = pick(
+                "Which harness is your own, the lead's?",
+                "Quel harnais est le vôtre, celui du lead ?",
+            );
+            talk.ask(question, &default, &default, &|answer| {
+                present.iter().find(|id| id.as_str() == answer).cloned()
+            })
+        }
     };
     if chosen == config.lead.harness {
         return Ok(false);
     }
     config.lead.harness.clone_from(&chosen);
     serve::write_config(&config)?;
-    say(&format!("`[lead] harness = \"{chosen}\"` is written to config.toml."));
+    say(&tr!(
+        "`[lead] harness = \"{chosen}\"` is written to config.toml.",
+        "`[lead] harness = \"{chosen}\"` est écrit dans config.toml."
+    ));
 
-    let restarted = reload(context, talk, "The server reads it at its start")?;
+    let why = tr!("The server reads it at its start", "Le serveur le lit à son démarrage");
+    let restarted = reload(context, talk, &why)?;
     if restarted {
         say(&step_line(step(&state(context)?, "lead")));
     }
@@ -432,19 +531,23 @@ fn lead(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<bool, CliErr
 /// active — then the two commands to give later. Whether it was started again.
 fn reload(context: &Context, talk: &Talk, why: &str) -> Result<bool, CliError> {
     let later = || {
-        say(&format!(
+        say(&tr!(
             "To make the server read it, when no run is active:\n    {}\n    {}",
+            "Pour que le serveur le lise, quand aucune passe ne tourne :\n    {}\n    {}",
             command("wzdr stop"),
             command("wzdr serve --detach")
         ));
     };
     let running = harnesses(context)?["running"].as_u64().unwrap_or(0);
     if running > 0 {
-        say(&format!("{running} run(s) are active: the server is not started again now."));
+        say(&tr!(
+            "{running} run(s) are active: the server is not started again now.",
+            "{running} passe(s) en cours : le serveur n'est pas redémarré maintenant."
+        ));
         later();
         return Ok(false);
     }
-    if !talk.confirm(&format!("{why}: start it again?"), true) {
+    if !talk.confirm(&tr!("{why}: start it again?", "{why} : le redémarrer ?"), true) {
         later();
         return Ok(false);
     }
@@ -461,14 +564,18 @@ fn agents(context: &Context, talk: &Talk, args: &SetupArgs, done: bool) -> Resul
         candidates.into_iter().filter(|id| harness::has_login(id)).collect();
     for id in &args.agents {
         if known(&dispatcher, id).is_none() {
-            return Err(CliError::Usage(format!("there is no harness `{id}`")));
+            return Err(CliError::Usage(tr!(
+                "there is no harness `{id}`",
+                "il n'y a pas de harnais `{id}`"
+            )));
         }
     }
     let named: Vec<&String> = args.agents.iter().collect();
     if candidates.is_empty() && named.is_empty() {
         if !done {
-            say(&format!(
+            say(&tr!(
                 "No harness can be logged in: install one, then run `{}` again.",
+                "Aucun harnais ne peut être connecté : installez-en un, puis relancez `{}`.",
                 command("wzdr setup")
             ));
         }
@@ -483,19 +590,29 @@ fn agents(context: &Context, talk: &Talk, args: &SetupArgs, done: bool) -> Resul
         let yes = if asked_for {
             true
         } else if talk.yes {
-            say(&format!(
+            say(&tr!(
                 "`{id}` is installed and not logged in for the tool; when you want it: `{}`.",
+                "`{id}` est installé et non connecté pour l'outil ; quand vous le voudrez : `{}`.",
                 command(&format!("wzdr harness login {id}"))
             ));
             false
         } else {
-            talk.confirm(&format!("Log the tool's agents in on {id}?"), true)
+            talk.confirm(
+                &tr!(
+                    "Log the tool's agents in on {id}?",
+                    "Connecter les agents de l'outil sur {id} ?"
+                ),
+                true,
+            )
         };
         if !yes {
             continue;
         }
         if let Err(error) = harness::login(&id) {
-            say(&format!("The login of `{id}` did not end well: {error}"));
+            say(&tr!(
+                "The login of `{id}` did not end well: {error}",
+                "La connexion de `{id}` a mal fini : {error}"
+            ));
             continue;
         }
         if let Some(probe) = known(&harnesses_fresh(context)?, &id) {
@@ -512,8 +629,9 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
     let dispatcher = harnesses_fresh(context)?;
     let usable = ids(&dispatcher, available);
     let Some(first) = usable.first() else {
-        say(&format!(
+        say(&tr!(
             "No harness is available for the agents: log one in first (`{}`).",
+            "Aucun harnais n'est disponible pour les agents : connectez-en un d'abord (`{}`).",
             command("wzdr harness login <id>")
         ));
         return Ok(());
@@ -538,21 +656,34 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
         if explained.insert(on.clone()) {
             let why = match known(&dispatcher, &on) {
                 Some(probe) if !installed(probe) => {
-                    format!("is not installed ({})", field(probe, "detail"))
+                    tr!("is not installed ({})", "n'est pas installé ({})", field(probe, "detail"))
                 }
-                Some(probe) => format!("is not usable: {}", field(probe, "detail")),
-                None => "is not a harness this server knows".to_owned(),
+                Some(probe) => {
+                    tr!("is not usable: {}", "n'est pas utilisable : {}", field(probe, "detail"))
+                }
+                None => tr!(
+                    "is not a harness this server knows",
+                    "n'est pas un harnais que ce serveur connaît"
+                ),
             };
             say(&format!("`{on}` {why}."));
         }
-        say(&format!("The role `{name}` ({duty}) {}.", role_phrase(&name, duty)));
+        say(&tr!(
+            "The role `{name}` ({duty}) {}.",
+            "Le rôle `{name}` ({duty}) {}.",
+            role_phrase(&name, duty)
+        ));
         let mut options = vec![target.clone()];
         options.extend(usable.iter().filter(|id| *id != target).cloned());
-        let shown = format!("{}, or `keep` it on {on}", options.join(" / "));
-        let question = format!("Which harness runs `{name}`?");
+        let shown = tr!(
+            "{}, or `keep` it on {on}",
+            "{}, ou `garder` pour le laisser sur {on}",
+            options.join(" / ")
+        );
+        let question = tr!("Which harness runs `{name}`?", "Quel harnais fait tourner `{name}` ?");
         let valid = |answer: &str| {
             let answer = answer.to_lowercase();
-            if matches!(answer.as_str(), "keep" | "n" | "no") {
+            if keeps(&answer, french()) {
                 return Some("keep".to_owned());
             }
             options.iter().find(|id| id.as_str() == answer).cloned()
@@ -571,7 +702,10 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
     if moved_review
         && settings["cross_harness"] != "require"
         && talk.confirm(
-            "Require a review on another harness than the work (`review.cross_harness`)?",
+            pick(
+                "Require a review on another harness than the work (`review.cross_harness`)?",
+                "Exiger une relecture sur un autre harnais que celui du travail (`review.cross_harness`) ?",
+            ),
             true,
         )
     {
@@ -584,16 +718,19 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
 /// What a role is for, in a phrase: the user chooses a harness for something they know.
 fn role_phrase(name: &str, duty: &str) -> &'static str {
     match (name, duty) {
-        ("worker", _) => {
-            "does the cards you give it: it changes the code in its own copy of the repository"
-        }
-        ("researcher", _) => {
-            "investigates a question and writes its findings on the card, without changing your code"
-        }
-        ("qc", _) | (_, "review") => {
-            "reviews what the others delivered and says approve or changes — it is better done by another harness than the one that did the work"
-        }
-        _ => "works on the cards you give it",
+        ("worker", _) => pick(
+            "does the cards you give it: it changes the code in its own copy of the repository",
+            "fait les cartes que vous lui donnez : il change le code dans sa propre copie du dépôt",
+        ),
+        ("researcher", _) => pick(
+            "investigates a question and writes its findings on the card, without changing your code",
+            "enquête sur une question et écrit ce qu'il trouve sur la carte, sans changer votre code",
+        ),
+        ("qc", _) | (_, "review") => pick(
+            "reviews what the others delivered and says approve or changes — it is better done by another harness than the one that did the work",
+            "relit ce que les autres ont livré et dit approve ou changes — mieux vaut un autre harnais que celui qui a fait le travail",
+        ),
+        _ => pick("works on the cards you give it", "travaille sur les cartes que vous lui donnez"),
     }
 }
 
@@ -610,20 +747,33 @@ fn tools(talk: &Talk) -> Result<bool, CliError> {
     if found.is_empty() {
         return Ok(false);
     }
-    say(&format!(
+    say(&tr!(
         "Tools found on this machine: {}. The agents' sandbox sees none of your home unless a folder \
          is mounted, so a project that builds with them fails there.",
+        "Outils trouvés sur cette machine : {}. Le bac à sable des agents ne voit rien de votre \
+         dossier personnel sans montage : un projet qui se compile avec eux y échoue.",
         found.join(", ")
     ));
-    if !talk.confirm("Mount them read-only in the sandbox (`[[sandbox.mount]]`)?", true) {
-        say(&format!("Later, with `{}`: it lists what to add.", command("wzdr doctor")));
+    let question = pick(
+        "Mount them read-only in the sandbox (`[[sandbox.mount]]`)?",
+        "Les monter en lecture seule dans le bac à sable (`[[sandbox.mount]]`) ?",
+    );
+    if !talk.confirm(question, true) {
+        say(&tr!(
+            "Later, with `{}`: it lists what to add.",
+            "Plus tard, avec `{}` : il liste ce qu'il faut ajouter.",
+            command("wzdr doctor")
+        ));
         return Ok(false);
     }
     for path in found {
         config.sandbox.mount.push(wzdr_core::config::MountConfig { path, access: "ro".to_owned() });
     }
     serve::write_config(&config)?;
-    say("The mounts are written to config.toml.");
+    say(&tr!(
+        "The mounts are written to config.toml.",
+        "Les montages sont écrits dans config.toml."
+    ));
     Ok(true)
 }
 
@@ -633,47 +783,68 @@ fn identity(talk: &Talk, root: &Path) {
     if status::git_identity(root).is_some() {
         return;
     }
-    say(&format!(
+    say(&tr!(
         "git has no name and email for {}: its commits would carry a guessed identity (user@host), \
          and the agents commit there.",
+        "git n'a ni nom ni courriel pour {} : ses commits porteraient une identité devinée \
+         (user@host), et les agents y commitent.",
         root.display()
     ));
     if talk.yes {
-        say(&format!(
+        say(&tr!(
             "Set them for this project: `git -C {} config user.name \"<name>\"` and `… user.email \
              <address>`.",
+            "Posez-les pour ce projet : `git -C {} config user.name \"<nom>\"` et `… user.email \
+             <adresse>`.",
             serve::shell_word(&root.to_string_lossy())
         ));
         return;
     }
     let valid = |answer: &str| Some(answer.to_owned());
-    let name = talk.ask("The name for this project's commits", "empty: later", "", &valid);
-    let email = talk.ask("Its email", "empty: later", "", &valid);
+    let later = pick("empty: later", "vide : plus tard");
+    let question = pick("The name for this project's commits", "Le nom des commits de ce projet");
+    let name = talk.ask(question, later, "", &valid);
+    let email = talk.ask(pick("Its email", "Son courriel"), later, "", &valid);
     if name.is_empty() || email.is_empty() {
-        say("Left as it is; `git config user.name` and `user.email` settle it any time.");
+        say(&tr!(
+            "Left as it is; `git config user.name` and `user.email` settle it any time.",
+            "Laissé tel quel ; `git config user.name` et `user.email` le règlent à tout moment."
+        ));
         return;
     }
     match status::set_git_identity(root, &name, &email) {
-        Ok(()) => say(&format!("`user.name` and `user.email` are set for {}.", root.display())),
-        Err(error) => say(&format!("git did not take them: {error}")),
+        Ok(()) => say(&tr!(
+            "`user.name` and `user.email` are set for {}.",
+            "`user.name` et `user.email` sont posés pour {}.",
+            root.display()
+        )),
+        Err(error) => {
+            say(&tr!("git did not take them: {error}", "git ne les a pas pris : {error}"))
+        }
     }
 }
 
 /// Step `project`: the repository of the folder, or the one the user names.
 fn project_step(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), CliError> {
-    let later = &format!("To register one later, from its folder: `{}`.", command("wzdr init"));
+    let later = &tr!(
+        "To register one later, from its folder: `{}`.",
+        "Pour en enregistrer un plus tard, depuis son dossier : `{}`.",
+        command("wzdr init")
+    );
     let root = match (&args.repo, project::repository()) {
         (Some(path), _) => match project::repository_around(&expand(path)) {
             Some(root) => root,
             None => {
-                return Err(CliError::Usage(format!(
+                return Err(CliError::Usage(tr!(
                     "`{}` is in no git repository",
+                    "`{}` n'est dans aucun dépôt git",
                     path.display()
                 )));
             }
         },
         (None, Some(here)) => {
-            let question = format!("Register {} as a project?", here.display());
+            let question =
+                tr!("Register {} as a project?", "Enregistrer {} comme projet ?", here.display());
             if !talk.confirm(&question, true) {
                 say(later);
                 return Ok(());
@@ -686,10 +857,15 @@ fn project_step(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), 
                     .map(|root| root.display().to_string())
             };
             let chosen = if talk.yes {
-                say("This folder is in no repository, and `--repo` names none.");
+                say(&tr!(
+                    "This folder is in no repository, and `--repo` names none.",
+                    "Ce dossier n'est dans aucun dépôt, et `--repo` n'en nomme aucun."
+                ));
                 String::new()
             } else {
-                talk.ask("The path of a repository of yours", "empty: later", "", &valid)
+                let question =
+                    pick("The path of a repository of yours", "Le chemin d'un de vos dépôts");
+                talk.ask(question, pick("empty: later", "vide : plus tard"), "", &valid)
             };
             if chosen.is_empty() {
                 say(later);
@@ -704,7 +880,10 @@ fn project_step(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), 
             say(&project::line(&registered));
             identity(talk, &root);
         }
-        Err(error) => say(&format!("The project was not registered: {error}\n{later}")),
+        Err(error) => say(&tr!(
+            "The project was not registered: {error}\n{later}",
+            "Le projet n'a pas été enregistré : {error}\n{later}"
+        )),
     }
     Ok(())
 }
@@ -715,5 +894,25 @@ fn expand(path: &Path) -> PathBuf {
     match (path.strip_prefix("~"), home) {
         (Ok(rest), Some(home)) => home.join(rest),
         _ => path.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_french_answers_are_read_in_french_only_and_the_english_ones_always() {
+        for french in [false, true] {
+            assert_eq!(yes_or_no("Y", french), Some("yes"));
+            assert_eq!(yes_or_no("no", french), Some("no"));
+            assert!(keeps("keep", french) && keeps("n", french));
+        }
+        assert_eq!(yes_or_no("O", true), Some("yes"));
+        assert_eq!(yes_or_no("oui", true), Some("yes"));
+        assert_eq!(yes_or_no("non", true), Some("no"));
+        assert!(keeps("garder", true) && keeps("non", true));
+        assert_eq!(yes_or_no("oui", false), None);
+        assert!(!keeps("garder", false));
     }
 }

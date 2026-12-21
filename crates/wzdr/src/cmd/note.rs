@@ -1,5 +1,6 @@
 //! `wzdr note …`: the user's notepad (the user and the lead).
 
+use crate::text::{pick, tr};
 use clap::Subcommand;
 use serde_json::{Value, json};
 
@@ -45,7 +46,7 @@ pub fn run(context: &Context, command: NoteCommand) -> Result<(), CliError> {
         }
         NoteCommand::List { all } => {
             let path = if all { "/api/notes" } else { "/api/notes?open=true" };
-            context.get(path, &|notes| super::each(notes, "no note", line))
+            context.get(path, &|notes| super::each(notes, pick("no note", "aucune note"), line))
         }
         NoteCommand::Card { id, project, title } => {
             let body = json!({"project": project, "title": title});
@@ -62,9 +63,9 @@ fn line(note: &Value) -> String {
     let text = field(note, "text");
     let first = text.lines().next().unwrap_or_default();
     let state = match (&note["card_id"], &note["closed_at"]) {
-        (Value::Null, Value::Null) => "open".to_owned(),
-        (Value::Null, closed) => format!("discarded {}", instant(closed)),
-        (card, _) => format!("card #{}", super::plain(card)),
+        (Value::Null, Value::Null) => tr!("open", "ouverte"),
+        (Value::Null, closed) => tr!("discarded {}", "jetée {}", instant(closed)),
+        (card, _) => tr!("card #{}", "carte #{}", super::plain(card)),
     };
     format!("note {} [{state}] {first}", field(note, "id"))
 }

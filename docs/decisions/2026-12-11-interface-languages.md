@@ -1,4 +1,4 @@
-# The page speaks English and French; the server's refusals follow the request, the rest stays English
+# The page and the command line speak English and French; the server's refusals follow the request
 
 ## Context
 
@@ -28,18 +28,33 @@ pattern matches stays English — a worse sentence, never a lost one. A test rou
 over HTTP plays a real refusal in both languages. Rejected: a key and its values in the error object — it
 would have meant a key at every one of the 217 sites, and a catalogue in the page *and* one in the command line.
 
+## The command line's own sentences
+
+`WZDR_LANG` chooses them too (the server's rule: the first tag starts with `fr`), in `crates/wzdr/src/text/`.
+
+- **Both languages side by side where the sentence is said** (`tr!("card {id}", "carte {id}")`, `pick` for a
+  fixed word): the compiler checks the places of both, a sentence cannot be added without its French beside it
+  in view, and the English is the literal it was. Rejected: a table matched against the finished sentence, as
+  for the refusals — the lines of a command hold people's own words.
+- **`--help`** stays derived from the `///` comments; its French is a table keyed by the English sentence, put
+  on the clap command before it parses. A test fails on a sentence with no French and on a French nobody says.
+- **Usage errors:** clap has no catalogue, so the common kinds are written again from the error's context; an
+  uncommon one is left in clap's English. Streams and exit codes are clap's.
+- **The renderers of the core the command line prints** (`home::lines_in`, `EndCause::french_sentence`,
+  `answer_words_in`) take the language as an argument: the core still reads no environment.
+
 ## What stays in English
 
-The refusals no pattern knows (the engine's, the harness's, the store's less common ones), the detail of a
-harness or of the sandbox, the errors of the desktop shell, the command line's own sentences and everything it
-prints besides the server's refusals. What people and agents write (titles, comments, notes, requests) is never
-translated, nor are identifiers (role names, harness ids). Adding a refusal to `rules.rs` means adding its
-pattern to `refusals.rs`.
+What a harness reads (the hooks, the digest), `--json`, stored words (statuses, priorities, run kinds, column
+names), what one types back, and what the server composed: why a card waits, the lead's digest, the details of
+a harness, of the sandbox, of `setup` and of the diagnostic, the refusals no pattern knows, the engine's lines
+about oversized skills. The errors of the desktop shell too. What people and agents write (titles, comments,
+notes, requests) is never translated, nor are identifiers (role names, harness ids). Adding a refusal to
+`rules.rs` means adding its pattern to `refusals.rs`.
 
 ## Next
 
 - **Done: the reason a card waits**, in the front alone: `GET /api/cards/{id}/why` returns the code and its
   values (`why`) beside the sentence, so the page writes it from the catalogue (`whyText.ts`), the server's
   English sentence staying as the fallback for a code the page does not know.
-- **The rest of the command line** (its tables and sentences) would take a catalogue chosen by `WZDR_LANG`.
-  Agents keep reading English.
+- **Done: the command line**, above. Agents keep reading English.

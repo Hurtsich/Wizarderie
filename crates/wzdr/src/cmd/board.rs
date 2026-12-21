@@ -1,5 +1,6 @@
 //! `wzdr board`: the cards by column.
 
+use crate::text::pick;
 use clap::Args;
 use serde_json::Value;
 
@@ -59,7 +60,7 @@ fn blocks(projects: &Value, cards: &Value, args: &BoardArgs) -> String {
         }
     }
     match lanes.as_slice() {
-        [] => "The board is empty.".to_owned(),
+        [] => pick("The board is empty.", "Le tableau est vide.").to_owned(),
         [(_, held)] => columns(held),
         _ => lanes
             .iter()
@@ -88,5 +89,9 @@ fn columns(cards: &[&Value]) -> String {
         text.push(format!("{column} ({})", held.len()));
         text.extend(held.into_iter().map(|card| format!("  {}", card_line(card))));
     }
-    if text.is_empty() { "The board is empty.".to_owned() } else { text.join("\n") }
+    if text.is_empty() {
+        pick("The board is empty.", "Le tableau est vide.").to_owned()
+    } else {
+        text.join("\n")
+    }
 }

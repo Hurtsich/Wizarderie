@@ -1,5 +1,6 @@
 //! The lead's watch (plan §11.3): `wzdr wait`, `wzdr inbox` and the stop hook.
 
+use crate::text::pick;
 use std::io::Read as _;
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use wzdr_core::lead::reminders;
 use wzdr_core::model::Request;
 
 use super::{Context, field};
-use crate::client::{CliError, Client};
+use crate::client::{CliError, Client, not_json};
 use crate::serve;
 
 /// What the server holds a `wait` that names no time (plan §5), and its ceiling.
@@ -101,8 +102,7 @@ pub fn wait(context: &Context, args: &WaitArgs) -> Result<(), CliError> {
     let body = client.get_until_raw(&path, secs)?.ok_or(CliError::Timeout)?;
     // Printed before it is acknowledged: what could not be said is told again.
     context.out.body(&body, &told)?;
-    let inbox = serde_json::from_str(&body)
-        .map_err(|e| CliError::Unreachable(format!("the server's answer is not JSON: {e}")))?;
+    let inbox = serde_json::from_str(&body).map_err(not_json)?;
     ack(&client, &inbox)
 }
 
@@ -111,7 +111,7 @@ pub fn inbox(context: &Context, args: &InboxArgs) -> Result<(), CliError> {
     let body = client.get_raw("/api/lead/inbox")?;
     context.out.body(&body, &|inbox| match pending(inbox) {
         true => told(inbox),
-        false => "Nothing is waiting for you.".to_owned(),
+        false => pick("Nothing is waiting for you.", "Rien ne vous attend.").to_owned(),
     })?;
     if args.ack {
         ack(&client, &client.get("/api/lead/inbox")?)?;

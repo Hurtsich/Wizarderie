@@ -8,7 +8,7 @@ use crate::snapshot::Why;
 
 /// Each cause is written once: as the phrase other sentences hold, and as a sentence of its own.
 macro_rules! causes {
-    ($($cause:ident => $phrase:literal,)*) => {
+    ($($cause:ident => $phrase:literal, $french:literal;)*) => {
         fn phrase(cause: EndCause) -> &'static str {
             match cause {
                 $(EndCause::$cause => $phrase,)*
@@ -21,41 +21,48 @@ macro_rules! causes {
                     $(EndCause::$cause => concat!("The run ended: ", $phrase, "."),)*
                 }
             }
+
+            /// The same sentence, for a reader who asked for French (the command line).
+            pub fn french_sentence(&self) -> &'static str {
+                match self {
+                    $(EndCause::$cause => concat!("La passe s'est terminée : ", $french, "."),)*
+                }
+            }
         }
     };
 }
 
 causes! {
-    Delivered => "its work was delivered",
-    Asked => "the agent asked the user and stopped",
-    Merged => "the branch was merged",
-    NothingToMerge => "there was nothing to merge",
-    HarnessAuth => "the provider refused the harness's credentials",
-    HarnessLimit => "the harness reached its usage limit",
-    HarnessError => "the harness failed",
-    SandboxUnavailable => "the sandbox could not be set up",
-    Workspace => "the workspace could not be used",
-    Launch => "the harness could not be started",
-    Timeout => "it went past its time limit",
-    MainMoved => "the main branch kept moving",
-    Internal => "the tool itself failed",
-    NoDelivery => "the session ended without delivering or asking anything",
-    Blocked => "a tool it needed was refused",
-    RebaseConflict => "the branch conflicts with the main branch",
-    VerifyFailed => "the project's check failed",
-    DirtyWorktree => "the worktree has uncommitted changes",
-    ShaMismatch => "the branch moved after its validation",
-    ByHuman => "it was stopped on request",
-    Recalled => "the card left the state the run was for",
-    ServerShutdown => "the server stopped",
-    Frozen => "its card was frozen",
+    Delivered => "its work was delivered", "son travail a été livré";
+    Asked => "the agent asked the user and stopped", "l'agent a interrogé l'utilisateur et s'est arrêté";
+    Merged => "the branch was merged", "la branche a été fusionnée";
+    NothingToMerge => "there was nothing to merge", "il n'y avait rien à fusionner";
+    HarnessAuth => "the provider refused the harness's credentials", "le fournisseur a refusé les identifiants du harnais";
+    HarnessLimit => "the harness reached its usage limit", "le harnais a atteint sa limite d'usage";
+    HarnessError => "the harness failed", "le harnais a échoué";
+    SandboxUnavailable => "the sandbox could not be set up", "le bac à sable n'a pas pu être mis en place";
+    Workspace => "the workspace could not be used", "l'espace de travail n'a pas pu être utilisé";
+    Launch => "the harness could not be started", "le harnais n'a pas pu être lancé";
+    Timeout => "it went past its time limit", "elle a dépassé sa limite de temps";
+    MainMoved => "the main branch kept moving", "la branche principale n'a pas cessé d'avancer";
+    Internal => "the tool itself failed", "l'outil lui-même a échoué";
+    NoDelivery => "the session ended without delivering or asking anything", "la session s'est terminée sans rien livrer ni demander";
+    Blocked => "a tool it needed was refused", "un outil nécessaire a été refusé";
+    RebaseConflict => "the branch conflicts with the main branch", "la branche est en conflit avec la branche principale";
+    VerifyFailed => "the project's check failed", "la vérification du projet a échoué";
+    DirtyWorktree => "the worktree has uncommitted changes", "l'arbre de travail a des changements non commités";
+    ShaMismatch => "the branch moved after its validation", "la branche a bougé après sa validation";
+    ByHuman => "it was stopped on request", "elle a été arrêtée sur demande";
+    Recalled => "the card left the state the run was for", "la carte a quitté l'état pour lequel la passe tournait";
+    ServerShutdown => "the server stopped", "le serveur s'est arrêté";
+    Frozen => "its card was frozen", "la carte a été gelée";
 }
 
 /// A field's value as a word: a number as a number, a tick as yes or no.
-fn value_words(value: &FieldValue) -> String {
+fn value_words(value: &FieldValue, french: bool) -> String {
     match value {
-        FieldValue::Check(true) => "yes".to_owned(),
-        FieldValue::Check(false) => "no".to_owned(),
+        FieldValue::Check(true) => if french { "oui" } else { "yes" }.to_owned(),
+        FieldValue::Check(false) => if french { "non" } else { "no" }.to_owned(),
         FieldValue::Number(n) if n.fract() == 0.0 && n.abs() < 1e15 => format!("{n:.0}"),
         FieldValue::Number(n) => n.to_string(),
         FieldValue::Text(text) => text.clone(),
@@ -67,12 +74,18 @@ fn value_words(value: &FieldValue) -> String {
 /// for `none`, the verdict's word), each value as `<label>: <value>`, then the text, joined by ` — `.
 /// Empty when the request has no answer.
 pub fn answer_words(request: &Request) -> String {
+    answer_words_in(request, false)
+}
+
+/// [`answer_words`] for a reader who asked for French (the command line); what people wrote stays.
+pub fn answer_words_in(request: &Request, french: bool) -> String {
     let Some(answer) = &request.answer else { return String::new() };
     let mut parts: Vec<String> = Vec::new();
     if let Some(choice) = answer.choice.as_deref() {
         let label = request.form.options.iter().find(|o| o.id == choice).map(|o| o.label.as_str());
         parts.push(match label {
             Some(label) => label.to_owned(),
+            None if choice == NONE_OF_THESE && french => "aucune des options".to_owned(),
             None if choice == NONE_OF_THESE => "none of the options".to_owned(),
             None => choice.to_owned(),
         });
@@ -80,7 +93,8 @@ pub fn answer_words(request: &Request) -> String {
     for (key, value) in &answer.values {
         let label =
             request.form.fields.iter().find(|f| f.id == *key).map_or(key.as_str(), |f| &f.label);
-        parts.push(format!("{label}: {}", value_words(value)));
+        let colon = if french { " : " } else { ": " };
+        parts.push(format!("{label}{colon}{}", value_words(value, french)));
     }
     if let Some(text) = answer.text.as_deref().filter(|t| !t.trim().is_empty()) {
         parts.push(text.to_owned());

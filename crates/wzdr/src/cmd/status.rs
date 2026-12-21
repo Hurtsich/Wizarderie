@@ -1,5 +1,6 @@
 //! `wzdr status`, `wzdr doctor` and `wzdr token`.
 
+use crate::text::{pick, tr};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -30,31 +31,43 @@ fn report(status: &Value) -> String {
     let lead = &board["lead"];
     let state = |ok: bool, yes: &'static str, no: &'static str| if ok { yes } else { no };
     [
-        format!(
+        tr!(
             "wzdr {} · schema {} · started {}",
+            "wzdr {} · schéma {} · démarré {}",
             field(health, "version"),
             field(health, "schema"),
             instant(&health["started_at"])
         ),
-        format!(
+        tr!(
             "dispatcher: {} · {} of {} runs",
-            state(board["paused"] == true, "paused", "running"),
+            "répartiteur : {} · {} passes sur {}",
+            state(
+                board["paused"] == true,
+                pick("paused", "en pause"),
+                pick("running", "en marche")
+            ),
             field(board, "running"),
             field(board, "max_runs")
         ),
-        format!(
+        tr!(
             "sandbox: {} · {} {}",
+            "bac à sable : {} · {} {}",
             field(sandbox, "backend"),
-            state(sandbox["ok"] == true, "ok", "failing"),
+            state(sandbox["ok"] == true, "ok", pick("failing", "en échec")),
             field(sandbox, "detail")
         ),
-        format!(
+        tr!(
             "lead: {}, {} · {} notices pending",
-            state(lead["present"] == true, "present", "absent"),
-            state(lead["armed"] == true, "watching", "not watching"),
+            "lead : {}, {} · {} avis en attente",
+            state(lead["present"] == true, pick("present", "présent"), "absent"),
+            state(
+                lead["armed"] == true,
+                pick("watching", "aux aguets"),
+                pick("not watching", "sans veille")
+            ),
             field(lead, "pending")
         ),
-        each(&board["harnesses"], "no harness", harness::line),
+        each(&board["harnesses"], pick("no harness", "aucun harnais"), harness::line),
     ]
     .join("\n")
 }
@@ -132,9 +145,10 @@ pub(super) fn set_git_identity(root: &Path, name: &str, email: &str) -> Result<(
 
 /// What `doctor` says of a backend nobody has verified: the plan (§12.6, P5) ships macOS as experimental.
 fn experimental(backend: &str) -> Option<&'static str> {
-    (backend == "seatbelt").then_some(
+    (backend == "seatbelt").then_some(pick(
         "macOS support is experimental: the seatbelt profile has not been verified on a Mac",
-    )
+        "la prise en charge de macOS est expérimentale : le profil seatbelt n'a pas été vérifié sur un Mac",
+    ))
 }
 
 /// The toolchains found under `home`, as the paths `config.toml` takes.
@@ -147,16 +161,18 @@ pub(super) fn toolchains(home: Option<&Path>) -> Vec<String> {
 fn diagnosis(document: &Value) -> String {
     let sandbox = &document["sandbox"];
     let state = match sandbox["ok"] == true {
-        true => "the self-test passes".to_owned(),
-        false => format!("the self-test fails: {}", field(sandbox, "detail")),
+        true => tr!("the self-test passes", "l'auto-test passe"),
+        false => {
+            tr!("the self-test fails: {}", "l'auto-test échoue : {}", field(sandbox, "detail"))
+        }
     };
     let mut text = vec![
-        format!("sandbox: {} · {state}", field(sandbox, "backend")),
+        tr!("sandbox: {} · {state}", "bac à sable : {} · {state}", field(sandbox, "backend")),
         match document["git"].is_null() {
-            true => "git: not found".to_owned(),
+            true => tr!("git: not found", "git : introuvable"),
             false => field(document, "git"),
         },
-        each(&document["harnesses"], "no harness", harness::line),
+        each(&document["harnesses"], pick("no harness", "aucun harnais"), harness::line),
     ];
     if sandbox["experimental"] == true {
         let backend = field(sandbox, "backend");
@@ -165,10 +181,13 @@ fn diagnosis(document: &Value) -> String {
     let identity = &document["git_identity"];
     if identity["set"] == false {
         let root = field(identity, "repository");
-        text.push(format!(
+        text.push(tr!(
             "git identity: none for {root} — its commits would carry a guessed one (user@host), \
              the agents' too. Set it: `git -C {} config user.name \"<name>\"` and `… user.email \
              <address>` (`{}` asks for them).",
+            "identité git : aucune pour {root} — ses commits en porteraient une devinée (user@host), \
+             ceux des agents aussi. Posez-la : `git -C {} config user.name \"<nom>\"` et `… user.email \
+             <adresse>` (`{}` les demande).",
             serve::shell_word(&root),
             serve::command("wzdr setup")
         ));
@@ -176,7 +195,10 @@ fn diagnosis(document: &Value) -> String {
     let mounts: Vec<&str> =
         document["mounts"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     if !mounts.is_empty() {
-        text.push("\nToolchains found. For agents to use them, add to config.toml (`wzdr setup` writes them):".to_owned());
+        text.push(tr!(
+            "\nToolchains found. For agents to use them, add to config.toml (`wzdr setup` writes them):",
+            "\nOutils trouvés. Pour que les agents s'en servent, ajoutez à config.toml (`wzdr setup` les écrit) :"
+        ));
         for path in mounts {
             text.push(format!("[[sandbox.mount]]\npath = \"{path}\"\naccess = \"ro\""));
         }
@@ -187,7 +209,11 @@ fn diagnosis(document: &Value) -> String {
 pub fn token(context: &Context) -> Result<(), CliError> {
     let path = serve::home().join("token");
     let token = std::fs::read_to_string(&path).map_err(|e| {
-        CliError::refused(format!("no token yet: start the server once ({}: {e})", path.display()))
+        CliError::refused(tr!(
+            "no token yet: start the server once ({}: {e})",
+            "pas encore de jeton : démarrez le serveur une fois ({} : {e})",
+            path.display()
+        ))
     })?;
     context.out.show(&json!({"token": token.trim()}), &|token| field(token, "token"));
     Ok(())
