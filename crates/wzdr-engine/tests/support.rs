@@ -13,6 +13,7 @@ use std::collections::{HashMap, VecDeque};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -21,7 +22,7 @@ use wzdr_core::model::{
     Actor, Card, CardId, NewCard, NewProject, NewRepository, Role, Run, RunId, RunKind,
     SandboxMode, Status, Timestamp,
 };
-use wzdr_core::ports::{EnginePort, HarnessInfo};
+use wzdr_core::ports::{Delivery, EnginePort, HarnessInfo};
 use wzdr_engine::{Engine, EngineConfig, EngineHandle};
 use wzdr_harness::fake::FakeHarness;
 use wzdr_harness::{
@@ -74,6 +75,8 @@ pub struct ScriptHarness {
     pub needs_calls: Arc<Mutex<Vec<NeedsCall>>>,
     /// What `run_needs` adds to `sandbox_needs`.
     pub extra_needs: Arc<Mutex<Option<SandboxNeeds>>>,
+    /// How many times the engine probed the adapter.
+    pub probes: Arc<AtomicUsize>,
     /// The engine's clock at each line `parse` was given.
     pub clock: Arc<Mutex<Vec<Timestamp>>>,
     /// What `card_state` names, by card.
@@ -105,6 +108,7 @@ impl Harness for ScriptHarness {
     }
 
     fn probe(&self, _host: &HostEnv) -> Probe {
+        self.probes.fetch_add(1, Ordering::Relaxed);
         Probe { available: true, version: Some("1".into()), detail: "scripts".into() }
     }
 
@@ -429,7 +433,8 @@ impl Rig {
 /// Writes `text` on the run's input. A script may act before the engine holds its input: the write
 /// is tried until it is taken.
 pub async fn send(engine: &EngineHandle, run: RunId, text: &str) {
-    wait("the run's input", || engine.message_run(run, text).unwrap().then_some(())).await;
+    let taken = |delivery| matches!(delivery, Delivery::Written | Delivery::Queued);
+    wait("the run's input", || taken(engine.message_run(run, text).unwrap()).then_some(())).await;
 }
 
 /// Polls until `found` answers, within a bound.

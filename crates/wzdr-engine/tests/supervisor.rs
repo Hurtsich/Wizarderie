@@ -13,7 +13,7 @@ use wzdr_core::model::{
     NewRequest, Outcome, RequestAnswer, RequestForm, RequestKind, RunKind, SandboxMode, Status,
     Verdict,
 };
-use wzdr_core::ports::EnginePort;
+use wzdr_core::ports::{Delivery, EnginePort};
 use wzdr_core::snapshot::Why;
 use wzdr_engine::{Engine, EngineConfig};
 use wzdr_git::Repo;
@@ -147,8 +147,8 @@ async fn t7_a_message_reaches_a_live_run_and_none_that_is_over() {
     send(&engine, run.id, "go").await;
     rig.ended(run.id).await;
 
-    let refused = engine.message_run(run.id, "too late");
-    assert!(matches!(refused, Err(Error::Conflict(_))), "{refused:?}");
+    let late = engine.message_run(run.id, "too late");
+    assert_eq!(late, Ok(Delivery::None), "a run that is over takes nothing");
     assert!(matches!(engine.stop_run(run.id), Err(Error::Conflict(_))));
     assert!(matches!(engine.message_run(999, "nobody"), Err(Error::NotFound(_))));
     let log = engine.run_log(run.id, 1).unwrap();

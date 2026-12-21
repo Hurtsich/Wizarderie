@@ -3,8 +3,10 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::config::Config;
 use crate::error::Error;
 use crate::model::{Actor, CardId, ProjectId, RunId, Timestamp};
+use crate::ops::{DiagFacts, HarnessCaps};
 use crate::setup::SetupState;
 use crate::snapshot::{SandboxState, Snapshot, Suspension};
 
@@ -72,6 +74,25 @@ pub struct Deliverable {
     pub replaced_at: Option<Timestamp>,
 }
 
+/// What became of a message sent to a run (plan I4 §9.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Delivery {
+    /// The session reads its input: the line was written and acknowledged.
+    Written,
+    /// The harness is told through a file: the line is in the run's inbox, not yet known taken.
+    Queued,
+    /// No live session, a merge, a harness with no transport, or a write that failed.
+    None,
+}
+
+/// `config.toml` as the server read it at its start.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct ConfigView {
+    pub path: String,
+    pub config: Config,
+}
+
 pub trait EnginePort: Send + Sync {
     fn poke(&self);
     fn snapshot(&self) -> Result<Snapshot, Error>;
@@ -83,12 +104,19 @@ pub trait EnginePort: Send + Sync {
     /// The commit a live review run reads.
     fn reviewed_sha(&self, run: RunId) -> Result<Option<String>, Error>;
     fn stop_run(&self, run: RunId) -> Result<(), Error>;
-    /// `true`: written on the session's input.
-    fn message_run(&self, run: RunId, text: &str) -> Result<bool, Error>;
+    /// What became of the message: written on the session's input, queued in its inbox, or neither.
+    fn message_run(&self, run: RunId, text: &str) -> Result<Delivery, Error>;
     fn run_log(&self, run: RunId, tail: usize) -> Result<Vec<String>, Error>;
     fn lead_launch(&self) -> Result<LeadLaunch, Error>;
     /// The state of the installation: runs each harness's own status command. Takes no actor, so
     /// the route judges first.
     fn setup(&self) -> Result<SetupState, Error>;
     fn deliver(&self, request: &DeliverRequest) -> Result<Deliverable, Error>;
+    /// What each adapter declares. Runs nothing.
+    fn harness_caps(&self) -> Vec<HarnessCaps>;
+    /// What the diagnostic looks at: opens each repository, asks git its version. Takes no actor:
+    /// the route judges first.
+    fn diag_facts(&self, lead_present: bool, lead_armed: bool) -> Result<DiagFacts, Error>;
+    /// `config.toml` as the server read it at its start.
+    fn config(&self) -> ConfigView;
 }

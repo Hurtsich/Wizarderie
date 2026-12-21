@@ -9,8 +9,10 @@ use std::time::Duration;
 use wzdr_core::dispatch::suspension;
 use wzdr_core::error::Error;
 use wzdr_core::model::{CardId, EndCause, RunId, RunKind};
+use wzdr_core::ops::{DiagFacts, HarnessCaps};
 use wzdr_core::ports::{
-    DeliverRequest, Deliverable, EnginePort, EngineStatus, HarnessInfo, LeadLaunch,
+    ConfigView, DeliverRequest, Deliverable, Delivery, EnginePort, EngineStatus, HarnessInfo,
+    LeadLaunch,
 };
 use wzdr_core::setup::{self, SetupFacts, SetupState};
 use wzdr_core::snapshot::Snapshot;
@@ -18,7 +20,7 @@ use wzdr_harness::{LeadContext, Steer, steer};
 use wzdr_sandbox::backend_name;
 
 use crate::ctx::{Ctx, create_dir, lock};
-use crate::{EngineHandle, deliver, dispatcher, skills};
+use crate::{EngineHandle, deliver, diag, dispatcher, skills};
 
 /// How long `message_run` waits for the session to take a message.
 const WRITE_WAIT: Duration = Duration::from_secs(5);
@@ -67,30 +69,39 @@ impl EnginePort for EngineHandle {
         Ok(())
     }
 
-    fn message_run(&self, run: RunId, text: &str) -> Result<bool, Error> {
+    fn message_run(&self, run: RunId, text: &str) -> Result<Delivery, Error> {
         let ctx = &self.ctx;
-        over(ctx, run)?;
+        // A run that is over takes nothing: the words stay on the card, and the answer says so.
+        if ctx.store.run(run)?.ended_at.is_some() {
+            return Ok(Delivery::None);
+        }
         let (slot, harness, kind) = match lock(&ctx.live).get(&run) {
             Some(live) => (live.stdin.clone(), live.harness.clone(), live.kind),
-            None => return Ok(false),
+            None => return Ok(Delivery::None),
         };
         // A merge has no session.
         let Some(adapter) =
             harness.filter(|_| kind != RunKind::Merge).and_then(|id| ctx.harnesses.get(&id))
         else {
-            return Ok(false);
+            return Ok(Delivery::None);
         };
         match adapter.capabilities().steer {
-            Steer::None => Ok(false),
+            Steer::None => Ok(Delivery::None),
             Steer::InboxFile => {
                 let inbox = ctx.run_dir(run).join(steer::INBOX);
-                Ok(steer::append(&inbox, text).is_ok())
+                // In the inbox is all that is known: the session has not necessarily taken it.
+                Ok(if steer::append(&inbox, text).is_ok() {
+                    Delivery::Queued
+                } else {
+                    Delivery::None
+                })
             }
             Steer::Stdin => {
                 let bytes = adapter.encode_message(text);
                 // The lock is released before the wait: the run must stay able to end.
                 let written = lock(&slot).as_ref().map(|stdin| stdin.send_acked(bytes));
-                Ok(written.is_some_and(|w| w.recv_timeout(WRITE_WAIT).unwrap_or(false)))
+                let acked = written.is_some_and(|w| w.recv_timeout(WRITE_WAIT).unwrap_or(false));
+                Ok(if acked { Delivery::Written } else { Delivery::None })
             }
         }
     }
@@ -181,6 +192,49 @@ impl EnginePort for EngineHandle {
     fn deliver(&self, request: &DeliverRequest) -> Result<Deliverable, Error> {
         deliver::deliver(&self.ctx, request)
     }
+
+    fn harness_caps(&self) -> Vec<HarnessCaps> {
+        let ctx = &self.ctx;
+        ctx.harnesses
+            .ids()
+            .into_iter()
+            .filter_map(|id| {
+                let adapter = ctx.harnesses.get(id)?;
+                let can = adapter.capabilities();
+                Some(HarnessCaps {
+                    id: id.to_owned(),
+                    steer: match can.steer {
+                        Steer::None => "none",
+                        Steer::Stdin => "stdin",
+                        Steer::InboxFile => "inbox_file",
+                    }
+                    .to_owned(),
+                    resume: can.resume,
+                    usage: can.usage,
+                    // The command that logs in, when the adapter has a login of its own.
+                    login: adapter
+                        .login(&ctx.host_for(id))
+                        .map(|_| format!("wzdr harness login {id}")),
+                })
+            })
+            .collect()
+    }
+
+    fn diag_facts(&self, lead_present: bool, lead_armed: bool) -> Result<DiagFacts, Error> {
+        Ok(DiagFacts {
+            version: self.version.to_owned(),
+            started_at: self.started_at,
+            tick_ms: self.tick_ms,
+            ..diag::facts(&self.ctx, lead_present, lead_armed)?
+        })
+    }
+
+    fn config(&self) -> ConfigView {
+        ConfigView {
+            path: self.ctx.home.join("config.toml").display().to_string(),
+            config: self.ctx.config.clone(),
+        }
+    }
 }
 
 /// What the installation holds, read where the dispatcher's status reads its own: the sandbox, the
@@ -233,7 +287,7 @@ fn quoted(path: &std::path::Path) -> String {
 
 impl EngineHandle {
     /// The harnesses' state and the sandbox's, as `status` answers them.
-    fn status_of(ctx: &Ctx) -> EngineStatus {
+    pub(crate) fn status_of(ctx: &Ctx) -> EngineStatus {
         let facts = ctx.store.dispatch_facts().ok();
         let harnesses = ctx
             .harnesses

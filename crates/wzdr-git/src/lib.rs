@@ -20,6 +20,12 @@ use std::sync::{Mutex, PoisonError};
 
 use run::git;
 
+/// What `git --version` prints; none when git is not there. Touches no repository.
+pub fn version() -> Option<String> {
+    let line = git(Path::new("/")).arg("--version").line().ok()?;
+    Some(line).filter(|text| !text.is_empty())
+}
+
 /// Held while the repository's alternates file is rewritten: two cards share it.
 static ALTERNATES: Mutex<()> = Mutex::new(());
 

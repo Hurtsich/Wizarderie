@@ -6,6 +6,7 @@
 
 mod ctx;
 pub mod deliver;
+mod diag;
 mod dispatcher;
 pub mod merge;
 mod port;
@@ -103,7 +104,16 @@ impl Engine {
         dispatcher::listen(ctx.clone(), events, changed.clone(), stop.subscribe());
         let every = Duration::from_millis(tick_ms);
         let task = runtime.spawn(dispatcher::run(ctx.clone(), changed, every, stop.subscribe()));
-        Ok(Arc::new(EngineHandle { ctx, runtime, stop, dispatcher: Mutex::new(Some(task)) }))
+        let started_at = ctx.now();
+        Ok(Arc::new(EngineHandle {
+            ctx,
+            version,
+            tick_ms,
+            started_at,
+            runtime,
+            stop,
+            dispatcher: Mutex::new(Some(task)),
+        }))
     }
 }
 
@@ -128,6 +138,10 @@ fn give_skills(ctx: &Ctx, version: &str) -> Result<(), Error> {
 
 pub struct EngineHandle {
     ctx: Arc<Ctx>,
+    /// What the diagnostic says of this process (plan I4 §8.5).
+    version: &'static str,
+    tick_ms: u64,
+    started_at: wzdr_core::model::Timestamp,
     runtime: Handle,
     stop: watch::Sender<bool>,
     dispatcher: Mutex<Option<JoinHandle<()>>>,
