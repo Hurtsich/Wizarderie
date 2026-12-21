@@ -13,7 +13,7 @@ import { SettingsTabs, tabFromSegment, type SettingsTabId } from '../components/
 import { Timeline } from '../components/settings/Timeline';
 import { t } from '../i18n';
 
-function renderTab(tab: SettingsTabId) {
+function renderTab(tab: SettingsTabId, canEdit: boolean) {
   switch (tab) {
     case 'general':
       return <General />;
@@ -24,7 +24,7 @@ function renderTab(tab: SettingsTabId) {
     case 'configuration':
       return <Configuration />;
     case 'incidents':
-      return <Incidents />;
+      return <Incidents canEdit={canEdit} />;
     case 'diagnostic':
       return <DiagnosticList />;
     case 'consumption':
@@ -39,7 +39,8 @@ function renderTab(tab: SettingsTabId) {
 export function Settings({ actor }: { actor: Actor }) {
   const { tab } = useParams<{ tab?: string }>();
   const activeTab = tabFromSegment(tab);
-  const canReadOps = actor.type === 'human' || actor.type === 'lead';
+  const canEdit = actor.type === 'human';
+  const canReadOps = canEdit || actor.type === 'lead';
   const incidents = useIncidents(canReadOps);
   const incidentCount = incidents.data?.open?.length ?? 0;
 
@@ -54,7 +55,7 @@ export function Settings({ actor }: { actor: Actor }) {
         role="tabpanel"
         aria-labelledby={`settings-tab-${activeTab}`}
       >
-        {renderTab(activeTab)}
+        {renderTab(activeTab, canEdit)}
       </div>
     </main>
   );
