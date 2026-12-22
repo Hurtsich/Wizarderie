@@ -18,6 +18,12 @@ function cause(code: string): string {
   return t(`cause.${code}`);
 }
 
+/** « parce que » and its cause, elided before the causes that open on a vowel (« il », « un »). */
+function because(code: string): string {
+  const phrase = cause(code);
+  return t(/^[aeiou]/.test(phrase) ? 'why.because.elided' : 'why.because', { cause: phrase });
+}
+
 function untilOf(why: Extract<Why, { code: 'frozen' }>): string {
   const parts: string[] = [];
   const cards = why.until_cards;
@@ -61,7 +67,7 @@ function parts(why: Why): [string, Vars] {
         {
           harness: why.harness,
           since: instant(why.since),
-          cause: cause(why.cause),
+          because: because(why.cause),
           next: instant(why.next_trial_at),
         },
       ];
@@ -83,7 +89,7 @@ function parts(why: Why): [string, Vars] {
         },
       ];
     case 'retry_scheduled':
-      return [`why.text.${why.code}`, { at: instant(why.at), cause: cause(why.after) }];
+      return [`why.text.${why.code}`, { at: instant(why.at), because: because(why.after) }];
     case 'already_ran':
       return [`why.text.${why.code}`, { run: why.run, cause: cause(why.cause) }];
     case 'rework_cap_reached':

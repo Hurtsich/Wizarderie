@@ -30,6 +30,32 @@ describe('whyText', () => {
     expect(whyText(why, 'x')).toBe('Est gelée par Utilisateur (jusqu’à la carte 5) : Stop.');
   });
 
+  const causes = (): string[] => {
+    const file = path.resolve(import.meta.dirname, '../../../openapi.json');
+    const api = JSON.parse(fs.readFileSync(file, 'utf8')) as { components: { schemas: { EndCause: { enum: string[] } } } };
+    return api.components.schemas.EndCause.enum;
+  };
+  const retried = (after: string) => whyText({ code: 'retry_scheduled', at: 1_700_000_000_000, after } as Why, 'x');
+  const suspended = (cause: string) =>
+    whyText({ code: 'harness_suspended', harness: 'h', since: 1_700_000_000_000, cause, next_trial_at: 1_700_000_060_000 } as Why, 'x');
+
+  it('elides « parce que » before a cause that opens on a vowel', () => {
+    setLocale('fr');
+    for (const write of [retried, suspended]) {
+      expect(write('timeout')).toContain('parce qu’il a dépassé sa durée maximale');
+      expect(write('blocked')).toContain('parce qu’un outil nécessaire lui a été refusé');
+      expect(write('harness_limit')).toContain('parce que le harnais a atteint sa limite d’usage');
+      expect(causes().filter((cause) => /parce que [aeiou]|parce qu’[^aeiou]/.test(write(cause)))).toEqual([]);
+    }
+  });
+
+  it('keeps « because » as it is in English', () => {
+    for (const write of [retried, suspended]) {
+      expect(write('timeout')).toContain('because it went past its time limit');
+      expect(write('harness_limit')).toContain('because the harness reached its usage limit');
+    }
+  });
+
   it('falls back on the server sentence for a code it does not know', () => {
     const why = { code: 'from_the_future' } as unknown as Why;
     expect(whyText(why, 'The server says so.')).toBe('The server says so.');
