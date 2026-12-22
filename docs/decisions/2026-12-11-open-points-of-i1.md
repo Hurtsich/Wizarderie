@@ -1,9 +1,8 @@
 # The open points of I1, as the user settled them
 
-The plan of I1 left nine questions to the user (`docs/plans/I1.md`, §20, P1 to P9) and one choice of its
+The plan of I1 left nine questions to the user (its §20, P1 to P9) and one choice of its
 own to confirm (K13). The user answered all of them on 2026-12-11, at the closing of the increment. What
-is not finished by I1 itself is carried, under a name, to `docs/plans/i2/carried.md`. (That page is
-gone since 2026-12-12: the plan of I2 took each entry — `docs/plans/I2.md`, §14.)
+is not finished by I1 itself is carried, under a name, to the plan of I2 (its §14).
 
 | # | Question | Decision | State |
 |---|---|---|---|
@@ -13,22 +12,24 @@ gone since 2026-12-12: the plan of I2 took each entry — `docs/plans/I2.md`, §
 | P4 | Tauri's system libraries on the build machine | Installed by the user (gesture G1). | closed |
 | P5 | macOS | **Shipped « experimental, not verified ».** `docs/macos.md` is the checklist; it will be run on a Mac the user can borrow, and its result closes the point. | carried as « macos-checklist » |
 | P6 | The network of agents | **`host` is accepted for I1**, and said plainly in `docs/security.md`: an agent with the network reaches the internet and every service of the host's loopback. An allow-list through a proxy is a card after I1. | carried as « network-allow-list » |
-| P7 | The cost of real runs | 2 USD at most for the real run of C17, 5 USD at most for every real trial of that week-end. | closed — the amounts spent are in `docs/plans/i1/acceptance.md` |
+| P7 | The cost of real runs | 2 USD at most for the real run of C17, 5 USD at most for every real trial of that week-end. | closed — the real run cost 0.014 USD |
 | P8 | Publishing | **Pushed once the version is stabilised**, and only after three things (below). | carried as « publishing » |
 | P9 | A merge on a machine with no sandbox | **Such a machine merges nothing in I1.** A setting `merge.sandbox = off`, the user's alone, may come later. | carried as « merge-without-sandbox » |
 | K13 | A delivery replaces the file of the same name only | Confirmed: « one current version » is read per file, not per element. | closed — `docs/deliverables.md` |
 
 ## P8: what comes before the first push
 
-Nothing of this repository has been pushed. Before the first push, in this order:
+Nothing of this repository had been pushed when this was written. Before the first push, in this order:
 
 1. **The git identities of the commits are rewritten.** The commits of I1 were made by the agents that built
    it, on one machine: their author and committer lines carry that machine's address and those agents'
    names. Neither belongs in a public history.
 2. **`scripts/public-check.sh` passes, and reads the commits' metadata too.** Today it reads the tracked
    files of the working tree only: step 1 is not something it can see yet.
-3. **A human reads `docs/plans/`**: the plan, its measures, its briefs and the acceptance page were written
-   on a private installation, with paths shortened by hand.
+3. **The plans are taken out**: the plan, its measures, its briefs and the acceptance page were written on a
+   private installation, with paths shortened by hand. The first answer was that a human reads them before the
+   push; on 2026-12-22 the user chose not to publish them at all
+   ([`2026-12-22-the-plans-are-not-published.md`](2026-12-22-the-plans-are-not-published.md)).
 
 ## Why these answers
 

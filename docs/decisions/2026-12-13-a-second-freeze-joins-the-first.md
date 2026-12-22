@@ -1,6 +1,6 @@
 # A request or a gesture asked with a freeze joins the card's freeze
 
-Date: 2026-12-13. Plan: `docs/plans/I2.md` §18 (S14), found by the closing card.
+Date: 2026-12-13. Plan of I2, §18 (S14); found by the closing card.
 
 ## What changed
 

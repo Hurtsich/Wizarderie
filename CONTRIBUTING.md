@@ -4,7 +4,8 @@
 
 - Rust through `rustup`: the toolchain is pinned by `rust-toolchain.toml` and installed on first use.
 - Node 24 or later and npm.
-- Python 3 (the check of the plan) and git.
+- git. Python 3 is optional: without it the test of the plug-in given to Hermes is skipped, and
+  `scripts/upgrade-fixture.sh` cannot run.
 - For the desktop shell only, on Linux, Tauri 2's system libraries (without them `make check` skips the
   shell and says so; the merge's machine has them). Debian and Ubuntu:
 
@@ -15,7 +16,7 @@
 
 | Command | What it does | Last line |
 |---|---|---|
-| `make check` | `cargo fmt --check`, clippy, Rust tests and the tests of the gates, the desktop shell (`make check-app`, **skipped with a note** when Tauri's system libraries are missing), `npm ci` if needed, generated files, TypeScript, ESLint, Vitest, the check of the plan, `scripts/public-check.sh` | `check: OK <sha> in <n> s` or `check: FAILED at <step>` |
+| `make check` | `cargo fmt --check`, clippy, Rust tests and the tests of the gates, the desktop shell (`make check-app`, **skipped with a note** when Tauri's system libraries are missing), `npm ci` if needed, generated files, TypeScript, ESLint, Vitest, `scripts/public-check.sh` | `check: OK <sha> in <n> s` or `check: FAILED at <step>` |
 | `make build` | the page into `app/dist`, then `cargo build --release -p wzdr` | `build: OK …` or `build: FAILED at <step>` |
 | `make e2e` | builds, then the suites `core` (Rust, `crates/wzdr/tests/e2e_*.rs`) and `ui` (Playwright, `app/e2e`); `TEST_ONLY=core` or `ui` plays one | `e2e: OK …`, `e2e: FAILED at build` or `e2e: FAILED <suite>…` |
 | `make check-app` | clippy and tests of `app/src-tauri`; asked for by name it **fails**, naming it, when a system library is missing | |
@@ -34,8 +35,8 @@ which suites they call for. The build folder is whatever `CARGO_TARGET_DIR` says
   No `unsafe` outside `wzdr-pty` and the two process-group calls of `wzdr-engine`. No `unwrap()` / `expect()`
   outside tests; a file under `tests/` starts with
   `#![allow(clippy::unwrap_used, clippy::expect_used)]`.
-- **I/O boundaries.** Each crate does only the I/O of its row in the table of
-  [§3.2 of the plan](docs/plans/I1.md).
+- **I/O boundaries.** Each crate does only the I/O of its row in the table « Crates » of
+  [`docs/architecture.md`](docs/architecture.md).
   `wzdr-core` takes the time as an argument; only `wzdr-store` opens the database; only `wzdr-git` runs `git`;
   only `wzdr-engine` and `wzdr-app` start a harness.
 - **One mutation, one event.** Every change of the board is one transaction in `wzdr-store` that checks the

@@ -1,6 +1,6 @@
 # A lost card's branch is put away, not adopted and not refused (I2, C27)
 
-Date: 2026-12-12. Plan: `docs/plans/I2.md` §14 (« restore-reuses-a-number »). Code: `Repo::set_aside` in
+Date: 2026-12-12. Plan of I2, §14 (« restore-reuses-a-number »). Code: `Repo::set_aside` in
 `crates/wzdr-git/src/lib.rs`.
 
 ## The situation

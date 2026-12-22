@@ -1,9 +1,10 @@
 # The Antigravity (`agy`) adapter
 
 `crates/wzdr-harness/src/agy.rs`, harness id `agy`. The shape every adapter follows is in
-[README.md](README.md); the design is §10.4 of the plan of I3. What was measured is in
-[`measures.md`](../plans/i3/measures.md) (Q2) and [`agy.md`](../plans/i3/agy.md) (X3), both run with
-`agy` **1.5.28** and bubblewrap 0.11.0.
+[README.md](README.md); the design is §10.4 of the plan of I3. What this page calls
+« measured » is the measure Q2 and the experiment X3, both run with `agy` **1.5.28** and bubblewrap 0.11.0; their
+reports are [not published](../decisions/2026-12-22-the-plans-are-not-published.md), what they
+showed is said here.
 
 ## Versions
 

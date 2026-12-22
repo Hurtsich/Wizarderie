@@ -51,8 +51,8 @@ Said plainly, so that nobody finds out by accident:
   There is no allow-list of hosts yet. This is accepted through the third increment, knowingly: it is the one
   place where the sandbox is weaker than it reads. A third value — the harness's API, the board and a list of
   hosts — was measured before anybody designed it, with the three harnesses under the sandbox
-  ([`plans/i3/network.md`](plans/i3/network.md): three candidates, one recommended), and is built after this
-  increment. Until then, do not run agents on a machine whose local services you would not show them.
+  (three candidates, one recommended), and is not built yet. Until then, do not run agents on a machine whose
+  local services you would not show them.
 - **A socket in a mounted folder is reachable, whatever the network.** A Unix socket is a file: `none` does
   not close it. Never mount a folder that holds one (a container engine's socket, an agent of the desktop).
   The tool itself mounts the resolver's file alone for that reason (« Linux » below).
@@ -143,7 +143,7 @@ user's own state and sign-in, and a card's Hermes gateway outlives its client by
 
 An agent can write in its worktree and in that worktree's entry of `.git`, and can turn either into a
 repository whose configuration names a program. A git command run there by the host would run that program
-with your rights, outside any sandbox (measured: `docs/plans/i1/measures.md`, M8). So the tool **never runs
+with your rights, outside any sandbox (measured). So the tool **never runs
 host git in a folder an agent could write**: what it needs to know of a card's branch it reads from the
 repository's root, by commit id; the one command that must run in an agent's worktree — « is it clean? » —
 runs in a sandbox; the merge works in a worktree of its own; and a worktree is removed by deleting its
@@ -193,8 +193,7 @@ Three rules of the builder are worth knowing when a mount is added:
 
 **A sandbox whose launcher dies at the instant it starts it is not killed.** bubblewrap sets
 `--die-with-parent` in each of its processes as that process starts; set when the parent is already dead, it
-kills nothing. Measured ([`plans/i3/network.md`](plans/i3/network.md), « A sandbox that waits can outlive what
-started it »): of twenty sandboxes whose launcher ended at once after starting them, twenty were still
+kills nothing. Measured: of twenty sandboxes whose launcher ended at once after starting them, twenty were still
 running; of twenty whose launcher ended half a second later, none. The window is the few milliseconds
 bubblewrap takes to start, and what would have to die in it is the server itself, killed outright — a
 `wzdr stop` ends its runs first, and a run's own end signals its whole process group. What such a death

@@ -1,8 +1,7 @@
 # The closing of I1: what the scenarios and the real run had to decide
 
 Card C17 writes the nine scenarios of the plan's §18 as end-to-end tests and makes four facts on a real
-harness. The plan says what to show, not how; these are the choices made on the way. What they gave is
-`docs/plans/i1/acceptance.md`.
+harness. The plan says what to show, not how; these are the choices made on the way.
 
 1. **Nine tests on the binary, two of them replayed in the page.** « Two of them in the page » is read as:
    all nine in `crates/wzdr/tests/e2e_scenarios.rs`, where the repository, the journal and the sandbox can be
@@ -40,6 +39,5 @@ harness. The plan says what to show, not how; these are the choices made on the 
    roles on the cheapest model; `run.max_secs` at ten minutes as the ceiling of a session that would not end.
    The lead's validation is made with the lead's token from a command line and written as such: the two
    facts that need an interactive session are left, with their steps, to whoever has the application open.
-9. **« Carried to the plan of I2 » is a page.** No plan of I2 exists to carry a point to:
-   `docs/plans/i2/carried.md` holds each one under a name, and is deleted by the plan of I2 once it has taken
-   them. (Done on 2026-12-12: `docs/plans/I2.md`, §14.)
+9. **« Carried to the plan of I2 » is a page.** No plan of I2 exists to carry a point to: a page holds each one
+   under a name, and is deleted by the plan of I2 once it has taken them. (Done on 2026-12-12, in its §14.)

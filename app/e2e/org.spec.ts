@@ -1,4 +1,4 @@
-// Three of the ten hostile scenarios of the review focus of increment I3 (`docs/plans/I3.md`, §18), played in
+// Three of the ten hostile scenarios of the review focus of increment I3 (its plan, §18), played in
 // the page: S20, S22 and S26. The ten are `crates/wzdr/tests/e2e_org.rs`; here the user's hand is the page
 // itself, on the release binary with the fake harnesses.
 import { expect, type Page } from '@playwright/test';

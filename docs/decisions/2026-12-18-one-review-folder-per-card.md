@@ -1,6 +1,6 @@
 # A card's reviews share one folder
 
-Date: 2026-12-18 · Follows the I3 trials (T1 of `docs/plans/i3/acceptance.md`)
+Date: 2026-12-18 · Follows the trials of I3's closing (its finding T1)
 
 ## Context
 
@@ -27,7 +27,6 @@ A review session started under a `run-<run>` folder cannot be resumed: its next 
 do the ones after it, as they resume the same session. Such a card takes another reviewer. Only Hermes was
 seen to refuse; whether Claude Code or `agy` refused under the earlier layout was not measured.
 
-**Played on the real harnesses after the change** (`docs/plans/i3/acceptance.md`, « The second review,
-played after its fix »): a card sent back by its reviewer was read over again by that reviewer, in the
+**Played on the real harnesses after the change**: a card sent back by its reviewer was read over again by that reviewer, in the
 session of the first review, on Hermes and on Claude Code — the folder gone between the two reviews and made
 anew at the same path. A review role on `agy` is still not measured.

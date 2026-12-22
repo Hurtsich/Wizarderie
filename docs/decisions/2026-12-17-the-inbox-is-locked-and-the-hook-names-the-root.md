@@ -20,7 +20,7 @@ not the root one) » without saying how the payload names it; no payload of `agy
   Python) does the same with `fcntl.flock`. No dependency.
 - The agy hook reads a payload as a root call when `rootConversationId` is absent, empty or equal to
   `conversationId`; a call whose two differ is a sub-agent's and prints `{}` with the inbox left alone. Measured
-  by X3 (`docs/plans/i3/agy.md`, T8): a sub-agent's payload names **no** parent — the first version of this
+  by X3 (its trial T8): a sub-agent's payload names **no** parent — the first version of this
   decision read `parentConversationId`, a key the program never sends, and a sub-agent took the root's message.
   A payload that is not a JSON object is nothing. Only `is_root` in `crates/wzdr/src/cmd/hook.rs` carries the rule.
 

@@ -1,9 +1,10 @@
 # The Claude Code adapter
 
 `crates/wzdr-harness/src/claude.rs`, harness id `claude-code`. The shape every adapter follows is in
-[README.md](README.md); the design is §10.4 of the plan of I1. Measures (`M…`) are in
-[`measures.md`](../plans/i1/measures.md), run with Claude Code 2.1.341. « Acceptance » is the real run of the
-increment's closing, with 2.1.346: [`acceptance.md`](../plans/i1/acceptance.md).
+[README.md](README.md); the design is §10.4 of the plan of I1. The measures
+(`M…`) were run with Claude Code 2.1.341; « acceptance » is the real run of the increment's closing, with 2.1.346.
+Their reports are [not published](../decisions/2026-12-22-the-plans-are-not-published.md), what they
+showed is said here.
 
 ## Logging in
 

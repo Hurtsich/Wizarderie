@@ -1,4 +1,4 @@
-//! The ten hostile scenarios of the review focus of increment I3 (`docs/plans/I3.md`, §18), S20 to
+//! The ten hostile scenarios of the review focus of increment I3 (its plan, §18), S20 to
 //! S29, played by `make e2e` on the release binary: `wzdr serve`, the real sandbox, the merge queue,
 //! and the two fake harnesses in place of a model — `fake`, told on its input, and `fake-oneshot`,
 //! told through its run's inbox file and gone after each turn, as Hermes and `agy` are. They follow
@@ -15,8 +15,6 @@
 //! - **a database of the second increment** is the test's, with SQLite (S28);
 //! - **a harness that stops being available** is a program that says a version, with the login file
 //!   the Claude Code adapter looks for, which the test then takes away (S26).
-//!
-//! What a scenario showed and what it cannot play are the findings of `docs/plans/i3/acceptance.md`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod support;

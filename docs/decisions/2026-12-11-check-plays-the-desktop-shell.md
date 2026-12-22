@@ -30,4 +30,4 @@ green and says so only in its log, as the note above. A merge that must never sk
 a diff that touches `app/src-tauri` or `crates/wzdr-pty` when the libraries are missing; not done, nothing so far
 needs it.
 
-This supersedes the `check-app` row of §15 of `docs/plans/I1.md`, which is updated to match.
+This supersedes the `check-app` row of §15 of the plan of I1.

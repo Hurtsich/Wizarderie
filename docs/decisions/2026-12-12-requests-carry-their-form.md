@@ -1,6 +1,6 @@
 # Requests carry their form; a gesture is a card (I2, C18)
 
-Date: 2026-12-12. Plan: `docs/plans/I2.md` §6.1, §7, §8, K1, K3.
+Date: 2026-12-12. Plan of I2, §6.1, §7, §8, K1, K3.
 
 ## What changed
 

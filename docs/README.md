@@ -39,39 +39,15 @@ A change updates the page that owns what it changes, in the same commit.
 The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), and what runs where in
 [`architecture.md`](architecture.md), [`api.md`](api.md) and [`data-model.md`](data-model.md).
 
-## The first increment
+## How it was built
 
-| | |
+In increments, each on a written plan: the kernel (I1), the human in the loop (I2), the organisation and the
+harnesses (I3), operations and documentation (I4). **The plans, their cards and their measures are not part of
+this repository**: [`decisions/2026-12-22-the-plans-are-not-published.md`](decisions/2026-12-22-the-plans-are-not-published.md)
+says how to read a line that cites one (« plan §10.4 », « M12 », « C17 »). What was settled on the way is here:
+
+| Increment | How its open points were settled |
 |---|---|
-| [`plans/I1.md`](plans/I1.md) | its plan: the design, the cards, the nine scenarios its closing replays (§18) |
-| [`plans/i1/measures.md`](plans/i1/measures.md) | what was run before the plan was written, and what could not be |
-| [`plans/i1/acceptance.md`](plans/i1/acceptance.md) | what was run on a real harness at its closing |
-| [`decisions/2026-12-11-open-points-of-i1.md`](decisions/2026-12-11-open-points-of-i1.md) | how its open points were settled |
-
-## The second increment
-
-| | |
-|---|---|
-| [`plans/I2.md`](plans/I2.md) | its plan: the human in the loop — the home page, requests with their page and form, gestures, mentions, day and night; §14 settles what the first increment left; the ten scenarios its closing replays (§18) |
-| [`plans/i2/measures.md`](plans/i2/measures.md) | what was run before that plan was written |
-| [`plans/i2/acceptance.md`](plans/i2/acceptance.md) | what was run at its closing: the ten scenarios clause by clause, what they showed, the two trials with a real harness and a real user |
-| [`decisions/2026-12-12-requests-carry-their-form.md`](decisions/2026-12-12-requests-carry-their-form.md), [`decisions/2026-12-12-day-and-night.md`](decisions/2026-12-12-day-and-night.md) | how its two open points were settled |
-
-## The third increment
-
-| | |
-|---|---|
-| [`plans/I3.md`](plans/I3.md) | its plan: the organisation and the harnesses — projects as lanes of the board, a versioned specification, the Hermes and Antigravity adapters, the installation assistant, what a session is told; §14 settles what the second increment left; the ten scenarios its closing replays (§18) |
-| [`plans/i3/measures.md`](plans/i3/measures.md) | what was run before that plan was written: the table of projects made again, and each of the two new harnesses started inside the sandbox |
-| [`plans/i3/hermes.md`](plans/i3/hermes.md) | what was run on Hermes before its adapter was written (experiment X2): the four unknowns the measure had left, each settled, and what the plan did not have — a login run as a run is, a session paused by a turn that was cut, a gateway without a sandbox |
-| [`plans/i3/agy.md`](plans/i3/agy.md) | what was run on `agy` before its adapter was written (experiment X3): a sign-in kept in a file and read in the sandbox, a whole session with its tool calls, a message of the board through a plug-in, a resume — and what the plan did not have: a tool's line at its start, a `result` that counts the whole conversation, a refused tool that looks like a success |
-| [`plans/i3/acceptance.md`](plans/i3/acceptance.md) | what was run at its closing: the ten scenarios clause by clause and what they showed, the trials with the real harnesses, what waits for a person, and every point of the plan's §20 with where it was settled |
-| [`plans/i3/network.md`](plans/i3/network.md) | what was run before any design of a list of hosts for an agent's network (experiment X4): three candidates under the sandbox, with the three harnesses, and one recommendation; its cards come after this increment |
-
-## The fourth increment
-
-| | |
-|---|---|
-| [`plans/I4.md`](plans/I4.md) | its plan: operations and documentation — the settings and the operations pages (harnesses, roles and models, incidents, consumption, a diagnostic, performance, the time line), the documentation tab, upgrades played from homes the real binaries of the earlier versions wrote, a pull request in place of a local merge; §14 settles what the third increment left; the twelve scenarios its closing replays (§18) |
-| [`plans/i4/measures.md`](plans/i4/measures.md) | what was run before that plan was written: a board written by the binary of the first increment and met by the second's and the third's, a home kept as text, what each harness says of its quota, what the page's Markdown renderer draws, the plan's migrations put in and every test replayed |
-| [`plans/i4/pull-request.md`](plans/i4/pull-request.md) | what was run on a real forge before building the pull request mode (experiment X5): the push, `gh`, the three ways of merging, the local main and the clean-up (finding a defect of today's merge), and the lines of §5, §11 and C57 it changed |
+| I1 | [`decisions/2026-12-11-open-points-of-i1.md`](decisions/2026-12-11-open-points-of-i1.md) |
+| I2 | [`decisions/2026-12-12-requests-carry-their-form.md`](decisions/2026-12-12-requests-carry-their-form.md), [`decisions/2026-12-12-day-and-night.md`](decisions/2026-12-12-day-and-night.md) |
+| I3 | [`decisions/2026-12-17-open-points-of-i3.md`](decisions/2026-12-17-open-points-of-i3.md) |

@@ -1,9 +1,10 @@
 # The Hermes adapter
 
 `crates/wzdr-harness/src/hermes.rs`, harness id `hermes`. The shape every adapter follows is in
-[README.md](README.md); the design is §10.3 of the plan of I3. What was measured is in
-[`measures.md`](../plans/i3/measures.md) (Q3) and [`hermes.md`](../plans/i3/hermes.md) (X2, « point *n* »
-below), both run with Hermes **0.23.6** and bubblewrap 0.11.0.
+[README.md](README.md); the design is §10.3 of the plan of I3. What this page calls
+« measured » is the measure Q3 and the experiment X2 (« point *n* » below is a point of its report), both run
+with Hermes **0.23.6** and bubblewrap 0.11.0; their reports are
+[not published](../decisions/2026-12-22-the-plans-are-not-published.md), what they showed is said here.
 
 ## Versions
 

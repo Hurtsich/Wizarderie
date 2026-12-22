@@ -1,9 +1,7 @@
 # Architecture
 
-What runs, which crate holds what, and where things are on disk. The design and its reasons are the plans of
-the three increments ([`plans/I1.md`](plans/I1.md), §3 and after, for the kernel; [`plans/I2.md`](plans/I2.md)
-for the human in the loop; [`plans/I3.md`](plans/I3.md) for the projects and the harnesses); this page is what
-was built.
+What runs, which crate holds what, and where things are on disk: this page is what was built. The reasons are in
+[`decisions/`](decisions/), a file for each choice.
 
 ## One server, a thin shell
 
@@ -171,12 +169,11 @@ each turn, as Hermes and `agy` are):
 
 | Suite | Files | Plays |
 |---|---|---|
-| `core` | `crates/wzdr/tests/e2e_*.rs` | the twenty-nine hostile scenarios of the three plans' review focus — S1 to S9 (`e2e_scenarios.rs`), S10 to S19 (`e2e_human.rs`), S20 to S29 (`e2e_org.rs`) — with the real sandbox, the real git mounts and the merge queue; a first-run smoke; the live stream in a WebKit view |
+| `core` | `crates/wzdr/tests/e2e_*.rs` | the twenty-nine hostile scenarios of the first three increments — S1 to S9 (`e2e_scenarios.rs`), S10 to S19 (`e2e_human.rs`), S20 to S29 (`e2e_org.rs`) — with the real sandbox, the real git mounts and the merge queue; a first-run smoke; the live stream in a WebKit view |
 | `ui` | `app/e2e/*.spec.ts` | the pages in a browser, each page's own tests and nine of the scenarios without a reload (`scenarios.spec.ts`, `human.spec.ts`, `org.spec.ts`) |
 
-No suite starts a real harness. What each closing ran beside them, a real harness included, is
-[`plans/i1/acceptance.md`](plans/i1/acceptance.md), [`plans/i2/acceptance.md`](plans/i2/acceptance.md) and
-[`plans/i3/acceptance.md`](plans/i3/acceptance.md).
+No suite starts a real harness. Real sessions are run by hand, when an adapter is written and when an increment is
+closed; what they showed of a harness is in that harness's page ([`harnesses/`](harnesses/README.md)).
 
 ## Git
 

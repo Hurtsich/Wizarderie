@@ -1,7 +1,7 @@
 # Day and night: a tinted hour and one flip, never a mix of text (I2, C25)
 
-Date: 2026-12-12. Plan: `docs/plans/I2.md` §12, K5, open point P2 (answered by the user on 2026-12-12: the tinted
-hour with a flip). Measures: `docs/plans/i2/measures.md` N1.
+Date: 2026-12-12. Plan of I2, §12, K5, open point P2 (answered by the user on 2026-12-12: the tinted
+hour with a flip). Measure: N1.
 
 ## What changed
 

@@ -21,7 +21,7 @@ types_into = cargo run -q -p wzdr-server --example openapi > $(1) && \
 
 .PHONY: check build e2e e2e-families e2e-suites e2e-core e2e-ui check-app check-app-if-possible deps types types-check web fmt
 
-check: ## fmt, clippy, tests, desktop shell (if its libraries are there), front dependencies, generated types, front, plan, public
+check: ## fmt, clippy, tests, desktop shell (if its libraries are there), front dependencies, generated types, front, public
 	@scripts/logged.sh check \
 	  fmt='cargo fmt --all --check' \
 	  clippy='cargo clippy --workspace --exclude wzdr-app --all-targets -- -D warnings' \
@@ -30,7 +30,6 @@ check: ## fmt, clippy, tests, desktop shell (if its libraries are there), front 
 	  deps='$(MAKE) --no-print-directory deps' \
 	  types='$(MAKE) --no-print-directory types-check' \
 	  web='$(MAKE) --no-print-directory web' \
-	  plan='python3 docs/plans/i1/plancheck.py all && python3 docs/plans/i1/plancheck.py --plan I2 all && python3 docs/plans/i1/plancheck.py --plan I3 all && python3 docs/plans/i1/plancheck.py --plan I4 all' \
 	  public='scripts/public-check.sh'
 
 build: ## the page into app/dist, then the release binary

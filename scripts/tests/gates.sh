@@ -48,7 +48,7 @@ families() {
 t03_the_diff_names_its_e2e_suites() {
   families none docs/x.md
   families none docs/x.md skills/board/SKILL.md README.md
-  families none docs/plans/i1/plancheck.py
+  families none docs/guide/en/a-picture.svg
   families none skills/board/data.json
   families core crates/wzdr-core/src/lib.rs docs/x.md
   families core scripts/logged.sh

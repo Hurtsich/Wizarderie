@@ -489,7 +489,7 @@ fn t17_a_success_with_a_refused_permission_is_a_failed_turn_that_names_the_tools
     assert_eq!(ClaudeCode.end(&state, CLEAN_EXIT), blocked("Edit, Bash", NOBODY));
 }
 
-/// The stream of M14's `manual` control (`docs/plans/i1/measures.md`): a line for each refusal, then a
+/// The stream of M14's `manual` control: a line for each refusal, then a
 /// turn that ends `success` and lists them.
 #[test]
 fn t24_the_measured_refusal_blocks_the_session_with_its_words() {

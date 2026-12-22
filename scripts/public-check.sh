@@ -9,19 +9,14 @@ home='(^|[^A-Za-z0-9._-])/(home|Users)/[A-Za-z0-9._-]+'
 prefixed='(^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,})'
 labelled='(token|key|secret)[^0-9a-f]{1,20}[0-9a-f]{40,}'
 
-# Not an installation's: the sandbox's own home, and the sample path of the plan of I1 (its test of
-# this script), allowed in the plan's folder only.
-allow() {
-  local line=${1//\/home\/agent/}
-  [[ $2 == docs/plans/* ]] && line=${line//\/home\/somebody\/x/}
-  printf '%s\n' "$line"
-}
+# Not an installation's: the sandbox's own home.
+allow() { printf '%s\n' "${1//\/home\/agent/}"; }
 
 hits=0
 while IFS= read -r -d '' file; do
   [[ -f $file && ! -L $file ]] || continue
   while IFS=: read -r number line; do
-    rest=$(allow "$line" "$file")
+    rest=$(allow "$line")
     if grep -qE "$home" <<<"$rest" || grep -qE "$prefixed" <<<"$rest" || grep -qiE "$labelled" <<<"$rest"; then
       echo "$file:$number"
       hits=1

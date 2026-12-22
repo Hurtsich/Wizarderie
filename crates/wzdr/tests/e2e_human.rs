@@ -1,4 +1,4 @@
-//! The ten hostile scenarios of the review focus of increment I2 (`docs/plans/I2.md`, §18), S10 to
+//! The ten hostile scenarios of the review focus of increment I2 (its plan, §18), S10 to
 //! S19, played by `make e2e` on the release binary: `wzdr serve`, the real sandbox, the merge queue,
 //! and the fake agent in place of a model. They follow the nine of `e2e_scenarios.rs`.
 //!
@@ -12,8 +12,6 @@
 //! - **a month that passes** and **a database of the first increment** are the test's, with SQLite
 //!   (S12, S18);
 //! - **a machine with no sandbox** is a server started with no sandbox program on its `PATH` (S13).
-//!
-//! What a scenario showed and what it cannot play are the findings of `docs/plans/i2/acceptance.md`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod support;

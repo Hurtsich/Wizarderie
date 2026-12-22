@@ -1,4 +1,4 @@
-//! The Hermes adapter (plan §10.3, measures Q3 and `docs/plans/i3/hermes.md`).
+//! The Hermes adapter (plan of I3 §10.3, measures Q3 and X2).
 //!
 //! Hermes's one-shot command is a client of a gateway, and the gateway is where the model is called and
 //! the tools run. Each card gets a home of its own, the client finds no gateway there and starts one

@@ -1,9 +1,8 @@
 # Data model
 
 The board is one SQLite database, `<home>/wzdr.db`, in WAL mode. Only `wzdr-store` opens it. The schema is
-[`0001_kernel.sql`](../crates/wzdr-store/migrations/0001_kernel.sql) then
-[`0002_deliverables.sql`](../crates/wzdr-store/migrations/0002_deliverables.sql), the design is §6 and §14 of
-[the plan](plans/I1.md).
+[`crates/wzdr-store/migrations/`](../crates/wzdr-store/migrations/), applied in order from
+[`0001_kernel.sql`](../crates/wzdr-store/migrations/0001_kernel.sql).
 
 ## Conventions
 

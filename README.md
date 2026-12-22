@@ -23,10 +23,11 @@ beside Claude Code's, **Hermes** and **Antigravity** (`agy`), each run whole ins
 made for the tool, a review that can be required from another harness than the author's, and `wzdr setup`,
 the assistant of the first run.
 **Linux** is where it was built and run. **macOS is experimental, not verified**: its sandbox
-was written without a Mac ([`docs/macos.md`](docs/macos.md) is the checklist that will change that). **What
-was run with a real harness, and what waits for a person**, is said at each closing; the last is
-[`docs/plans/i3/acceptance.md`](docs/plans/i3/acceptance.md). The fourth, not closed yet, is the running of it: the settings and operations pages
-(harnesses, roles and models, incidents, consumption, diagnosis, performance, time line) and the
+was written without a Mac ([`docs/macos.md`](docs/macos.md) is the checklist that will change that). **Run with
+the real harnesses**: a card worked, reviewed and merged, a message read by a session at work, a stopped run
+resumed — on Claude Code, on Hermes and on `agy`. **Not seen yet**, because it takes a person at the
+application: the lead woken by its watch without a keystroke, on any of the three. The fourth increment, not
+closed yet, is the running of it: the settings and operations pages (harnesses, roles and models, incidents, consumption, diagnosis, performance, time line) and the
 documentation as a page of the application. Not there yet: a pull request in place of a local merge, a list
 of hosts for an agent's network.
 The tool has no final name: its command line is `wzdr`.

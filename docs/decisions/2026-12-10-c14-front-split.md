@@ -1,6 +1,6 @@
 # C14 front and E2E split (C14 / C14b)
 
-**Context.** In [the plan of I1](../plans/I1.md) (§16, §17), card **C14** sits in wave 4 (after C9, in parallel with C12 and C13). However, C14's tests 6–11 and verification steps 1–2 require the `wzdr` CLI and `wzdr serve` binary (C12), the engine dispatcher and fake harness (C10), and the merge queue (C13).
+**Context.** In the plan of I1 (§16, §17), card **C14** sits in wave 4 (after C9, in parallel with C12 and C13). However, C14's tests 6–11 and verification steps 1–2 require the `wzdr` CLI and `wzdr serve` binary (C12), the engine dispatcher and fake harness (C10), and the merge queue (C13).
 
 **Decision.** Split the delivery into two cards:
 

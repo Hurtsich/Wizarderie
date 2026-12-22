@@ -1,4 +1,4 @@
-//! The Antigravity (`agy`) adapter (plan §10.4, measures Q2 and `docs/plans/i3/agy.md`).
+//! The Antigravity (`agy`) adapter (plan of I3 §10.4, measures Q2 and X3).
 //!
 //! `agy` reads its state from `HOME`, keeps its login in a single file when asked by
 //! `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, and runs in the sandbox with `--dangerously-skip-permissions`
