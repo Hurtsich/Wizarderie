@@ -20,8 +20,8 @@ it reads the user's token in `<home>/token`. `<home>` is `WZDR_HOME`, else the p
 usage errors, its own sentences and lines (the `message` of an error under `--json` included), and the refusals of the server it asks for in French (`Accept-Language`,
 [API](api.md)). The default is English, and agents set nothing. What stays English even then: what a harness reads
 (the lead's hooks and the board's digest), the documents, keys and codes of `--json`, the words one types back (commands, flags, columns,
-priorities, verdicts, ids, settings) and what the server composed (why a card waits, the details of `setup`,
-`doctor` and `ops`). The lead started by the desktop application does not get the variable. Decision: [interface languages](decisions/2026-12-11-interface-languages.md).
+priorities, verdicts, ids, settings) and what the server composed (the details of `setup`,
+`doctor` and `ops`, and those a reason for waiting holds, beside a freeze's reason as written). The lead started by the desktop application does not get the variable. Decision: [interface languages](decisions/2026-12-11-interface-languages.md).
 
 | Exit code | |
 |---|---|

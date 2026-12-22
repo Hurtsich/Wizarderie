@@ -1,8 +1,9 @@
 //! `wzdr card …` and `wzdr why`.
 
-use crate::text::{pick, tr};
+use crate::text::{french, pick, tr};
 use clap::{Args, Subcommand};
 use serde_json::{Map, Value, json};
+use wzdr_core::snapshot::Why;
 
 use super::{Context, card_line, each, encoded, field, fields, instant, project, text_or_stdin};
 use crate::client::CliError;
@@ -310,7 +311,7 @@ fn show(context: &Context, id: i64) -> Result<(), CliError> {
             text.push(format!("\n{}", field(card, "description")));
         }
         text.push(format!("\n{}", comments(&comments_of)));
-        text.push(format!("\n{}", field(&why, "sentence")));
+        text.push(format!("\n{}", why_sentence(&why, french())));
         text.join("\n")
     })
 }
@@ -327,5 +328,28 @@ fn comments(list: &Value) -> String {
 }
 
 pub fn why(context: &Context, id: i64) -> Result<(), CliError> {
-    context.get(&format!("/api/cards/{id}/why"), &|why| field(why, "sentence"))
+    context.get(&format!("/api/cards/{id}/why"), &|why| why_sentence(why, french()))
+}
+
+/// The server composes its sentence in English: the French one is written here from the code and
+/// values beside it. A code this binary does not know keeps the server's.
+fn why_sentence(answer: &Value, french: bool) -> String {
+    if french && let Ok(why) = serde_json::from_value::<Why>(answer["why"].clone()) {
+        return why.french_sentence();
+    }
+    field(answer, "sentence").to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reason_this_binary_does_not_know_keeps_the_server_sentence() {
+        let known = json!({"why": {"code": "paused"}, "sentence": "Waits: dispatching is paused."});
+        assert_eq!(why_sentence(&known, true), "Attend : le lancement est en pause.");
+        assert_eq!(why_sentence(&known, false), "Waits: dispatching is paused.");
+        let newer = json!({"why": {"code": "newer"}, "sentence": "Waits: something new."});
+        assert_eq!(why_sentence(&newer, true), "Waits: something new.");
+    }
 }

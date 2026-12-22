@@ -90,6 +90,15 @@ fn the_sentences_of_a_command_follow_the_language_and_json_does_not() {
     let id = rig.run(&["--json", "card", "create", "une"]).json()["id"].to_string();
     let shown = french(&rig, &["card", "show", &id]).ok();
     assert!(shown.contains("Aucun commentaire."), "{shown}");
+    // Why the card waits: the server words it in English, the command line in the language asked.
+    let waits = "Attend dans le backlog d'être passée en `todo`.";
+    let in_english = "Waits in the backlog until it is moved to `todo`.";
+    assert_eq!(shown.lines().last(), Some(waits), "{shown}");
+    assert_eq!(french(&rig, &["why", &id]).ok().trim_end(), waits);
+    assert_eq!(rig.run(&["card", "show", &id]).ok().lines().last(), Some(in_english));
+    assert_eq!(rig.run(&["why", &id]).ok().trim_end(), in_english);
+    let json = french(&rig, &["--json", "why", &id]).ok();
+    assert_eq!(json, rig.run(&["--json", "why", &id]).ok());
     // A refusal decided on this side of the wire, and one the server words.
     let refused = french(&rig, &["card", "edit", &id]);
     assert_eq!(refused.code, 2);

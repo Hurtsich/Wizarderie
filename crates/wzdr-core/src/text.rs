@@ -15,6 +15,12 @@ macro_rules! causes {
             }
         }
 
+        fn french_phrase(cause: EndCause) -> &'static str {
+            match cause {
+                $(EndCause::$cause => $french,)*
+            }
+        }
+
         impl EndCause {
             pub fn sentence(&self) -> &'static str {
                 match self {
@@ -118,10 +124,14 @@ fn flat(text: &str) -> String {
     line.trim_end_matches('.').to_owned()
 }
 
-fn numbers(cards: &[CardId]) -> String {
+fn listed(cards: &[CardId]) -> String {
     let list: Vec<String> = cards.iter().map(ToString::to_string).collect();
+    list.join(", ")
+}
+
+fn numbers(cards: &[CardId]) -> String {
     let word = if cards.len() == 1 { "card" } else { "cards" };
-    format!("{word} {}", list.join(", "))
+    format!("{word} {}", listed(cards))
 }
 
 impl Why {
@@ -230,6 +240,140 @@ impl Why {
             Why::MergeQueued { behind } => format!("Waits for the merge of card {behind}."),
             Why::ProjectNotReady { detail } => {
                 format!("Waits: the project is not ready ({}).", flat(detail))
+            }
+        }
+    }
+}
+
+/// « parce que », elided before the causes that open on a vowel (« il », « un »).
+fn parce_que(cause: EndCause) -> String {
+    let phrase = french_phrase(cause);
+    match phrase.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        true => format!("parce qu'{phrase}"),
+        false => format!("parce que {phrase}"),
+    }
+}
+
+impl Why {
+    /// [`Why::sentence`] for a reader who asked for French (the command line), worded as the page
+    /// words it; what people and the server wrote inside it stays.
+    pub fn french_sentence(&self) -> String {
+        match self {
+            Why::WillLaunch { kind, role, instance } => {
+                let what = match kind {
+                    RunKind::Work => "le travail",
+                    RunKind::Review => "une relecture",
+                    RunKind::Merge => "la fusion de sa branche",
+                };
+                match (role, instance) {
+                    (Some(role), Some(instance)) => {
+                        format!("Démarre au prochain tour : {what} par {role}-{instance}.")
+                    }
+                    _ => format!("Démarre au prochain tour : {what}."),
+                }
+            }
+            Why::Backlog => "Attend dans le backlog d'être passée en `todo`.".into(),
+            Why::Proposal => "Attend que le lead ou l'utilisateur accepte la proposition.".into(),
+            Why::Paused => "Attend : le lancement est en pause.".into(),
+            Why::Merged { sha } => format!("Est fusionnée en {sha}."),
+            Why::NothingToMerge => "Est terminée et n'avait rien à fusionner.".into(),
+            Why::Frozen { by, reason, until_cards, until_request } => {
+                let mut until = Vec::new();
+                if !until_cards.is_empty() {
+                    let word = if until_cards.len() == 1 { "à la carte" } else { "aux cartes" };
+                    until.push(format!("{word} {}", listed(until_cards)));
+                }
+                if let Some(request) = until_request {
+                    until.push(format!("à la demande {request}"));
+                }
+                let until = match until.is_empty() {
+                    true => String::new(),
+                    false => format!(" (jusqu'{})", until.join(" et ")),
+                };
+                format!("Est gelée par {by}{until} : {}.", flat(reason))
+            }
+            Why::Running { run, kind, who, since } => {
+                let since = instant(*since);
+                match kind {
+                    RunKind::Work => {
+                        format!("Est travaillée par {who} depuis le {since} (run {run}).")
+                    }
+                    RunKind::Review => {
+                        format!("Est relue par {who} depuis le {since} (run {run}).")
+                    }
+                    RunKind::Merge => {
+                        format!("Est en cours de fusion depuis le {since} (run {run}).")
+                    }
+                }
+            }
+            Why::AwaitingAnswer { request } => {
+                format!("Attend la réponse de l'utilisateur à la demande {request}.")
+            }
+            Why::NoAssignee => {
+                "N'a pas de responsable : nommer un rôle du service, `user` ou `lead`.".into()
+            }
+            Why::AssigneeActs { who } => {
+                format!("C'est à `{who}` de la traiter : aucun agent n'est lancé.")
+            }
+            Why::RoleUnknown { role } => {
+                format!("Nomme le rôle `{role}`, qui n'existe pas pour ce service.")
+            }
+            Why::RoleInactive { role } => format!("Attend : le rôle `{role}` est désactivé."),
+            Why::NoReviewer => "N'a pas de relecteur : aucun rôle de relecture n'est actif.".into(),
+            Why::NoIndependentReviewer { author_harness } => format!(
+                "N'a pas de relecteur indépendant : `review.cross_harness` vaut `require` et \
+                 l'auteur tournait sur `{author_harness}`."
+            ),
+            Why::ReviewerActs { who } => {
+                format!("C'est à `{who}` de la relire : aucun agent n'est lancé.")
+            }
+            Why::HarnessUnavailable { harness, detail } => {
+                format!("Attend : le harnais `{harness}` est indisponible ({}).", flat(detail))
+            }
+            Why::HarnessSuspended { harness, cause, since, next_trial_at } => format!(
+                "Attend : le harnais `{harness}` est suspendu depuis le {} {}, avec un essai \
+                 prévu le {}.",
+                instant(*since),
+                parce_que(*cause),
+                instant(*next_trial_at)
+            ),
+            Why::SandboxUnavailable { detail } => {
+                format!("Attend : le bac à sable est indisponible ({}).", flat(detail))
+            }
+            Why::NetworkRule { role, harness } => format!(
+                "Ne peut pas démarrer : le rôle `{role}` n'a pas de réseau et le harnais \
+                 `{harness}` en a besoin."
+            ),
+            Why::RoleAtCap { role, cap } => {
+                format!("Attend une instance de `{role}` : son plafond de {cap} est atteint.")
+            }
+            Why::BoardAtCap { cap, ahead } => {
+                let word = if ahead.len() == 1 { "la carte" } else { "les cartes" };
+                format!(
+                    "Attend une place du tableau : son plafond de {cap} est atteint par {word} {}.",
+                    listed(ahead)
+                )
+            }
+            Why::RetryScheduled { at, after } => {
+                format!("Sera retentée le {}, {}.", instant(*at), parce_que(*after))
+            }
+            Why::AlreadyRan { run, cause } => format!(
+                "A déjà eu son run pour cette étape (run {run} : {}) : la relancer pour réessayer.",
+                french_phrase(*cause)
+            ),
+            Why::ReworkCapReached { rounds } => format!(
+                "A été renvoyée {rounds} fois : quelqu'un doit la regarder, puis la relancer."
+            ),
+            Why::AwaitingValidation { approved_by, delegation } => {
+                let who = match delegation {
+                    true => "de l'utilisateur ou du lead",
+                    false => "de l'utilisateur",
+                };
+                format!("Est approuvée par {approved_by} et attend la validation {who}.")
+            }
+            Why::MergeQueued { behind } => format!("Attend la fusion de la carte {behind}."),
+            Why::ProjectNotReady { detail } => {
+                format!("Attend : le projet n'est pas prêt ({}).", flat(detail))
             }
         }
     }
