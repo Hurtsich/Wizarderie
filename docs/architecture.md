@@ -197,7 +197,10 @@ throw-away worktree.
 configuration runs a program. Facts about a card are read from the root, by commit id; a clean check
 (`Repo::status_args`) runs in a sandbox; the merge works in a `Detached` worktree of its own. A worktree is
 removed by deleting its folders, then `git worktree prune`. `Repo::prepare` rewrites the link files without
-following what is there.
+following what is there. Each of those files is removed before it is written again, and `git worktree prune`
+covers every card: a lock of the process keeps the two apart, so that the end of one card's merge or review
+cannot take the admin folder of another card that is being prepared. A `prune` run by another program (the
+user's own `git gc`) is not held by it.
 
 **A merge**: `detach` at the validated commit → `rebase` → `import` → `fast_forward` → `cleanup`.
 

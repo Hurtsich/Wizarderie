@@ -6,6 +6,7 @@ use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use wzdr_git::{FfOutcome, GitError, Repo, Workspace};
 
@@ -554,4 +555,36 @@ fn t90_a_number_left_by_a_lost_card_is_put_away_not_taken_over() {
     // Nothing there, nothing to put away.
     let fresh = repo.workspace(9, &f.objects);
     assert_eq!(repo.set_aside(&fresh).unwrap(), None);
+}
+
+#[test]
+fn a_prune_while_prepare_rewrites_the_links_takes_nothing() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    let (gitdir, commondir) = (ws.admin.join("gitdir"), ws.admin.join("commondir"));
+    // Never made: discarding it only prunes, as the end of another card's review or merge does.
+    let elsewhere = f.dir.join("home/merge/merge-8");
+    let done = AtomicBool::new(false);
+
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !done.load(Ordering::Relaxed) {
+                repo.discard(&elsewhere).unwrap();
+            }
+        });
+        let failure = (0..20).find_map(|round| {
+            // git prunes an admin folder with no `gitdir`. `prepare` empties what an agent planted at
+            // `commondir` before it writes `gitdir` back: a long time, with that many files.
+            fs::remove_file(&commondir).ok();
+            fs::create_dir_all(&commondir).ok();
+            for n in 0..2000 {
+                fs::write(commondir.join(n.to_string()), "").ok();
+            }
+            fs::remove_file(&gitdir).ok();
+            repo.prepare(&ws).err().map(|error| format!("round {round}: {error}"))
+        });
+        done.store(true, Ordering::Relaxed);
+        assert_eq!(failure, None);
+    });
+    assert_eq!(f.git(&ws.path, &["status", "--porcelain"]), "");
 }

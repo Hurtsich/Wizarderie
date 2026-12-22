@@ -29,6 +29,11 @@ pub fn version() -> Option<String> {
 /// Held while the repository's alternates file is rewritten: two cards share it.
 static ALTERNATES: Mutex<()> = Mutex::new(());
 
+/// Held while a worktree's link files are rewritten and while worktrees are pruned. Each file is
+/// removed before it is written again, and `git worktree prune`, which covers every card, deletes
+/// the admin folder it finds without them.
+static LINKS: Mutex<()> = Mutex::new(());
+
 /// Who commits a rebase when the user configured no identity.
 const MERGE_NAME: &str = "wzdr-merge";
 const MERGE_EMAIL: &str = "merge@wzdr.invalid";
@@ -548,6 +553,7 @@ impl Repo {
     }
 
     fn prune(&self) -> Result<(), GitError> {
+        let _held = LINKS.lock().unwrap_or_else(PoisonError::into_inner);
         git(&self.root).args(["worktree", "prune", "--expire", "now"]).run()?;
         Ok(())
     }
@@ -576,10 +582,13 @@ impl Repo {
     /// Writes the files that tie the worktree to the repository back to what they must be. All of
     /// them are in folders an agent writes.
     fn restore_links(&self, ws: &Workspace) -> Result<(), GitError> {
+        let held = LINKS.lock().unwrap_or_else(PoisonError::into_inner);
         fs::create_dir_all(&ws.admin).map_err(io("create", &ws.admin))?;
         replace(&ws.path.join(".git"), &[b"gitdir: ".as_slice(), &line_of(&ws.admin)].concat())?;
         replace(&ws.admin.join("commondir"), b"../..\n")?;
         replace(&ws.admin.join("gitdir"), &line_of(&ws.path.join(".git")))?;
+        // From here on the folder is one `prune` keeps.
+        drop(held);
         let head = ws.admin.join("HEAD");
         // A rebase under way keeps its own `HEAD`: only a missing one is written.
         if !head.symlink_metadata().is_ok_and(|m| m.is_file()) {
