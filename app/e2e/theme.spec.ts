@@ -68,6 +68,7 @@ test('11: dark forced at noon is kept by a reload and is the first paint', async
       });
     });
     await page.goto(rig.url());
+    await page.getByRole('button', { name: 'Display' }).click();
     await page.getByRole('button', { name: 'Dark' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect.poll(() => rig.wzdr(['setting', 'get', 'ui.theme']).trim()).toBe('dark');

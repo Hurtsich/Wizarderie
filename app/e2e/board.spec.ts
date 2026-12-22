@@ -77,14 +77,14 @@ test('10: opened without a token asks for it; wrong token says so', async ({ pag
   const rig = await Rig.create();
   try {
     await page.goto(rig.url('/board', false));
-    await expect(page.getByText('Enter your access token to open the board.')).toBeVisible();
+    await expect(page.getByText('Run wzdr open in a terminal: the page opens signed in.')).toBeVisible();
 
-    await page.getByLabel('Access token').fill('wrong-token');
+    await page.getByLabel('Code or token').fill('wrong-token');
     await page.getByRole('button', { name: 'Connect' }).click();
 
-    await expect(page.getByText('The token was rejected (401). Enter a valid token.')).toBeVisible();
+    await expect(page.getByText('The token was rejected. Sign in again.')).toBeVisible();
 
-    await page.getByLabel('Access token').fill(rig.token);
+    await page.getByLabel('Code or token').fill(rig.token);
     await page.getByRole('button', { name: 'Connect' }).click();
 
     await expect(page.locator('[data-column="backlog"]')).toBeVisible();
@@ -110,6 +110,39 @@ test('11: board does not overflow horizontally at 1280px or 390px', async ({ pag
 
     await assertNoHorizontalOverflow(page, [1280, 390]);
     guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
+
+test('a code of `wzdr open` signs a page in once, and no token is ever in its address', async ({ page, browser }) => {
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    const signed = rig.wzdrJson<{ page: string; code: string }>(['open']);
+    expect(JSON.stringify(signed)).not.toContain(rig.token);
+
+    await page.goto(`${signed.page}board#code=${signed.code}`);
+    await expect(page.locator('[data-column="backlog"]')).toBeVisible();
+    expect(page.url()).not.toContain('#');
+    // The tab keeps the token: a reload asks for nothing.
+    await page.reload();
+    await expect(page.locator('[data-column="backlog"]')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    guards.assertClean();
+
+    // The same code in another browser is spent: the page says so and asks again.
+    const context = await browser.newContext({ locale: 'en-US' });
+    const other = await context.newPage();
+    await other.goto(`${signed.page}board#code=${signed.code}`);
+    await expect(other.getByRole('alert')).toContainText('expired or was already used');
+
+    // Typed by hand, as `wzdr open` writes it when no browser shows the page.
+    const next = rig.wzdrJson<{ code: string }>(['open']).code;
+    await other.getByLabel('Code or token').fill(`${next.slice(0, 5)}-${next.slice(5)}`);
+    await other.getByRole('button', { name: 'Connect' }).click();
+    await expect(other.locator('[data-column="backlog"]')).toBeVisible();
+    await context.close();
   } finally {
     await rig.stop();
   }

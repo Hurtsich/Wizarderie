@@ -197,12 +197,18 @@ test('t05_setup_block_wraps_long_detail_at_390px', async ({ page }) => {
         body: JSON.stringify({
           complete: false,
           steps: [
-            { id: 'sandbox', done: false, detail: longDetail, fix: longDetail },
-            { id: 'git', done: true, detail: 'git runs', fix: '' },
-            { id: 'lead', done: true, detail: 'ok', fix: '' },
-            { id: 'agents', done: true, detail: 'ok', fix: '' },
-            { id: 'roles', done: true, detail: 'ok', fix: '' },
-            { id: 'project', done: false, detail: 'no project yet', fix: 'wzdr init, in a repository' },
+            {
+              id: 'sandbox',
+              done: false,
+              detail: longDetail,
+              why: { code: 'sandbox', detail: longDetail },
+              commands: ['wzdr doctor'],
+            },
+            { id: 'git', done: true, detail: 'git runs', commands: [] },
+            { id: 'lead', done: true, detail: 'ok', commands: [] },
+            { id: 'agents', done: true, detail: 'ok', commands: [] },
+            { id: 'roles', done: true, detail: 'ok', commands: [] },
+            { id: 'project', done: false, detail: 'no project yet', why: { code: 'no_project' }, commands: ['wzdr init'] },
           ],
         }),
       });

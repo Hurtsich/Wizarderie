@@ -322,6 +322,7 @@ test.describe('S17: dusk, while the user reads', () => {
       // (The clock went back to noon: a change of scheme by the clock, faded like the sunset's.)
       const faded = await fades();
       expect(faded).toBe(2);
+      await page.getByRole('button', { name: 'Display' }).click();
       await page.getByRole('button', { name: 'Dark' }).click();
       await expect(html).toHaveAttribute('data-theme', 'dark');
       // A choice of the user is never faded.

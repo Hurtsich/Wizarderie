@@ -255,8 +255,8 @@ test('s26_the_assistant_on_a_new_home', async ({ page }) => {
     rig.wzdr(['role', 'set', 'qc', '--harness', 'hermes']);
     const roles = block.locator('[data-setup-step="roles"]');
     await expect(roles).toHaveAttribute('data-setup-done', 'false');
-    const mends = 'wzdr role set qc --harness <id>, or wzdr harness login hermes';
-    await expect(roles).toContainText('no harness for: qc (hermes)');
+    const mends = 'wzdr role set qc --harness fake-oneshot';
+    await expect(roles).toContainText('No usable harness for: qc (hermes).');
     await expect(roles).toContainText(mends);
     await expect(roles.getByRole('button', { name: `Copy command: ${mends}` })).toBeVisible();
     for (const done of ['sandbox', 'git', 'lead', 'agents', 'project']) {

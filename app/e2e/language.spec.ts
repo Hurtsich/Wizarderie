@@ -10,7 +10,9 @@ test('11: one click puts the board in French, and the server keeps the choice', 
     await expect(page.getByRole('region', { name: 'To do' })).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
+    await page.getByRole('button', { name: 'Display' }).click();
     await page.getByRole('button', { name: 'Français' }).click();
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('region', { name: 'À faire' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Nouvelle carte' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
