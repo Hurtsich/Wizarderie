@@ -143,6 +143,90 @@ describe('Timeline', () => {
     expect(stopped).toBeGreaterThanOrEqual(2);
   });
 
+  /** A journal whose first answer of `held` waits; an event written meanwhile is in the answers given after it. */
+  function journal(held: 'cursor' | 'page') {
+    const events = [ev(10)];
+    const reads = { page: 0, cursor: 0 };
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (url.pathname === '/api/projects') return new Response('[]', { status: 200 });
+        const what = url.searchParams.get('tail') === '1' ? 'cursor' : 'page';
+        reads[what] += 1;
+        // A page says what the journal held when it was asked; the cursor, when it answers.
+        const asked = events.slice();
+        if (what === held && reads[what] === 1) await gate;
+        const body = what === 'cursor' ? events.slice(-1) : url.searchParams.has('tail') ? asked : asked.reverse();
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    return { reads, release: () => release(), write: (id: number) => events.push(ev(id)) };
+  }
+
+  it.each(['', '?kind=card.'])(
+    't05_an_event_written_between_the_page_and_the_cursor_is_shown %s',
+    async (search) => {
+      const server = journal('cursor');
+      show(`/settings/timeline${search}`);
+      await waitFor(() => expect(ids()).toEqual([10]));
+      server.write(11);
+      server.release();
+      // The stream follows from 11, so it never says it.
+      await waitFor(() => expect(ids()).toEqual([11, 10]));
+      expect(server.reads.page).toBe(2);
+    },
+  );
+
+  it('t05_a_first_page_still_in_flight_when_the_cursor_is_read_is_read_again', async () => {
+    const server = journal('page');
+    show();
+    await waitFor(() => expect(server.reads.page).toBe(1));
+    server.write(11);
+    await waitFor(() => expect(push).not.toBeNull());
+    server.release();
+    await waitFor(() => expect(ids()).toEqual([11, 10]));
+    expect(server.reads.page).toBe(2);
+  });
+
+  it('t05_an_older_page_asked_before_the_cursor_is_read_is_kept', async () => {
+    let releaseCursor = () => {};
+    let releaseOlder = () => {};
+    const cursor = new Promise<void>((resolve) => (releaseCursor = resolve));
+    const older = new Promise<void>((resolve) => (releaseOlder = resolve));
+    let newest = 500;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        let body: BoardEvent[] = [];
+        if (url.searchParams.get('tail') === '1') {
+          await cursor;
+          body = [ev(newest)];
+        } else if (url.searchParams.has('tail')) {
+          body = page(newest, 100).reverse();
+        } else if (url.searchParams.has('before')) {
+          await older;
+          body = [ev(Number(url.searchParams.get('before')) - 1)];
+        }
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    show();
+    await waitFor(() => expect(ids()).toHaveLength(100));
+    fireEvent.click(screen.getByRole('button', { name: 'Older' }));
+    newest = 501;
+    releaseCursor();
+    await waitFor(() => expect(push).not.toBeNull());
+    releaseOlder();
+    // The event written meanwhile, and still an older page under the first one, read again from its new end.
+    await waitFor(() => expect(ids()[0]).toBe(501));
+    await waitFor(() => expect(ids()).toHaveLength(101));
+    expect(ids()[100]).toBe(401);
+  });
+
   it('t05_each_event_has_its_card_as_a_link_and_a_sentence', async () => {
     show();
     await waitFor(() => expect(ids()).toHaveLength(100));

@@ -1,7 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
-import { useProjects, useTimeline, type TimelineFilter } from '../../api/hooks';
+import { queryKeys, readAgain, useProjects, useTimeline, type TimelineFilter } from '../../api/hooks';
 import { follow } from '../../api/stream';
 import type { BoardEvent, Project } from '../../api/types';
 import { actorName, dateLocale, t } from '../../i18n';
@@ -60,6 +61,7 @@ export function Timeline() {
   const [params, setParams] = useSearchParams();
   const filter = useMemo(() => filterFromAddress(params), [params]);
   const filterKey = JSON.stringify(filter);
+  const qc = useQueryClient();
   const { events, isLoading, isError, hasOlder, isFetchingOlder, fetchOlder } = useTimeline(filter);
   const projects = useProjects().data;
 
@@ -81,6 +83,8 @@ export function Timeline() {
         // From 0: the stream itself handles the rest.
       }
       if (cancelled) return;
+      // What was written after the journal was read and before the cursor, the stream will not say.
+      readAgain(qc, queryKeys.timeline(latest.current.filter));
       stop = follow(after, (event) => {
         if (!passes(event, latest.current.filter, latest.current.projects)) return;
         setLive((prev) => {
@@ -96,7 +100,7 @@ export function Timeline() {
       cancelled = true;
       stop?.();
     };
-  }, [filterKey]);
+  }, [filterKey, qc]);
 
   const shown = useMemo(() => {
     const fetched = new Set(events.map((e) => e.id));

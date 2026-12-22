@@ -5,6 +5,7 @@ import {
   useQuery,
   useQueryClient,
   type QueryClient,
+  type QueryKey,
 } from '@tanstack/react-query';
 import { api } from './client';
 import { follow } from './stream';
@@ -1063,6 +1064,17 @@ function readFirstLoadsAgain(qc: QueryClient, waiting: Set<string>): void {
       return qc.invalidateQueries(only);
     });
   }
+}
+
+/**
+ * For a page that follows the stream from a cursor of its own: reads `queryKey` again once that cursor is
+ * known, so that what was committed before it is not missed. A load in flight is let end first: cancelling
+ * it would drop the page it asks for, and its success would clear the mark of an invalidation.
+ */
+export function readAgain(qc: QueryClient, queryKey: QueryKey): void {
+  const only = { queryKey, exact: true };
+  const inFlight = qc.isFetching(only) ? qc.refetchQueries(only, { cancelRefetch: false }) : Promise.resolve();
+  void inFlight.then(() => qc.invalidateQueries(only));
 }
 
 /**

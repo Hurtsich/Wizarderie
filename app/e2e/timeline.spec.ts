@@ -83,3 +83,29 @@ test('the time line shows a card’s events newest first, filtered, and the addr
     await rig.stop();
   }
 });
+
+test('an event written between the first page and the cursor is shown', async ({ page }) => {
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    rig.wzdr(['card', 'create', 'Already there', '--status', 'backlog']);
+    // The shell's own stream is opened first: on a direct visit it would read everything again once its
+    // cursor is known, and hide what the time line's cursor misses.
+    await gotoWithStream(page, rig.url());
+    let letCursorGo = () => {};
+    const held = new Promise<void>((resolve) => (letCursorGo = resolve));
+    await page.route('**/api/events?tail=1', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.getByRole('navigation').getByRole('link', { name: /^Settings/ }).click();
+    await page.locator('#settings-tab-timeline').click();
+    await expect(page.locator('[data-timeline] [data-event-id]').first()).toBeVisible(SLOW);
+    const late = rig.wzdrJson<Card>(['card', 'create', 'Written late', '--status', 'backlog']).id;
+    letCursorGo();
+    await expect(page.locator(`[data-timeline] a[href="/board?card=${late}"]`).first()).toBeVisible();
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
