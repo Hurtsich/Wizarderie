@@ -25,9 +25,10 @@ the assistant of the first run.
 **Linux** is where it was built and run. **macOS is experimental, not verified**: its sandbox
 was written without a Mac ([`docs/macos.md`](docs/macos.md) is the checklist that will change that). **What
 was run with a real harness, and what waits for a person**, is said at each closing; the last is
-[`docs/plans/i3/acceptance.md`](docs/plans/i3/acceptance.md). Not there yet: the settings and operations
-pages (harnesses, roles and models, incidents, consumption, diagnosis), the documentation as a page of the
-application, a pull request in place of a local merge, a list of hosts for an agent's network.
+[`docs/plans/i3/acceptance.md`](docs/plans/i3/acceptance.md). The fourth, not closed yet, is the running of it: the settings and operations pages
+(harnesses, roles and models, incidents, consumption, diagnosis, performance, time line) and the
+documentation as a page of the application. Not there yet: a pull request in place of a local merge, a list
+of hosts for an agent's network.
 The tool has no final name: its command line is `wzdr`.
 
 ## The first run
@@ -51,10 +52,10 @@ another one when there is one, and `review.cross_harness = require`), proposes t
 finds under your home (`~/.cargo/bin`, `~/.rustup`…) in the agents' sandbox, and registers the repository of
 the folder you are in as a project (or asks for the path of one) — saying so when git has no name and email
 for it, and offering to set them. If the configured port is held by another server (another home), it says so
-and offers a port of its own. It ends on the six steps of the installation, the address of the page **with
-your token** (and an offer to open it in your browser), the `export WZDR_HOME=…` that makes the next commands
-reach this home when it is not the default one and, when your lead is Hermes, the three lines to add to
-Hermes's own configuration. `wzdr setup --yes` takes every
+and offers a port of its own. When the home is not the default one, it says first the `export WZDR_HOME=…`
+that makes your next commands reach it. It ends on the six steps of the installation, the address of the
+page, an offer to open it signed in and, when your lead is Hermes, the three lines to add to Hermes's own
+configuration. `wzdr setup --yes` takes every
 default but the logins (it connects only the harnesses `--agents` names); `wzdr setup --status` only reads. Run it again whenever a login expires: it says what is left, or
 that nothing is.
 
@@ -62,7 +63,7 @@ By hand, the same in five commands:
 
     wzdr serve --detach                # the server, on 127.0.0.1:7717
     wzdr init                          # run it in the main checkout of a repository of yours
-    echo "http://127.0.0.1:7717/#token=$(wzdr token)"
+    wzdr open                          # the page in your browser, signed in
 
 and, before the first agent:
 
@@ -70,9 +71,10 @@ and, before the first agent:
     wzdr harness login claude-code     # a login of the harness for the tool's agents, apart from your own
                                        # (`hermes` and `agy` the same way: docs/harnesses/)
 
-The address the last `echo` prints is the page: open it in a browser. It opens on the **home page**, which
-says « Nothing waits for you » on a new board; « Board » in its header shows the cards. The page keeps the
-token for the tab's session and removes it from the address. `wzdr init` registers the repository of the
+`wzdr open` opens the page in your browser. It opens on the **home page**, which
+says « Nothing waits for you » on a new board; « Board » in its header shows the cards. No token is ever in an
+address: the browser gets a code good once, for two minutes, and the page keeps the token for the tab's
+session. `wzdr init` registers the repository of the
 folder you are in as a project; add `--verify '<command>'` to give the merge queue the check it must pass
 (your tests). `wzdr skills` says what every session of the tool is told to read.
 

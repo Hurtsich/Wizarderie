@@ -27,7 +27,7 @@ Un incident n’est **ni stocké ni acquitté** — il reste ouvert tant que sa 
 - **Carte en attente après échec** (`run_failed`) — une carte arrêtée sur `already_ran` après une exécution en échec qui attend une action humaine ou du lead.
 - **Plafond de reprises atteint** (`rework_cap`) — une carte renvoyée trop souvent de relecture (`rework_cap_reached`).
 - **Projet indisponible** (`project_not_ready`) — le dépôt d’un projet ne s’ouvre pas ou n’a pas sa branche principale.
-- **Harnais indisponible ou suspendu** (`harness_unavailable`, `limit_reached`, `harness_suspended`) — un harnais utilisé par un rôle actif échoue à sa sonde, a atteint sa limite d’utilisation ou est suspendu après des erreurs consécutives.
+- **Harnais indisponible ou suspendu** (`harness_unavailable`, `limit_reached`, `harness_suspended`) — un harnais utilisé par un rôle actif échoue à sa sonde, a atteint sa limite d’utilisation ou est suspendu après des erreurs consécutives. Un harnais sur lequel aucun run n’a jamais été lancé n’est pas un incident : c’est une étape d’installation, sur l’**Accueil**.
 - **Bac à sable indisponible** (`sandbox_unavailable`) — l’autotest du bac à sable échoue alors qu’un rôle actif l’exige.
 
 Les exécutions arrêtées par une personne, par un gel ou par l’arrêt du serveur, ainsi que les cartes en `Backlog` ou en attente d’une nouvelle tentative planifiée, ne sont pas des incidents. Lorsqu’un incident est ouvert, **Paramètres** affiche un point et **Incidents** indique leur nombre.

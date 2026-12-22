@@ -33,10 +33,10 @@ Pour une configuration non interactive avec les valeurs par défaut, passez `--y
 
 ## Ouvrir l’application
 
-Affichez l’URL contenant votre jeton utilisateur et ouvrez-la dans un navigateur, ou lancez l’application de bureau :
+Ouvrez la page dans votre navigateur, déjà connecté (aucun jeton ne passe dans une adresse), ou lancez l’application de bureau :
 
 ```sh
-echo "http://127.0.0.1:7717/#token=$(wzdr token)"
+wzdr open
 ```
 
 L’application s’ouvre sur **Accueil**, qui affiche ce qui vous attend (demandes ouvertes, cartes à valider, cartes à relire, gestes et mentions non lues). L’onglet **Tableau** présente la ligne de votre projet et ses cinq colonnes.

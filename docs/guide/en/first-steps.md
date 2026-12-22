@@ -33,10 +33,10 @@ For non-interactive setup using defaults, pass `--yes` with `--lead` and `--agen
 
 ## Opening the application
 
-Print the URL with your user token and open it in a browser, or launch the desktop application:
+Open the page in your browser, already signed in (no token is ever in an address), or launch the desktop application:
 
 ```sh
-echo "http://127.0.0.1:7717/#token=$(wzdr token)"
+wzdr open
 ```
 
 The application opens on **Home**, which shows what waits for you (open requests, cards to validate, cards to review, gestures, and unread mentions). The **Board** tab shows your project's lane and the five columns.

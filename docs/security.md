@@ -261,8 +261,8 @@ whose sandbox is not proven.
 
 The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP routes carry two guards:
 
-- **Bearer tokens.** Every route under `/api` except `GET /api/health` requires `Authorization: Bearer <token>`
-  (missing, unknown, or revoked tokens answer `401 unauthorized`). Each token is 32 random bytes encoded as
+- **Bearer tokens.** Every route under `/api` except `GET /api/health` and `POST /api/session` requires
+  `Authorization: Bearer <token>` (missing, unknown, or revoked tokens answer `401 unauthorized`). Each token is 32 random bytes encoded as
   hex and stored only as its SHA-256 digest in `tokens`:
   - **user** (`<home>/token`, mode `0600`) resolves to `Actor::Human`;
   - **lead** (`<home>/lead.token`, mode `0600`) resolves to `Actor::Lead`;
@@ -273,8 +273,16 @@ The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP r
   The lead runs on the host as the user's own interactive session, so separation between lead and user is a
   journaled rule rather than a filesystem boundary: the lead *could* read your token file, and what it does
   under its own name — a validation by delegation, for one — is in the journal with that name.
-  In a plain browser the page gets your token from the address you open (`#token=…`, removed from the
-  address at once) or from what you paste, and keeps it for the tab's session only.
+  In a plain browser the page is signed in by `wzdr open`, or by what you type (the code it shows, or
+  your token), and keeps the token for the tab's session only.
+- **No token in an address.** An address ends up in a history, a process list, a screenshot. `wzdr open`
+  asks the server (`POST /api/session/codes`, the user alone) for a code of 50 random bits that stands for
+  your token; the browser is handed `#code=…`, the page removes it from the address at once and trades it
+  (`POST /api/session`, no token) for the token. The code works once, for two minutes, and lives in the
+  server's memory only: nothing is written, and a restart forgets it. Nothing the tool prints carries a
+  token in an address. What remains: on a shared machine, another user who reads the browser's command line
+  in the instant before the page spends the code could spend it first — the page then says the code was
+  refused.
 - **Origin, Host, and CORS checks.** Every request — including `GET /api/health` and the embedded web UI — is
   rejected with `403 forbidden` if its `Host` header is not `127.0.0.1:<port>` or `localhost:<port>`, or if
   an `Origin` header is present and is not one of `http://127.0.0.1:<port>`, `http://localhost:<port>`,

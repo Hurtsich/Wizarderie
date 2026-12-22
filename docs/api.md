@@ -10,8 +10,8 @@ does not know stays English; `status` and `code` never change. Agents send no la
 
 ## Authentication and origins
 
-- Every route under `/api` except `GET /api/health` requires `Authorization: Bearer <token>` (401
-  `unauthorized` when missing, unknown, or revoked).
+- Every route under `/api` except `GET /api/health` and `POST /api/session` (where a one-time code is
+  the proof) requires `Authorization: Bearer <token>` (401 `unauthorized` when missing, unknown, or revoked).
 - All requests (including `GET /api/health` and the embedded web UI) must carry an allowed `Host`
   and, when present, an allowed `Origin` (403 `forbidden` otherwise). See
   [Security](security.md#tokens-and-origins).
@@ -35,6 +35,8 @@ unless noted), `—` none.
 |---|---|---|---|
 | `GET /api/health` | — | — | `{version, schema, started_at}` |
 | `GET /api/whoami` | U L A | — | `Actor` |
+| `POST /api/session/codes` | U | — | `SessionCode` `{code, expires_in_secs}`: ten letters and digits that stand for the caller's token, good once and for two minutes, held in the server's memory only (at most eight wait at once); `Cache-Control: no-store` |
+| `POST /api/session` | — (the code is the proof) | `{code}` (case, spaces and dashes ignored) | `SessionToken` `{token}`, the code is spent; 401 for a code that is unknown, used or expired. `Cache-Control: no-store` |
 | `GET /api/events` | U L A | `?after=<id>&limit=<n>`, or `?tail=<n>`, or a filter: `?before=<id>&kind=<k>&card=<id>&project=<slug>&actor=<a>&limit=<n>` | `[Event]`, ascending by id; `tail`: the last n (at most 1000), not with `after` (400). With **any** of the five filters the journal is read backwards, **newest first**, `limit` at most (default 200, at most 1000): `kind` is a kind or a family written with its dot (`run.`), `before` the page before an event, `project` a slug (404 when no project has it); a filter beside `after` or `tail` is a 400, « two ways to read the journal: give one ». With none of the five, the answers above are unchanged |
 | `GET /api/stream` | U L A | `?after=<id>` | SSE `Event` stream; comments trail each burst, then a 15 s keep-alive |
 | `GET /api/projects` | U L A | — | `[Project]` |
@@ -94,12 +96,12 @@ unless noted), `—` none.
 | `POST /api/lead/session` | L | `{harness, session}` | `{present}` |
 | `GET /api/lead/spec` | U L | — | `LeadLaunch` — `assistant: true` while the step `lead` or `project` of the installation is not done: the command is `wzdr setup`, the folder the user's home, the environment names the board's address and the tool's home and carries **no token** |
 | `GET /api/ops/harnesses` | U L | — | `[HarnessSheet]`: each harness the engine knows — its probe, what its adapter declares (`steer`, `resume`, `usage`, `login`), the names of the active roles that run on it, its quota windows |
-| `GET /api/ops/incidents` | U L | — | `Incidents` `{open, recent}`: what is wrong **now** (read from the dispatcher's own picture and plan, so the page and the dispatcher agree) and the runs that failed and are counted in the last seven days, at most 50 |
+| `GET /api/ops/incidents` | U L | — | `Incidents` `{open, recent}`: what is wrong **now** (read from the dispatcher's own picture and plan, so the page and the dispatcher agree) and the runs that failed and are counted in the last seven days, at most 50. An unavailable harness is an incident only once a run was started on it: one that never worked is a step of `GET /api/setup` |
 | `GET /api/ops/consumption` | U L | `?days=1\|7\|30` (default 7) | `Consumption`: tokens and cost by harness, and by harness, role and UTC day; a cost is summed only where it was given (`runs_without_cost`, `cost_usd` none when no run gave one); `truncated` when more than 50 000 runs began in the period (the newest are summed). Any other `days` is a 400 that names 1, 7 and 30 |
 | `GET /api/ops/performance` | U L | `?days=7\|30\|90` (default 30) | `Performance`: count, median, ninth decile and longest of the cycle and the four waits, the runs by kind, harness and role, the cards merged a day; `truncated` when a cap cut the read. Any other `days` is a 400 |
 | `GET /api/ops/diagnostic` | U L | — | `Diagnostic` `{checks: [{id, state, detail, fix}]}`: `ok`, `warning` or `failing`, in the order `server`, `database`, `backup`, `dispatcher`, `sandbox`, `git`, one `repo:…` for each repository, one `harness:…` for each harness, `skills`, `lead` |
 | `GET /api/config` | U L | — | `ConfigView` `{path, config}`: `config.toml` as the server read it at its start; the files it names are not read |
-| `GET /api/setup` | U L | — | `SetupState` `{complete, steps: [{id, done, detail, fix}]}`, the six steps `sandbox`, `git`, `lead`, `agents`, `roles`, `project` in this order. The actor is judged **before** the engine runs each harness's status command: an agent gets a 403 that starts no probe |
+| `GET /api/setup` | U L | — | `SetupState` `{complete, steps: [{id, done, detail, why, commands}]}`, the six steps `sandbox`, `git`, `lead`, `agents`, `roles`, `project` in this order. `detail` is English; `why` is the same thing as a code a reader writes in its language (`sandbox`, `git`, `lead_unavailable`, `lead_unknown`, `no_agent_harness`, `roles_without_harness`, `no_project`; a harness comes with `reason`, its own code: `not_installed`, `no_version`, `too_old`, `not_signed_in`, `sign_in_unverified`, `not_configured`, or none for the probe's words alone); `commands` are each runnable as they are (no « or », no `<id>`), none when no command settles the step. The actor is judged **before** the engine runs each harness's status command: an agent gets a 403 that starts no probe |
 
 **The six operations routes (`/api/ops/…` and `/api/config`) judge the actor first**, as `GET /api/setup` does: an
 agent's token is a 403 before the engine is asked anything — no probe, no repository opened, no program started.
