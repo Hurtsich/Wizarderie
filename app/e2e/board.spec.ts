@@ -79,7 +79,7 @@ test('10: opened without a token asks for it; wrong token says so', async ({ pag
     await page.goto(rig.url('/board', false));
     await expect(page.getByText('Run wzdr open in a terminal: the page opens signed in.')).toBeVisible();
 
-    await page.getByLabel('Code or token').fill('wrong-token');
+    await page.getByLabel('Code or token').fill('a-token-that-is-not-one');
     await page.getByRole('button', { name: 'Connect' }).click();
 
     await expect(page.getByText('The token was rejected. Sign in again.')).toBeVisible();

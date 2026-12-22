@@ -76,8 +76,8 @@ fn t04_a_new_home_gets_a_server_a_lead_two_kinds_of_role_and_a_project() {
     assert!(ran.code == 0 || ran.code == 1, "{}", ran.err);
 
     // The first line is the server's; the second start is on the same port, by another process.
-    let said = format!("{}The server answers on http://127.0.0.1:", export_line(&rig));
-    assert!(ran.err.starts_with(&said), "{}", ran.err);
+    assert!(ran.err.starts_with("The server answers on http://127.0.0.1:"), "{}", ran.err);
+    assert_eq!(ran.err.matches(&export_line(&rig)).count(), 1, "{}", ran.err);
     let seen = starts(&ran.err);
     assert_eq!(seen.len(), 2, "{}", ran.err);
     assert_eq!(seen[0].1, seen[1].1, "the same port");
@@ -188,7 +188,7 @@ fn t06_a_complete_installation_says_so_asks_nothing_and_changes_nothing() {
     assert_eq!(again.code, 0, "{}", again.err);
     assert_eq!(again.out.lines().count(), 1, "{}", again.out);
     assert!(again.out.contains("complete"), "{}", again.out);
-    assert_eq!(again.err, export_line(&rig));
+    assert_eq!(again.err, "");
     assert_eq!(events(&rig).len(), before);
 }
 
@@ -338,10 +338,10 @@ fn t03_a_lead_that_is_not_used_is_said_and_nothing_changes() {
     assert_eq!(status.code, 0, "the premise, a complete installation: {}", status.out);
     let before = (events(&rig).len(), config(&rig));
     let said = format!(
-        "{}--lead fake-oneshot was not used: the lead is `fake`. To change it, set `harness` under \
-         `[lead]` in {}, then `wzdr stop` and start again.\n",
-        export_line(&rig),
-        rig.home.join("config.toml").display()
+        "--lead fake-oneshot was not used: the lead is `fake`. To change it, set `harness` under \
+         `[lead]` in {}, then `WZDR_HOME={} wzdr stop` and start again.\n",
+        rig.home.join("config.toml").display(),
+        rig.home.display()
     );
 
     for args in [
@@ -355,7 +355,7 @@ fn t03_a_lead_that_is_not_used_is_said_and_nothing_changes() {
     }
 
     let same = rig.run(&["setup", "--yes", "--lead", "fake"]);
-    assert_eq!((same.code, same.err), (0, export_line(&rig)));
+    assert_eq!((same.code, same.err.as_str()), (0, ""));
 }
 
 /// A `claude` that is logged in once `auth login` ran: it writes the file the adapter looks for.
@@ -405,7 +405,7 @@ fn t11_the_end_gives_the_page_and_the_command_that_opens_it_and_no_token() {
         assert!(!ran.err.contains(&secret) && !ran.out.contains(&secret), "{}", ran.err);
     }
     assert!(!ran.err.contains("#token="), "{}", ran.err);
-    assert!(ran.err.starts_with(&export_line(&rig)), "{}", ran.err);
+    assert_eq!(ran.err.matches(&export_line(&rig)).count(), 1, "{}", ran.err);
 }
 
 #[test]
@@ -582,7 +582,9 @@ fn t17_the_home_is_said_once_first_and_a_login_says_no_hermes_key() {
     claude_with_a_login(&rig);
     let ran = rig.run(&["setup", "--yes", "--lead", "fake-oneshot"]);
     assert!(ran.code <= 1, "{}", ran.err);
-    assert!(ran.err.starts_with(&export_line(&rig)), "{}", ran.err);
-    assert!(ran.err.contains("`wzdr harness login claude-code`"), "{}", ran.err);
+    // Said before the first command it prints.
+    let said = ran.err.find(&export_line(&rig)).unwrap();
+    let login = ran.err.find("`wzdr harness login claude-code`").unwrap();
+    assert!(said < login, "{}", ran.err);
     assert!(!ran.err.contains("provider's key"), "{}", ran.err);
 }

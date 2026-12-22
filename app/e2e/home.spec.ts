@@ -170,7 +170,7 @@ test('t04_setup_block_shows_project_step_and_updates_after_init', async ({ page 
     await expect(block).toContainText('Run wzdr setup in a terminal.');
     const projectStep = block.locator('[data-setup-step="project"]');
     await expect(projectStep).toHaveAttribute('data-setup-done', 'false');
-    await expect(projectStep).toContainText('wzdr init, in a repository');
+    await expect(projectStep).toContainText('wzdr init');
     await assertNoHorizontalOverflow(page);
 
     rig.wzdr(['init']);

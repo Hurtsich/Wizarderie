@@ -94,16 +94,6 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
         context.out.body(&body, &human)?;
         return conclude_quietly(&state);
     }
-    // Said once, first: the commands the assistant prints after it are bare.
-    if !serve::home_is_default() {
-        say(&tr!(
-            "This is not the default home: in this shell, `export WZDR_HOME={}` first, and the \
-             commands below reach this server.",
-            "Ce n'est pas le dossier par défaut : dans ce terminal, faites d'abord \
-             `export WZDR_HOME={}`, et les commandes ci-dessous atteignent ce serveur.",
-            serve::shell_word(&serve::home().to_string_lossy())
-        ));
-    }
     let talk = Talk { yes: args.yes, echo: !std::io::stdin().is_terminal() };
     let converses = args.yes || input_present();
     // A server is started by an assistant that will ask, never by a reading, and never when the
@@ -125,6 +115,8 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
         });
         return Ok(());
     }
+    // Said once, before the steps: the commands the assistant prints after it are bare.
+    home_to_export();
     if !converses {
         return conclude(context, &first);
     }
@@ -182,6 +174,20 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     Err(incomplete())
 }
 
+/// The line that makes the next commands reach this home, when it is not the default one.
+fn home_to_export() {
+    if serve::home_is_default() {
+        return;
+    }
+    say(&tr!(
+        "This is not the default home: in this shell, `export WZDR_HOME={}` first, and the \
+         commands below reach this server.",
+        "Ce n'est pas le dossier par défaut : dans ce terminal, faites d'abord \
+         `export WZDR_HOME={}`, et les commandes ci-dessous atteignent ce serveur.",
+        serve::shell_word(&serve::home().to_string_lossy())
+    ));
+}
+
 /// `--lead` answers the step `lead` alone, which is asked only while it is undone: an answer that is
 /// left aside is said.
 fn unused_lead(args: &SetupArgs, state: &Value) -> Result<(), CliError> {
@@ -197,7 +203,7 @@ fn unused_lead(args: &SetupArgs, state: &Value) -> Result<(), CliError> {
             "--lead {named} n'a pas servi : le lead est `{current}`. Pour le changer, posez `harness` \
              sous `[lead]` dans {}, puis `{}` et recommencez.",
             serve::home().join("config.toml").display(),
-            "wzdr stop"
+            serve::command("wzdr stop")
         ));
     }
     Ok(())

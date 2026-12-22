@@ -337,6 +337,7 @@ test.describe('S17: dusk, while the user reads', () => {
 
       // Reduced motion, and the clock again: the theme flips at the sunset all the same, with no fade.
       await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.getByRole('button', { name: 'Display' }).click();
       await page.getByRole('button', { name: 'Auto' }).click();
       await expect(html).toHaveAttribute('data-theme', 'light');
       await clock(page, '2026-06-21T18:59:00Z');

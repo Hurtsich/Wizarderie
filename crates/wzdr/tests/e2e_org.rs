@@ -1071,15 +1071,21 @@ fn s26_the_assistant_on_a_new_home() {
     let status = rig.run(&["setup", "--status"]);
     assert_eq!(status.code, 1, "{}", status.out);
     assert_eq!(status.err, "wzdr: the installation is not complete\n");
-    let mends = "wzdr role set researcher --harness <id>, or wzdr harness login claude-code";
+    let mends = [
+        "wzdr role set researcher --harness fake",
+        "wzdr role set researcher --harness fake-oneshot",
+    ];
     let undone: Vec<&str> = status.out.lines().filter(|line| line.starts_with("[ ] ")).collect();
-    let expected = format!("[ ] roles — no harness for: researcher (claude-code) — to do: {mends}");
+    let expected = format!(
+        "[ ] roles — no harness for: researcher (claude-code) — to do: `{}`, `{}`",
+        mends[0], mends[1]
+    );
     assert_eq!(undone, [expected.as_str()], "{}", status.out);
-    // What the home page's block reads: the step, and the command that mends it.
+    // What the home page's block reads: the step, and the commands that mend it, each runnable.
     let state = rig.get("/api/setup");
     let step = state["steps"].as_array().unwrap().iter().find(|step| step["id"] == "roles");
     assert_eq!(state["complete"], false);
-    assert_eq!(step.unwrap()["fix"], mends, "{state}");
+    assert_eq!(step.unwrap()["commands"], json!(mends), "{state}");
     // The assistant says it too, and still starts nothing over.
     let read = rig.run(&["setup"]);
     assert_eq!(read.code, 1, "{}", read.err);
