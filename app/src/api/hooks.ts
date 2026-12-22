@@ -1,5 +1,11 @@
 import { useEffect, useMemo } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { api } from './client';
 import { follow } from './stream';
 import type {
@@ -1037,7 +1043,32 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
   invalidateOpenCardsAndWhy();
 }
 
-/** Subscribes to the live SSE event stream starting from the current journal tail; never polls. */
+/**
+ * An invalidation does not restart a first load still in flight: TanStack Query keeps the promise it has,
+ * and its success clears the mark. What changed since that load left would never be read, so it is read
+ * once more when it ends. Never cancelled: a busy board would starve it.
+ */
+function readFirstLoadsAgain(qc: QueryClient, waiting: Set<string>): void {
+  const late = qc.getQueryCache().findAll({
+    predicate: ({ state }) =>
+      state.isInvalidated && state.data === undefined && state.fetchStatus === 'fetching',
+  });
+  for (const { queryKey, queryHash } of late) {
+    if (waiting.has(queryHash)) continue;
+    waiting.add(queryHash);
+    const only = { queryKey, exact: true };
+    // Not cancelling the refetch hands back the load in flight.
+    void qc.refetchQueries(only, { cancelRefetch: false }).then(() => {
+      waiting.delete(queryHash);
+      return qc.invalidateQueries(only);
+    });
+  }
+}
+
+/**
+ * Subscribes to the live SSE event stream starting from the current journal tail; never polls. A change
+ * committed before that tail is not said by the stream, so everything is read again once it is known.
+ */
 export function useBoardStream(enabled: boolean): void {
   const qc = useQueryClient();
 
@@ -1057,8 +1088,12 @@ export function useBoardStream(enabled: boolean): void {
         // Start from 0 if the cursor lookup fails; the stream handles auth and reconnection.
       }
       if (cancelled) return;
+      const waiting = new Set<string>();
+      void qc.invalidateQueries();
+      readFirstLoadsAgain(qc, waiting);
       stopStream = follow(after, (event) => {
         invalidateForEvent(qc, event);
+        readFirstLoadsAgain(qc, waiting);
       });
     };
 

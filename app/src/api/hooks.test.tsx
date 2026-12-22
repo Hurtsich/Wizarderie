@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStoredToken } from '../shell/browser';
-import { ApiError } from './client';
+import { api, ApiError } from './client';
 import {
   invalidateForEvent,
   queryKeys,
@@ -107,6 +107,106 @@ describe('useBoardStream', () => {
     await waitFor(() => expect(calls.some((call) => call.startsWith('/api/stream'))).toBe(true));
     expect(calls.filter((call) => call.startsWith('/api/events'))).toHaveLength(1);
     expect(calls.some((call) => call.includes('limit='))).toBe(false);
+  });
+});
+
+describe('useBoardStream and a first load still in flight', () => {
+  beforeEach(() => {
+    setStoredToken('stream-token');
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  /** A server whose reply to `/api/home` under `hold` is the board before a change, kept until `release`. */
+  function serve() {
+    const server = {
+      homeReads: 0,
+      streams: 0,
+      hold: true,
+      release: () => {},
+      emit: (() => {}) as (sent: BoardEvent) => void,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const { pathname } = new URL(String(input));
+        if (pathname === '/api/events') return new Response('[]', { status: 200 });
+        if (pathname === '/api/home') {
+          server.homeReads += 1;
+          if (!server.hold) return new Response('"after"', { status: 200 });
+          server.hold = false;
+          return new Promise<Response>((resolve) => {
+            server.release = () => resolve(new Response('"before"', { status: 200 }));
+          });
+        }
+        server.streams += 1;
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            server.emit = (e) =>
+              controller.enqueue(new TextEncoder().encode(`id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`));
+          },
+        });
+        return new Response(body, { status: 200 });
+      }),
+    );
+    return server;
+  }
+
+  function mount(withHome: boolean) {
+    const qc = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    const view = renderHook(
+      ({ home }: { home: boolean }) => {
+        useBoardStream(true);
+        return useQuery({
+          queryKey: queryKeys.home,
+          queryFn: () => api<string>('GET', '/api/home'),
+          enabled: home,
+        }).data;
+      },
+      { wrapper, initialProps: { home: withHome } },
+    );
+    return { qc, ...view };
+  }
+
+  it('t04_a_load_that_left_before_the_cursor_was_read_is_read_again', async () => {
+    const server = serve();
+    const { result } = mount(true);
+    // The stream is open, so the cursor is read; the first load has still not answered.
+    await waitFor(() => expect(server.streams).toBe(1));
+    server.release();
+    await waitFor(() => expect(result.current).toBe('after'));
+    expect(server.homeReads).toBe(2);
+  });
+
+  it('t04_a_load_still_in_flight_when_an_event_arrives_is_read_again', async () => {
+    const server = serve();
+    const { qc, result, rerender } = mount(false);
+    await waitFor(() => expect(server.streams).toBe(1));
+    // A page opened later: its first load is out when the stream speaks.
+    rerender({ home: true });
+    await waitFor(() => expect(server.homeReads).toBe(1));
+    // Two events of a burst ask for one more read, not two.
+    server.emit(event('card.moved', 1));
+    server.emit({ ...event('card.moved', 1), id: 8 });
+    await waitFor(() => expect(qc.getQueryState(queryKeys.home)?.isInvalidated).toBe(true));
+    server.release();
+    await waitFor(() => expect(result.current).toBe('after'));
+    expect(server.homeReads).toBe(2);
+    // The same query starting from nothing again is watched again.
+    server.hold = true;
+    void qc.resetQueries({ queryKey: queryKeys.home });
+    await waitFor(() => expect(server.homeReads).toBe(3));
+    server.emit({ ...event('card.moved', 1), id: 9 });
+    await waitFor(() => expect(qc.getQueryState(queryKeys.home)?.isInvalidated).toBe(true));
+    server.release();
+    await waitFor(() => expect(result.current).toBe('after'));
+    expect(server.homeReads).toBe(4);
   });
 });
 

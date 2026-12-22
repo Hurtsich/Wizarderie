@@ -57,6 +57,30 @@ test('t07_a_gesture_appears_and_leaves_when_done', async ({ page }) => {
   }
 });
 
+test('t07b_a_gesture_made_between_the_first_load_and_the_cursor_is_shown', async ({ page }) => {
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    const card = rig.wzdrJson<Created>(['card', 'create', 'Needs a hand', '--status', 'backlog']);
+    // The cursor's read is held: the home's first answer is in the page when the gesture is made, and
+    // the cursor, read after it, is already past its events. The stream will not say them.
+    let letCursorGo = () => {};
+    const held = new Promise<void>((resolve) => (letCursorGo = resolve));
+    await page.route('**/api/events?tail=1', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(rig.url('/'));
+    await expect(page.getByText('Nothing waits for you')).toBeVisible();
+    rig.wzdr(['gesture', String(card.id), 'Plug the cable', '-d', 'By hand.']);
+    letCursorGo();
+    await expect(page.locator('[data-block="gestures"]')).toContainText('Plug the cable');
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
+
 test('t08_a_note_typed_on_the_page_becomes_a_card_of_the_backlog', async ({ page }) => {
   const rig = await Rig.create({ withProject: true });
   const guards = attachPageGuards(page);

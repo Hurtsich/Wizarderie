@@ -64,8 +64,10 @@ fails when either differs from the code.
 `app/src` is one page with a shell around it. The shell (`App.tsx`) holds the token, the language, the theme and
 the navigation — Home, Board, Projects, Mine, Deliverables, Lead, Settings (for the user and the lead, with a dot while an incident is open), Docs — and opens **one** live stream for every page
 (`useBoardStream`: it asks `GET /api/events?tail=1`, then follows `GET /api/stream` from that id; no page opens
-its own). The home's link carries the count of what waits for the user, asked only for the user's and the lead's
-token (`GET /api/home`); an agent's token sees the board first and no count.
+its own). The pages load while that id is being read, and the stream never says a change committed before it: once
+the id is known every query is read again, and a first load still in flight when an invalidation reaches it is read
+once more when it ends. The home's link carries the count of what waits for the user, asked only for the user's and
+the lead's token (`GET /api/home`); an agent's token sees the board first and no count.
 
 | Address | Page |
 |---|---|
