@@ -54,6 +54,8 @@ enum Action {
         used: f64,
         status: Option<String>,
     },
+    /// Drains the inbox repeatedly until a message containing this text is heard (`--oneshot`).
+    UntilHeard(String),
 }
 
 fn action(line: &str) -> Option<Action> {
@@ -84,6 +86,7 @@ fn action(line: &str) -> Option<Action> {
             let status = named(status_str.trim());
             Action::Quota { name, used, status }
         }
+        "until-heard" => Action::UntilHeard(named(rest)?),
         _ => return None,
     })
 }
@@ -231,6 +234,7 @@ fn perform(action: &Action, client: &Client, card: i64, review: bool) -> Result<
             }));
             Ok(Next::On)
         }
+        Action::UntilHeard(_) => Ok(Next::On),
     }
 }
 
@@ -308,12 +312,13 @@ fn turns_file() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("wzdr-fake-turns-{run}"))
 }
 
-/// What the inbox holds, said as an activity.
-fn hear(inbox: &Option<std::path::PathBuf>) {
+/// What the inbox holds, said as an activity and returned so a step can wait on a line.
+fn hear(inbox: &Option<std::path::PathBuf>) -> Vec<String> {
     let heard = inbox.as_deref().and_then(|path| steer::drain(path).ok()).unwrap_or_default();
     if !heard.is_empty() {
         activity(&format!("message: {}", steer::block(&heard)));
     }
+    heard
 }
 
 /// `fake-agent --oneshot`: one turn of the script, then the process leaves, as Hermes and `agy` do.
@@ -353,8 +358,24 @@ pub fn oneshot(context: &Context, resume: Option<&str>) -> Result<(), CliError> 
             std::cmp::Ordering::Greater => break,
             std::cmp::Ordering::Equal => {}
         }
-        hear(&inbox);
+        let mut drained = hear(&inbox);
         let outcome = match &step {
+            Ok(Action::UntilHeard(needle)) => {
+                activity(&format!("{:?}", Action::UntilHeard(needle.clone())));
+                let deadline = std::time::Instant::now() + Duration::from_secs(60);
+                while !drained.iter().any(|said| said.contains(needle.as_str())) {
+                    if std::time::Instant::now() >= deadline {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                    drained = hear(&inbox);
+                }
+                if drained.iter().any(|said| said.contains(needle.as_str())) {
+                    Ok(Next::On)
+                } else {
+                    Err(format!("timed out waiting for `{needle}`"))
+                }
+            }
             Ok(action) => {
                 activity(&format!("{action:?}"));
                 perform(action, &client, card, review)
@@ -402,13 +423,15 @@ mod tests {
     #[test]
     fn the_actions_of_a_form_a_gesture_and_a_mark_are_read() {
         let description = "fake:\n  ask-form {\"kind\": \"validation\", \"text\": \"ok?\"}\n  \
-                           gesture Install the library\n  applied 4\n  applied x\n  gesture\n";
+                           gesture Install the library\n  applied 4\n  until-heard note 12\n  \
+                           applied x\n  gesture\n";
         assert_eq!(
             script(description),
             [
                 Ok(Action::AskForm("{\"kind\": \"validation\", \"text\": \"ok?\"}".into())),
                 Ok(Action::Gesture("Install the library".into())),
                 Ok(Action::Applied(4)),
+                Ok(Action::UntilHeard("note 12".into())),
                 Err("applied x".to_owned()),
                 Err("gesture".to_owned()),
             ]

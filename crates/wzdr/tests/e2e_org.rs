@@ -784,9 +784,10 @@ fn s24_a_message_to_a_session_that_has_no_input() {
     assert_eq!(logged(&rig, run, "input: 0 bytes"), 1);
 
     // No line is lost between a drain and an append: twelve messages written while the session takes
-    // its inbox forty times. Each is heard once, and none is left at the end.
-    let steps = ["sleep 60"; 40].join("\n");
-    let busy = card(&rig, "takes its inbox often", &format!("{steps}\nmove review"), BY_HAND);
+    // its inbox repeatedly until the twelfth arrives. Each is heard once, and none is left at the
+    // end.
+    let busy =
+        card(&rig, "takes its inbox often", "until-heard note 12 of twelve\nmove review", BY_HAND);
     let run = with_inbox(&rig, busy);
     let notes: Vec<String> = (1..=12).map(|n| format!("note {n:02} of twelve")).collect();
     for note in &notes {
