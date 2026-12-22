@@ -1,11 +1,10 @@
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useSetSetting, useSettings } from '../api/hooks';
 import { dateLocale, t, useLocale } from '../i18n';
 import {
   getThemeMode,
   getThemePlace,
   setThemeMode,
-  setThemePlace,
   subscribeTheme,
   themeNow,
   type ThemeMode,
@@ -36,11 +35,6 @@ export function ThemeSwitch({ isUser }: { isUser: boolean }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const serverPlace = settings.data ? (settings.data.ui_location ?? null) : undefined;
-
-  // The place is the setting's, for everyone: the sun's hours are the same for every viewer of the page.
-  useEffect(() => {
-    if (serverPlace !== undefined) setThemePlace(serverPlace);
-  }, [serverPlace]);
 
   const choose = (next: ThemeMode) => {
     setThemeMode(next);

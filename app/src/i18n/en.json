@@ -15,10 +15,9 @@
   "page.request": "Request",
   "board.cardNotFound": "Card {id} does not exist.",
   "auth.title": "Connect to board",
-  "auth.enterToken": "Enter your access token to open the board.",
-  "auth.invalidToken": "The token was rejected (401). Enter a valid token.",
-  "auth.tokenLabel": "Access token",
-  "auth.tokenPlaceholder": "Paste token...",
+  "auth.invalidToken": "The token was rejected. Sign in again.",
+  "auth.tokenLabel": "Code or token",
+  "auth.tokenPlaceholder": "ABCDE-12345",
   "auth.submit": "Connect",
   "auth.changeToken": "Switch token",
   "auth.actorHuman": "User",
@@ -259,5 +258,10 @@
   "why.text.merge_queued": "Waits for the merge of card {behind}.",
   "why.text.project_not_ready": "Waits: the project is not ready ({detail}).",
   "newCard.repoLabel": "Repository",
-  "panel.repoField": "Repository"
+  "panel.repoField": "Repository",
+  "auth.howTo": "Run {command} in a terminal: the page opens signed in.",
+  "auth.or": "Otherwise, enter the code it shows, or your token.",
+  "auth.codeRejected": "This code has expired or was already used. Run the command again for another one.",
+  "menu.button": "Display",
+  "menu.signedInAs": "Signed in: {actor}"
 }

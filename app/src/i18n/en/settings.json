@@ -37,8 +37,8 @@
   "settings.general.paused": "Pause dispatcher",
   "settings.general.pausedHint": "Stops starting new work and review runs; active runs continue.",
   "settings.general.maxRuns": "Max concurrent runs",
-  "settings.general.runMaxSecs": "Run timeout (seconds)",
-  "settings.general.verifyMaxSecs": "Merge verify timeout (seconds)",
+  "settings.general.runMaxSecs": "Run time limit",
+  "settings.general.verifyMaxSecs": "Merge check time limit",
   "settings.general.keepDays": "Keep run logs (days)",
   "settings.general.delegation": "Lead delegation",
   "settings.general.delegationHint": "Allows the lead to validate approved cards on the user's behalf when review rules are met.",
@@ -129,5 +129,10 @@
   "settings.config.program": "Program",
   "settings.config.auth": "Auth",
   "settings.config.defaultValue": "default",
-  "settings.config.empty": "None"
+  "settings.config.empty": "None",
+  "settings.general.hours": "h",
+  "settings.general.minutes": "min",
+  "settings.general.seconds": "s",
+  "settings.general.groupSession": "Session",
+  "settings.general.sessionHint": "The page keeps your token for this tab only."
 }

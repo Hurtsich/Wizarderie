@@ -141,12 +141,12 @@ describe('Home', () => {
   it('t02_setup_block_is_first_when_incomplete_absent_when_complete_and_hidden_from_lead', async () => {
     const incomplete: SetupState = {
       complete: false,
-      steps: [{ id: 'project', done: false, detail: 'no project yet', fix: 'wzdr init, in a repository' }],
+      steps: [{ id: 'project', done: false, detail: 'no project yet', commands: ['wzdr init'] }],
     };
     stub(home, incomplete);
     const { container } = show({ type: 'human' });
     await screen.findByText('3 things wait for you');
-    expect(await screen.findByText('wzdr init, in a repository')).toBeTruthy();
+    expect(await screen.findByText('wzdr init')).toBeTruthy();
     const order = [...container.querySelectorAll('[data-block]')].map((b) =>
       b.getAttribute('data-block'),
     );
@@ -156,7 +156,7 @@ describe('Home', () => {
     cleanup();
     stub(home, {
       complete: true,
-      steps: [{ id: 'project', done: true, detail: '1 project(s)', fix: '' }],
+      steps: [{ id: 'project', done: true, detail: '1 project(s)', commands: [] }],
     });
     const completeView = show({ type: 'human' });
     await screen.findByText('3 things wait for you');

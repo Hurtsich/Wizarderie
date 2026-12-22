@@ -2,17 +2,45 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SetupState } from '../../api/types';
+import { setLocale } from '../../i18n';
 import { SetupBlock } from './SetupBlock';
 
 const INCOMPLETE: SetupState = {
   complete: false,
   steps: [
-    { id: 'sandbox', done: true, detail: 'the self-test passes', fix: '' },
-    { id: 'git', done: true, detail: 'git runs', fix: '' },
-    { id: 'lead', done: false, detail: 'claude-code is not installed', fix: 'wzdr setup' },
-    { id: 'agents', done: false, detail: 'no harness logged in', fix: 'wzdr harness login claude-code' },
-    { id: 'roles', done: true, detail: 'every active role has its harness', fix: '' },
-    { id: 'project', done: false, detail: 'no project yet', fix: 'wzdr init, in a repository' },
+    { id: 'sandbox', done: true, detail: 'the self-test passes', commands: [] },
+    { id: 'git', done: true, detail: 'git runs', commands: [] },
+    {
+      id: 'lead',
+      done: false,
+      detail: 'claude-code: not installed',
+      why: {
+        code: 'lead_unavailable',
+        problem: { harness: 'claude-code', detail: 'no `claude` program', reason: { code: 'not_installed' } },
+      },
+      commands: ['wzdr setup'],
+    },
+    {
+      id: 'agents',
+      done: false,
+      detail: 'run `wzdr harness login claude-code`',
+      why: {
+        code: 'no_agent_harness',
+        problems: [
+          { harness: 'claude-code', detail: 'run `wzdr harness login claude-code`', reason: { code: 'not_signed_in' } },
+          { harness: 'hermes', detail: 'a plug-in failed', reason: null },
+        ],
+      },
+      commands: ['wzdr harness login claude-code', 'wzdr harness login hermes'],
+    },
+    { id: 'roles', done: true, detail: 'every active role has its harness', commands: [] },
+    {
+      id: 'project',
+      done: false,
+      detail: 'no project yet',
+      why: { code: 'no_project' },
+      commands: ['wzdr init'],
+    },
   ],
 };
 
@@ -50,17 +78,20 @@ describe('SetupBlock', () => {
       expect(within(item).queryByRole('button')).toBeNull();
     }
 
-    // Three undone steps show cross marks, details, and copyable fix commands.
-    for (const [id, fix] of [
-      ['lead', 'wzdr setup'],
-      ['agents', 'wzdr harness login claude-code'],
-      ['project', 'wzdr init, in a repository'],
-    ]) {
+    // Undone steps show cross marks, and one copy button for each command, runnable as it is.
+    for (const [id, commands] of [
+      ['lead', ['wzdr setup']],
+      ['agents', ['wzdr harness login claude-code', 'wzdr harness login hermes']],
+      ['project', ['wzdr init']],
+    ] as const) {
       const item = container.querySelector(`[data-setup-step="${id}"]`) as HTMLElement;
       expect(item.getAttribute('data-setup-done')).toBe('false');
       expect(item.querySelector('[data-shape="cross"]')).not.toBeNull();
-      expect(within(item).getByText(fix)).toBeTruthy();
-      expect(within(item).getByRole('button', { name: `Copy command: ${fix}` })).toBeTruthy();
+      for (const command of commands) {
+        expect(within(item).getByText(command)).toBeTruthy();
+        expect(within(item).getByRole('button', { name: `Copy command: ${command}` })).toBeTruthy();
+      }
+      expect(within(item).getAllByRole('button')).toHaveLength(commands.length);
     }
 
     // Copy button copies the command.
@@ -71,6 +102,17 @@ describe('SetupBlock', () => {
     expect(screen.queryByText('Run wzdr setup in a terminal.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Open the assistant' }));
     expect(screen.getByTestId('lead-route')).toBeTruthy();
+  });
+
+  it('t03_writes_what_is_missing_in_french_from_the_codes', () => {
+    setLocale('fr');
+    const { container } = show(false);
+    const agents = container.querySelector('[data-setup-step="agents"]') as HTMLElement;
+    expect(within(agents).getByText('claude-code : non connecté pour les agents de l’outil')).toBeTruthy();
+    // A cause with no code keeps the probe's own words.
+    expect(within(agents).getByText('hermes : a plug-in failed')).toBeTruthy();
+    expect(agents.textContent).not.toContain('`');
+    setLocale('en');
   });
 
   it('t01_outside_shell_shows_terminal_sentence_without_assistant_button', () => {

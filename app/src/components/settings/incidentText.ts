@@ -1,6 +1,9 @@
 import type { EndCause, Incident } from '../../api/types';
 import { dateLocale, t } from '../../i18n';
+import { harnessText } from '../harnessText';
 import { whyText } from '../whyText';
+
+const LOGIN_SETTLES = new Set(['not_signed_in', 'sign_in_unverified', 'not_configured']);
 
 function formatInstant(ms: number): string {
   const date = new Date(ms);
@@ -51,8 +54,11 @@ export function incidentText(incident: Incident): { title: string; detail: strin
         title: incident.harness
           ? t('ops.incidents.kind.harness_unavailable.named', { harness: incident.harness })
           : t('ops.incidents.kind.harness_unavailable'),
-        detail: incident.detail ?? '',
-        ...(incident.harness ? { fix: `wzdr harness login ${incident.harness}` } : {}),
+        detail: harnessText(incident.reason, incident.detail ?? ''),
+        // Only a missing login is settled by logging in.
+        ...(incident.harness && incident.reason && LOGIN_SETTLES.has(incident.reason.code)
+          ? { fix: `wzdr harness login ${incident.harness}` }
+          : {}),
       };
     case 'limit_reached': {
       const parts: string[] = [];

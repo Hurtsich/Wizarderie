@@ -15,10 +15,9 @@
   "page.request": "Demande",
   "board.cardNotFound": "La carte {id} n’existe pas.",
   "auth.title": "Connexion au tableau",
-  "auth.enterToken": "Saisissez votre jeton d’accès pour ouvrir le tableau.",
-  "auth.invalidToken": "Le jeton a été refusé (401). Saisissez un jeton valide.",
-  "auth.tokenLabel": "Jeton d’accès",
-  "auth.tokenPlaceholder": "Collez le jeton…",
+  "auth.invalidToken": "Le jeton a été refusé. Connectez-vous à nouveau.",
+  "auth.tokenLabel": "Code ou jeton",
+  "auth.tokenPlaceholder": "ABCDE-12345",
   "auth.submit": "Se connecter",
   "auth.changeToken": "Changer de jeton",
   "auth.actorHuman": "Utilisateur",
@@ -259,5 +258,10 @@
   "why.text.merge_queued": "Attend la fusion de la carte {behind}.",
   "why.text.project_not_ready": "Attend : le projet n’est pas prêt ({detail}).",
   "newCard.repoLabel": "Dépôt",
-  "panel.repoField": "Dépôt"
+  "panel.repoField": "Dépôt",
+  "auth.howTo": "Lancez {command} dans un terminal : la page s’ouvre déjà connectée.",
+  "auth.or": "Sinon, saisissez le code qu’il affiche, ou votre jeton.",
+  "auth.codeRejected": "Ce code a expiré ou a déjà servi. Relancez la commande pour en avoir un autre.",
+  "menu.button": "Affichage",
+  "menu.signedInAs": "Connecté : {actor}"
 }

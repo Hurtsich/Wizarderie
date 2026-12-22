@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import type { SetupState, SetupStep } from '../../api/types';
+import type { HarnessProblem, SetupState, SetupStep, SetupWhy } from '../../api/types';
 import { t } from '../../i18n';
+import { harnessText } from '../harnessText';
 import { StateMark } from '../StateMark';
 
 const KNOWN_STEPS = new Set(['sandbox', 'git', 'lead', 'agents', 'roles', 'project']);
@@ -10,15 +11,53 @@ function stepLabel(id: string): string {
   return KNOWN_STEPS.has(id) ? t(`setup.step.${id}`) : id;
 }
 
-/** Ordered list of installation steps: done steps show a mark; undone steps show detail and a copyable fix. */
-export function SetupStepList({ steps }: { steps: SetupStep[] }) {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+const codeStyle = {
+  backgroundColor: 'var(--wz-surface-muted)',
+  color: 'var(--wz-text)',
+  border: '1px solid var(--wz-border)',
+  borderRadius: 'var(--wz-radius)',
+};
 
-  const handleCopy = async (id: string, command: string) => {
+/** What is missing, one line each, written in the page's language from the server's codes. */
+function whyLines(why: SetupWhy): string[] {
+  switch (why.code) {
+    case 'sandbox':
+      return [t('setup.why.sandbox', { detail: why.detail })];
+    case 'git':
+      return [t('setup.why.git', { detail: why.detail })];
+    case 'lead_unavailable':
+      return [problemLine(why.problem)];
+    case 'lead_unknown':
+      return [t('setup.why.lead_unknown', { harness: why.harness })];
+    case 'no_agent_harness':
+      return why.problems.map(problemLine);
+    case 'roles_without_harness':
+      return [
+        t('setup.why.roles_without_harness', {
+          list: why.roles.map((r) => `${r.role} (${r.harness})`).join(', '),
+        }),
+      ];
+    case 'no_project':
+      return [t('setup.why.no_project')];
+  }
+}
+
+function problemLine(problem: HarnessProblem): string {
+  return t('setup.why.problem', {
+    harness: problem.harness,
+    reason: harnessText(problem.reason, problem.detail),
+  });
+}
+
+/** Ordered list of installation steps: done steps show a mark; undone steps what is missing and what to run. */
+export function SetupStepList({ steps }: { steps: SetupStep[] }) {
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const handleCopy = async (key: string, command: string) => {
     if (!navigator.clipboard) return;
     try {
       await navigator.clipboard.writeText(command);
-      setCopiedId(id);
+      setCopied(key);
     } catch {
       // Clipboard may be unavailable in headless or restricted contexts.
     }
@@ -52,40 +91,30 @@ export function SetupStepList({ steps }: { steps: SetupStep[] }) {
           </div>
           {!step.done && (
             <div className="flex min-w-0 flex-col gap-1.5 pl-1">
-              {step.detail ? (
-                <p className="break-words text-sm" style={{ color: 'var(--wz-text-muted)' }}>
-                  {step.detail}
+              {(step.why ? whyLines(step.why) : [step.detail]).map((line) => (
+                <p key={line} className="break-words text-sm" style={{ color: 'var(--wz-text-muted)' }}>
+                  {line}
                 </p>
-              ) : null}
-              {step.fix ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <code
-                    className="break-all px-2 py-1 font-mono text-xs"
-                    style={{
-                      backgroundColor: 'var(--wz-surface-muted)',
-                      color: 'var(--wz-text)',
-                      border: '1px solid var(--wz-border)',
-                      borderRadius: 'var(--wz-radius)',
-                    }}
-                  >
-                    {step.fix}
-                  </code>
-                  <button
-                    type="button"
-                    aria-label={t('setup.copyCommand', { command: step.fix })}
-                    onClick={() => void handleCopy(step.id, step.fix)}
-                    className="cursor-pointer px-2 py-1 text-xs font-medium"
-                    style={{
-                      backgroundColor: 'var(--wz-surface-muted)',
-                      color: 'var(--wz-text)',
-                      border: '1px solid var(--wz-border)',
-                      borderRadius: 'var(--wz-radius)',
-                    }}
-                  >
-                    {copiedId === step.id ? t('setup.copied') : t('setup.copy')}
-                  </button>
-                </div>
-              ) : null}
+              ))}
+              {step.commands.map((command) => {
+                const key = `${step.id} ${command}`;
+                return (
+                  <div key={command} className="flex flex-wrap items-center gap-2">
+                    <code className="break-all px-2 py-1 font-mono text-xs" style={codeStyle}>
+                      {command}
+                    </code>
+                    <button
+                      type="button"
+                      aria-label={t('setup.copyCommand', { command })}
+                      onClick={() => void handleCopy(key, command)}
+                      className="cursor-pointer px-2 py-1 text-xs font-medium"
+                      style={codeStyle}
+                    >
+                      {copied === key ? t('setup.copied') : t('setup.copy')}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </li>

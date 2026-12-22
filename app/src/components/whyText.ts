@@ -1,5 +1,6 @@
 import type { Why } from '../api/types';
 import { actorName, dateLocale, t } from '../i18n';
+import { harnessText } from './harnessText';
 
 type Vars = Record<string, string | number>;
 
@@ -60,7 +61,7 @@ function parts(why: Why): [string, Vars] {
     case 'no_independent_reviewer':
       return [`why.text.${why.code}`, { harness: why.author_harness }];
     case 'harness_unavailable':
-      return [`why.text.${why.code}`, { harness: why.harness, detail: why.detail }];
+      return [`why.text.${why.code}`, { harness: why.harness, detail: harnessText(why.reason, why.detail) }];
     case 'harness_suspended':
       return [
         `why.text.${why.code}`,

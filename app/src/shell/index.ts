@@ -4,6 +4,8 @@ import { available as tauriAvailable, tauriShell } from './tauri';
 export interface ServerInfo {
   url: string;
   token: string;
+  /** The address carried a one-time code the server refused. */
+  codeRejected?: boolean;
 }
 
 export interface LeadTerminal {

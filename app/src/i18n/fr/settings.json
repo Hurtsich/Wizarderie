@@ -37,8 +37,8 @@
   "settings.general.paused": "Mettre le dispatcher en pause",
   "settings.general.pausedHint": "N’ouvre plus de nouveaux runs de travail ou de relecture ; les runs en cours continuent.",
   "settings.general.maxRuns": "Runs simultanés maximum",
-  "settings.general.runMaxSecs": "Délai maximal d’un run (secondes)",
-  "settings.general.verifyMaxSecs": "Délai de vérification avant fusion (secondes)",
+  "settings.general.runMaxSecs": "Durée maximale d’un run",
+  "settings.general.verifyMaxSecs": "Durée maximale de la vérification avant fusion",
   "settings.general.keepDays": "Conservation des journaux de run (jours)",
   "settings.general.delegation": "Délégation au lead",
   "settings.general.delegationHint": "Autorise le lead à valider les cartes approuvées à la place de l’utilisateur lorsque les règles sont respectées.",
@@ -129,5 +129,10 @@
   "settings.config.program": "Programme",
   "settings.config.auth": "Authentification",
   "settings.config.defaultValue": "par défaut",
-  "settings.config.empty": "Aucun"
+  "settings.config.empty": "Aucun",
+  "settings.general.hours": "h",
+  "settings.general.minutes": "min",
+  "settings.general.seconds": "s",
+  "settings.general.groupSession": "Session",
+  "settings.general.sessionHint": "La page garde votre jeton le temps de cet onglet."
 }

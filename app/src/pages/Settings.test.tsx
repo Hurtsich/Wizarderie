@@ -24,8 +24,8 @@ function renderSettings(initialPath = '/settings') {
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
-          <Route path="/settings" element={<Settings actor={{ type: 'human' }} />} />
-          <Route path="/settings/:tab" element={<Settings actor={{ type: 'human' }} />} />
+          <Route path="/settings" element={<Settings actor={{ type: 'human' }} onSwitchToken={() => {}} />} />
+          <Route path="/settings/:tab" element={<Settings actor={{ type: 'human' }} onSwitchToken={() => {}} />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,

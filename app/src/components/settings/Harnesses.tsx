@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { useConfig, useHarnessSheets, useResumeHarness } from '../../api/hooks';
 import type { HarnessSheet } from '../../api/types';
 import { dateLocale, t } from '../../i18n';
+import { harnessText } from '../harnessText';
 import { StateMark } from '../StateMark';
 import { QuotaBar } from './QuotaBar';
 import { duration } from './format';
@@ -113,7 +114,7 @@ function HarnessCard({
 
       {sheet.detail ? (
         <p className="break-words text-xs" style={{ color: 'var(--wz-text-muted)' }}>
-          {sheet.detail}
+          {harnessText(sheet.reason, sheet.detail)}
         </p>
       ) : null}
 

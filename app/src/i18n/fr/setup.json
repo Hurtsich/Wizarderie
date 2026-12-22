@@ -14,5 +14,17 @@
   "setup.step.lead": "Lead",
   "setup.step.agents": "Agents",
   "setup.step.roles": "Rôles",
-  "setup.step.project": "Projet"
+  "setup.step.project": "Projet",
+  "setup.why.sandbox": "Le bac à sable ne fonctionne pas : {detail}",
+  "setup.why.git": "git ne s’exécute pas : {detail}",
+  "setup.why.lead_unknown": "Il n’y a pas de harnais {harness}.",
+  "setup.why.problem": "{harness} : {reason}",
+  "setup.why.roles_without_harness": "Aucun harnais utilisable pour : {list}.",
+  "setup.why.no_project": "Aucun projet. La commande se lance depuis le dossier d’un dépôt git.",
+  "harness.reason.not_installed": "non installé",
+  "harness.reason.no_version": "sa version est illisible",
+  "harness.reason.too_old": "il faut la version {needs} au moins",
+  "harness.reason.not_signed_in": "non connecté pour les agents de l’outil",
+  "harness.reason.sign_in_unverified": "non connecté, ou connexion impossible à vérifier (il faut le réseau)",
+  "harness.reason.not_configured": "réglages de l’outil incomplets : reconnectez-le"
 }

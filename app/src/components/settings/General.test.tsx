@@ -109,8 +109,12 @@ describe('General settings', () => {
 
     const maxRuns = (await screen.findByLabelText('Max concurrent runs')) as HTMLInputElement;
     expect(maxRuns.value).toBe('4');
-    expect(((await screen.findByLabelText('Run timeout (seconds)')) as HTMLInputElement).value).toBe('10800');
-    expect(((await screen.findByLabelText('Merge verify timeout (seconds)')) as HTMLInputElement).value).toBe('600');
+    // Durations are read in hours and minutes; no field for seconds when there are none.
+    expect((screen.getAllByLabelText('h')[0] as HTMLInputElement).value).toBe('3');
+    expect((screen.getAllByLabelText('min')[0] as HTMLInputElement).value).toBe('0');
+    expect((screen.getAllByLabelText('h')[1] as HTMLInputElement).value).toBe('0');
+    expect((screen.getAllByLabelText('min')[1] as HTMLInputElement).value).toBe('10');
+    expect(screen.queryByLabelText('s')).toBeNull();
     expect(((await screen.findByLabelText('Keep run logs (days)')) as HTMLInputElement).value).toBe('30');
     expect(((await screen.findByLabelText('Cross-harness review')) as HTMLSelectElement).value).toBe('prefer');
     expect(((await screen.findByLabelText('Sun location')) as HTMLInputElement).value).toBe('48.85, 2.35');
@@ -144,6 +148,29 @@ describe('General settings', () => {
     fireEvent.click(leadPause);
     fireEvent.blur(leadMaxRuns);
     expect(putCalls).toHaveLength(0);
+  });
+
+  it('t03_a_duration_is_saved_in_seconds_once_the_focus_leaves_both_fields', async () => {
+    currentSettings = { ...currentSettings, verify_max_secs: 90 };
+    renderGeneral(true);
+    await screen.findByLabelText('Max concurrent runs');
+    const [runHours, verifyHours] = screen.getAllByLabelText('h') as HTMLInputElement[];
+    const [runMinutes, verifyMinutes] = screen.getAllByLabelText('min') as HTMLInputElement[];
+
+    // A value with seconds keeps a field for them, and leaving it unchanged saves nothing.
+    expect((screen.getByLabelText('s') as HTMLInputElement).value).toBe('30');
+    fireEvent.blur(verifyMinutes, { relatedTarget: document.body });
+    fireEvent.blur(verifyHours, { relatedTarget: document.body });
+    expect(putCalls).toHaveLength(0);
+
+    // Moving between the fields of one duration saves nothing yet.
+    fireEvent.change(runHours, { target: { value: '1' } });
+    fireEvent.blur(runHours, { relatedTarget: runMinutes });
+    expect(putCalls).toHaveLength(0);
+    fireEvent.change(runMinutes, { target: { value: '30' } });
+    fireEvent.blur(runMinutes, { relatedTarget: document.body });
+    await waitFor(() => expect(putCalls).toHaveLength(1));
+    expect(putCalls[0]).toEqual({ url: '/api/settings/run.max_secs', body: { value: '5400' } });
   });
 
   it('t02_language_and_theme_stay_synced_with_header', async () => {

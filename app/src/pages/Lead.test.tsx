@@ -52,18 +52,18 @@ vi.mock('@xterm/addon-fit', () => {
 const INCOMPLETE: SetupState = {
   complete: false,
   steps: [
-    { id: 'sandbox', done: true, detail: 'the self-test passes', fix: '' },
-    { id: 'git', done: true, detail: 'git runs', fix: '' },
-    { id: 'lead', done: false, detail: 'claude-code is not installed', fix: 'wzdr setup' },
-    { id: 'agents', done: true, detail: 'claude-code', fix: '' },
-    { id: 'roles', done: true, detail: 'every active role has its harness', fix: '' },
-    { id: 'project', done: true, detail: '1 project(s)', fix: '' },
+    { id: 'sandbox', done: true, detail: 'the self-test passes', commands: [] },
+    { id: 'git', done: true, detail: 'git runs', commands: [] },
+    { id: 'lead', done: false, detail: 'claude-code is not installed', commands: ['wzdr setup'] },
+    { id: 'agents', done: true, detail: 'claude-code', commands: [] },
+    { id: 'roles', done: true, detail: 'every active role has its harness', commands: [] },
+    { id: 'project', done: true, detail: '1 project(s)', commands: [] },
   ],
 };
 
 const COMPLETE: SetupState = {
   complete: true,
-  steps: INCOMPLETE.steps.map((s) => ({ ...s, done: true, fix: '' })),
+  steps: INCOMPLETE.steps.map((s) => ({ ...s, done: true, commands: [] })),
 };
 
 describe('Lead', () => {

@@ -31,6 +31,7 @@ const ALL_KINDS: Incident[] = [
     kind: 'harness_unavailable',
     harness: 'claude-code',
     detail: 'not logged in',
+    reason: { code: 'not_signed_in' },
   },
   {
     kind: 'limit_reached',

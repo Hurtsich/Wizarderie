@@ -14,5 +14,17 @@
   "setup.step.lead": "Lead",
   "setup.step.agents": "Agents",
   "setup.step.roles": "Roles",
-  "setup.step.project": "Project"
+  "setup.step.project": "Project",
+  "setup.why.sandbox": "The sandbox does not work: {detail}",
+  "setup.why.git": "git does not run: {detail}",
+  "setup.why.lead_unknown": "There is no harness {harness}.",
+  "setup.why.problem": "{harness}: {reason}",
+  "setup.why.roles_without_harness": "No usable harness for: {list}.",
+  "setup.why.no_project": "No project yet. Run the command from the folder of a git repository.",
+  "harness.reason.not_installed": "not installed",
+  "harness.reason.no_version": "its version cannot be read",
+  "harness.reason.too_old": "version {needs} or later is needed",
+  "harness.reason.not_signed_in": "not signed in for the tool’s agents",
+  "harness.reason.sign_in_unverified": "not signed in, or the sign-in could not be checked (it needs the network)",
+  "harness.reason.not_configured": "its settings for the tool are incomplete: sign in again"
 }

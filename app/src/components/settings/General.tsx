@@ -112,6 +112,75 @@ function BlurTextField({
   );
 }
 
+/**
+ * A length of time in hours and minutes; the setting stays in seconds. Seconds have a field of their own only
+ * when the value holds some, so that leaving the fields rounds nothing. Saved when the focus leaves them all.
+ */
+function DurationField({
+  id,
+  secs,
+  canEdit,
+  onSave,
+  onRevert,
+}: {
+  id: string;
+  secs: number;
+  canEdit: boolean;
+  onSave: (next: string) => Promise<void>;
+  onRevert: () => void;
+}) {
+  const split = (total: number) => [
+    String(Math.floor(total / 3600)),
+    String(Math.floor((total % 3600) / 60)),
+    String(total % 60),
+  ];
+  const [draft, setDraft] = useState(() => split(secs));
+  const [previous, setPrevious] = useState(secs);
+  if (secs !== previous) {
+    setPrevious(secs);
+    setDraft(split(secs));
+  }
+  const units = ['hours', 'minutes', ...(secs % 60 === 0 ? [] : ['seconds'])];
+
+  const leave = () => {
+    if (!canEdit) return;
+    // A field that is not a whole number goes to the server as typed, and its refusal is shown.
+    const typed = draft.map((part) => (part.trim() === '' ? '0' : part.trim()));
+    const whole = typed.every((part) => /^\d+$/.test(part));
+    const total = Number(typed[0]) * 3600 + Number(typed[1]) * 60 + Number(typed[2]);
+    if (whole && total === secs) {
+      onRevert();
+      return;
+    }
+    void onSave(whole ? String(total) : (typed.find((part) => !/^\d+$/.test(part)) as string));
+  };
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-2"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) leave();
+      }}
+    >
+      {units.map((unit, index) => (
+        <label key={unit} className="flex items-center gap-1 text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+          <input
+            id={index === 0 ? id : `${id}-${unit}`}
+            type="text"
+            inputMode="numeric"
+            value={draft[index]}
+            disabled={!canEdit}
+            onChange={(e) => setDraft(draft.map((part, i) => (i === index ? e.target.value : part)))}
+            className="w-16 px-2.5 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-75"
+            style={{ ...inputStyle, fontFamily: 'var(--wz-font-mono)' }}
+          />
+          {t(`settings.general.${unit}`)}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 function projectLabel(name: string, slug: string): string {
   return `${name} (${slug})`;
 }
@@ -204,14 +273,12 @@ function GeneralForm({ settings, canEdit }: { settings: Settings; canEdit: boole
             htmlFor={`${ids}-run-max-secs`}
             error={errors['run.max_secs']}
           >
-            <BlurTextField
+            <DurationField
               id={`${ids}-run-max-secs`}
-              value={String(settings.run_max_secs)}
+              secs={settings.run_max_secs}
               canEdit={canEdit}
-              inputMode="numeric"
-              mono
               onSave={async (next) => {
-                await saveKey('run.max_secs', next.trim());
+                await saveKey('run.max_secs', next);
               }}
               onRevert={() => clearError('run.max_secs')}
             />
@@ -222,14 +289,12 @@ function GeneralForm({ settings, canEdit }: { settings: Settings; canEdit: boole
             htmlFor={`${ids}-verify-max-secs`}
             error={errors['merge.verify_max_secs']}
           >
-            <BlurTextField
+            <DurationField
               id={`${ids}-verify-max-secs`}
-              value={String(settings.verify_max_secs)}
+              secs={settings.verify_max_secs}
               canEdit={canEdit}
-              inputMode="numeric"
-              mono
               onSave={async (next) => {
-                await saveKey('merge.verify_max_secs', next.trim());
+                await saveKey('merge.verify_max_secs', next);
               }}
               onRevert={() => clearError('merge.verify_max_secs')}
             />
@@ -434,7 +499,13 @@ function GeneralForm({ settings, canEdit }: { settings: Settings; canEdit: boole
   );
 }
 
-export function General({ canEdit }: { canEdit: boolean }) {
+export function General({
+  canEdit,
+  onSwitchToken,
+}: {
+  canEdit: boolean;
+  onSwitchToken?: () => void;
+}) {
   const settings = useSettings();
 
   return (
@@ -453,6 +524,25 @@ export function General({ canEdit }: { canEdit: boolean }) {
         </p>
       ) : settings.data ? (
         <GeneralForm settings={settings.data} canEdit={canEdit} />
+      ) : null}
+
+      {onSwitchToken ? (
+        <section className="flex min-w-0 flex-col items-start gap-2 p-4" style={cardStyle}>
+          <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>
+            {t('settings.general.groupSession')}
+          </h4>
+          <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+            {t('settings.general.sessionHint')}
+          </p>
+          <button
+            type="button"
+            onClick={onSwitchToken}
+            className="cursor-pointer px-2.5 py-1.5 text-sm font-medium"
+            style={inputStyle}
+          >
+            {t('auth.changeToken')}
+          </button>
+        </section>
       ) : null}
     </section>
   );

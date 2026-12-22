@@ -25,6 +25,7 @@ function board(actor: Actor): string[] {
 }
 
 async function pickFrench(requests: string[]) {
+  fireEvent.click(await screen.findByRole('button', { name: en['menu.button'] }));
   const button = await screen.findByRole('button', { name: en['language.fr'] });
   await waitFor(() => expect(requests).toContain('GET /api/settings'));
   fireEvent.click(button);

@@ -12,8 +12,8 @@ import {
   useWhoami,
 } from './api/hooks';
 import type { Actor } from './api/types';
-import { followServer, LOCALES, setLocale, t, useLocale, type Locale } from './i18n';
-import { ThemeSwitch } from './components/ThemeSwitch';
+import { followServer, setLocale, t, useLocale, type Locale } from './i18n';
+import { DisplayMenu } from './components/header/DisplayMenu';
 import { Board } from './pages/Board';
 import { Deliverables } from './pages/Deliverables';
 import { Docs } from './pages/Docs';
@@ -26,8 +26,8 @@ import { RequestPage } from './pages/RequestPage';
 import { Settings } from './pages/Settings';
 import { getShell } from './shell';
 import { routeExternalLinks } from './shell/externalLinks';
-import { clearStoredToken, setStoredToken } from './shell/browser';
-import { followServerTheme } from './theme';
+import { clearStoredToken, exchangeCode, setStoredToken } from './shell/browser';
+import { followServerTheme, setThemePlace } from './theme';
 
 function formatActor(actor: Actor): string {
   switch (actor.type) {
@@ -58,6 +58,7 @@ function AppShell() {
   const [hasToken, setHasToken] = useState(false);
   const [tokenInput, setTokenInput] = useState('');
   const [tokenRejected, setTokenRejected] = useState(false);
+  const [codeRejected, setCodeRejected] = useState(false);
 
   useEffect(() => routeExternalLinks(document, getShell()), []);
 
@@ -68,6 +69,7 @@ function AppShell() {
       .then((info) => {
         if (!active) return;
         setHasToken(Boolean(info.token));
+        setCodeRejected(Boolean(info.codeRejected));
         setTokenReady(true);
       })
       .catch(() => {
@@ -83,12 +85,13 @@ function AppShell() {
   const whoami = useWhoami(tokenReady && hasToken);
 
   // Every text below is read from the catalogue at render: this is what redraws them all on a switch.
-  const locale = useLocale();
+  useLocale();
   const settings = useSettings(Boolean(whoami.data));
   const saveLanguage = useSetLanguage();
   const isUser = whoami.data?.type === 'human';
   const serverLanguage = settings.data ? (settings.data.ui_language ?? null) : undefined;
   const serverTheme = settings.data ? (settings.data.ui_theme ?? null) : undefined;
+  const serverPlace = settings.data ? (settings.data.ui_location ?? null) : undefined;
 
   // One stream for every page, opened when the token is accepted.
   useBoardStream(Boolean(whoami.data));
@@ -108,6 +111,11 @@ function AppShell() {
     if (serverTheme !== undefined) followServerTheme(serverTheme, isUser);
   }, [serverTheme, isUser]);
 
+  // The place is the setting's, for everyone: the sun's hours are the same for every viewer of the page.
+  useEffect(() => {
+    if (serverPlace !== undefined) setThemePlace(serverPlace);
+  }, [serverPlace]);
+
   const chooseLanguage = (next: Locale) => {
     setLocale(next);
     // Only the user may change a setting; for anyone else the choice stays in the browser.
@@ -117,11 +125,22 @@ function AppShell() {
   const isUnauthorized =
     whoami.error instanceof ApiError && whoami.error.status === 401;
 
-  const handleTokenSubmit = (e: FormEvent) => {
+  const handleTokenSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = tokenInput.trim();
     if (!trimmed) return;
-    setStoredToken(trimmed);
+    // Ten characters are a code of `wzdr open`; a token is far longer.
+    if (/^[0-9a-z]{5}[- ]?[0-9a-z]{5}$/i.test(trimmed)) {
+      try {
+        await exchangeCode(trimmed);
+      } catch {
+        setCodeRejected(true);
+        return;
+      }
+    } else {
+      setStoredToken(trimmed);
+    }
+    setCodeRejected(false);
     setTokenRejected(false);
     setHasToken(true);
     setTokenInput('');
@@ -130,6 +149,7 @@ function AppShell() {
 
   const handleSwitchToken = () => {
     clearStoredToken();
+    setCodeRejected(false);
     setTokenRejected(false);
     setHasToken(false);
   };
@@ -156,17 +176,19 @@ function AppShell() {
         >
           <h1 className="text-2xl font-semibold">{t('app.name')}</h1>
           <p className="text-sm font-medium">{t('auth.title')}</p>
-          <p
-            className="text-sm"
-            style={{
-              color:
-                isUnauthorized || tokenRejected ? 'var(--wz-danger)' : 'var(--wz-text-muted)',
-            }}
-          >
-            {isUnauthorized || tokenRejected ? t('auth.invalidToken') : t('auth.enterToken')}
+          {codeRejected || isUnauthorized || tokenRejected ? (
+            <p role="alert" className="text-sm" style={{ color: 'var(--wz-danger)' }}>
+              {codeRejected ? t('auth.codeRejected') : t('auth.invalidToken')}
+            </p>
+          ) : null}
+          <p className="text-sm" style={{ color: 'var(--wz-text)' }}>
+            {t('auth.howTo', { command: 'wzdr open' })}
+          </p>
+          <p className="text-sm" style={{ color: 'var(--wz-text-muted)' }}>
+            {t('auth.or')}
           </p>
 
-          <form onSubmit={handleTokenSubmit} className="flex flex-col gap-3">
+          <form onSubmit={(e) => void handleTokenSubmit(e)} className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-xs font-medium">
               <span>{t('auth.tokenLabel')}</span>
               <input
@@ -282,46 +304,12 @@ function AppShell() {
           </nav>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <div role="group" aria-label={t('language.label')} className="flex items-center gap-1">
-            {LOCALES.map((option) => (
-              <button
-                key={option}
-                type="button"
-                lang={option}
-                aria-pressed={option === locale}
-                onClick={() => chooseLanguage(option)}
-                className="cursor-pointer px-2 py-0.5 font-medium"
-                style={{
-                  backgroundColor: option === locale ? 'var(--wz-accent-soft)' : 'transparent',
-                  color: option === locale ? 'var(--wz-accent)' : 'var(--wz-text-muted)',
-                  borderRadius: 'var(--wz-radius-sm)',
-                }}
-              >
-                {t(`language.${option}`)}
-              </button>
-            ))}
-          </div>
-          <ThemeSwitch isUser={isUser} />
-          <span
-            className="px-2 py-0.5 font-medium"
-            style={{
-              backgroundColor: 'var(--wz-surface-muted)',
-              color: 'var(--wz-text)',
-              borderRadius: 'var(--wz-radius-sm)',
-            }}
-          >
-            {formatActor(whoami.data)}
-          </span>
-          <button
-            type="button"
-            onClick={handleSwitchToken}
-            className="cursor-pointer underline"
-            style={{ color: 'var(--wz-text-muted)' }}
-          >
-            {t('auth.changeToken')}
-          </button>
-        </div>
+        <DisplayMenu
+          actor={formatActor(whoami.data)}
+          isUser={isUser}
+          onLanguage={chooseLanguage}
+          onSwitchToken={hasHome ? null : handleSwitchToken}
+        />
       </header>
 
       <Routes>
@@ -333,8 +321,8 @@ function AppShell() {
         <Route path="/requests/:id" element={<RequestPage actor={whoami.data} />} />
         <Route path="/deliverables" element={<Deliverables />} />
         <Route path="/lead" element={<Lead />} />
-        {hasHome ? <Route path="/settings" element={<Settings actor={whoami.data} />} /> : null}
-        {hasHome ? <Route path="/settings/:tab" element={<Settings actor={whoami.data} />} /> : null}
+        {hasHome ? <Route path="/settings" element={<Settings actor={whoami.data} onSwitchToken={handleSwitchToken} />} /> : null}
+        {hasHome ? <Route path="/settings/:tab" element={<Settings actor={whoami.data} onSwitchToken={handleSwitchToken} />} /> : null}
         <Route path="/docs" element={<Docs />} />
         <Route path="/docs/*" element={<Docs />} />
         <Route path="*" element={<Home actor={whoami.data} />} />
