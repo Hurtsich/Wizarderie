@@ -3,6 +3,7 @@
 use time::OffsetDateTime;
 
 use crate::model::{CardId, EndCause, FieldValue, Request, RunKind, Timestamp};
+use crate::ports::HarnessReason;
 use crate::rules::NONE_OF_THESE;
 use crate::snapshot::Why;
 
@@ -109,6 +110,45 @@ pub fn answer_words_in(request: &Request, french: bool) -> String {
 }
 
 /// An instant, in UTC.
+/// Why a harness cannot run, in one language; the probe's own words when the cause has no code.
+pub fn harness_words(
+    reason: Option<&HarnessReason>,
+    id: &str,
+    detail: &str,
+    french: bool,
+) -> String {
+    let login = format!("wzdr harness login {id}");
+    match (reason, french) {
+        (None, _) => detail.to_owned(),
+        (Some(HarnessReason::NotInstalled), false) => "it is not installed".into(),
+        (Some(HarnessReason::NotInstalled), true) => "il n'est pas installé".into(),
+        (Some(HarnessReason::NoVersion), false) => "it does not say its version".into(),
+        (Some(HarnessReason::NoVersion), true) => "il ne donne pas sa version".into(),
+        (Some(HarnessReason::TooOld { needs }), false) => format!("it must be {needs} or later"),
+        (Some(HarnessReason::TooOld { needs }), true) => {
+            format!("il faut la version {needs} au moins")
+        }
+        (Some(HarnessReason::NotSignedIn), false) => {
+            format!("not signed in for the tool: {login}")
+        }
+        (Some(HarnessReason::NotSignedIn), true) => format!("non connecté pour l'outil : {login}"),
+        (Some(HarnessReason::SignInUnverified), false) => {
+            format!(
+                "not signed in, or the sign-in could not be checked (it needs the network): {login}"
+            )
+        }
+        (Some(HarnessReason::SignInUnverified), true) => format!(
+            "non connecté, ou connexion impossible à vérifier (il faut le réseau) : {login}"
+        ),
+        (Some(HarnessReason::NotConfigured), false) => {
+            format!("its settings for the tool are missing: {login}")
+        }
+        (Some(HarnessReason::NotConfigured), true) => {
+            format!("ses réglages pour l'outil manquent : {login}")
+        }
+    }
+}
+
 fn instant(at: Timestamp) -> String {
     let Ok(t) = OffsetDateTime::from_unix_timestamp(at.div_euclid(1000)) else {
         return format!("{at} ms");
@@ -199,8 +239,9 @@ impl Why {
             Why::ReviewerActs { who } => {
                 format!("Is for `{who}` to review: no agent is started.")
             }
-            Why::HarnessUnavailable { harness, detail } => {
-                format!("Waits: the harness `{harness}` is unavailable ({}).", flat(detail))
+            Why::HarnessUnavailable { harness, reason, detail } => {
+                let why = harness_words(reason.as_ref(), harness, detail, false);
+                format!("Waits: the harness `{harness}` is unavailable ({}).", flat(&why))
             }
             Why::HarnessSuspended { harness, cause, since, next_trial_at } => format!(
                 "Waits: the harness `{harness}` is suspended since {} because {}, with a trial \
@@ -327,8 +368,9 @@ impl Why {
             Why::ReviewerActs { who } => {
                 format!("C'est à `{who}` de la relire : aucun agent n'est lancé.")
             }
-            Why::HarnessUnavailable { harness, detail } => {
-                format!("Attend : le harnais `{harness}` est indisponible ({}).", flat(detail))
+            Why::HarnessUnavailable { harness, reason, detail } => {
+                let why = harness_words(reason.as_ref(), harness, detail, true);
+                format!("Attend : le harnais `{harness}` est indisponible ({}).", flat(&why))
             }
             Why::HarnessSuspended { harness, cause, since, next_trial_at } => format!(
                 "Attend : le harnais `{harness}` est suspendu depuis le {} {}, avec un essai \

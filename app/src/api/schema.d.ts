@@ -1038,6 +1038,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The token a code stands for. No token is needed to ask: the code is the proof, and it is spent. */
+        post: operations["exchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/session/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A one-time code that stands for the token of this request (the user). */
+        post: operations["code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;
@@ -1426,6 +1460,9 @@ export interface components {
             /** Format: int64 */
             run_id?: number | null;
         };
+        ExchangeBody: {
+            code: string;
+        };
         /** @description A field the user fills. */
         Field: {
             id: string;
@@ -1484,8 +1521,40 @@ export interface components {
             detail: string;
             id: string;
             needs_network: boolean;
+            reason?: components["schemas"]["HarnessReason"] | null;
             suspension?: components["schemas"]["Suspension"] | null;
             version?: string | null;
+        };
+        /** @description A harness and why it cannot run. */
+        HarnessProblem: {
+            /** @description The probe's words, as they came. */
+            detail: string;
+            harness: string;
+            reason?: components["schemas"]["HarnessReason"] | null;
+        };
+        /**
+         * @description Why a harness cannot run an agent, as a code a page can put in its own language. A cause with
+         *     no code (a failed installation of a plug-in) has the probe's words only.
+         */
+        HarnessReason: {
+            /** @enum {string} */
+            code: "not_installed";
+        } | {
+            /** @enum {string} */
+            code: "no_version";
+        } | {
+            /** @enum {string} */
+            code: "too_old";
+            needs: string;
+        } | {
+            /** @enum {string} */
+            code: "not_signed_in";
+        } | {
+            /** @enum {string} */
+            code: "sign_in_unverified";
+        } | {
+            /** @enum {string} */
+            code: "not_configured";
         };
         /** @description One harness of the settings page (§8.1). */
         HarnessSheet: {
@@ -1494,6 +1563,7 @@ export interface components {
             id: string;
             login?: string | null;
             needs_network: boolean;
+            reason?: components["schemas"]["HarnessReason"] | null;
             resume: boolean;
             /** @description The active roles that run on it. */
             roles: string[];
@@ -1533,6 +1603,7 @@ export interface components {
             detail?: string | null;
             harness?: string | null;
             kind: components["schemas"]["IncidentKind"];
+            reason?: components["schemas"]["HarnessReason"] | null;
             /** Format: int64 */
             run?: number | null;
             /** Format: int64 */
@@ -1905,6 +1976,11 @@ export interface components {
             sandbox: components["schemas"]["SandboxMode"];
             skills: string[];
         };
+        /** @description An active role whose harness cannot run it. */
+        RoleHarness: {
+            harness: string;
+            role: string;
+        };
         Run: {
             /** Format: int64 */
             card_id: number;
@@ -2015,6 +2091,15 @@ export interface components {
             /** @description `<role>-<instance>`, or `merge`. */
             who: string;
         };
+        SessionCode: {
+            /** @description Ten letters and digits, to be exchanged once. */
+            code: string;
+            /** Format: int64 */
+            expires_in_secs: number;
+        };
+        SessionToken: {
+            token: string;
+        };
         SetSettingBody: {
             value: string;
         };
@@ -2044,11 +2129,45 @@ export interface components {
             steps: components["schemas"]["SetupStep"][];
         };
         SetupStep: {
+            /**
+             * @description The commands that settle it, each runnable as it is; none when the step is done or when no
+             *     command does it.
+             */
+            commands: string[];
+            /** @description What the step found, in English. */
             detail: string;
             done: boolean;
-            /** @description What to do when the step is not done; empty when it is. */
-            fix: string;
             id: string;
+            why?: components["schemas"]["SetupWhy"] | null;
+        };
+        /** @description What is missing from a step, as a code: a page or a command line writes it in its own language. */
+        SetupWhy: {
+            /** @enum {string} */
+            code: "sandbox";
+            detail: string;
+        } | {
+            /** @enum {string} */
+            code: "git";
+            detail: string;
+        } | {
+            /** @enum {string} */
+            code: "lead_unavailable";
+            problem: components["schemas"]["HarnessProblem"];
+        } | {
+            /** @enum {string} */
+            code: "lead_unknown";
+            harness: string;
+        } | {
+            /** @enum {string} */
+            code: "no_agent_harness";
+            problems: components["schemas"]["HarnessProblem"][];
+        } | {
+            /** @enum {string} */
+            code: "roles_without_harness";
+            roles: components["schemas"]["RoleHarness"][];
+        } | {
+            /** @enum {string} */
+            code: "no_project";
         };
         Span: {
             /** Format: int64 */
@@ -2243,6 +2362,7 @@ export interface components {
             code: "harness_unavailable";
             detail: string;
             harness: string;
+            reason?: components["schemas"]["HarnessReason"] | null;
         } | {
             cause: components["schemas"]["EndCause"];
             /** @enum {string} */
@@ -6081,6 +6201,77 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    exchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeBody"];
+            };
+        };
+        responses: {
+            /** @description The token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionToken"];
+                };
+            };
+            /** @description Unknown, used or expired code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCode"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

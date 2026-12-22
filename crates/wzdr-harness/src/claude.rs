@@ -15,6 +15,7 @@ use crate::{
     Capabilities, CommandSpec, ExitInfo, Harness, HarnessError, HostEnv, LeadContext, LeadSpec,
     ParseState, Probe, RunContext, SessionEnd, SessionError, SessionEvent, Steer,
 };
+use wzdr_core::ports::HarnessReason;
 
 /// Where the resolved binary shows inside the sandbox.
 pub const GUEST_PROGRAM: &str = "/opt/claude/claude";
@@ -266,19 +267,27 @@ impl Harness for ClaudeCode {
     }
 
     fn probe(&self, host: &HostEnv) -> Probe {
-        let unavailable = |version, detail: String| Probe { available: false, version, detail };
+        let unavailable = |version, reason, detail: String| Probe {
+            available: false,
+            version,
+            detail,
+            reason: Some(reason),
+        };
         let program = match installed(host) {
             Ok(program) => program,
-            Err(error) => return unavailable(None, error.to_string()),
+            Err(error) => {
+                return unavailable(None, HarnessReason::NotInstalled, error.to_string());
+            }
         };
         let Some(version) = version(&program, host) else {
-            return unavailable(None, "`claude --version` gave no version".to_owned());
+            let detail = "`claude --version` gave no version".to_owned();
+            return unavailable(None, HarnessReason::NoVersion, detail);
         };
         if !logged_in(host) {
-            return unavailable(Some(version), LOGIN_HINT.to_owned());
+            return unavailable(Some(version), HarnessReason::NotSignedIn, LOGIN_HINT.to_owned());
         }
         let detail = program.display().to_string();
-        Probe { available: true, version: Some(version), detail }
+        Probe { available: true, version: Some(version), detail, reason: None }
     }
 
     fn capabilities(&self) -> Capabilities {

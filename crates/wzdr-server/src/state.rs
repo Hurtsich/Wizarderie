@@ -87,6 +87,7 @@ pub(crate) struct ServerState {
     pub app: AppState,
     pub broadcast: broadcast::Sender<Event>,
     pub shutdown: watch::Sender<bool>,
+    pub codes: Arc<crate::codes::Codes>,
 }
 
 /// Resolves once server shutdown has been requested (or the watch channel closes).

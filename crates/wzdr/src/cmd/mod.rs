@@ -13,6 +13,7 @@ pub mod home;
 pub mod hook;
 pub mod lead;
 pub mod note;
+pub mod open;
 pub mod ops;
 pub mod project;
 pub mod request;
@@ -45,6 +46,8 @@ pub enum Command {
     Doctor,
     /// Print the user's token
     Token,
+    /// Open the board in the browser, signed in: no token in any address
+    Open,
     /// Copy the board into `<home>/backups`, whether a server runs or not
     Backup,
     /// Put a backup in the board's place; the board it replaces is kept
@@ -159,6 +162,7 @@ pub fn run(context: &Context, command: Command) -> Result<(), CliError> {
         Command::Status => status::status(context),
         Command::Doctor => status::doctor(context),
         Command::Token => status::token(context),
+        Command::Open => open::run(context),
         Command::Backup => backup::backup(context),
         Command::Restore(args) => backup::restore(context, &args),
         Command::Init(args) => project::init(context, &args),

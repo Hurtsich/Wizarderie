@@ -43,6 +43,25 @@ fn user_events(rig: &Rig, kind: &str) -> usize {
     mine.count()
 }
 
+/// What the assistant says first on a home that is not the default one.
+fn export_line(rig: &Rig) -> String {
+    format!(
+        "This is not the default home: in this shell, `export WZDR_HOME={}` first, and the \
+         commands below reach this server.\n",
+        rig.home.display()
+    )
+}
+
+/// The token a one-time code stands for, asked of the server with no token; none once it is spent.
+fn exchange(page: &str, code: &str) -> Option<String> {
+    let answer = ureq::post(format!("{page}api/session"))
+        .header("Content-Type", "application/json")
+        .send(serde_json::json!({ "code": code }).to_string())
+        .ok()?;
+    let body: Value = serde_json::from_str(&answer.into_body().read_to_string().ok()?).ok()?;
+    body["token"].as_str().map(str::to_owned)
+}
+
 fn role_harness(rig: &Rig, name: &str) -> String {
     let roles = rig.get("/api/roles");
     let role = roles.as_array().unwrap().iter().find(|r| r["name"] == name).unwrap().clone();
@@ -57,7 +76,8 @@ fn t04_a_new_home_gets_a_server_a_lead_two_kinds_of_role_and_a_project() {
     assert!(ran.code == 0 || ran.code == 1, "{}", ran.err);
 
     // The first line is the server's; the second start is on the same port, by another process.
-    assert!(ran.err.starts_with("The server answers on http://127.0.0.1:"), "{}", ran.err);
+    let said = format!("{}The server answers on http://127.0.0.1:", export_line(&rig));
+    assert!(ran.err.starts_with(&said), "{}", ran.err);
     let seen = starts(&ran.err);
     assert_eq!(seen.len(), 2, "{}", ran.err);
     assert_eq!(seen[0].1, seen[1].1, "the same port");
@@ -97,11 +117,9 @@ fn t04_a_new_home_gets_a_server_a_lead_two_kinds_of_role_and_a_project() {
     let mut command = rig.command(&["setup", "--yes", "--lead", "fake"]);
     command.current_dir(&elsewhere);
     let alone: Ran = command.output().unwrap().into();
-    assert!(
-        alone.err.contains(&format!("`WZDR_HOME={} wzdr init`", rig.home.display())),
-        "{}",
-        alone.err
-    );
+    // The home is said once, first; the commands after it are bare.
+    assert!(alone.err.contains("`wzdr init`"), "{}", alone.err);
+    assert_eq!(alone.err.matches("WZDR_HOME=").count(), 1, "{}", alone.err);
     assert_eq!(rig.get("/api/projects").as_array().unwrap().len(), 0);
     let repo = rig.repo.to_string_lossy().into_owned();
     let mut command = rig.command(&["setup", "--yes", "--repo", &repo]);
@@ -170,7 +188,7 @@ fn t06_a_complete_installation_says_so_asks_nothing_and_changes_nothing() {
     assert_eq!(again.code, 0, "{}", again.err);
     assert_eq!(again.out.lines().count(), 1, "{}", again.out);
     assert!(again.out.contains("complete"), "{}", again.out);
-    assert_eq!(again.err, "");
+    assert_eq!(again.err, export_line(&rig));
     assert_eq!(events(&rig).len(), before);
 }
 
@@ -320,10 +338,10 @@ fn t03_a_lead_that_is_not_used_is_said_and_nothing_changes() {
     assert_eq!(status.code, 0, "the premise, a complete installation: {}", status.out);
     let before = (events(&rig).len(), config(&rig));
     let said = format!(
-        "--lead fake-oneshot was not used: the lead is `fake`. To change it, set `harness` under \
-         `[lead]` in {}, then `WZDR_HOME={} wzdr stop` and start again.\n",
-        rig.home.join("config.toml").display(),
-        rig.home.display()
+        "{}--lead fake-oneshot was not used: the lead is `fake`. To change it, set `harness` under \
+         `[lead]` in {}, then `wzdr stop` and start again.\n",
+        export_line(&rig),
+        rig.home.join("config.toml").display()
     );
 
     for args in [
@@ -337,7 +355,7 @@ fn t03_a_lead_that_is_not_used_is_said_and_nothing_changes() {
     }
 
     let same = rig.run(&["setup", "--yes", "--lead", "fake"]);
-    assert_eq!((same.code, same.err.as_str()), (0, ""));
+    assert_eq!((same.code, same.err), (0, export_line(&rig)));
 }
 
 /// A `claude` that is logged in once `auth login` ran: it writes the file the adapter looks for.
@@ -373,22 +391,25 @@ fn t10_a_harness_logged_in_during_the_setup_is_probed_again_and_keeps_its_roles(
     assert_eq!(role_harness(&rig, "qc"), "claude-code", "{err}");
 }
 
-/// What the last lines of a setup hand to the user, on a home that is not the default one.
+/// What the last lines of a setup hand to the user: the page and the command that opens it signed
+/// in. No token is in anything it prints.
 #[test]
-fn t11_the_end_gives_the_page_with_its_token_and_the_home_to_export() {
+fn t11_the_end_gives_the_page_and_the_command_that_opens_it_and_no_token() {
     let rig = new_home();
     let ran = rig.run(&["setup", "--yes", "--lead", "fake"]);
     assert!(ran.code <= 1, "{}", ran.err);
-    let token = std::fs::read_to_string(rig.home.join("token")).unwrap();
     let port = rig.server_json().unwrap()["port"].clone();
-    let page = format!("http://127.0.0.1:{port}/#token={}", token.trim());
+    let page = format!("The page (this machine only): http://127.0.0.1:{port}/ — `wzdr open`");
     assert!(ran.err.contains(&page), "{}", ran.err);
-    assert!(!ran.err.contains("echo \""), "no command to type to get the address:\n{}", ran.err);
-    assert!(ran.err.contains(&format!("export WZDR_HOME={}", rig.home.display())), "{}", ran.err);
+    for secret in [rig.token(), rig.lead_token()] {
+        assert!(!ran.err.contains(&secret) && !ran.out.contains(&secret), "{}", ran.err);
+    }
+    assert!(!ran.err.contains("#token="), "{}", ran.err);
+    assert!(ran.err.starts_with(&export_line(&rig)), "{}", ran.err);
 }
 
 #[test]
-fn t12_the_page_is_opened_in_the_browser_when_asked_and_never_with_yes() {
+fn t12_the_page_is_opened_signed_in_by_a_code_good_once_and_never_with_yes() {
     let rig = new_home();
     let seen = rig.root.join("opened.txt");
     let opener = rig.root.join("browser-stub");
@@ -399,8 +420,27 @@ fn t12_the_page_is_opened_in_the_browser_when_asked_and_never_with_yes() {
     assert!(ran.err.contains("Open it in your browser now? [Y/n]"), "{}", ran.err);
     let opened =
         wait("the browser", || std::fs::read_to_string(&seen).ok().filter(|t| !t.is_empty()));
-    let token = std::fs::read_to_string(rig.home.join("token")).unwrap();
-    assert!(opened.trim().ends_with(&format!("#token={}", token.trim())), "{opened}");
+    let (page, code) = opened.trim().split_once("#code=").unwrap();
+    assert_eq!(code.len(), 10, "{opened}");
+    let token = rig.token();
+    assert!(!opened.contains(&token) && !ran.err.contains(&token), "{opened}\n{}", ran.err);
+    assert_eq!(exchange(page, code).as_deref(), Some(token.as_str()));
+    assert_eq!(exchange(page, code), None, "a code is good once");
+
+    // `wzdr open` on the running server: the address shown is bare, the code is typed by hand.
+    std::fs::remove_file(&seen).unwrap();
+    let mut command = rig.command(&["open"]);
+    command.env("BROWSER", &opener);
+    let ran: Ran = command.output().unwrap().into();
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert!(!ran.out.contains('#') && !ran.out.contains(&token), "{}", ran.out);
+    let opened =
+        wait("the browser", || std::fs::read_to_string(&seen).ok().filter(|t| !t.is_empty()));
+    let (page, code) = opened.trim().split_once("#code=").unwrap();
+    let typed = format!("{}-{}", &code[..5], &code[5..]);
+    assert!(ran.out.contains(&typed), "{}", ran.out);
+    // As it is typed: lower case, with its dash.
+    assert_eq!(exchange(page, &typed.to_lowercase()).as_deref(), Some(token.as_str()));
 
     let rig = new_home();
     let seen = rig.root.join("opened.txt");
@@ -537,13 +577,12 @@ fn t16_a_tool_already_mounted_is_not_proposed_again() {
 }
 
 #[test]
-fn t17_the_commands_it_prints_carry_the_home_and_a_login_says_no_hermes_key() {
+fn t17_the_home_is_said_once_first_and_a_login_says_no_hermes_key() {
     let rig = Rig::bare();
     claude_with_a_login(&rig);
     let ran = rig.run(&["setup", "--yes", "--lead", "fake-oneshot"]);
     assert!(ran.code <= 1, "{}", ran.err);
-    let home = rig.home.display();
-    let login = format!("`WZDR_HOME={home} wzdr harness login claude-code`");
-    assert!(ran.err.contains(&login), "{}", ran.err);
+    assert!(ran.err.starts_with(&export_line(&rig)), "{}", ran.err);
+    assert!(ran.err.contains("`wzdr harness login claude-code`"), "{}", ran.err);
     assert!(!ran.err.contains("provider's key"), "{}", ran.err);
 }

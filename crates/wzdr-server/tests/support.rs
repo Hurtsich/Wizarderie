@@ -131,6 +131,7 @@ impl FakeEngine {
             available: true,
             version: Some("1.0.0-fake".into()),
             detail: "fake harness".into(),
+            reason: None,
             needs_network: true,
             suspension: None,
         }]
@@ -161,6 +162,7 @@ impl EnginePort for FakeEngine {
                 id: h.id,
                 available: h.available,
                 detail: h.detail,
+                reason: None,
                 needs_network: h.needs_network,
             })
             .collect();
@@ -206,6 +208,7 @@ impl EnginePort for FakeEngine {
                         id: h.id.clone(),
                         available: h.available,
                         detail: h.detail.clone(),
+                        reason: None,
                         needs_network: h.needs_network,
                         recent,
                         resumed_at,

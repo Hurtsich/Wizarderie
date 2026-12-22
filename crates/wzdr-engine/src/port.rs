@@ -300,6 +300,7 @@ impl EngineHandle {
                     id: id.to_owned(),
                     available: probe.available,
                     detail: probe.detail.clone(),
+                    reason: probe.reason.clone(),
                     needs_network: ctx.harnesses.get(id)?.capabilities().needs_network,
                     recent: facts
                         .recent_by_harness
@@ -318,6 +319,7 @@ impl EngineHandle {
                     available: probe.available,
                     version: probe.version,
                     detail: probe.detail,
+                    reason: probe.reason,
                     needs_network: state.needs_network,
                     suspension: suspension(&state, ctx.now()),
                 })

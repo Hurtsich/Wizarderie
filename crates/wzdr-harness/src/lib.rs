@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 use wzdr_core::model::{CardId, RunId, RunKind, Timestamp, Usage};
 use wzdr_core::ops::QuotaReading;
+use wzdr_core::ports::HarnessReason;
 use wzdr_sandbox::SandboxNeeds;
 
 /// Host paths and configuration overrides passed to a harness adapter.
@@ -35,6 +36,8 @@ pub struct Probe {
     pub available: bool,
     pub version: Option<String>,
     pub detail: String,
+    /// The code of an unavailability, when it has one.
+    pub reason: Option<HarnessReason>,
 }
 
 /// How messages reach an already-running agent session.

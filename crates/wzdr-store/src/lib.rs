@@ -43,6 +43,7 @@ pub use migrate::{SCHEMA_VERSION, backup_file};
 pub use ops::{EventFilter, PerformanceFacts};
 pub use record::EVENT_KINDS;
 pub use runs::{Claimed, RunEnding, runs_between_sql};
+pub use tokens::one_time_code;
 
 use record::Tx;
 

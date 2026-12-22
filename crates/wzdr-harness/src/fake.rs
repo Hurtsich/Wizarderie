@@ -32,6 +32,7 @@ impl Harness for FakeHarness {
             available: true,
             version: Some(env!("CARGO_PKG_VERSION").to_owned()),
             detail: "built-in fake harness".to_owned(),
+            reason: None,
         }
     }
 

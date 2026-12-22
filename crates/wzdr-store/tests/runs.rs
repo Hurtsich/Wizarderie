@@ -124,6 +124,7 @@ fn a_role_without_a_sandbox_is_claimed_and_journaled_as_such() {
         available: true,
         version: None,
         detail: String::new(),
+        reason: None,
         needs_network: true,
         suspension: None,
     };

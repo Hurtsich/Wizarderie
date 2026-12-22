@@ -308,7 +308,7 @@ fn t05_harness_set_standard_and_with() {
             self.0
         }
         fn probe(&self, _host: &HostEnv) -> Probe {
-            Probe { available: true, version: None, detail: "custom".to_owned() }
+            Probe { available: true, version: None, reason: None, detail: "custom".to_owned() }
         }
         fn capabilities(&self) -> Capabilities {
             Capabilities { steer: Steer::None, resume: false, usage: false, needs_network: false }

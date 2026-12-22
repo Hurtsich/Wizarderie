@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::model::{Project, Role, SandboxMode};
-use crate::ports::HarnessInfo;
+use crate::ports::{HarnessInfo, HarnessReason};
 use crate::snapshot::SandboxState;
+use crate::text::harness_words;
 
 /// The steps, in the order they can be done.
 pub const STEPS: [&str; 6] = ["sandbox", "git", "lead", "agents", "roles", "project"];
@@ -25,13 +26,82 @@ pub struct SetupFacts<'a> {
     pub projects: &'a [Project],
 }
 
+/// A harness and why it cannot run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct HarnessProblem {
+    pub harness: String,
+    pub reason: Option<HarnessReason>,
+    /// The probe's words, as they came.
+    pub detail: String,
+}
+
+/// An active role whose harness cannot run it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RoleHarness {
+    pub role: String,
+    pub harness: String,
+}
+
+/// What is missing from a step, as a code: a page or a command line writes it in its own language.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "code", rename_all = "snake_case")]
+pub enum SetupWhy {
+    Sandbox { detail: String },
+    Git { detail: String },
+    LeadUnavailable { problem: HarnessProblem },
+    LeadUnknown { harness: String },
+    NoAgentHarness { problems: Vec<HarnessProblem> },
+    RolesWithoutHarness { roles: Vec<RoleHarness> },
+    NoProject,
+}
+
+impl SetupWhy {
+    pub fn sentence(&self, french: bool) -> String {
+        let words =
+            |p: &HarnessProblem| harness_words(p.reason.as_ref(), &p.harness, &p.detail, french);
+        match self {
+            SetupWhy::Sandbox { detail } | SetupWhy::Git { detail } => detail.clone(),
+            SetupWhy::LeadUnavailable { problem } => {
+                format!("{}: {}", problem.harness, words(problem))
+            }
+            SetupWhy::LeadUnknown { harness } if french => {
+                format!("il n'y a pas de harnais `{harness}`")
+            }
+            SetupWhy::LeadUnknown { harness } => format!("there is no harness `{harness}`"),
+            SetupWhy::NoAgentHarness { problems } => problems
+                .iter()
+                .map(|p| format!("{}: {}", p.harness, words(p)))
+                .collect::<Vec<_>>()
+                .join("; "),
+            SetupWhy::RolesWithoutHarness { roles } => {
+                let list = roles
+                    .iter()
+                    .map(|r| format!("{} ({})", r.role, r.harness))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                if french {
+                    format!("aucun harnais pour : {list}")
+                } else {
+                    format!("no harness for: {list}")
+                }
+            }
+            SetupWhy::NoProject if french => "aucun projet".into(),
+            SetupWhy::NoProject => "no project yet".into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct SetupStep {
     pub id: String,
     pub done: bool,
+    /// What the step found, in English.
     pub detail: String,
-    /// What to do when the step is not done; empty when it is.
-    pub fix: String,
+    /// What is missing, when the step is not done.
+    pub why: Option<SetupWhy>,
+    /// The commands that settle it, each runnable as it is; none when the step is done or when no
+    /// command does it.
+    pub commands: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -40,40 +110,68 @@ pub struct SetupState {
     pub steps: Vec<SetupStep>,
 }
 
-fn step(id: &str, done: bool, detail: String, fix: String) -> SetupStep {
-    SetupStep { id: id.to_owned(), done, detail, fix: if done { String::new() } else { fix } }
+fn done(id: &str, detail: String) -> SetupStep {
+    SetupStep { id: id.to_owned(), done: true, detail, why: None, commands: Vec::new() }
+}
+
+fn undone(id: &str, why: SetupWhy, commands: Vec<String>) -> SetupStep {
+    SetupStep {
+        id: id.to_owned(),
+        done: false,
+        detail: why.sentence(false),
+        why: Some(why),
+        commands,
+    }
+}
+
+fn problem(harness: &HarnessInfo) -> HarnessProblem {
+    HarnessProblem {
+        harness: harness.id.clone(),
+        reason: harness.reason.clone(),
+        detail: harness.detail.clone(),
+    }
+}
+
+fn login(id: &str) -> String {
+    format!("wzdr harness login {id}")
+}
+
+fn needs_login(harness: &HarnessInfo) -> bool {
+    harness.reason.as_ref().is_some_and(HarnessReason::login_settles)
 }
 
 fn sandbox(facts: &SetupFacts) -> SetupStep {
     let active: Vec<&Role> = facts.roles.iter().filter(|role| role.active).collect();
     let asked = active.iter().any(|role| role.sandbox == SandboxMode::Enforced);
     if facts.sandbox.ok {
-        return step("sandbox", true, "the self-test passes".into(), String::new());
+        return done("sandbox", "the self-test passes".into());
     }
     if !asked {
-        return step("sandbox", true, "no active role asks for a sandbox".into(), String::new());
+        return done("sandbox", "no active role asks for a sandbox".into());
     }
-    let detail = facts.sandbox.detail.clone();
-    step("sandbox", false, detail.clone(), detail)
+    let why = SetupWhy::Sandbox { detail: facts.sandbox.detail.clone() };
+    undone("sandbox", why, vec!["wzdr doctor".into()])
 }
 
 fn git(facts: &SetupFacts) -> SetupStep {
     match &facts.git {
-        Ok(()) => step("git", true, "git runs".into(), String::new()),
-        Err(why) => step("git", false, why.clone(), "install git".into()),
+        Ok(()) => done("git", "git runs".into()),
+        Err(why) => undone("git", SetupWhy::Git { detail: why.clone() }, Vec::new()),
     }
 }
 
 fn lead(facts: &SetupFacts) -> SetupStep {
     let id = facts.lead_harness;
-    let found = facts.harnesses.iter().find(|harness| harness.id == id);
-    match found {
+    let setup = vec!["wzdr setup".to_owned()];
+    match facts.harnesses.iter().find(|harness| harness.id == id) {
         Some(harness) if harness.version.is_some() => {
             let version = harness.version.clone().unwrap_or_default();
-            step("lead", true, format!("{id} {version}"), String::new())
+            done("lead", format!("{id} {version}"))
         }
-        Some(harness) => step("lead", false, harness.detail.clone(), "wzdr setup".into()),
-        None => step("lead", false, format!("there is no harness `{id}`"), "wzdr setup".into()),
+        Some(harness) => {
+            undone("lead", SetupWhy::LeadUnavailable { problem: problem(harness) }, setup)
+        }
+        None => undone("lead", SetupWhy::LeadUnknown { harness: id.to_owned() }, setup),
     }
 }
 
@@ -81,47 +179,51 @@ fn agents(facts: &SetupFacts) -> SetupStep {
     let available: Vec<&str> =
         facts.harnesses.iter().filter(|h| h.available).map(|h| h.id.as_str()).collect();
     if available.is_empty() {
-        let why = facts
-            .harnesses
-            .iter()
-            .map(|h| format!("{}: {}", h.id, h.detail))
-            .collect::<Vec<_>>()
-            .join("; ");
-        let first = facts.harnesses.first().map_or("<id>", |h| h.id.as_str());
-        return step("agents", false, why, format!("wzdr harness login {first}"));
+        let problems = facts.harnesses.iter().map(problem).collect();
+        let commands =
+            facts.harnesses.iter().filter(|h| needs_login(h)).map(|h| login(&h.id)).collect();
+        return undone("agents", SetupWhy::NoAgentHarness { problems }, commands);
     }
-    step("agents", true, available.join(", "), String::new())
+    done("agents", available.join(", "))
 }
 
 fn roles(facts: &SetupFacts) -> SetupStep {
-    let stuck: Vec<String> = facts
-        .roles
-        .iter()
-        .filter(|role| role.active)
-        .filter(|role| !facts.harnesses.iter().any(|h| h.id == role.harness && h.available))
-        .map(|role| format!("{} ({})", role.name, role.harness))
-        .collect();
+    let usable = |id: &str| facts.harnesses.iter().any(|h| h.id == id && h.available);
+    let stuck: Vec<&Role> =
+        facts.roles.iter().filter(|role| role.active && !usable(&role.harness)).collect();
     if stuck.is_empty() {
-        return step("roles", true, "every active role has its harness".into(), String::new());
+        return done("roles", "every active role has its harness".into());
     }
-    let first = facts.roles.iter().find(|role| {
-        role.active && !facts.harnesses.iter().any(|h| h.id == role.harness && h.available)
-    });
-    let fix = first.map_or_else(String::new, |role| {
-        format!(
-            "wzdr role set {} --harness <id>, or wzdr harness login {}",
-            role.name, role.harness
-        )
-    });
-    step("roles", false, format!("no harness for: {}", stuck.join(", ")), fix)
+    // Move a role onto a harness that runs; with none, log in the one it is on.
+    let mut commands: Vec<String> = Vec::new();
+    for role in &stuck {
+        let moves: Vec<String> = facts
+            .harnesses
+            .iter()
+            .filter(|h| h.available)
+            .map(|h| format!("wzdr role set {} --harness {}", role.name, h.id))
+            .collect();
+        if moves.is_empty() {
+            let own = facts.harnesses.iter().filter(|h| h.id == role.harness && needs_login(h));
+            commands.extend(own.map(|h| login(&h.id)));
+        }
+        commands.extend(moves);
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    commands.retain(|command| seen.insert(command.clone()));
+    let roles = stuck
+        .iter()
+        .map(|r| RoleHarness { role: r.name.clone(), harness: r.harness.clone() })
+        .collect();
+    undone("roles", SetupWhy::RolesWithoutHarness { roles }, commands)
 }
 
 fn project(facts: &SetupFacts) -> SetupStep {
     let open = facts.projects.iter().filter(|project| project.archived_at.is_none()).count();
     if open > 0 {
-        return step("project", true, format!("{open} project(s)"), String::new());
+        return done("project", format!("{open} project(s)"));
     }
-    step("project", false, "no project yet".into(), "wzdr init, in a repository".into())
+    undone("project", SetupWhy::NoProject, vec!["wzdr init".into()])
 }
 
 /// The six steps in the order of `STEPS`; complete when each is done.

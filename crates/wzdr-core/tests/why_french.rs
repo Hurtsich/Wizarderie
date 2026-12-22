@@ -108,7 +108,7 @@ fn every_other_reason() {
             "C'est à `user` de la relire : aucun agent n'est lancé.",
         ),
         (
-            Why::HarnessUnavailable { harness: s("h"), detail: s("gone.") },
+            Why::HarnessUnavailable { harness: s("h"), reason: None, detail: s("gone.") },
             "Attend : le harnais `h` est indisponible (gone).",
         ),
         (

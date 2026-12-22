@@ -109,7 +109,7 @@ impl Harness for ScriptHarness {
 
     fn probe(&self, _host: &HostEnv) -> Probe {
         self.probes.fetch_add(1, Ordering::Relaxed);
-        Probe { available: true, version: Some("1".into()), detail: "scripts".into() }
+        Probe { available: true, version: Some("1".into()), reason: None, detail: "scripts".into() }
     }
 
     fn capabilities(&self) -> Capabilities {
@@ -267,6 +267,7 @@ impl Rig {
             available: true,
             version: None,
             detail: String::new(),
+            reason: None,
             needs_network: false,
             suspension: None,
         };

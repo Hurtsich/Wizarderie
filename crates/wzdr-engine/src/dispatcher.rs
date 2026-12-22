@@ -89,6 +89,7 @@ pub(crate) fn snapshot(ctx: &Ctx) -> Result<Snapshot, Error> {
                 id: id.to_owned(),
                 available: probe.available,
                 detail: probe.detail,
+                reason: probe.reason,
                 needs_network: ctx.harnesses.get(id)?.capabilities().needs_network,
                 recent: recent.map(|(_, runs)| runs.clone()).unwrap_or_default(),
                 resumed_at: of(&facts.resumed_at, id),

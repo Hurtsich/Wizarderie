@@ -341,12 +341,12 @@ fn harness_of<'a>(s: &'a Snapshot, id: &str) -> Option<&'a HarnessState> {
 
 fn harness_unavailable(s: &Snapshot, c: &Candidate) -> Option<Why> {
     let id = &c.role?.harness;
-    let detail = match harness_of(s, id) {
+    let (reason, detail) = match harness_of(s, id) {
         Some(h) if h.available => return None,
-        Some(h) => h.detail.clone(),
-        None => text::no_adapter(),
+        Some(h) => (h.reason.clone(), h.detail.clone()),
+        None => (None, text::no_adapter()),
     };
-    Some(Why::HarnessUnavailable { harness: id.clone(), detail })
+    Some(Why::HarnessUnavailable { harness: id.clone(), reason, detail })
 }
 
 /// A suspended harness lets one card through, when its trial is due and none is going.

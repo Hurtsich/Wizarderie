@@ -1,5 +1,7 @@
 //! The runs: the claim, what a run says while it lives, its end, and what the merge queue does to a card.
 
+use std::collections::BTreeSet;
+
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Value, json};
 use wzdr_core::error::Error;
@@ -456,6 +458,17 @@ impl Store {
                 ))
                 .map_err(db)?;
             let rows = statement.query_map(params![card, active_only], from_row).map_err(db)?;
+            rows.collect::<Result<_, _>>().map_err(db)
+        })
+    }
+
+    /// The harnesses a run was ever started on: each of them worked here at least once.
+    pub fn harnesses_ever_run(&self) -> Result<BTreeSet<String>, Error> {
+        self.read(|conn| {
+            let mut statement = conn
+                .prepare("SELECT DISTINCT harness FROM runs WHERE harness IS NOT NULL")
+                .map_err(db)?;
+            let rows = statement.query_map([], |row| row.get(0)).map_err(db)?;
             rows.collect::<Result<_, _>>().map_err(db)
         })
     }

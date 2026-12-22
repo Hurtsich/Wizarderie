@@ -478,6 +478,7 @@ fn t1_what_a_role_may_be() {
         available: true,
         version: None,
         detail: String::new(),
+        reason: None,
         needs_network: true,
         suspension: None,
     }];
@@ -828,7 +829,7 @@ fn whys() -> Vec<Why> {
         Why::NoReviewer,
         Why::NoIndependentReviewer { author_harness: who.clone() },
         Why::ReviewerActs { who: who.clone() },
-        Why::HarnessUnavailable { harness: who.clone(), detail: who.clone() },
+        Why::HarnessUnavailable { harness: who.clone(), reason: None, detail: who.clone() },
         Why::HarnessSuspended { harness: who.clone(), cause, since: 1, next_trial_at: 2 },
         Why::SandboxUnavailable { detail: who.clone() },
         Why::NetworkRule { role: who.clone(), harness: who.clone() },

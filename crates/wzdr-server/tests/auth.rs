@@ -33,6 +33,10 @@ async fn t01_missing_or_revoked_token_is_401() {
         let reply = srv.http(method, &concrete, None, None);
         if path == "/api/health" && method == "GET" {
             assert_eq!(reply.status, 200, "GET /api/health without token");
+        } else if path == "/api/session" {
+            // The exchange of a one-time code needs no token; the code is its proof.
+            let guess = srv.http(method, &concrete, None, Some(r#"{"code":"ABCDE12345"}"#));
+            assert_eq!(guess.status, 401, "a made-up code: {}", guess.body);
         } else {
             assert_eq!(reply.status, 401, "{method} {concrete} without token: {}", reply.body);
             let err = reply.json();
@@ -1166,6 +1170,15 @@ async fn t04_who_table_of_section_13_2() {
             lead: Forbid,
             agent: Forbid,
         },
+        Row {
+            route: ("POST", "/api/session/codes"),
+            path: "/api/session/codes".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Forbid,
+            agent: Forbid,
+        },
     ];
 
     // Wait: GET /api/dispatcher is readable by all (including agent)! Let's fix its expectation below if needed;
@@ -1187,7 +1200,8 @@ async fn t04_who_table_of_section_13_2() {
         .iter()
         .copied()
         .filter(|&(m, p)| {
-            !((m == "POST" && p == "/api/cards/{id}/deliveries")
+            !((m == "POST" && p == "/api/session")
+                || (m == "POST" && p == "/api/cards/{id}/deliveries")
                 || (m == "GET" && p == "/api/deliverables"))
         })
         .collect();
@@ -1596,4 +1610,28 @@ async fn t13_ui_and_api_fallback() {
     let v = nope.json();
     assert_eq!(v["error"]["status"], 404);
     assert_eq!(v["error"]["code"], "not_found");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_code_gives_the_token_of_whoever_asked_for_it_once() {
+    let srv = TestServer::start().await;
+    let tok = Some(srv.user_token.as_str());
+    let made = srv.http("POST", "/api/session/codes", tok, None);
+    assert_eq!(made.status, 200, "{}", made.body);
+    assert_eq!(made.header("cache-control"), Some("no-store"));
+    let code = made.json()["code"].as_str().unwrap().to_owned();
+    assert_eq!(code.len(), 10, "{code}");
+
+    let body = json!({ "code": code }).to_string();
+    let first = srv.http("POST", "/api/session", None, Some(&body));
+    assert_eq!(first.status, 200, "{}", first.body);
+    assert_eq!(first.header("cache-control"), Some("no-store"));
+    assert_eq!(first.json()["token"], srv.user_token.as_str());
+    let again = srv.http("POST", "/api/session", None, Some(&body));
+    assert_eq!(again.status, 401, "{}", again.body);
+
+    // Another origin may not spend a code.
+    let foreign =
+        srv.http_headers("POST", "/api/session", None, &[("Origin", "http://evil.example")], None);
+    assert_eq!(foreign.status, 403, "{}", foreign.body);
 }

@@ -85,6 +85,7 @@ fn harness(id: &str) -> HarnessState {
         id: id.into(),
         available: true,
         detail: String::new(),
+        reason: None,
         needs_network: true,
         recent: Vec::new(),
         resumed_at: None,
@@ -303,8 +304,11 @@ fn t2_harness_unavailable() {
         s.harnesses[0].available = false;
         s.harnesses[0].detail = "not installed".into();
     });
-    let expected =
-        Why::HarnessUnavailable { harness: "claude".into(), detail: "not installed".into() };
+    let expected = Why::HarnessUnavailable {
+        harness: "claude".into(),
+        reason: None,
+        detail: "not installed".into(),
+    };
     assert_eq!(got, expected);
 }
 
@@ -913,7 +917,7 @@ fn t18_every_reason_is_one_sentence_that_names_what_holds() {
         (Why::NoIndependentReviewer { author_harness: h() }, vec!["claude"]),
         (Why::ReviewerActs { who: "lead".into() }, vec!["lead"]),
         (
-            Why::HarnessUnavailable { harness: h(), detail: "not found".into() },
+            Why::HarnessUnavailable { harness: h(), reason: None, detail: "not found".into() },
             vec!["claude", "not found"],
         ),
         (

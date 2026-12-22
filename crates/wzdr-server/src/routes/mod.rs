@@ -13,6 +13,7 @@ pub mod projects;
 pub mod requests;
 pub mod roles;
 pub mod runs;
+pub mod session;
 pub mod settings;
 pub mod setup;
 
@@ -25,6 +26,8 @@ use crate::state::ServerState;
 pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/health"),
     ("GET", "/api/whoami"),
+    ("POST", "/api/session"),
+    ("POST", "/api/session/codes"),
     ("GET", "/api/events"),
     ("GET", "/api/stream"),
     ("GET", "/api/projects"),
@@ -105,6 +108,8 @@ pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
     OpenApiRouter::new()
         .routes(routes!(health::health))
         .routes(routes!(health::whoami))
+        .routes(routes!(session::exchange))
+        .routes(routes!(session::code))
         .routes(routes!(events::list))
         .routes(routes!(events::stream))
         .routes(routes!(projects::list, projects::create))

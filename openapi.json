@@ -4701,6 +4701,82 @@
         }
       }
     },
+    "/api/session": {
+      "post": {
+        "summary": "The token a code stands for. No token is needed to ask: the code is the proof, and it is spent.",
+        "operationId": "exchange",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, used or expired code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session/codes": {
+      "post": {
+        "summary": "A one-time code that stands for the token of this request (the user).",
+        "operationId": "code",
+        "responses": {
+          "200": {
+            "description": "A code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCode"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings": {
       "get": {
         "summary": "Read current settings.",
@@ -5966,6 +6042,17 @@
           }
         }
       },
+      "ExchangeBody": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
       "Field": {
         "type": "object",
         "description": "A field the user fills.",
@@ -6195,6 +6282,16 @@
           "needs_network": {
             "type": "boolean"
           },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HarnessReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "suspension": {
             "oneOf": [
               {
@@ -6212,6 +6309,130 @@
             ]
           }
         }
+      },
+      "HarnessProblem": {
+        "type": "object",
+        "description": "A harness and why it cannot run.",
+        "required": [
+          "harness",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "The probe's words, as they came."
+          },
+          "harness": {
+            "type": "string"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HarnessReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "HarnessReason": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_installed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The program is there and does not say its version.",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "no_version"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "needs",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "too_old"
+                ]
+              },
+              "needs": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "No login of the harness for the tool's agents.",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_signed_in"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The sign-in could not be checked, or there is none.",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "sign_in_unverified"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The harness's home for the tool lacks the settings a run needs.",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_configured"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Why a harness cannot run an agent, as a code a page can put in its own language. A cause with\nno code (a failed installation of a plug-in) has the probe's words only."
       },
       "HarnessSheet": {
         "type": "object",
@@ -6245,6 +6466,16 @@
           },
           "needs_network": {
             "type": "boolean"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HarnessReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "resume": {
             "type": "boolean"
@@ -6405,6 +6636,17 @@
           },
           "kind": {
             "$ref": "#/components/schemas/IncidentKind"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HarnessReason",
+                "description": "The code of an unavailable harness's cause."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "run": {
             "type": [
@@ -7682,6 +7924,22 @@
           }
         }
       },
+      "RoleHarness": {
+        "type": "object",
+        "description": "An active role whose harness cannot run it.",
+        "required": [
+          "role",
+          "harness"
+        ],
+        "properties": {
+          "harness": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
       "Run": {
         "type": "object",
         "required": [
@@ -8090,6 +8348,35 @@
           }
         }
       },
+      "SessionCode": {
+        "type": "object",
+        "required": [
+          "code",
+          "expires_in_secs"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Ten letters and digits, to be exchanged once."
+          },
+          "expires_in_secs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "SessionToken": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "SetSettingBody": {
         "type": "object",
         "required": [
@@ -8196,23 +8483,171 @@
           "id",
           "done",
           "detail",
-          "fix"
+          "commands"
         ],
         "properties": {
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The commands that settle it, each runnable as it is; none when the step is done or when no\ncommand does it."
+          },
           "detail": {
-            "type": "string"
+            "type": "string",
+            "description": "What the step found, in English."
           },
           "done": {
             "type": "boolean"
           },
-          "fix": {
-            "type": "string",
-            "description": "What to do when the step is not done; empty when it is."
-          },
           "id": {
             "type": "string"
+          },
+          "why": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SetupWhy",
+                "description": "What is missing, when the step is not done."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
+      },
+      "SetupWhy": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "detail",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "sandbox"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "detail",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "git"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "problem",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "lead_unavailable"
+                ]
+              },
+              "problem": {
+                "$ref": "#/components/schemas/HarnessProblem"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "harness",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "lead_unknown"
+                ]
+              },
+              "harness": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "problems",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "no_agent_harness"
+                ]
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/HarnessProblem"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "roles",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "roles_without_harness"
+                ]
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RoleHarness"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "no_project"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What is missing from a step, as a code: a page or a command line writes it in its own language."
       },
       "Span": {
         "type": "object",
@@ -8888,6 +9323,16 @@
               },
               "harness": {
                 "type": "string"
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/HarnessReason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           },

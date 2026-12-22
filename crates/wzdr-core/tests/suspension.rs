@@ -39,6 +39,7 @@ fn held_at(mut recent: Vec<RunBrief>, resumed_at: Option<i64>, now: i64) -> Opti
         id: "claude".into(),
         available: true,
         detail: String::new(),
+        reason: None,
         needs_network: true,
         recent,
         resumed_at: resumed_at.map(|s| NOW + s * SEC),

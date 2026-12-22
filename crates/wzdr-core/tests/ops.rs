@@ -2,6 +2,8 @@
 //! tests 3 and 10 to 13 are the store's.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::BTreeSet;
+
 use wzdr_core::dispatch::plan;
 use wzdr_core::model::{
     Card, Duty, EndCause, Network, Priority, Request, RequestKind, Role, Run, RunKind, SandboxMode,
@@ -105,6 +107,7 @@ fn harness(id: &str, recent: Vec<RunBrief>) -> HarnessState {
         id: id.into(),
         available: true,
         detail: format!("{id} is ready"),
+        reason: None,
         needs_network: false,
         recent,
         resumed_at: None,
@@ -180,7 +183,12 @@ fn t02_a_reading_is_kept_when_it_says_something_new() {
 }
 
 fn open(snapshot: &Snapshot, windows: &[QuotaWindow]) -> Vec<Incident> {
-    incidents(snapshot, &plan(snapshot), windows, &[]).open
+    incidents(snapshot, &plan(snapshot), windows, &[], &ran_everywhere(snapshot)).open
+}
+
+/// Every harness of the picture has had a run: what an unavailable one needs to be an incident.
+fn ran_everywhere(snapshot: &Snapshot) -> BTreeSet<String> {
+    snapshot.roles.iter().map(|r| r.harness.clone()).collect()
 }
 
 fn kinds(found: &[Incident]) -> Vec<IncidentKind> {
@@ -342,7 +350,7 @@ fn t05_a_limit_is_one_incident_and_the_recent_are_the_counted_failures_of_a_week
     ended.push(brief(104, 1, EndCause::ByHuman, NOW - SEC)); // stopped
     ended.push(brief(105, 1, EndCause::Delivered, NOW - SEC)); // succeeded
     ended.reverse();
-    let recent = incidents(&s, &plan(&s), &[], &ended).recent;
+    let recent = incidents(&s, &plan(&s), &[], &ended, &BTreeSet::new()).recent;
     assert_eq!(recent.len(), MAX_RECENT);
     assert_eq!(recent.iter().map(|r| r.id).collect::<Vec<_>>(), (1..=50).collect::<Vec<_>>());
 
@@ -350,7 +358,7 @@ fn t05_a_limit_is_one_incident_and_the_recent_are_the_counted_failures_of_a_week
         brief(1, 1, EndCause::Blocked, NOW - week),
         brief(2, 1, EndCause::Blocked, NOW - week - 1),
     ];
-    let recent = incidents(&s, &plan(&s), &[], &edge).recent;
+    let recent = incidents(&s, &plan(&s), &[], &edge, &BTreeSet::new()).recent;
     assert_eq!(recent.iter().map(|r| r.id).collect::<Vec<_>>(), [1]);
 }
 
@@ -551,6 +559,7 @@ fn info(id: &str, available: bool) -> HarnessInfo {
         available,
         version: Some("1.0".into()),
         detail: format!("{id} probe"),
+        reason: None,
         needs_network: false,
         suspension: None,
     }
@@ -745,4 +754,16 @@ fn t09_a_sheet_a_harness_with_its_active_roles_and_its_windows() {
         (hermes.steer.as_str(), hermes.resume, hermes.login.as_deref()),
         ("none", false, None)
     );
+}
+
+#[test]
+fn a_harness_no_run_was_ever_started_on_is_a_step_of_the_installation_not_an_incident() {
+    let mut s = board();
+    s.harnesses[0].available = false;
+    let never = incidents(&s, &plan(&s), &[], &[], &BTreeSet::new()).open;
+    assert!(never.is_empty(), "{never:?}");
+    // It ran once, and is logged out since: that is wrong now.
+    let ran = BTreeSet::from(["claude".to_owned()]);
+    let found = incidents(&s, &plan(&s), &[], &[], &ran).open;
+    assert_eq!(kinds(&found), [IncidentKind::HarnessUnavailable]);
 }

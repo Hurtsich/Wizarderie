@@ -10,7 +10,7 @@ use crate::dispatch::suspension;
 use crate::model::{
     Card, CardId, EndCause, Outcome, Request, Role, Run, RunId, RunKind, SandboxMode, Timestamp,
 };
-use crate::ports::HarnessInfo;
+use crate::ports::{HarnessInfo, HarnessReason};
 use crate::snapshot::{Plan, RunBrief, SandboxState, Snapshot, Suspension, Why};
 use crate::text;
 
@@ -98,6 +98,7 @@ pub struct HarnessSheet {
     pub available: bool,
     pub version: Option<String>,
     pub detail: String,
+    pub reason: Option<HarnessReason>,
     pub needs_network: bool,
     pub suspension: Option<Suspension>,
     pub steer: String,
@@ -125,6 +126,7 @@ pub fn sheets(
                 available: info.available,
                 version: info.version.clone(),
                 detail: info.detail.clone(),
+                reason: info.reason.clone(),
                 needs_network: info.needs_network,
                 suspension: info.suspension.clone(),
                 steer: can.map_or_else(|| "none".into(), |c| c.steer.clone()),
@@ -173,6 +175,8 @@ pub struct Incident {
     pub until: Option<Timestamp>,
     /// The words of the harness, the probe or the self-test, as they came.
     pub detail: Option<String>,
+    /// The code of an unavailable harness's cause.
+    pub reason: Option<HarnessReason>,
 }
 
 impl Incident {
@@ -187,6 +191,7 @@ impl Incident {
             why: None,
             until: None,
             detail: None,
+            reason: None,
         }
     }
 }
@@ -205,9 +210,10 @@ pub fn incidents(
     plan: &Plan,
     windows: &[QuotaWindow],
     ended: &[RunBrief],
+    ever_ran: &BTreeSet<String>,
 ) -> Incidents {
     let mut open = card_incidents(snapshot, plan);
-    open.extend(harness_incidents(snapshot, windows));
+    open.extend(harness_incidents(snapshot, windows, ever_ran));
     let sandboxed = snapshot.roles.iter().any(|r| r.active && r.sandbox == SandboxMode::Enforced);
     if !snapshot.sandbox.ok && sandboxed {
         open.push(Incident {
@@ -268,19 +274,26 @@ fn refuses(window: &QuotaWindow, now: Timestamp) -> bool {
         && window.reset_at.is_none_or(|reset| reset > now)
 }
 
-fn harness_incidents(snapshot: &Snapshot, windows: &[QuotaWindow]) -> Vec<Incident> {
+fn harness_incidents(
+    snapshot: &Snapshot,
+    windows: &[QuotaWindow],
+    ever_ran: &BTreeSet<String>,
+) -> Vec<Incident> {
     let used: BTreeSet<&str> =
         snapshot.roles.iter().filter(|r| r.active).map(|r| r.harness.as_str()).collect();
     let mut found = Vec::new();
     for id in &used {
-        let detail = match snapshot.harnesses.iter().find(|h| h.id == *id) {
+        // A harness no run was ever started on is a step of the installation, not an incident.
+        let (reason, detail) = match snapshot.harnesses.iter().find(|h| h.id == *id) {
             Some(h) if h.available => continue,
-            Some(h) => h.detail.clone(),
-            None => text::no_adapter(),
+            Some(_) if !ever_ran.contains(*id) => continue,
+            Some(h) => (h.reason.clone(), h.detail.clone()),
+            None => (None, text::no_adapter()),
         };
         found.push(Incident {
             harness: Some((*id).to_owned()),
             detail: Some(detail),
+            reason,
             ..Incident::of(IncidentKind::HarnessUnavailable)
         });
     }

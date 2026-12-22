@@ -10,12 +10,44 @@ use crate::ops::{DiagFacts, HarnessCaps};
 use crate::setup::SetupState;
 use crate::snapshot::{SandboxState, Snapshot, Suspension};
 
+/// Why a harness cannot run an agent, as a code a page can put in its own language. A cause with
+/// no code (a failed installation of a plug-in) has the probe's words only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "code", rename_all = "snake_case")]
+pub enum HarnessReason {
+    NotInstalled,
+    /// The program is there and does not say its version.
+    NoVersion,
+    TooOld {
+        needs: String,
+    },
+    /// No login of the harness for the tool's agents.
+    NotSignedIn,
+    /// The sign-in could not be checked, or there is none.
+    SignInUnverified,
+    /// The harness's home for the tool lacks the settings a run needs.
+    NotConfigured,
+}
+
+impl HarnessReason {
+    /// Whether `wzdr harness login <id>` is what settles it.
+    pub fn login_settles(&self) -> bool {
+        matches!(
+            self,
+            HarnessReason::NotSignedIn
+                | HarnessReason::SignInUnverified
+                | HarnessReason::NotConfigured
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct HarnessInfo {
     pub id: String,
     pub available: bool,
     pub version: Option<String>,
     pub detail: String,
+    pub reason: Option<HarnessReason>,
     pub needs_network: bool,
     pub suspension: Option<Suspension>,
 }

@@ -153,6 +153,7 @@ const HELP: &[(&str, &str)] = &[
     ("Port on 127.0.0.1 (default: the one of `config.toml`; 0: any free one)", "Port sur 127.0.0.1 (défaut : celui de `config.toml` ; 0 : un port libre au choix)"),
     ("Print the API's JSON, one document and nothing else", "Afficher le JSON de l'API, un seul document et rien d'autre"),
     ("Print the six steps and exit 1 when the installation is not complete; starts no server", "Afficher les six étapes et sortir en 1 si l'installation est incomplète ; ne démarre aucun serveur"),
+    ("Open the board in the browser, signed in: no token in any address", "Ouvrir le tableau dans le navigateur, déjà connecté : aucun jeton dans une adresse"),
     ("Print the user's token", "Afficher le jeton de l'utilisateur"),
     ("Put a backup in the board's place; the board it replaces is kept", "Mettre une sauvegarde à la place du tableau ; le tableau remplacé est gardé"),
     ("Read a request as its page does", "Lire une demande comme le fait sa page"),

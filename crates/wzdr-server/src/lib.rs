@@ -2,6 +2,7 @@
 
 mod auth;
 mod clock;
+mod codes;
 mod openapi;
 mod reply;
 pub mod routes;
@@ -37,7 +38,8 @@ pub fn router(state: AppState) -> axum::Router {
 
 fn router_with_shutdown(state: AppState, shutdown: watch::Sender<bool>) -> axum::Router {
     let broadcast = stream::spawn_pump(Arc::clone(&state.store));
-    let server_state = ServerState { app: state, broadcast, shutdown };
+    let codes = Arc::default();
+    let server_state = ServerState { app: state, broadcast, shutdown, codes };
     let (api, _) = routes::api_router().split_for_parts();
 
     api.route("/api", any(api_not_found))

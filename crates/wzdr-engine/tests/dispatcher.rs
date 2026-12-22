@@ -206,6 +206,7 @@ impl Harness for QuotaPollHarness {
             available: self.available,
             version: Some("1".into()),
             detail: if self.available { "ok" } else { "unavailable" }.into(),
+            reason: None,
         }
     }
 
@@ -290,6 +291,7 @@ async fn c50_t08_dispatcher_polls_quota_once_for_recent_available_harnesses() {
             available: true,
             version: None,
             detail: String::new(),
+            reason: None,
             needs_network: false,
             suspension: None,
         },
@@ -298,6 +300,7 @@ async fn c50_t08_dispatcher_polls_quota_once_for_recent_available_harnesses() {
             available: true,
             version: None,
             detail: String::new(),
+            reason: None,
             needs_network: false,
             suspension: None,
         },

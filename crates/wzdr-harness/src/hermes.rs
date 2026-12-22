@@ -23,6 +23,7 @@ use crate::{
     Capabilities, CommandSpec, ExitInfo, Harness, HarnessError, HostEnv, LeadContext, LeadSpec,
     ParseState, Probe, RunContext, SessionEnd, SessionError, SessionEvent, Steer,
 };
+use wzdr_core::ports::HarnessReason;
 
 /// The lowest version measured (GC30).
 pub const MIN_VERSION: &str = "0.23.6";
@@ -394,31 +395,35 @@ impl Harness for Hermes {
     }
 
     fn probe(&self, host: &HostEnv) -> Probe {
-        let unavailable = |version, detail: String| Probe { available: false, version, detail };
+        let unavailable =
+            |version, reason, detail: String| Probe { available: false, version, detail, reason };
         let Some(program) = program(host) else {
-            return unavailable(None, "hermes is not installed: no `hermes` program found".into());
+            let detail = "hermes is not installed: no `hermes` program found".into();
+            return unavailable(None, Some(HarnessReason::NotInstalled), detail);
         };
         let Some(version) = version(&program) else {
-            return unavailable(None, "`hermes --version` gave no version".into());
+            let detail = "`hermes --version` gave no version".into();
+            return unavailable(None, Some(HarnessReason::NoVersion), detail);
         };
         if !at_least(&version, MIN_VERSION) {
+            let reason = HarnessReason::TooOld { needs: MIN_VERSION.to_owned() };
             let detail = format!("unavailable: needs {MIN_VERSION}");
-            return unavailable(Some(version), detail);
+            return unavailable(Some(version), Some(reason), detail);
         }
         if let Err(sentence) = install(host) {
-            return unavailable(Some(version), sentence);
+            return unavailable(Some(version), None, sentence);
         }
         if !logged_in(host) {
             let detail =
                 format!("the tool's home of Hermes has no model and no credential: {LOGIN_HINT}");
-            return unavailable(Some(version), detail);
+            return unavailable(Some(version), Some(HarnessReason::NotSignedIn), detail);
         }
         if !settings_set(host) {
             let detail =
                 format!("the tool's home of Hermes lacks the settings a run needs: {LOGIN_HINT}");
-            return unavailable(Some(version), detail);
+            return unavailable(Some(version), Some(HarnessReason::NotConfigured), detail);
         }
-        Probe { available: true, version: Some(version), detail: text(&program) }
+        Probe { available: true, version: Some(version), detail: text(&program), reason: None }
     }
 
     fn capabilities(&self) -> Capabilities {

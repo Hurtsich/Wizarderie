@@ -84,6 +84,7 @@ fn start_with_session_cost(rig: &Rig, harness: &SessionCostHarness) -> Arc<Engin
         available: true,
         version: None,
         detail: String::new(),
+        reason: None,
         needs_network: false,
         suspension: None,
     }];

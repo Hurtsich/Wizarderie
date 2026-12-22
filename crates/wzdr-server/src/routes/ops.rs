@@ -90,12 +90,18 @@ pub(crate) async fn incidents(
     judge(&actor)?;
     let snapshot = state.engine(|e| e.snapshot()).await?;
     let since = snapshot.now - INCIDENT_DAYS * DAY_MS;
-    let (windows, ended) = state
-        .store(move |s| Ok((s.quota_windows()?, s.failed_runs_since(since, MAX_RECENT)?)))
+    let (windows, ended, ever_ran) = state
+        .store(move |s| {
+            Ok((
+                s.quota_windows()?,
+                s.failed_runs_since(since, MAX_RECENT)?,
+                s.harnesses_ever_run()?,
+            ))
+        })
         .await?;
     // The plan the dispatcher would make of the same picture: the page and the dispatcher agree.
     let plan = dispatch::plan(&snapshot);
-    Ok(Json(ops::incidents(&snapshot, &plan, &windows, &ended)))
+    Ok(Json(ops::incidents(&snapshot, &plan, &windows, &ended, &ever_ran)))
 }
 
 /// What the runs of the period used. The read is cut at `cap` runs, the newest kept.

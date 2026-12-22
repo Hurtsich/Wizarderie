@@ -8,6 +8,19 @@ use crate::{Store, column_required, db, hex, sha256_hex};
 
 const BYTES: usize = 32;
 
+/// The letters of a one-time code: Crockford's base 32, without the ones a reader confuses.
+const CODE_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const CODE_CHARS: usize = 10;
+
+/// A short secret a person may type, of 50 random bits: good for one use and a short time only,
+/// which is the caller's to hold (the server keeps it in memory, never here).
+pub fn one_time_code() -> Result<String, Error> {
+    let mut bytes = [0u8; CODE_CHARS];
+    getrandom::fill(&mut bytes)
+        .map_err(|e| Error::Internal(format!("the system gives no random bytes: {e}")))?;
+    Ok(bytes.iter().map(|b| CODE_ALPHABET[usize::from(b % 32)] as char).collect())
+}
+
 /// A new token of `kind`, stored hashed and returned in clear this once.
 pub(crate) fn issue(
     conn: &Connection,

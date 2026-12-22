@@ -11,10 +11,11 @@ use std::path::{Path, PathBuf};
 
 use clap::Args;
 use serde_json::{Value, json};
+use wzdr_core::setup::SetupStep;
 
-use super::{Context, encoded, field, harness, project, role, status};
+use super::{Context, encoded, field, harness, open, project, role, status};
 use crate::client::{CliError, not_json};
-use crate::serve::{self, command};
+use crate::serve;
 
 /// How many times a question is asked again after an answer it does not know.
 const TRIES: usize = 3;
@@ -38,18 +39,17 @@ pub struct SetupArgs {
     repo: Option<PathBuf>,
 }
 
-/// One line a step: a mark, the step, its detail, and what to do when it is not done.
+/// One line a step: a mark, the step, what it found or what is missing, and what to run.
 fn step_line(step: &Value) -> String {
-    let done = step["done"] == true;
-    let mut line = format!(
-        "[{}] {} — {}",
-        if done { "x" } else { " " },
-        field(step, "id"),
-        field(step, "detail")
-    );
-    let fix = field(step, "fix");
-    if !done && !fix.is_empty() {
-        line.push_str(&tr!(" — to do: {fix}", " — à faire : {fix}"));
+    let Ok(step) = serde_json::from_value::<SetupStep>(step.clone()) else {
+        return field(step, "id");
+    };
+    let found = step.why.as_ref().map_or_else(|| step.detail.clone(), |why| why.sentence(french()));
+    let mut line = format!("[{}] {} — {found}", if step.done { "x" } else { " " }, step.id);
+    if !step.commands.is_empty() {
+        let commands =
+            step.commands.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join(", ");
+        line.push_str(&tr!(" — to do: {commands}", " — à faire : {commands}"));
     }
     line
 }
@@ -93,6 +93,16 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
         let state: Value = serde_json::from_str(&body).map_err(not_json)?;
         context.out.body(&body, &human)?;
         return conclude_quietly(&state);
+    }
+    // Said once, first: the commands the assistant prints after it are bare.
+    if !serve::home_is_default() {
+        say(&tr!(
+            "This is not the default home: in this shell, `export WZDR_HOME={}` first, and the \
+             commands below reach this server.",
+            "Ce n'est pas le dossier par défaut : dans ce terminal, faites d'abord \
+             `export WZDR_HOME={}`, et les commandes ci-dessous atteignent ce serveur.",
+            serve::shell_word(&serve::home().to_string_lossy())
+        ));
     }
     let talk = Talk { yes: args.yes, echo: !std::io::stdin().is_terminal() };
     let converses = args.yes || input_present();
@@ -139,13 +149,13 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
                          without it by your own choice: `{}`.",
                         "Sans bac à sable, les rôles qui en demandent un ne démarrent pas. Un rôle \
                          tourne sans lui si vous le choisissez : `{}`.",
-                        command("wzdr role set <name> --sandbox off")
+                        "wzdr role set <name> --sandbox off"
                     ));
                 } else {
                     say(&tr!(
                         "Install git, then run `{}` again.",
                         "Installez git, puis relancez `{}`.",
-                        command("wzdr setup")
+                        "wzdr setup"
                     ));
                 }
             }
@@ -165,7 +175,7 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     }
     let last = state(context)?;
     context.out.show(&last, &human);
-    advice(&talk);
+    advice(context, &talk);
     if last["complete"] == true {
         return Ok(());
     }
@@ -187,7 +197,7 @@ fn unused_lead(args: &SetupArgs, state: &Value) -> Result<(), CliError> {
             "--lead {named} n'a pas servi : le lead est `{current}`. Pour le changer, posez `harness` \
              sous `[lead]` dans {}, puis `{}` et recommencez.",
             serve::home().join("config.toml").display(),
-            command("wzdr stop")
+            "wzdr stop"
         ));
     }
     Ok(())
@@ -205,50 +215,29 @@ fn incomplete() -> CliError {
     CliError::refused(tr!("the installation is not complete", "l'installation n'est pas complète"))
 }
 
-/// What the user does next: the page, whole with its token, and the home of this session.
-fn advice(talk: &Talk) {
+/// What the user does next: the page, and how to open it signed in. No token is written anywhere.
+fn advice(context: &Context, talk: &Talk) {
     if let Some(info) = serve::server_info() {
         let page = format!("http://127.0.0.1:{}/", info.port);
-        let token = std::fs::read_to_string(serve::home().join("token")).unwrap_or_default();
-        let token = token.trim();
-        if token.is_empty() {
-            say(&tr!(
-                "The page: {page} — its token: `{}`.",
-                "La page : {page} — son jeton : `{}`.",
-                command("wzdr token")
-            ));
-        } else {
-            let address = format!("{page}#token={token}");
-            say(&tr!(
-                "The page, to open in your browser (this machine only): {address}",
-                "La page, à ouvrir dans votre navigateur (cette machine seulement) : {address}"
-            ));
-            if let Some(opener) = opener()
-                && !talk.yes
-                && talk.confirm(
-                    pick(
-                        "Open it in your browser now?",
-                        "L'ouvrir maintenant dans le navigateur ?",
-                    ),
-                    true,
-                )
-                && let Err(error) = open(&opener, &address)
-            {
-                say(&tr!(
-                    "The browser did not open ({error}): copy the address above.",
-                    "Le navigateur ne s'est pas ouvert ({error}) : copiez l'adresse ci-dessus."
-                ));
+        say(&tr!(
+            "The page (this machine only): {page} — `wzdr open` opens it, signed in.",
+            "La page (cette machine seulement) : {page} — `wzdr open` l'ouvre, déjà connecté."
+        ));
+        if let Some(opener) = open::opener()
+            && !talk.yes
+            && talk.confirm(
+                pick("Open it in your browser now?", "L'ouvrir maintenant dans le navigateur ?"),
+                true,
+            )
+        {
+            match open::sign_in(context) {
+                Ok(signed) => {
+                    let opened = open::launch(&opener, &signed.address());
+                    say(&signed.words(Some(&opened)));
+                }
+                Err(error) => say(&error.to_string()),
             }
         }
-    }
-    if !serve::home_is_default() {
-        say(&tr!(
-            "This is not the default home: in this shell, `export WZDR_HOME={}` makes every `wzdr` \
-             command reach this server.",
-            "Ce n'est pas le dossier par défaut : dans ce terminal, `export WZDR_HOME={}` fait que chaque \
-             commande `wzdr` atteint ce serveur.",
-            serve::shell_word(&serve::home().to_string_lossy())
-        ));
     }
     if serve::read_config().is_ok_and(|config| config.lead.harness == "hermes") {
         say(&tr!(
@@ -258,43 +247,9 @@ fn advice(talk: &Talk) {
             "Hermes lance un hook de sa configuration une fois que vous l'avez accepté. Pour que la \
              session du lead entende le tableau, ajoutez à `config.yaml` dans votre dossier Hermes :\n\n    \
              hooks:\n      pre_llm_call:\n        - command: {}\n",
-            command("wzdr lead hook turn --format hermes")
+            serve::command("wzdr lead hook turn --format hermes")
         ));
     }
-}
-
-/// The program that opens an address in the user's browser: `$BROWSER`, else the desktop's own — and
-/// only where a desktop is (a session with no display has none to open).
-fn opener() -> Option<PathBuf> {
-    if let Some(browser) = std::env::var_os("BROWSER").filter(|value| !value.is_empty()) {
-        return Some(PathBuf::from(browser));
-    }
-    let (name, display) = if cfg!(target_os = "macos") {
-        ("open", true)
-    } else {
-        let shown = ["DISPLAY", "WAYLAND_DISPLAY"]
-            .iter()
-            .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
-        ("xdg-open", shown)
-    };
-    let path = std::env::var_os("PATH")?;
-    let found = std::env::split_paths(&path).map(|dir| dir.join(name)).find(|file| file.is_file());
-    found.filter(|_| display)
-}
-
-/// The opener, started away from this terminal: it is not waited for.
-fn open(opener: &Path, address: &str) -> Result<(), String> {
-    let mut child = std::process::Command::new(opener)
-        .arg(address)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
 }
 
 /// The configured port, when another server holds it: said, and another is proposed — a second home
@@ -480,7 +435,7 @@ fn lead(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<bool, CliErr
         say(&tr!(
             "None is installed. Install the one you work with, then run `{}` again.",
             "Aucun n'est installé. Installez celui avec lequel vous travaillez, puis relancez `{}`.",
-            command("wzdr setup")
+            "wzdr setup"
         ));
         return Ok(false);
     }
@@ -534,8 +489,8 @@ fn reload(context: &Context, talk: &Talk, why: &str) -> Result<bool, CliError> {
         say(&tr!(
             "To make the server read it, when no run is active:\n    {}\n    {}",
             "Pour que le serveur le lise, quand aucun run ne tourne :\n    {}\n    {}",
-            command("wzdr stop"),
-            command("wzdr serve --detach")
+            "wzdr stop",
+            "wzdr serve --detach"
         ));
     };
     let running = harnesses(context)?["running"].as_u64().unwrap_or(0);
@@ -576,7 +531,7 @@ fn agents(context: &Context, talk: &Talk, args: &SetupArgs, done: bool) -> Resul
             say(&tr!(
                 "No harness can be logged in: install one, then run `{}` again.",
                 "Aucun harnais ne peut être connecté : installez-en un, puis relancez `{}`.",
-                command("wzdr setup")
+                "wzdr setup"
             ));
         }
         return Ok(());
@@ -593,7 +548,7 @@ fn agents(context: &Context, talk: &Talk, args: &SetupArgs, done: bool) -> Resul
             say(&tr!(
                 "`{id}` is installed and not logged in for the tool; when you want it: `{}`.",
                 "`{id}` est installé et non connecté pour l'outil ; quand vous le voudrez : `{}`.",
-                command(&format!("wzdr harness login {id}"))
+                format!("wzdr harness login {id}")
             ));
             false
         } else {
@@ -632,7 +587,7 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
         say(&tr!(
             "No harness is available for the agents: log one in first (`{}`).",
             "Aucun harnais n'est disponible pour les agents : connectez-en un d'abord (`{}`).",
-            command("wzdr harness login <id>")
+            "wzdr harness login <id>"
         ));
         return Ok(());
     };
@@ -762,7 +717,7 @@ fn tools(talk: &Talk) -> Result<bool, CliError> {
         say(&tr!(
             "Later, with `{}`: it lists what to add.",
             "Plus tard, avec `{}` : il liste ce qu'il faut ajouter.",
-            command("wzdr doctor")
+            "wzdr doctor"
         ));
         return Ok(false);
     }
@@ -829,7 +784,7 @@ fn project_step(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), 
     let later = &tr!(
         "To register one later, from its folder: `{}`.",
         "Pour en enregistrer un plus tard, depuis son dossier : `{}`.",
-        command("wzdr init")
+        "wzdr init"
     );
     let root = match (&args.repo, project::repository()) {
         (Some(path), _) => match project::repository_around(&expand(path)) {

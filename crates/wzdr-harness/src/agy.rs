@@ -20,6 +20,7 @@ use crate::{
     Capabilities, CommandSpec, ExitInfo, Harness, HarnessError, HostEnv, LeadContext, LeadSpec,
     ParseState, Probe, RunContext, SessionEnd, SessionError, SessionEvent, Steer,
 };
+use wzdr_core::ports::HarnessReason;
 
 /// The lowest version measured (GC30).
 pub const MIN_VERSION: &str = "1.5.28";
@@ -478,15 +479,24 @@ impl Harness for Agy {
     }
 
     fn probe(&self, host: &HostEnv) -> Probe {
-        let unavailable = |version, detail: String| Probe { available: false, version, detail };
+        let unavailable = |version, reason, detail: String| Probe {
+            available: false,
+            version,
+            detail,
+            reason: Some(reason),
+        };
         let Some(program) = program(host) else {
-            return unavailable(None, "agy is not installed: no `agy` program found".into());
+            let detail = "agy is not installed: no `agy` program found".into();
+            return unavailable(None, HarnessReason::NotInstalled, detail);
         };
         let Some(version) = version(&program) else {
-            return unavailable(None, "`agy --version` gave no version".into());
+            let detail = "`agy --version` gave no version".into();
+            return unavailable(None, HarnessReason::NoVersion, detail);
         };
         if !at_least(&version, MIN_VERSION) {
-            return unavailable(Some(version), format!("unavailable: needs {MIN_VERSION}"));
+            let reason = HarnessReason::TooOld { needs: MIN_VERSION.to_owned() };
+            let detail = format!("unavailable: needs {MIN_VERSION}");
+            return unavailable(Some(version), reason, detail);
         }
         let home = text(&tool_home(host));
         let signed_in = run_probe_cmd(
@@ -498,13 +508,14 @@ impl Harness for Agy {
         if !signed_in {
             return unavailable(
                 Some(version),
+                HarnessReason::SignInUnverified,
                 format!(
                     "not signed in, or the sign-in could not be verified (the check needs the \
                      network): {LOGIN_HINT}"
                 ),
             );
         }
-        Probe { available: true, version: Some(version), detail: text(&program) }
+        Probe { available: true, version: Some(version), detail: text(&program), reason: None }
     }
 
     fn capabilities(&self) -> Capabilities {

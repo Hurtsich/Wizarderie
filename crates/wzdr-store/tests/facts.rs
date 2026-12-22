@@ -102,6 +102,7 @@ fn t5_one_mutation_one_event() {
         available: true,
         version: None,
         detail: String::new(),
+        reason: None,
         needs_network: true,
         suspension: None,
     };

@@ -74,6 +74,11 @@ pub struct Client {
 }
 
 impl Client {
+    /// The server's address, with no slash at its end.
+    pub(crate) fn url(&self) -> &str {
+        &self.url
+    }
+
     /// `url`, else `WZDR_URL`, else the port of `server.json`; `WZDR_TOKEN`, else the user's file.
     pub fn from_env(url: Option<&str>) -> Result<Client, CliError> {
         let set = |name: &str| std::env::var(name).ok().filter(|value| !value.trim().is_empty());

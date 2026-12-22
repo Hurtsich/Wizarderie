@@ -66,7 +66,10 @@ pub(crate) async fn require_auth_and_origin(
     let is_api = path == "/api" || path.starts_with("/api/");
     let is_health = req.method() == Method::GET && path == "/api/health";
 
-    if is_api && !is_health {
+    // The exchange of a one-time code for a token: the code is its proof (`routes::session`).
+    let is_exchange = req.method() == Method::POST && path == "/api/session";
+
+    if is_api && !is_health && !is_exchange {
         let Some(token) = bearer_token(req.headers()) else {
             return attach_cors_origin(
                 ReplyError::unauthorized("missing bearer token").into_response(),
@@ -106,7 +109,7 @@ fn attach_cors_origin(mut response: Response, origin: Option<HeaderValue>) -> Re
     response
 }
 
-fn bearer_token(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<String> {
     let raw = headers.get(AUTHORIZATION)?.to_str().ok()?;
     let (scheme, token) = raw.split_once(' ')?;
     if !scheme.eq_ignore_ascii_case("bearer") {

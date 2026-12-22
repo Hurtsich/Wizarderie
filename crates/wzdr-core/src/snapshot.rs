@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::model::{Card, CardId, EndCause, RequestId, Role, RunId, RunKind, Settings, Timestamp};
+use crate::ports::HarnessReason;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct RunBrief {
@@ -46,6 +47,7 @@ pub struct HarnessState {
     pub id: String,
     pub available: bool,
     pub detail: String,
+    pub reason: Option<HarnessReason>,
     pub needs_network: bool,
     /// Its last 20 ended runs, newest first.
     pub recent: Vec<RunBrief>,
@@ -153,6 +155,7 @@ pub enum Why {
     },
     HarnessUnavailable {
         harness: String,
+        reason: Option<HarnessReason>,
         detail: String,
     },
     HarnessSuspended {
