@@ -32,8 +32,8 @@ export function readTokenFromHash(): string | null {
 }
 
 /** Trades a one-time code of `wzdr open` for the token, and keeps the token. Throws when the code is refused. */
-export async function exchangeCode(code: string): Promise<void> {
-  const response = await fetch(`${window.location.origin}/api/session`, {
+export async function exchangeCode(code: string, server = window.location.origin): Promise<void> {
+  const response = await fetch(`${server}/api/session`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code }),

@@ -52,7 +52,7 @@ another one when there is one, and `review.cross_harness = require`), proposes t
 finds under your home (`~/.cargo/bin`, `~/.rustup`…) in the agents' sandbox, and registers the repository of
 the folder you are in as a project (or asks for the path of one) — saying so when git has no name and email
 for it, and offering to set them. If the configured port is held by another server (another home), it says so
-and offers a port of its own. When the home is not the default one, it says first the `export WZDR_HOME=…`
+and offers a port of its own. When the home is not the default one, it says before its steps the `export WZDR_HOME=…`
 that makes your next commands reach it. It ends on the six steps of the installation, the address of the
 page, an offer to open it signed in and, when your lead is Hermes, the three lines to add to Hermes's own
 configuration. `wzdr setup --yes` takes every

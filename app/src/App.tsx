@@ -132,7 +132,8 @@ function AppShell() {
     // Ten characters are a code of `wzdr open`; a token is far longer.
     if (/^[0-9a-z]{5}[- ]?[0-9a-z]{5}$/i.test(trimmed)) {
       try {
-        await exchangeCode(trimmed);
+        // The desktop's page is not the server's: the address is the shell's to say.
+        await exchangeCode(trimmed, (await getShell().serverInfo()).url);
       } catch {
         setCodeRejected(true);
         return;
