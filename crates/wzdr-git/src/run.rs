@@ -9,7 +9,19 @@ use crate::GitError;
 
 /// Set on every call of the host. A hook or a file monitor may be named by a path relative to the
 /// worktree, and the engine works in worktrees holding code that nobody has reviewed yet.
-const HOST_CONFIG: [&str; 4] = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+///
+/// No automatic collection: it drops from the repository every object a card's store also holds,
+/// which is what an import just packed, and the store is deleted right after.
+const HOST_CONFIG: [&str; 8] = [
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "maintenance.auto=false",
+];
 
 /// One `git` call in the making.
 pub(crate) struct Git {

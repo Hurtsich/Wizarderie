@@ -9,7 +9,7 @@
 
 mod run;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -374,27 +374,104 @@ impl Repo {
         }
 
         // Built and checked aside: a pack that fails leaves the repository's store as it was.
+        let pack = self.pack_aside(new)?;
+
+        // Then it must be complete: the scratch folder becomes the repository's store as it is without the cards' stores.
+        self.set_stores_aside(&pack.0)?;
+        git(&self.root)
+            .env("GIT_OBJECT_DIRECTORY", &pack.0.0)
+            .args(["rev-list", "--objects", "--quiet", &tip, "--not", &main])
+            .run()
+            .map_err(corrupt)?;
+        self.keep_pack(pack)
+    }
+
+    /// Packs into the repository's own store what only the card's store holds of the objects the
+    /// repository uses: a `git gc` of the user drops from the repository whatever a store also has.
+    /// The other cards' branches are not asked: an agent writes them, and their objects are in their
+    /// stores.
+    fn keep_objects(&self, store: &Path) -> Result<(), GitError> {
+        let held = git(&self.root)
+            .env("GIT_OBJECT_DIRECTORY", store)
+            .args(["cat-file", "--batch-all-objects", "--batch-check=%(objectname)"])
+            .run()
+            .map_err(corrupt)?;
+        let aside = Scratch::new(&self.git_dir)?;
+        self.set_stores_aside(&aside)?;
+        let missing = self.missing(&aside, held)?;
+        if missing.is_empty() {
+            return Ok(());
+        }
+        // Asked only now: it walks the whole history.
+        let used = git(&self.root)
+            // `--single-worktree` first: it holds for what follows it.
+            .args(["rev-list", "--objects", "--single-worktree"])
+            .args(["--exclude=refs/heads/card/*", "--all", "--indexed-objects"])
+            .run()
+            .map_err(corrupt)?;
+        let wanted: Vec<u8> = used
+            .split(|b| *b == b'\n')
+            .filter_map(|line| line.split(|b| *b == b' ').next())
+            .filter(|id| missing.contains(*id))
+            .flat_map(|id| [id, b"\n"].concat())
+            .collect();
+        if wanted.is_empty() {
+            return Ok(());
+        }
+        let pack = self.pack_aside(wanted.clone())?;
+        self.set_stores_aside(&pack.0)?;
+        if !self.missing(&pack.0, wanted)?.is_empty() {
+            return Err(GitError::Corrupt("the pack of a card's store is incomplete".to_owned()));
+        }
+        self.keep_pack(pack)
+    }
+
+    /// The ids among `ids`, one a line, that `scratch` as a store does not have.
+    fn missing(&self, scratch: &Scratch, ids: Vec<u8>) -> Result<HashSet<Vec<u8>>, GitError> {
+        let answer = git(&self.root)
+            .env("GIT_OBJECT_DIRECTORY", &scratch.0)
+            .args(["cat-file", "--batch-check=%(objectname)"])
+            .stdin(ids)
+            .run()
+            .map_err(corrupt)?;
+        Ok(answer
+            .split(|b| *b == b'\n')
+            .filter_map(|line| line.strip_suffix(b" missing"))
+            .map(<[u8]>::to_vec)
+            .collect())
+    }
+
+    /// A pack of `objects` in a scratch folder, with its files; every object in it is checked.
+    fn pack_aside(&self, objects: Vec<u8>) -> Result<(Scratch, Vec<PathBuf>), GitError> {
         let scratch = Scratch::new(&self.git_dir)?;
-        let objects = self.git_dir.join("objects");
         let (packs, info) = (scratch.0.join("pack"), scratch.0.join("info"));
         let alternates = info.join("alternates");
         for dir in [&packs, &info] {
             fs::create_dir(dir).map_err(io("create", dir))?;
         }
-        fs::write(&alternates, line_of(&objects)).map_err(io("write", &alternates))?;
+        fs::write(&alternates, line_of(&self.git_dir.join("objects")))
+            .map_err(io("write", &alternates))?;
         let hash = git(&self.root)
             .env("GIT_OBJECT_DIRECTORY", &scratch.0)
             .args(["pack-objects", "-q"])
             .arg(packs.join("pack"))
-            .stdin(new)
+            .stdin(objects)
             .line()
             .map_err(corrupt)?;
         // Every object is hashed again: a loose object with another content is packed as it is.
         let pack = packs.join(format!("pack-{hash}.pack"));
         git(&self.root).args(["index-pack", "--verify"]).arg(&pack).run().map_err(corrupt)?;
         let made = entries(&packs)?;
+        Ok((scratch, made))
+    }
 
-        // Then it must be complete: the scratch folder becomes the repository's store as it is without the cards' stores.
+    /// Makes `scratch` show, beside what it holds, the repository's store without the cards' stores.
+    fn set_stores_aside(&self, scratch: &Scratch) -> Result<(), GitError> {
+        let objects = self.git_dir.join("objects");
+        let (packs, info) = (scratch.0.join("pack"), scratch.0.join("info"));
+        for dir in [&packs, &info] {
+            fs::create_dir_all(dir).map_err(io("create", dir))?;
+        }
         let mut others = Vec::new();
         for line in self.alternate_lines()? {
             let path = Path::new(std::ffi::OsStr::from_bytes(&line));
@@ -402,6 +479,7 @@ impl Repo {
                 others.extend(line_of(&objects.join(path)));
             }
         }
+        let alternates = info.join("alternates");
         fs::write(&alternates, others).map_err(io("write", &alternates))?;
         for entry in entries(&objects)? {
             match entry.file_name().and_then(|n| n.to_str()) {
@@ -414,13 +492,12 @@ impl Repo {
                 _ => link_into(&entry, &scratch.0)?,
             }
         }
-        git(&self.root)
-            .env("GIT_OBJECT_DIRECTORY", &scratch.0)
-            .args(["rev-list", "--objects", "--quiet", &tip, "--not", &main])
-            .run()
-            .map_err(corrupt)?;
+        Ok(())
+    }
 
-        let kept = objects.join("pack");
+    /// Moves a pack made aside into the repository's store.
+    fn keep_pack(&self, (_scratch, made): (Scratch, Vec<PathBuf>)) -> Result<(), GitError> {
+        let kept = self.git_dir.join("objects").join("pack");
         fs::create_dir_all(&kept).map_err(io("create", &kept))?;
         // The index last: git reads a pack only once its index is there.
         let (indexes, others): (Vec<_>, Vec<_>) =
@@ -478,10 +555,14 @@ impl Repo {
         }
     }
 
-    /// Removes the card's worktree and store, and its branch when asked. A branch that is kept has
-    /// its objects imported first.
+    /// Removes the card's worktree and store, and its branch when asked. What the repository needs
+    /// of the store, and the objects of a branch that is kept, are packed into it first: when that
+    /// fails, nothing is removed.
     pub fn cleanup(&self, ws: &Workspace, delete_branch: bool) -> Result<(), GitError> {
         let tip = self.tip(ws.card)?;
+        if ws.objects.exists() {
+            self.keep_objects(&ws.objects)?;
+        }
         if let Some(tip) = &tip
             && !delete_branch
             && ws.objects.exists()
@@ -712,7 +793,7 @@ impl Repo {
     }
 }
 
-/// A folder for one import, deleted when it goes out of scope.
+/// A folder for one pack or one look, deleted when it goes out of scope.
 struct Scratch(PathBuf);
 
 impl Scratch {

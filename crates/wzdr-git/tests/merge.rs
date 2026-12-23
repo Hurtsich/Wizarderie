@@ -415,3 +415,144 @@ fn a_rebase_needs_no_identity_of_the_user() {
     let new = rebased(&repo, &f.merge_tree(&repo, &tip));
     assert_eq!(committer(&new), "wzdr-merge <merge@wzdr.invalid>");
 }
+
+impl Fixture {
+    /// git's own automatic collection as it is by default, in the foreground: a test must not race
+    /// it, and the machine's configuration must not turn it off.
+    fn collects_as_by_default(&self) {
+        for (key, value) in
+            [("gc.auto", "6700"), ("gc.autoPackLimit", "50"), ("gc.autoDetach", "false")]
+        {
+            self.git(&self.root, &["config", key, value]);
+        }
+    }
+
+    fn packs(&self) -> usize {
+        let dir = self.root.join(".git/objects/pack");
+        let Ok(entries) = fs::read_dir(dir) else { return 0 };
+        entries.filter(|e| e.as_ref().unwrap().path().extension() == Some("pack".as_ref())).count()
+    }
+
+    fn assert_sound(&self, commits: usize) {
+        self.git(&self.root, &["fsck", "--full"]);
+        assert_eq!(self.git(&self.root, &["log", "--format=%H", "main"]).lines().count(), commits);
+    }
+}
+
+/// Every step of a merge but the clean-up.
+fn land(f: &Fixture, repo: &Repo, ws: &Workspace, file: &str) -> String {
+    let tip = f.agent_commit(repo, ws, file, &format!("{file}\n"));
+    let main = repo.main_sha().unwrap();
+    let tree = f.merge_tree(repo, &tip);
+    let new = rebased(repo, &tree);
+    repo.import(&new).unwrap();
+    assert!(matches!(repo.fast_forward(&new, &main).unwrap(), FfOutcome::Advanced { .. }));
+    repo.discard(&tree.path).unwrap();
+    new
+}
+
+#[test]
+fn more_merges_than_git_keeps_packs_leave_the_main_branch_whole() {
+    const MERGES: usize = 55;
+    let f = Fixture::new();
+    f.collects_as_by_default();
+    let repo = Repo::open(&f.root, "main").unwrap();
+    repo.ensure_excluded().unwrap();
+    for card in 1..=MERGES {
+        let ws = repo.workspace(card as i64, &f.dir.join("home/objects"));
+        repo.prepare(&ws).unwrap();
+        land(&f, &repo, &ws, &format!("work-{card}.txt"));
+        repo.cleanup(&ws, true).unwrap();
+        f.git(&f.root, &["rev-parse", "--verify", "main^{tree}"]);
+    }
+    f.assert_sound(MERGES + 1);
+    // The engine never collects: one pack a merge stays.
+    assert_eq!(f.packs(), MERGES);
+
+    // What bounds them: the user's own git collects, once no card's store is in the way.
+    f.commit(&f.root, "mine.txt", "mine\n");
+    assert!(f.packs() <= 2, "{}", f.packs());
+    f.assert_sound(MERGES + 2);
+}
+
+#[test]
+fn a_kept_worktree_survives_the_users_gc_before_its_clean_up() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    let new = land(&f, &repo, &ws, "work.txt");
+    f.git(&f.root, &["gc", "-q"]);
+    assert!(!f.without_stores(|| f.reads(&new)), "the premise: the gc dropped what the store has");
+
+    repo.cleanup(&ws, true).unwrap();
+    assert!(!ws.objects.exists() && !ws.path.exists());
+    f.assert_sound(2);
+}
+
+#[test]
+fn a_store_that_cannot_be_packed_is_kept() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    let new = land(&f, &repo, &ws, "work.txt");
+    f.git(&f.root, &["gc", "-q"]);
+    let id = f.git(&f.root, &["rev-parse", &format!("{new}:work.txt")]);
+    let blob = ws.objects.join(&id[..2]).join(&id[2..]);
+    let sound = fs::read(&blob).unwrap();
+    fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::write(&blob, &sound[..sound.len() / 2]).unwrap();
+
+    let error = repo.cleanup(&ws, true).unwrap_err();
+    assert!(matches!(error, GitError::Corrupt(_)), "{error}");
+    assert!(ws.objects.is_dir() && ws.path.is_dir() && ws.admin.is_dir());
+    assert!(repo.tip(7).unwrap().is_some());
+    let alternates = fs::read_to_string(f.root.join(".git/objects/info/alternates")).unwrap();
+    assert!(alternates.contains("card-7"), "{alternates}");
+
+    // Repaired, it goes at the next try.
+    fs::write(&blob, sound).unwrap();
+    repo.cleanup(&ws, true).unwrap();
+    assert!(!ws.objects.exists());
+    f.assert_sound(2);
+}
+
+#[test]
+fn a_clean_up_packs_what_the_user_uses_and_nothing_else() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    // A rebased card: its first commit is in the store only, and nobody's.
+    let tip = f.agent_commit(&repo, &ws, "work.txt", "done\n");
+    f.commit(&f.root, "other.txt", "main\n");
+    let main = repo.main_sha().unwrap();
+    let tree = f.merge_tree(&repo, &tip);
+    let new = rebased(&repo, &tree);
+    repo.import(&new).unwrap();
+    repo.fast_forward(&new, &main).unwrap();
+    repo.discard(&tree.path).unwrap();
+    let packs = f.packs();
+    repo.cleanup(&ws, true).unwrap();
+    assert_eq!(f.packs(), packs, "an abandoned commit does not enter the repository");
+
+    // Not merged: the user made a branch of one card and staged a file of it.
+    let ws = repo.workspace(8, &f.dir.join("home/objects"));
+    repo.prepare(&ws).unwrap();
+    let theirs = f.agent_commit(&repo, &ws, "kept.txt", "kept\n");
+    let other = repo.workspace(9, &f.dir.join("home/objects"));
+    repo.prepare(&other).unwrap();
+    f.git(&f.root, &["branch", "mine", &theirs]);
+    f.agent_commit(&repo, &ws, "staged.txt", "staged\n");
+    f.git(&f.root, &["checkout", "card/8", "--", "staged.txt"]);
+    // What an agent can break of another card holds nothing up.
+    let nowhere = format!("{}\n", "1".repeat(40));
+    let broken = [f.root.join(".git/refs/heads/card/9"), other.admin.join("HEAD")];
+    let sound = broken.clone().map(|file| fs::read(file).unwrap());
+    for file in &broken {
+        fs::write(file, &nowhere).unwrap();
+    }
+
+    repo.cleanup(&ws, true).unwrap();
+    for (file, content) in broken.iter().zip(sound) {
+        fs::write(file, content).unwrap();
+    }
+    f.git(&f.root, &["cat-file", "-e", ":staged.txt"]);
+    assert!(f.reads("mine"));
+    f.git(&f.root, &["fsck", "--full"]);
+}
