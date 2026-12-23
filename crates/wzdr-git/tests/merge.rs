@@ -556,3 +556,37 @@ fn a_clean_up_packs_what_the_user_uses_and_nothing_else() {
     assert!(f.reads("mine"));
     f.git(&f.root, &["fsck", "--full"]);
 }
+
+#[test]
+fn what_only_a_reflog_of_the_user_holds_survives_the_clean_up() {
+    let f = Fixture::new();
+    let (repo, ws) = f.card();
+    // A draft the card never delivered, and that the user happens to have stashed: git finds it in
+    // the store and writes no copy.
+    f.agent_commit(&repo, &ws, "a.txt", "draft\n");
+    f.git(&ws.path, &["reset", "-q", "--hard", "main"]);
+    let new = land(&f, &repo, &ws, "work.txt");
+    // The merge undone: the reflog is what holds it.
+    f.git(&f.root, &["reset", "-q", "--hard", "HEAD~1"]);
+    for content in ["draft\n", "later\n"] {
+        fs::write(f.root.join("a.txt"), content).unwrap();
+        f.git(&f.root, &["stash", "push", "-q"]);
+    }
+    f.git(&f.root, &["gc", "-q"]);
+    // An entry that names nothing any more holds nothing up.
+    let log = f.root.join(".git/logs/HEAD");
+    let mut lines = fs::read_to_string(&log).unwrap();
+    let gone = "1".repeat(40);
+    lines.push_str(&format!("{gone} {gone} user <user@wzdr.invalid> 0 +0000\tgone\n"));
+    fs::write(&log, &lines).unwrap();
+
+    repo.cleanup(&ws, true).unwrap();
+    assert!(f.reads(&new));
+    f.git(&f.root, &["stash", "show", "-p", "stash@{1}"]);
+    fs::write(
+        &log,
+        lines.lines().filter(|l| !l.contains(&gone)).collect::<Vec<_>>().join("\n") + "\n",
+    )
+    .unwrap();
+    f.git(&f.root, &["fsck", "--full"]);
+}

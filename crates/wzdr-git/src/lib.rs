@@ -407,6 +407,9 @@ impl Repo {
             // `--single-worktree` first: it holds for what follows it.
             .args(["rev-list", "--objects", "--single-worktree"])
             .args(["--exclude=refs/heads/card/*", "--all", "--indexed-objects"])
+            // What only a reflog holds (an older stash, a merge undone); an entry may be stale.
+            .args(["--ignore-missing", "--stdin"])
+            .stdin(self.reflog_ids()?)
             .run()
             .map_err(corrupt)?;
         let wanted: Vec<u8> = used
@@ -419,6 +422,31 @@ impl Repo {
             return Ok(());
         }
         self.keep_pack(self.pack_aside(wanted)?)
+    }
+
+    /// Every id the reflogs of the repository name, one a line, but those of the card branches and
+    /// of the other worktrees.
+    fn reflog_ids(&self) -> Result<Vec<u8>, GitError> {
+        let logs = self.git_dir.join("logs");
+        let cards = self.card_logs();
+        let mut left = vec![logs.join("HEAD"), logs.join("refs")];
+        let mut ids = Vec::new();
+        while let Some(path) = left.pop() {
+            let Ok(meta) = path.symlink_metadata() else { continue };
+            if meta.is_dir() && path != cards {
+                left.extend(entries(&path)?);
+            } else if meta.is_file() {
+                // A line opens on the id before and the id after, all zeroes for none.
+                for line in read_or_empty(&path)?.split(|b| *b == b'\n') {
+                    for id in line.split(|b| *b == b' ').take(2) {
+                        if id.iter().any(|b| *b != b'0') {
+                            ids.extend([id, b"\n"].concat());
+                        }
+                    }
+                }
+            }
+        }
+        Ok(ids)
     }
 
     /// The ids among `ids`, one a line, that `scratch` as a store does not have.
