@@ -1438,6 +1438,80 @@ async fn t09_a_local_project_merges_as_before_and_reaches_nothing() {
     assert!(!rig.repo.join(".git/FETCH_HEAD").exists(), "something was fetched");
     assert_eq!(git(&rig.repo, &["for-each-ref", "refs/remotes"]), "");
     assert_eq!(git(&forge.bare, &["for-each-ref"]), before);
+
+    // Beside it, a project that merges by pull request: the two go each their way.
+    let (other, proposed) = proposing_project(&rig);
+    let beside = validated(&rig, "beside.txt");
+    let engine = forge.engine(&rig);
+    let merged = first_end(&rig, beside).await;
+    waits_for_its_pull_request(&rig, proposed).await;
+    engine.shutdown().await;
+
+    assert_eq!(end(&merged), (Some(Outcome::Succeeded), Some(EndCause::Merged)));
+    assert_eq!(forge.calls("create"), 1);
+    let asked = forge.said("args");
+    assert!(asked.lines().any(|line| line == other.to_str().unwrap()), "{asked}");
+    assert!(!asked.contains(forge.bare.to_str().unwrap()), "{asked}");
+    assert!(!rig.repo.join(".git/FETCH_HEAD").exists(), "something was fetched");
+    assert_eq!(git(&rig.repo, &["for-each-ref", "refs/remotes"]), "");
+    assert_eq!(git(&forge.bare, &["for-each-ref"]), before);
+}
+
+/// A second project, `other`, of mode `pull_request`, with a remote of its own and a validated card.
+/// Returns that remote and the card.
+fn proposing_project(rig: &Rig) -> (PathBuf, CardId) {
+    let folder = rig.root.join("other");
+    let bare = rig.root.join("other.git");
+    git(&rig.root, &["init", "-q", "-b", "main", folder.to_str().unwrap()]);
+    git(&rig.root, &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
+    git(&folder, &["config", "user.name", "Test"]);
+    git(&folder, &["config", "user.email", "test@wzdr.invalid"]);
+    git(&folder, &["commit", "-qm", "start", "--allow-empty"]);
+    git(&folder, &["remote", "add", "origin", bare.to_str().unwrap()]);
+    git(&folder, &["push", "-q", "origin", "main"]);
+    let project = NewProject {
+        slug: "other".into(),
+        name: "Other".into(),
+        repo: folder.display().to_string(),
+        main_branch: Some("main".into()),
+        verify_cmd: None,
+    };
+    rig.store.create_project(&Actor::Human, &project, 1).unwrap();
+    let patch = ProjectPatch {
+        merge_mode: Some(MergeMode::PullRequest),
+        name: None,
+        main_branch: None,
+        verify_cmd: None,
+        description: None,
+        status: None,
+    };
+    rig.store.update_project(&Actor::Human, "other", &patch, 2).unwrap();
+
+    let new = NewCard {
+        project: "other".into(),
+        title: "t".into(),
+        description: "what to do".into(),
+        status: Some(Status::Backlog),
+        priority: None,
+        assignee: Some("worker".into()),
+        reviewer: Some("user".into()),
+        parent_id: None,
+        proposal: false,
+    };
+    let card = rig.store.create_card(&Actor::Human, &new, 4).unwrap().id;
+    let repo = Repo::open(&folder, "main").unwrap();
+    let ws = repo.workspace(card, &rig.home.join("objects"));
+    repo.ensure_excluded().unwrap();
+    repo.prepare(&ws).unwrap();
+    fs::write(ws.path.join("other.txt"), "work\n").unwrap();
+    let env = repo.work_mounts(&ws, "worker").env;
+    for args in [&["add", "other.txt"][..], &["commit", "-qm", "other"]] {
+        let out = Command::new("git").arg("-C").arg(&ws.path).envs(env.clone()).args(args).output();
+        assert!(out.unwrap().status.success(), "{args:?}");
+    }
+    let tip = repo.tip(card).unwrap();
+    rig.store.move_card(&Actor::Human, card, Status::Done, None, tip.as_deref(), 6).unwrap();
+    (bare, card)
 }
 
 #[tokio::test]
