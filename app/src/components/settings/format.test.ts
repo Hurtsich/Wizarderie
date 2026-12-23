@@ -49,6 +49,9 @@ describe('format', () => {
       expect(cost(usageSum({ runs: 2, runs_without_cost: 2, cost_usd: 0 }))).toBe(unknown);
       expect(cost(usageSum({ runs: 2, runs_without_cost: 2, cost_usd: null }))).toBe(unknown);
       expect(cost(usageSum({ runs: 3, runs_without_cost: 0, cost_usd: 1.2 }))).toBe('$1.20');
+      expect(cost(usageSum({ runs: 1, runs_without_cost: 0, cost_usd: 0.0017 }))).toBe('$0.0017');
+      expect(cost(usageSum({ runs: 1, runs_without_cost: 0, cost_usd: 0.01 }))).toBe('$0.01');
+      expect(cost(usageSum({ runs: 1, runs_without_cost: 0, cost_usd: 0 }))).toBe('$0.00');
       expect(cost(usageSum({ runs: 3, runs_without_cost: 2, cost_usd: 1.2 }))).toBe(
         locale === 'en' ? 'at least $1.20' : 'au moins $1.20',
       );

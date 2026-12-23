@@ -45,7 +45,8 @@ export function cost(sum: UsageSum): string {
   ) {
     return t('settings.format.unknown');
   }
-  const amount = `$${sum.cost_usd.toFixed(2)}`;
+  // Under a cent, two decimals would read as nothing: a short run of a small model costs that.
+  const amount = `$${sum.cost_usd.toFixed(sum.cost_usd > 0 && sum.cost_usd < 0.01 ? 4 : 2)}`;
   if (sum.runs_without_cost > 0) {
     return t('settings.format.atLeast', { amount });
   }
