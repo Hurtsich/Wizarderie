@@ -3,6 +3,7 @@
 //! are in [`steps`]; here is how a merge run starts, and the clean-up that finishes what is left.
 
 mod steps;
+pub(crate) use steps::{no_remote, unpushed};
 
 use std::collections::BTreeSet;
 use std::fs;

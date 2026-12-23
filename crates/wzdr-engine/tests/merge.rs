@@ -11,16 +11,19 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::time::Duration;
 
 use support::{Rig, git, sandbox, wait};
+use wzdr_core::config::Config;
 use wzdr_core::dispatch::plan;
 use wzdr_core::model::{
-    Actor, CardId, EndCause, NewCard, NewFreeze, NewProject, Outcome, ProjectPatch, Run, RunKind,
-    SandboxMode, Status, Usage,
+    Actor, CardId, EndCause, MergeMode, NewCard, NewFreeze, NewProject, Outcome, ProjectPatch, Run,
+    RunKind, SandboxMode, Status, Usage,
 };
 use wzdr_core::ports::EnginePort;
+use wzdr_core::rules::MAX_DESCRIPTION;
 use wzdr_core::snapshot::{Launch, Why};
-use wzdr_engine::{Ctx, merge};
+use wzdr_engine::{Ctx, Engine, EngineConfig, EngineHandle, merge};
 use wzdr_git::{Repo, Workspace};
 use wzdr_harness::{HarnessSet, HostEnv};
 use wzdr_sandbox::{Backend, detect};
@@ -79,6 +82,7 @@ fn validated(rig: &Rig, file: &str) -> CardId {
 
 fn verify(rig: &Rig, command: &str) {
     let patch = ProjectPatch {
+        merge_mode: None,
         name: None,
         main_branch: None,
         verify_cmd: Some(command.to_owned()),
@@ -1132,4 +1136,447 @@ async fn t06_a_look_that_cannot_run_keeps_the_worktree_and_does_not_claim_work()
         assert_eq!((said.len(), kept), (1, 1), "{said:?}");
         assert!(said[0].contains("or git could not say"), "{}", said[0]);
     }
+}
+
+// ---- a pull request in place of a local merge (plan of I4, §11) ----------------------------------
+
+const PULL: &str = "https://forge.invalid/owner/repo/pull/1";
+
+/// A bare repository that plays `origin`, and a script in place of the forge's program. What it
+/// answers is a file the test writes; what it is asked is kept in `calls` and `args`.
+struct Forge {
+    dir: PathBuf,
+    bare: PathBuf,
+}
+
+impl Forge {
+    fn new(rig: &Rig) -> Forge {
+        let dir = rig.root.join("forge");
+        fs::create_dir_all(&dir).unwrap();
+        let bare = rig.root.join("forge.git");
+        git(&rig.root, &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
+        git(&rig.repo, &["remote", "add", "origin", bare.to_str().unwrap()]);
+        git(&rig.repo, &["push", "-q", "origin", "main"]);
+        let forge = Forge { dir, bare };
+        forge.answer("view", r#"{"state":"OPEN","baseRefName":"main","mergeCommit":null,"mergeable":"MERGEABLE","files":[]}"#);
+        forge.answer("create", "open");
+        forge.script(
+            r#"
+if [ "$1" = --version ]; then echo "gh version 2.45.0 (2024-01-01)"; exit 0; fi
+for a in "$@"; do printf '%s\n' "$a"; done >> "$d/args"
+echo "$2" >> "$d/calls"
+if [ "$2" = create ]; then
+  cat > "$d/body"
+  case $(cat "$d/create") in
+    down) echo 'error connecting to api.github.com' >&2; exit 1 ;;
+    *) echo https://forge.invalid/owner/repo/pull/1 ;;
+  esac
+else
+  [ "$(cat "$d/view")" != sleep ] || exec sleep 60
+  cat "$d/view"
+fi"#,
+        );
+        forge
+    }
+
+    /// Written by a shell, so that no descriptor of this process holds a file that is run.
+    fn script(&self, body: &str) {
+        let text = format!("#!/bin/sh\nd='{}'\n{body}\n", self.dir.display());
+        let mut write = Command::new("sh")
+            .args(["-c", "cat > \"$1\" && chmod +x \"$1\"", "sh"])
+            .arg(self.dir.join("gh"))
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        write.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+        assert!(write.wait().unwrap().success());
+    }
+
+    /// In one rename: the engine reads while the test writes.
+    fn answer(&self, what: &str, text: &str) {
+        fs::write(self.dir.join("new"), text).unwrap();
+        fs::rename(self.dir.join("new"), self.dir.join(what)).unwrap();
+    }
+
+    fn said(&self, what: &str) -> String {
+        fs::read_to_string(self.dir.join(what)).unwrap_or_default()
+    }
+
+    fn calls(&self, command: &str) -> usize {
+        self.said("calls").lines().filter(|line| *line == command).count()
+    }
+
+    fn branches(&self) -> Vec<String> {
+        let refs =
+            git(&self.bare, &["for-each-ref", "--format=%(refname:short)", "refs/heads/card"]);
+        refs.lines().map(str::to_owned).collect()
+    }
+
+    fn start(&self, rig: &Rig, program: &Path, period_ms: u64) -> Arc<EngineHandle> {
+        let mut config: Config = Rig::config();
+        config.forge.program = Some(program.display().to_string());
+        let config = EngineConfig {
+            home: rig.home.clone(),
+            config,
+            fake_harness: false,
+            tick_ms: 100,
+            version: "test",
+        };
+        let harnesses = HarnessSet::standard(false).with(Box::new(rig.harness.clone()));
+        let engine = Engine::start_with(rig.store.clone(), config, harnesses).unwrap();
+        engine.set_pull_poll_ms(period_ms);
+        engine
+    }
+
+    fn engine(&self, rig: &Rig) -> Arc<EngineHandle> {
+        self.start(rig, &self.dir.join("gh"), 100)
+    }
+
+    /// Somebody merges `branch` on the forge; the answer of `view` says so.
+    fn merge(&self, rig: &Rig, branch: &str) -> String {
+        let clone = rig.root.join("clone");
+        git(&rig.root, &["clone", "-q", self.bare.to_str().unwrap(), clone.to_str().unwrap()]);
+        git(&clone, &["config", "user.name", "Forge"]);
+        git(&clone, &["config", "user.email", "forge@wzdr.invalid"]);
+        git(&clone, &["merge", "-q", "--no-ff", "-m", "merge", &format!("origin/{branch}")]);
+        git(&clone, &["push", "-q", "origin", "main"]);
+        let sha = git(&clone, &["rev-parse", "HEAD"]);
+        self.answer("view", &merged_view(&sha, "main"));
+        sha
+    }
+}
+
+fn merged_view(sha: &str, base: &str) -> String {
+    format!(
+        r#"{{"state":"MERGED","baseRefName":"{base}","mergeCommit":{{"oid":"{sha}"}},"mergeable":"UNKNOWN","files":[{{"path":"card.txt"}}]}}"#
+    )
+}
+
+fn by_pull_request(rig: &Rig) {
+    let patch = ProjectPatch {
+        merge_mode: Some(MergeMode::PullRequest),
+        name: None,
+        main_branch: None,
+        verify_cmd: None,
+        description: None,
+        status: None,
+    };
+    rig.store.update_project(&Actor::Human, "demo", &patch, 7).unwrap();
+}
+
+async fn waits_for_its_pull_request(rig: &Rig, card: CardId) {
+    wait("the pull request", || rig.load(card).pull_request).await;
+}
+
+fn why_of(engine: &EngineHandle, card: CardId) -> Why {
+    plan(&engine.snapshot().unwrap()).why[&card].clone()
+}
+
+async fn detail_becomes(engine: &EngineHandle, card: CardId, wanted: Option<&str>) {
+    wait("the reason of the card", || match why_of(engine, card) {
+        Why::AwaitingPullRequest { detail, .. } => match (detail, wanted) {
+            (Some(said), Some(wanted)) => said.contains(wanted).then_some(()),
+            (None, None) => Some(()),
+            _ => None,
+        },
+        _ => None,
+    })
+    .await;
+}
+
+async fn not_ready(engine: &EngineHandle, card: CardId, wanted: &str) {
+    wait("the card to be held", || match why_of(engine, card) {
+        Why::ProjectNotReady { detail } => detail.contains(wanted).then_some(()),
+        _ => None,
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn t06_a_validated_card_is_pushed_and_proposed_and_the_main_branch_stays() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+    let main = main_sha(&rig);
+
+    let engine = forge.engine(&rig);
+    let run = first_end(&rig, card).await;
+    engine.shutdown().await;
+
+    assert_eq!(end(&run), (Some(Outcome::Succeeded), Some(EndCause::PullRequestOpened)));
+    let held = rig.load(card);
+    assert_eq!((held.status, held.merged_sha), (Status::Done, None));
+    assert_eq!(held.pull_request.as_deref(), Some(PULL));
+    assert_eq!(main_sha(&rig), main);
+    assert_eq!(git(&forge.bare, &["rev-parse", "main"]), main);
+    let tip = repo(&rig).tip(card).unwrap().unwrap();
+    let branch = format!("card/{card}-{}", &tip[..8]);
+    assert_eq!(forge.branches(), [branch.as_str()]);
+    let asked = forge.said("args");
+    for word in ["--repo", forge.bare.to_str().unwrap(), "--base", "--head", &branch, "--body-file"]
+    {
+        assert!(asked.lines().any(|line| line == word), "{word} in {asked}");
+    }
+    assert!(forge.said("body").contains("what to do"));
+    assert!(workspace(&rig, card).path.exists(), "the worktree waits with the card");
+    assert_eq!(event(&rig, card, "card.pull_request_opened").unwrap()["url"], PULL);
+}
+
+#[tokio::test]
+async fn t07_a_merged_pull_request_lands_and_a_closed_one_returns_the_card() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+    let engine = forge.engine(&rig);
+    waits_for_its_pull_request(&rig, card).await;
+
+    let sha = forge.merge(&rig, &forge.branches()[0]);
+    wait("the merge to be recorded", || rig.load(card).merged_sha).await;
+    wait("the clean-up", || (!workspace(&rig, card).path.exists()).then_some(())).await;
+    wait("the branch to go", || repo(&rig).tip(card).unwrap().is_none().then_some(())).await;
+    assert_eq!(rig.load(card).merged_sha.as_deref(), Some(sha.as_str()));
+    assert_eq!(main_sha(&rig), sha);
+    assert_cleaned(&rig, card);
+    fsck(&rig);
+
+    forge.answer("view", r#"{"state":"CLOSED","baseRefName":"main","mergeCommit":null,"mergeable":"UNKNOWN","files":[]}"#);
+    let closed = validated(&rig, "other.txt");
+    wait("the card to come back", || rig.load(closed).returned_cause).await;
+    engine.shutdown().await;
+    let held = rig.load(closed);
+    assert_eq!(held.returned_cause, Some(EndCause::PullRequestClosed));
+    assert_eq!((held.pull_request, held.merged_sha, held.rework_rounds), (None, None, 1));
+    assert!(repo(&rig).tip(closed).unwrap().is_some() && workspace(&rig, closed).path.exists());
+    assert_eq!(event(&rig, closed, "card.pull_request_closed").unwrap()["url"], PULL);
+}
+
+#[tokio::test]
+async fn t08_a_card_that_cannot_open_waits_and_is_charged_nothing() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+
+    git(&rig.repo, &["remote", "rename", "origin", "elsewhere"]);
+    let engine = forge.engine(&rig);
+    not_ready(&engine, card, "`origin`").await;
+    engine.shutdown().await;
+    git(&rig.repo, &["remote", "rename", "elsewhere", "origin"]);
+
+    let engine = forge.start(&rig, &forge.dir.join("no-such-program"), 100);
+    not_ready(&engine, card, "no-such-program").await;
+    engine.shutdown().await;
+    assert!(rig.store.runs(Some(card), false).unwrap().is_empty());
+    assert!(forge.branches().is_empty(), "nothing was pushed");
+}
+
+#[tokio::test]
+async fn t22_a_forge_that_is_away_is_tried_again_on_the_same_branch() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+    // The main branch moved since the card's branch left it: each try rebases anew.
+    commit_main(&rig, "user.txt", "mine\n");
+    git(&rig.repo, &["push", "-q", "origin", "main"]);
+    forge.answer("create", "down");
+
+    // More than a second between two tries: a commit's date is in seconds.
+    let engine = forge.start(&rig, &forge.dir.join("gh"), 1_100);
+    let third = rig.run(card, 2).await;
+    rig.ended(third.id).await;
+    let held = rig.load(card);
+    assert_eq!((held.status, held.rework_rounds, held.returned_cause), (Status::Done, 0, None));
+    for run in
+        rig.store.runs(Some(card), false).unwrap().into_iter().filter(|r| r.ended_at.is_some())
+    {
+        assert_eq!(end(&run), (Some(Outcome::Stopped), Some(EndCause::ForgeUnavailable)));
+    }
+    assert_eq!(forge.branches().len(), 1, "one branch for all the tries: {:?}", forge.branches());
+
+    forge.answer("create", "open");
+    waits_for_its_pull_request(&rig, card).await;
+    engine.shutdown().await;
+    assert_eq!(forge.branches().len(), 1, "{:?}", forge.branches());
+}
+
+#[tokio::test]
+async fn t09_a_local_project_merges_as_before_and_reaches_nothing() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    let before = git(&forge.bare, &["for-each-ref"]);
+    git(&rig.repo, &["update-ref", "-d", "refs/remotes/origin/main"]);
+    let card = validated(&rig, "card.txt");
+
+    let engine = forge.engine(&rig);
+    let run = first_end(&rig, card).await;
+    engine.shutdown().await;
+
+    assert_eq!(end(&run), (Some(Outcome::Succeeded), Some(EndCause::Merged)));
+    assert_eq!(forge.said("calls"), "");
+    assert!(!rig.repo.join(".git/FETCH_HEAD").exists(), "something was fetched");
+    assert_eq!(git(&rig.repo, &["for-each-ref", "refs/remotes"]), "");
+    assert_eq!(git(&forge.bare, &["for-each-ref"]), before);
+}
+
+#[tokio::test]
+async fn t17_the_program_is_given_the_address_of_origin() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    let upstream = rig.root.join("upstream.git");
+    git(&rig.repo, &["remote", "add", "upstream", upstream.to_str().unwrap()]);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+    let engine = forge.engine(&rig);
+    waits_for_its_pull_request(&rig, card).await;
+    engine.shutdown().await;
+    let asked = forge.said("args");
+    let lines: Vec<&str> = asked.lines().collect();
+    let repo_at = lines.iter().position(|line| *line == "--repo").unwrap();
+    assert_eq!(lines[repo_at + 1], forge.bare.to_str().unwrap());
+}
+
+#[tokio::test]
+async fn t18_t19_the_reason_says_what_is_in_the_way() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+    let engine = forge.engine(&rig);
+    waits_for_its_pull_request(&rig, card).await;
+
+    let open = |mergeable: &str| {
+        format!(
+            r#"{{"state":"OPEN","baseRefName":"main","mergeCommit":null,"mergeable":"{mergeable}","files":[]}}"#
+        )
+    };
+    forge.answer("view", &open("CONFLICTING"));
+    detail_becomes(&engine, card, Some("conflict")).await;
+    forge.answer("view", &open("UNKNOWN"));
+    detail_becomes(&engine, card, None).await;
+
+    // Merged into another branch: the commit is not on the main branch.
+    forge.answer("view", &merged_view("0123456789012345678901234567890123456789", "card/7"));
+    detail_becomes(&engine, card, Some("card/7")).await;
+    engine.shutdown().await;
+    assert_eq!(rig.load(card).merged_sha, None);
+    assert!(workspace(&rig, card).path.exists(), "nothing is cleaned");
+}
+
+#[tokio::test]
+async fn t20_a_file_in_the_way_holds_the_card_until_it_is_put_away() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+    let engine = forge.engine(&rig);
+    waits_for_its_pull_request(&rig, card).await;
+
+    fs::write(rig.repo.join("card.txt"), "the user's own\n").unwrap();
+    let sha = forge.merge(&rig, &forge.branches()[0]);
+    detail_becomes(&engine, card, Some("card.txt")).await;
+    assert_eq!(rig.load(card).merged_sha, None);
+
+    fs::remove_file(rig.repo.join("card.txt")).unwrap();
+    wait("the card to land", || rig.load(card).merged_sha).await;
+    engine.shutdown().await;
+    assert_eq!(main_sha(&rig), sha);
+}
+
+#[tokio::test]
+async fn t21_a_program_that_does_not_answer_is_stopped_and_ends_the_round() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let cards = [validated(&rig, "one.txt"), validated(&rig, "two.txt")];
+    let engine = forge.engine(&rig);
+    for card in cards {
+        waits_for_its_pull_request(&rig, card).await;
+    }
+    engine.shutdown().await;
+
+    forge.answer("view", "sleep");
+    let before = forge.calls("view");
+    // One round, at the start; the next one is a minute away.
+    let engine = forge.start(&rig, &forge.dir.join("gh"), 60_000);
+    wait("the first read", || (forge.calls("view") > before).then_some(())).await;
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    assert_eq!(forge.calls("view"), before + 1, "the round goes on past a silent forge");
+    for card in cards {
+        assert_eq!(rig.load(card).status, Status::Done);
+        assert_eq!(rig.load(card).pull_request.as_deref(), Some(PULL));
+    }
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn t23_a_rebase_that_leaves_nothing_proposes_nothing() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+    // The same content reached the main branch another way.
+    commit_main(&rig, "card.txt", "work\n");
+    git(&rig.repo, &["push", "-q", "origin", "main"]);
+
+    let engine = forge.engine(&rig);
+    let run = first_end(&rig, card).await;
+    engine.shutdown().await;
+    assert_eq!(end(&run), (Some(Outcome::Succeeded), Some(EndCause::NothingToMerge)));
+    assert_eq!(rig.load(card).merged_sha.as_deref(), Some(""));
+    assert_eq!(forge.said("calls"), "");
+    assert!(forge.branches().is_empty());
+}
+
+#[tokio::test]
+async fn t24_a_card_reopened_while_it_waits_is_asked_about_no_more() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+    let engine = forge.engine(&rig);
+    waits_for_its_pull_request(&rig, card).await;
+
+    rig.store.move_card(&Actor::Human, card, Status::Backlog, None, None, 9).unwrap();
+    assert_eq!(rig.load(card).pull_request, None);
+    let said = rig.store.comments(card).unwrap();
+    assert!(said.iter().any(|c| c.body.contains("still open") && c.body.contains(PULL)));
+    // A round under way may still hold the card.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let asked = forge.calls("view");
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(forge.calls("view"), asked);
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn t25_the_longest_description_is_sent_whole() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let description = "€".repeat(MAX_DESCRIPTION);
+    let new = NewCard {
+        project: "demo".into(),
+        title: "t".into(),
+        description: description.clone(),
+        status: Some(Status::Backlog),
+        priority: None,
+        assignee: Some("worker".into()),
+        reviewer: Some("user".into()),
+        parent_id: None,
+        proposal: false,
+    };
+    let card = rig.store.create_card(&Actor::Human, &new, 4).unwrap().id;
+    let repo = repo(&rig);
+    repo.ensure_excluded().unwrap();
+    repo.prepare(&workspace(&rig, card)).unwrap();
+    commit(&rig, card, "card.txt", "work\n");
+    validate(&rig, card);
+
+    let engine = forge.engine(&rig);
+    waits_for_its_pull_request(&rig, card).await;
+    engine.shutdown().await;
+    assert!(forge.said("body").starts_with(&description), "{} bytes", forge.said("body").len());
 }

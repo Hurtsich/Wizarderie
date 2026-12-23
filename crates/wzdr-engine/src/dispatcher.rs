@@ -12,13 +12,13 @@ use tokio::sync::{Notify, watch};
 use tokio::time::sleep;
 use wzdr_core::dispatch::plan;
 use wzdr_core::error::Error;
-use wzdr_core::model::{EndCause, Event, Repository, RunKind, Status};
+use wzdr_core::model::{EndCause, Event, MergeMode, Repository, RunKind, Status};
 use wzdr_core::ops::QuotaSource;
 use wzdr_core::snapshot::{HarnessState, Launch, Snapshot, Why};
 use wzdr_store::{Claimed, RunEnding};
 
 use crate::ctx::{Ctx, Live, in_repository, lock};
-use crate::{deliver, merge, recover, supervisor};
+use crate::{deliver, forge, merge, recover, supervisor};
 
 const DEBOUNCE: Duration = Duration::from_millis(500);
 const HOUSEKEEPING: Duration = Duration::from_secs(3_600);
@@ -56,6 +56,9 @@ pub(crate) fn snapshot(ctx: &Ctx) -> Result<Snapshot, Error> {
             None => project.clone(),
         };
         let path = project.repo.clone();
+        if card.card.pull_request.is_some() {
+            card.pull_request_detail = ctx.forge.detail(card.card.id);
+        }
         // Git is asked about a repository once, and about the cards waiting for their merge.
         if !done && lock(&ctx.ready).contains(&path) {
             continue;
@@ -73,6 +76,10 @@ pub(crate) fn snapshot(ctx: &Ctx) -> Result<Snapshot, Error> {
             && let Ok(repo) = ctx.repo(&project)
         {
             card.branch_ahead = repo.ahead(card.card.id).unwrap_or_default();
+            // Of this card alone: the same repository's other cards go on working.
+            if project.merge_mode == MergeMode::PullRequest && card.card.pull_request.is_none() {
+                card.project_problem = forge_problem(ctx, &repo, card.card.id);
+            }
         }
     }
     let of = |list: &[(String, _)], id: &str| -> Option<i64> {
@@ -105,6 +112,25 @@ pub(crate) fn snapshot(ctx: &Ctx) -> Result<Snapshot, Error> {
         harnesses,
         sandbox: ctx.sandbox_state(),
     })
+}
+
+/// Why a card of a project that merges by pull request cannot open one now. No network: what the
+/// last fetch and the last try left is read.
+fn forge_problem(ctx: &Ctx, repo: &wzdr_git::Repo, card: i64) -> Option<String> {
+    match repo.remote_address(forge::REMOTE) {
+        Ok(Some(_)) => {}
+        Ok(None) => return Some(merge::no_remote()),
+        Err(error) => return Some(error.to_string()),
+    }
+    if let Err(problem) = ctx.forge.program(&ctx.config, &ctx.host.path) {
+        return Some(problem);
+    }
+    match repo.unpushed(forge::REMOTE) {
+        Ok(Some(commits)) if commits > 0 => return Some(merge::unpushed(commits)),
+        Ok(_) => {}
+        Err(error) => return Some(error.to_string()),
+    }
+    ctx.forge.holding(card)
 }
 
 /// Claims each launch in turn. A claim the store refuses is skipped: somebody was there first.
@@ -217,6 +243,10 @@ fn tick(
     let plan = plan(&snapshot);
     launch_all(ctx, runtime, &plan.launches);
     poll_quotas(ctx, runtime, &snapshot, asked);
+    if ctx.forge.due() {
+        let ctx = ctx.clone();
+        runtime.spawn_blocking(move || forge::round(&ctx));
+    }
     Ok(plan
         .why
         .values()

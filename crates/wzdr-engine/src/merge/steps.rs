@@ -10,13 +10,14 @@ use std::path::Path;
 
 use tokio::runtime::Handle;
 use wzdr_core::error::Error;
-use wzdr_core::model::{Card, CauseClass, EndCause, Project, RunId, Usage};
+use wzdr_core::model::{Card, CauseClass, EndCause, MergeMode, Project, RunId, Usage};
 use wzdr_git::{FfOutcome, GitMounts, RebaseOutcome, Repo};
 use wzdr_sandbox::Backend;
 use wzdr_store::{Claimed, RunEnding};
 
 use super::{MAIN_MOVED_RETRIES, finish_interrupted, merge_dir, old_merge_dir, remove_merged};
 use crate::ctx::{Ctx, lock};
+use crate::forge;
 use crate::spec::{SpecInput, sandbox_spec};
 use crate::supervisor::{capture_sandboxed, clean_run_dir, run_sandboxed};
 
@@ -60,7 +61,10 @@ pub(super) fn merge(ctx: &Ctx, claimed: &Claimed, handle: &Handle) {
     });
     let mut head_sha = None;
     let result = match &repo {
-        Ok((project, repo)) => attempt(ctx, claimed, handle, project, repo, &mut head_sha),
+        Ok((project, repo)) => match project.merge_mode {
+            MergeMode::Local => attempt(ctx, claimed, handle, project, repo, &mut head_sha),
+            MergeMode::PullRequest => propose(ctx, claimed, handle, project, repo, &mut head_sha),
+        },
         Err(error) => Err(workspace(error)),
     };
     // Whatever happened, the merge's worktree goes, and before the card does: the author's next run
@@ -99,44 +103,10 @@ fn attempt(
     head_sha: &mut Option<String>,
 ) -> Result<EndCause, Failure> {
     let (run, card) = (claimed.run.id, &claimed.card);
-    let ws = repo.workspace(card.id, &ctx.objects_root());
     let merge_at = merge_dir(ctx, card.id);
-    // One that a crash of an earlier version left may hold the name the author's admin folder is to
-    // have.
-    repo.discard(&old_merge_dir(ctx, card.id)).map_err(workspace)?;
-
-    // 1. Nothing to merge, and no worktree that could hold anything.
-    *head_sha = repo.tip(card.id).map_err(workspace)?;
-    let empty = repo.ahead(card.id).map_err(workspace)?.unwrap_or(0) == 0;
-    if empty && !ws.path.exists() {
+    let Some(validated) = validated(ctx, claimed, handle, project, repo, head_sha)? else {
         return nothing_to_merge(ctx, run, card, project, repo);
-    }
-    if let Backend::Unavailable { detail } = &ctx.backend {
-        return Err(Failure::with(EndCause::SandboxUnavailable, detail));
-    }
-
-    // 2. The author's worktree is clean: also before a card with nothing ahead is cleaned, since
-    // uncommitted work is never removed. Made again if it is gone, and the links an agent can
-    // rewrite put back: git then looks at the card's work.
-    repo.prepare(&ws).map_err(workspace)?;
-    let clean = handle.block_on(clean(ctx, repo, project, card, run));
-    if !clean.map_err(workspace)? {
-        return Err(match empty {
-            true => Failure::with(EndCause::DirtyWorktree, "nothing is committed on the branch"),
-            false => Failure::new(EndCause::DirtyWorktree),
-        });
-    }
-    if empty {
-        return nothing_to_merge(ctx, run, card, project, repo);
-    }
-
-    // 3. The branch is the one that was validated.
-    if *head_sha != card.validated_sha {
-        let said = |sha: &Option<String>| sha.clone().unwrap_or_default();
-        let detail = format!("{} -> {}", said(&card.validated_sha), said(head_sha));
-        return Err(Failure::with(EndCause::ShaMismatch, detail));
-    }
-    let validated = card.validated_sha.clone().unwrap_or_default();
+    };
 
     let mut retries = 0;
     let (tip, files) = loop {
@@ -182,6 +152,154 @@ fn attempt(
         Err(error) => tracing::error!(run, "the merge is not recorded: {error}"),
     }
     Ok(EndCause::Merged)
+}
+
+/// Steps 1 to 3, the same in both modes: the validated commit, or none when the card has nothing to
+/// merge and may be closed.
+fn validated(
+    ctx: &Ctx,
+    claimed: &Claimed,
+    handle: &Handle,
+    project: &Project,
+    repo: &Repo,
+    head_sha: &mut Option<String>,
+) -> Result<Option<String>, Failure> {
+    let (run, card) = (claimed.run.id, &claimed.card);
+    let ws = repo.workspace(card.id, &ctx.objects_root());
+    // One that a crash of an earlier version left may hold the name the author's admin folder is to
+    // have.
+    repo.discard(&old_merge_dir(ctx, card.id)).map_err(workspace)?;
+
+    // 1. Nothing to merge, and no worktree that could hold anything.
+    *head_sha = repo.tip(card.id).map_err(workspace)?;
+    let empty = repo.ahead(card.id).map_err(workspace)?.unwrap_or(0) == 0;
+    if empty && !ws.path.exists() {
+        return Ok(None);
+    }
+    if let Backend::Unavailable { detail } = &ctx.backend {
+        return Err(Failure::with(EndCause::SandboxUnavailable, detail));
+    }
+
+    // 2. The author's worktree is clean: also before a card with nothing ahead is cleaned, since
+    // uncommitted work is never removed. Made again if it is gone, and the links an agent can
+    // rewrite put back: git then looks at the card's work.
+    repo.prepare(&ws).map_err(workspace)?;
+    let clean = handle.block_on(clean(ctx, repo, project, card, run));
+    if !clean.map_err(workspace)? {
+        return Err(match empty {
+            true => Failure::with(EndCause::DirtyWorktree, "nothing is committed on the branch"),
+            false => Failure::new(EndCause::DirtyWorktree),
+        });
+    }
+    if empty {
+        return Ok(None);
+    }
+
+    // 3. The branch is the one that was validated.
+    if *head_sha != card.validated_sha {
+        let said = |sha: &Option<String>| sha.clone().unwrap_or_default();
+        let detail = format!("{} -> {}", said(&card.validated_sha), said(head_sha));
+        return Err(Failure::with(EndCause::ShaMismatch, detail));
+    }
+    Ok(Some(card.validated_sha.clone().unwrap_or_default()))
+}
+
+/// A merge of a project that merges by pull request: the same steps up to the project's check, on a
+/// main branch that first followed the remote's, then a branch pushed and a pull request opened in
+/// place of the fast-forward.
+fn propose(
+    ctx: &Ctx,
+    claimed: &Claimed,
+    handle: &Handle,
+    project: &Project,
+    repo: &Repo,
+    head_sha: &mut Option<String>,
+) -> Result<EndCause, Failure> {
+    let (run, card) = (claimed.run.id, &claimed.card);
+    let program = ctx
+        .forge
+        .program(&ctx.config, &ctx.host.path)
+        .map_err(|problem| put_off(ctx, card, problem))?;
+    let address = repo
+        .remote_address(forge::REMOTE)
+        .map_err(workspace)?
+        .ok_or_else(|| put_off(ctx, card, no_remote()))?;
+    if let Some(commits) = repo.unpushed(forge::REMOTE).map_err(workspace)?
+        && commits > 0
+    {
+        return Err(put_off(ctx, card, unpushed(commits)));
+    }
+    match repo.follow_remote_main(forge::REMOTE) {
+        Ok(FfOutcome::Advanced { .. }) => {}
+        Ok(FfOutcome::MainDirty { files }) => {
+            let detail = format!("files in the way of the main branch: {}", files.join(", "));
+            return Err(put_off(ctx, card, detail));
+        }
+        Ok(FfOutcome::MainMoved) => {
+            let commits = repo.unpushed(forge::REMOTE).map_err(workspace)?.unwrap_or(0);
+            return Err(put_off(ctx, card, unpushed(commits)));
+        }
+        Err(error) => return Err(put_off(ctx, card, error.to_string())),
+    }
+
+    let Some(validated) = validated(ctx, claimed, handle, project, repo, head_sha)? else {
+        return nothing_to_merge(ctx, run, card, project, repo);
+    };
+    let merge_at = merge_dir(ctx, card.id);
+    let tree = repo.detach(&merge_at, &validated).map_err(workspace)?;
+    let tip = match repo.rebase_reproducible(&tree).map_err(workspace)? {
+        RebaseOutcome::Rebased { tip } => tip,
+        RebaseOutcome::Conflict { files } => {
+            return Err(Failure::with(EndCause::RebaseConflict, files.join("\n")));
+        }
+    };
+    // Everything the card holds is in the main branch already: there is nothing to propose.
+    if tip == repo.main_sha().map_err(workspace)? {
+        repo.discard(&merge_at).map_err(workspace)?;
+        return nothing_to_merge(ctx, run, card, project, repo);
+    }
+    if let Some(command) = &project.verify_cmd {
+        check(ctx, handle, project, card, run, repo, command)?;
+    }
+    // Refuses a damaged object before anything leaves the machine.
+    repo.import(&tip).map_err(internal)?;
+    still_wanted(ctx, run, card)?;
+    let branch = format!("card/{}-{}", card.id, tip.get(..8).unwrap_or(&tip));
+    if let Err(error) = repo.push_branch(forge::REMOTE, &tip, &branch) {
+        let said = error.to_string();
+        // Refused by the forge: a try again changes nothing.
+        return Err(match said.contains("[rejected]") || said.contains("[remote rejected]") {
+            true => workspace(said),
+            false => put_off(ctx, card, said),
+        });
+    }
+    let body = format!("{}\n\nOpened by wzdr for card {}.\n", card.description, card.id);
+    let url = forge::open(
+        &program,
+        &forge::without_user(&address),
+        &project.main_branch,
+        &branch,
+        &card.title,
+        &body,
+    )
+    .map_err(|error| put_off(ctx, card, error))?;
+    ctx.store.set_pull_request(run, card.id, &url, ctx.now()).map_err(internal)?;
+    Ok(EndCause::PullRequestOpened)
+}
+
+/// A run that ends with nothing charged to the card, which is tried again after one period.
+fn put_off(ctx: &Ctx, card: &Card, detail: String) -> Failure {
+    let line = detail.lines().next().unwrap_or_default();
+    ctx.forge.hold(card.id, line);
+    Failure::with(EndCause::ForgeUnavailable, detail)
+}
+
+pub(crate) fn no_remote() -> String {
+    "the project merges by pull request and its repository has no remote `origin`".to_owned()
+}
+
+pub(crate) fn unpushed(commits: u32) -> String {
+    format!("the main branch holds {commits} commit(s) that `origin` lacks: push them")
 }
 
 /// The end of a card with nothing ahead of the main branch and nothing uncommitted.

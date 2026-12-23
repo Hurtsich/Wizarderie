@@ -8,6 +8,7 @@ mod ctx;
 pub mod deliver;
 mod diag;
 mod dispatcher;
+pub mod forge;
 pub mod merge;
 mod port;
 pub mod prompt;
@@ -148,6 +149,13 @@ pub struct EngineHandle {
 }
 
 impl EngineHandle {
+    /// The period of the reads of the pull requests: for the tests, which cannot wait
+    /// `forge::PR_POLL_SECS`.
+    #[doc(hidden)]
+    pub fn set_pull_poll_ms(&self, ms: u64) {
+        self.ctx.forge.poll_ms.store(ms, Ordering::Relaxed);
+    }
+
     /// How long a run that handed over is given before it is stopped: for the tests, which cannot
     /// wait `HANDOVER_GRACE_MS`.
     #[doc(hidden)]

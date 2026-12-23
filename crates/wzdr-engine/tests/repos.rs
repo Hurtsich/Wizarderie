@@ -68,6 +68,7 @@ fn validated(rig: &Rig, name: &str, path: &Path, file: &str) -> CardId {
 
 fn verify_first(rig: &Rig, command: &str) {
     let patch = ProjectPatch {
+        merge_mode: None,
         name: None,
         main_branch: None,
         verify_cmd: Some(command.to_owned()),

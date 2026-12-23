@@ -17,6 +17,7 @@ use wzdr_harness::{HarnessSet, HostEnv, Probe};
 use wzdr_sandbox::{Backend, self_test};
 use wzdr_store::Store;
 
+use crate::forge::Forge;
 use crate::supervisor::Stdin;
 use crate::{HANDOVER_GRACE_MS, RECALL_GRACE_MS};
 
@@ -45,6 +46,7 @@ pub struct Ctx {
     sandbox: Mutex<Option<(Instant, SandboxState)>>,
     /// The repositories, by path, that were opened once.
     pub(crate) ready: Mutex<BTreeSet<String>>,
+    pub(crate) forge: Forge,
 }
 
 /// A run this process supervises.
@@ -110,6 +112,7 @@ impl Ctx {
             probes: Mutex::default(),
             sandbox: Mutex::default(),
             ready: Mutex::default(),
+            forge: Forge::default(),
         }
     }
 

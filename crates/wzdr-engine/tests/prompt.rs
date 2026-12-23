@@ -8,6 +8,7 @@ use wzdr_engine::{ContextFile, SkillRef, first_message, skills_section};
 
 fn card() -> Card {
     Card {
+        pull_request: None,
         id: 42,
         project_id: 1,
         parent_id: None,
