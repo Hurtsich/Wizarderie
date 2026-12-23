@@ -113,7 +113,7 @@ project of one repository reads and writes as before.
 - **How validated cards reach the main branch** is the project's `merge_mode`, the user's choice alone (the
   lead and an agent read 403): `local`, the default, merges here; `pull_request` pushes a branch and opens a
   pull request ([below](#a-merge-by-pull-request)). It cannot be switched (409) while a card of the project
-  is `done` and not merged, waiting for a merge or for its pull request.
+  waits for its pull request; a card that waits for a merge follows the new mode.
 - **One merge at a time a project**, whatever the repositories: the second card waits (`merge_queued`), then
   both land, each in its own repository's branch.
 - **The deliverables, the work folders and the specification are the project's**, one set. The lead starts in

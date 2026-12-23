@@ -1677,3 +1677,28 @@ fn a_card_reopened_while_its_pull_request_opens_is_not_given_it() {
     let said = rig.store.comments(card).unwrap();
     assert!(said.iter().any(|c| c.body.contains("still be merged") && c.body.contains(PULL)));
 }
+
+#[test]
+fn a_project_switches_back_until_a_card_waits_for_its_pull_request() {
+    let rig = Rig::with(SandboxMode::Off);
+    let card = validated(&rig, "card.txt");
+    let switch = |to| {
+        let patch = ProjectPatch {
+            merge_mode: Some(to),
+            name: None,
+            main_branch: None,
+            verify_cmd: None,
+            description: None,
+            status: None,
+        };
+        rig.store.update_project(&Actor::Human, "demo", &patch, 7)
+    };
+    // Done and not merged, with no pull request: the user may change their mind.
+    switch(MergeMode::PullRequest).unwrap();
+    switch(MergeMode::Local).unwrap();
+    switch(MergeMode::PullRequest).unwrap();
+    let run = claim(&rig, card).run.id;
+    rig.store.set_pull_request(run, card, PULL, 10).unwrap();
+    let refused = switch(MergeMode::Local).unwrap_err().to_string();
+    assert!(refused.contains("waiting for a pull request"), "{refused}");
+}
