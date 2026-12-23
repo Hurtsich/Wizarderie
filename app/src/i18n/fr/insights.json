@@ -80,7 +80,7 @@
   "insights.event.project.repo_updated": "Dépôt {name} de {slug} modifié",
   "insights.event.project.repo_removed": "Dépôt {name} retiré de {slug}",
   "insights.event.role.saved": "Rôle {name} enregistré",
-  "insights.event.setting.changed": "Réglage {key} mis à {to}",
+  "insights.event.setting.changed": "Réglage {key} : {to}",
   "insights.event.card.created": "Carte créée : {title}",
   "insights.event.card.updated": "Carte modifiée : {keys}",
   "insights.event.card.moved": "Carte déplacée : {from} → {to}",

@@ -66,7 +66,7 @@ describe('eventText', () => {
       'Projet modifié : mode de fusion',
     );
     expect(eventText(event('setting.changed', { key: 'dispatcher.paused', to: 'on' }))).toBe(
-      'Réglage pause du dispatcher mis à activé',
+      'Réglage pause du dispatcher : activé',
     );
   });
 
@@ -150,7 +150,7 @@ describe('eventText', () => {
       'Exécution terminée : future_kind, future_out (future_cause)',
     );
     expect(eventText(event('setting.changed', { key: 'future.setting', to: 'weird_value' }))).toBe(
-      'Réglage future.setting mis à weird_value',
+      'Réglage future.setting : weird_value',
     );
   });
 

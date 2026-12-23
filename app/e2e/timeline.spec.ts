@@ -52,6 +52,20 @@ test('the time line shows a card’s events newest first, filtered, and the addr
     for (const line of enTexts) {
       expect(line, 'en timeline line').not.toMatch(/\b[a-z]+_[a-z_]+\b/);
     }
+    await page.getByRole('button', { name: 'Display' }).click();
+    await page.getByRole('button', { name: 'Français' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+    const frTexts = await rows.evaluateAll((els) => els.map((e) => e.textContent ?? ''));
+    // Switching language logs a setting.changed event, so the French view has at least as many rows.
+    expect(frTexts.length).toBeGreaterThanOrEqual(enTexts.length);
+    for (const line of frTexts) {
+      expect(line, 'fr timeline line').not.toMatch(/\b[a-z]+_[a-z_]+\b/);
+    }
+    await page.getByRole('button', { name: 'Affichage' }).click();
+    await page.getByRole('button', { name: 'English' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     // Both cards are in the unfiltered view.
     await expect(page.locator(`[data-timeline] a[href="/board?card=${other}"]`).first()).toBeVisible();
 
