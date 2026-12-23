@@ -11,25 +11,31 @@ You stay in the loop: a home page opens on what waits for you, and an agent that
 The board speaks English and French (the page fully; the API's refusals on request).
 Everything runs locally: the server listens on `127.0.0.1` only.
 
-**State.** Three increments are built. The first is the kernel: the board and its cards, roles, the
-dispatcher, a worktree and a sandbox for each agent, review and validation by delegation, the merge queue,
-freezes, deliverables, the Claude Code adapter, and the desktop application with the lead's terminal and
-its watch. The second puts the human in the loop: the home page — what waits for you, the answers you gave,
-your notes, the sessions at work, a logbook —, requests with their page and their form (a decision, a trial,
-a validation), gestures and a board of your own cards, mentions, and a theme that follows the sun. The third
-is the organisation and the harnesses: **projects** — each an app with a repository of its own, a lane of the
-board, a versioned specification, and repositories more for an app made of several services —, two adapters
-beside Claude Code's, **Hermes** and **Antigravity** (`agy`), each run whole inside the sandbox on a login
-made for the tool, a review that can be required from another harness than the author's, and `wzdr setup`,
-the assistant of the first run.
+**State.** Version 0.4.0: the four increments of the specification are built. The first is the kernel: the
+board and its cards, roles, the dispatcher, a worktree and a sandbox for each agent, review and validation by
+delegation, the merge queue, freezes, deliverables, the Claude Code adapter, and the desktop application with
+the lead's terminal and its watch. The second puts the human in the loop: the home page — what waits for you,
+the answers you gave, your notes, the sessions at work, a logbook —, requests with their page and their form
+(a decision, a trial, a validation), gestures and a board of your own cards, mentions, and a theme that
+follows the sun. The third is the organisation and the harnesses: **projects** — each an app with a
+repository of its own, a lane of the board, a versioned specification, and repositories more for an app made
+of several services —, two adapters beside Claude Code's, **Hermes** and **Antigravity** (`agy`), each run
+whole inside the sandbox on a login made for the tool, a review that can be required from another harness
+than the author's, and `wzdr setup`, the assistant of the first run. The fourth is the running of it: a
+**settings** tab (the board's settings, the harnesses, the roles and their models), the **operations**
+(incidents, a diagnostic, consumption, performance, a time line), the **documentation** as a tab of the
+application with a guide in English and in French, a **pull request** in place of the local merge for a
+project that asks for it, and upgrades played from homes the earlier versions wrote, with a backup and a way
+back.
 **Linux** is where it was built and run. **macOS is experimental, not verified**: its sandbox
 was written without a Mac ([`docs/macos.md`](docs/macos.md) is the checklist that will change that). **Run with
 the real harnesses**: a card worked, reviewed and merged, a message read by a session at work, a stopped run
-resumed — on Claude Code, on Hermes and on `agy`. **Not seen yet**, because it takes a person at the
-application: the lead woken by its watch without a keystroke, on any of the three. The fourth increment, not
-closed yet, is the running of it: the settings and operations pages (harnesses, roles and models, incidents,
-consumption, diagnosis, performance, time line) and the documentation as a page of the application. Not there
-yet: a pull request in place of a local merge, a list of hosts for an agent's network.
+resumed — on Claude Code, on Hermes and on `agy` —, and a session of Claude Code and one of Hermes gone on
+across an upgrade of the tool. **Not seen yet**: the lead woken by its watch without a keystroke, on any of the
+three, because it takes a person at the application; and the pull request on a real forge from end to end — it
+was measured on one by hand, and the product's own way was played against a stand-in.
+**Not there**: a list of the hosts an agent may reach (the network of a role is all or nothing), and a bundle
+to install: the tool is built from this repository.
 The tool has no final name: its command line is `wzdr`.
 
 ## The first run
@@ -95,7 +101,9 @@ And the first card, from the repository's folder:
 A card put in `todo` starts by itself: an agent of its role takes it, works in
 `.worktrees/card-<id>` on the branch `card/<id>`, comments, and hands it to review. A reviewer approves it or
 sends it back; you validate it — in its panel on the board, or `wzdr card move <id> done` — and the merge queue
-rebases it, runs the project's check and fast-forwards your main branch. `wzdr stop` stops the server.
+rebases it, runs the project's check and fast-forwards your main branch — or, for a project you switched to
+pull requests (`wzdr project set <slug> --merge pull_request`), pushes it and opens its pull request.
+`wzdr stop` stops the server.
 
 The home page follows all of it without a reload: the session at work and its bar in the logbook, then the
 approved card — under « To validate » when only you can validate it, apart when the lead may do it for you
@@ -104,6 +112,10 @@ a decision among options, a trial to run, something to look at —, which you an
 you a **gesture**, a card of yours for what only a human can do (`wzdr board --mine`). Both wait at the top
 of the home page and are counted beside « Home »; `wzdr awaiting` prints the same list. A note typed there
 becomes a card when you say so.
+
+When something is wrong, « Settings » carries a dot: its page **Incidents** says what failed and the command that
+mends it, **Diagnostic** checks the server, the sandbox, git, each repository and each harness, and **Docs** holds
+the guide. From a terminal: `wzdr ops incidents`, `wzdr ops diagnostic`.
 
 The desktop application is run from the repository for now: `cd app && npm run tauri dev` (on Linux it
 needs Tauri's system libraries, see [`CONTRIBUTING.md`](CONTRIBUTING.md)). Its terminal hosts the lead: an
@@ -114,11 +126,12 @@ your place, by delegation.
 
 | | |
 |---|---|
+| [`docs/guide/en/`](docs/guide/en/index.md), [`docs/guide/fr/`](docs/guide/fr/index.md) | **the guide**, also in the application's « Docs » tab: the first steps, the concepts, the settings and the operations, the harnesses, security, extending, upgrading |
 | [`docs/workflow.md`](docs/workflow.md) | who may do what on a card, how a run ends, why a card starts or does not; requests, gestures, mentions and what the home page counts |
 | [`docs/cli.md`](docs/cli.md) | every command |
 | [`docs/security.md`](docs/security.md) | what an agent sees, what the sandbox leaves open, what an agent can show you — read it before giving agents the network |
 | [`docs/harnesses/`](docs/harnesses/README.md) | how each harness is run for the agents — Claude Code, Hermes, `agy` —, its login, what its sandbox holds |
-| [`docs/upgrading.md`](docs/upgrading.md) | what a new version does to your database, configuration and skills |
+| [`docs/upgrading.md`](docs/upgrading.md) | what a new version does to your database, configuration and skills; a backup, and the way back |
 | [`docs/architecture.md`](docs/architecture.md) | what runs and which crate holds what |
 | [`docs/README.md`](docs/README.md) | the map of the documentation |
 

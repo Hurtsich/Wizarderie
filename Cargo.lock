@@ -5052,7 +5052,7 @@ dependencies = [
 
 [[package]]
 name = "wzdr"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "dirs",
@@ -5078,7 +5078,7 @@ dependencies = [
 
 [[package]]
 name = "wzdr-app"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "dirs",
  "serde",
@@ -5093,7 +5093,7 @@ dependencies = [
 
 [[package]]
 name = "wzdr-core"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5106,7 +5106,7 @@ dependencies = [
 
 [[package]]
 name = "wzdr-engine"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "getrandom 0.4.4",
  "libc",
@@ -5130,7 +5130,7 @@ dependencies = [
 
 [[package]]
 name = "wzdr-git"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "tempfile",
@@ -5139,7 +5139,7 @@ dependencies = [
 
 [[package]]
 name = "wzdr-harness"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -5152,7 +5152,7 @@ dependencies = [
 
 [[package]]
 name = "wzdr-pty"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "portable-pty",
@@ -5162,7 +5162,7 @@ dependencies = [
 
 [[package]]
 name = "wzdr-sandbox"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "serde",
@@ -5172,7 +5172,7 @@ dependencies = [
 
 [[package]]
 name = "wzdr-server"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "mime_guess",
@@ -5193,7 +5193,7 @@ dependencies = [
 
 [[package]]
 name = "wzdr-store"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "getrandom 0.4.4",
  "rusqlite",

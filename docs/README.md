@@ -4,7 +4,10 @@
 
 | You want to know | Page |
 |---|---|
-| how to start, and the first card | [`../README.md`](../README.md) |
+| all of it, page after page, in English or in French — also the « Docs » tab of the application | [`guide/en/index.md`](guide/en/index.md), [`guide/fr/index.md`](guide/fr/index.md) |
+| how to start, and the first card | [`../README.md`](../README.md), [`guide/en/first-steps.md`](guide/en/first-steps.md) |
+| what each page of the settings and of the operations shows | [`guide/en/settings-and-operations.md`](guide/en/settings-and-operations.md); what each figure counts: [`workflow.md`](workflow.md) (« The operations ») |
+| a pull request in place of the local merge | [`workflow.md`](workflow.md) (« A merge by pull request ») |
 | who may do what on a card, how a run ends, why a card starts or does not | [`workflow.md`](workflow.md) |
 | every command | [`cli.md`](cli.md) |
 | where a card's final files go, and `wzdr deliver` | [`deliverables.md`](deliverables.md) |
@@ -16,7 +19,7 @@
 | what each harness's sandbox holds and what its credential is, side by side | [`security.md`](security.md) (« What each harness's sandbox holds, and its credential ») |
 | a project, its lane, its specification, its repositories more | [`workflow.md`](workflow.md) (« Projects », « Several repositories », « The specification ») |
 | the first run, and what the assistant asks | [`../README.md`](../README.md), `wzdr setup` in [`cli.md`](cli.md) |
-| what a new version does to your database, configuration and skills | [`upgrading.md`](upgrading.md) |
+| what a new version does to your database, configuration and skills; a backup, and the way back | [`upgrading.md`](upgrading.md) |
 | what is not verified on a Mac, and how to verify it | [`macos.md`](macos.md) |
 
 ## To change it
@@ -33,7 +36,8 @@ A change updates the page that owns what it changes, in the same commit.
 | an adapter | `harnesses/<id>.md`; the trait and the inbox of a run in [`harnesses/README.md`](harnesses/README.md) | review |
 | a crate's boundary, a process | [`architecture.md`](architecture.md) | review |
 | the deliverables' layout or rules | [`deliverables.md`](deliverables.md) | review |
-| what an upgrade does | [`upgrading.md`](upgrading.md) | `crates/wzdr/tests/e2e_scenarios.rs` (scenario S9), `crates/wzdr/tests/e2e_human.rs` (S18), `crates/wzdr/tests/e2e_org.rs` (S28) |
+| what an upgrade does | [`upgrading.md`](upgrading.md) | `crates/wzdr/tests/e2e_upgrade.rs`, from the homes of the earlier versions; `crates/wzdr/tests/e2e_ops.rs` (scenarios S30 and S41) |
+| what a user does with it | the guide's page, **in its two languages** (`guide/en/`, `guide/fr/`) | `crates/wzdr/tests/guide.rs`: the same headings and code blocks in both, every command on the binary, every link |
 | a choice | `decisions/<date>-<slug>.md` | review |
 
 The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), and what runs where in
@@ -51,3 +55,4 @@ says how to read a line that cites one (« plan §10.4 », « M12 », « C17 »)
 | I1 | [`decisions/2026-12-11-open-points-of-i1.md`](decisions/2026-12-11-open-points-of-i1.md) |
 | I2 | [`decisions/2026-12-12-requests-carry-their-form.md`](decisions/2026-12-12-requests-carry-their-form.md), [`decisions/2026-12-12-day-and-night.md`](decisions/2026-12-12-day-and-night.md) |
 | I3 | [`decisions/2026-12-17-open-points-of-i3.md`](decisions/2026-12-17-open-points-of-i3.md) |
+| I4 | [`decisions/2026-12-18-open-points-of-i4.md`](decisions/2026-12-18-open-points-of-i4.md) |

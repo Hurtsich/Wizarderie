@@ -1017,7 +1017,8 @@ fn s26_the_assistant_on_a_new_home() {
     for (line, step) in lines.iter().zip(STEPS) {
         assert!(line.starts_with(&format!("[x] {step} — ")), "{line}");
     }
-    assert!(ran.err.contains(lines[2]) && lines[2] == "[x] lead — fake 0.1.0", "{}", ran.err);
+    let lead = format!("[x] lead — fake {}", env!("CARGO_PKG_VERSION"));
+    assert!(ran.err.contains(lines[2]) && lines[2] == lead, "{}", ran.err);
 
     // Again: it asks nothing and changes nothing.
     let before = (events(&rig).len(), text(&config), rig.server_json());
