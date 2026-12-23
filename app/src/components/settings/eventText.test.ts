@@ -40,6 +40,11 @@ describe('eventText', () => {
     expect(eventText(event('card.moved', { from: 'todo', to: 'review' }))).toBe('Carte déplacée de todo à review');
   });
 
+  it('t04_the_address_of_a_pull_request_is_shown_whole', () => {
+    const url = 'https://forge.invalid/a-rather-long-owner/a-rather-long-repository/pull/1234';
+    expect(eventText(event('card.pull_request_opened', { url }))).toBe(`Pull request opened: ${url}`);
+  });
+
   it('t04_a_list_in_the_data_is_a_count_never_raw_json', () => {
     expect(eventText(event('server.recovered', { runs: [] }))).toBe('Server recovered: 0 open run(s) closed');
     expect(eventText(event('server.recovered', { runs: [4, 7] }))).toBe('Server recovered: 2 open run(s) closed');
