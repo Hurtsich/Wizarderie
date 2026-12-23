@@ -61,6 +61,12 @@ describe('whyText', () => {
     expect(whyText(why, 'The server says so.')).toBe('The server says so.');
   });
 
+  it('names the pull request a card waits for, and what is in the way', () => {
+    const url = 'https://forge.invalid/pull/1';
+    expect(whyText({ code: 'awaiting_pull_request', url, detail: null }, 'x')).toContain(url);
+    expect(whyText({ code: 'awaiting_pull_request', url, detail: 'in conflict.' }, 'x')).toMatch(/\(in conflict\)\.$/);
+  });
+
   it('has a text for every code the API can send', () => {
     const file = path.resolve(import.meta.dirname, '../../../openapi.json');
     const api = JSON.parse(fs.readFileSync(file, 'utf8')) as {

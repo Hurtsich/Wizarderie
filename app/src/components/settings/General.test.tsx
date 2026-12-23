@@ -33,7 +33,7 @@ const PROJECTS: Project[] = [
     status: 'active',
     archived_at: null,
     builds_on: [],
-    used_by: [],
+    used_by: [], merge_mode: 'local',
     spec_version: 0,
     created_at: 1,
   },

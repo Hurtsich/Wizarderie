@@ -1239,6 +1239,8 @@ export interface components {
             /** Format: int64 */
             project_id: number;
             proposal?: components["schemas"]["Proposal"] | null;
+            /** @description The address of the pull request the card waits for, or was merged by. */
+            pull_request?: string | null;
             /** @description A repository more of its project, by name; `None`: the project's own. */
             repo?: string | null;
             returned_cause?: components["schemas"]["EndCause"] | null;
@@ -1289,6 +1291,8 @@ export interface components {
              */
             parent_id?: number | null;
             priority?: components["schemas"]["Priority"] | null;
+            /** @description The address of the pull request the card waits for, or was merged by. */
+            pull_request?: string | null;
             /** @description `Some("")`: the project's own. */
             repo?: string | null;
             /** @description `Some("")` clears it. */
@@ -1333,6 +1337,7 @@ export interface components {
         Config: {
             /** Format: int32 */
             config_version: number;
+            forge?: components["schemas"]["ForgeConfig"];
             harness?: {
                 [key: string]: components["schemas"]["HarnessConfig"];
             };
@@ -1434,7 +1439,7 @@ export interface components {
          * @description Why a run ended (plan §7.5).
          * @enum {string}
          */
-        EndCause: "delivered" | "asked" | "merged" | "nothing_to_merge" | "harness_auth" | "harness_limit" | "harness_error" | "sandbox_unavailable" | "workspace" | "launch" | "timeout" | "main_moved" | "internal" | "no_delivery" | "blocked" | "rebase_conflict" | "verify_failed" | "dirty_worktree" | "sha_mismatch" | "by_human" | "recalled" | "server_shutdown" | "frozen";
+        EndCause: "delivered" | "asked" | "merged" | "nothing_to_merge" | "pull_request_opened" | "harness_auth" | "harness_limit" | "harness_error" | "sandbox_unavailable" | "workspace" | "launch" | "timeout" | "main_moved" | "internal" | "no_delivery" | "blocked" | "rebase_conflict" | "verify_failed" | "dirty_worktree" | "sha_mismatch" | "pull_request_closed" | "by_human" | "recalled" | "server_shutdown" | "frozen" | "forge_unavailable";
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -1491,6 +1496,14 @@ export interface components {
         };
         /** @description The value of a field: a tick, a number or a text — in that order, for serde's sake (measure N3). */
         FieldValue: boolean | number | string;
+        /** @description The forge's program, for the projects that merge by pull request. */
+        ForgeConfig: {
+            /**
+             * @description Else `gh`, found on the `PATH`.
+             * @default null
+             */
+            program: string | null;
+        };
         /** @description Why a card does not move, and what lifts it. */
         Freeze: {
             by: string;
@@ -1703,6 +1716,11 @@ export interface components {
             /** Format: int64 */
             id: number;
         };
+        /**
+         * @description How a project's validated cards reach its main branch.
+         * @enum {string}
+         */
+        MergeMode: "local" | "pull_request";
         MessageRunBody: {
             text: string;
         };
@@ -1828,6 +1846,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             main_branch: string;
+            merge_mode: components["schemas"]["MergeMode"];
             name: string;
             repo: string;
             slug: string;
@@ -1844,6 +1863,7 @@ export interface components {
         ProjectPatch: {
             description?: string | null;
             main_branch?: string | null;
+            merge_mode?: components["schemas"]["MergeMode"] | null;
             name?: string | null;
             status?: components["schemas"]["ProjectStatus"] | null;
             /** @description `Some("")` clears it. */
@@ -2424,6 +2444,11 @@ export interface components {
             /** @enum {string} */
             code: "project_not_ready";
             detail: string;
+        } | {
+            /** @enum {string} */
+            code: "awaiting_pull_request";
+            detail?: string | null;
+            url: string;
         };
         WhyResponse: {
             sentence: string;

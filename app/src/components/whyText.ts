@@ -100,6 +100,10 @@ function parts(why: Why): [string, Vars] {
         `why.text.awaiting_validation.${why.delegation ? 'delegation' : 'user'}`,
         { by: actorName(why.approved_by) },
       ];
+    case 'awaiting_pull_request':
+      return why.detail
+        ? ['why.text.awaiting_pull_request.detail', { url: why.url, detail: flat(why.detail) }]
+        : ['why.text.awaiting_pull_request', { url: why.url }];
     case 'merge_queued':
       return [`why.text.${why.code}`, { behind: why.behind }];
     default:

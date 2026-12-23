@@ -5270,6 +5270,13 @@
               }
             ]
           },
+          "pull_request": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address of the pull request the card waits for, or was merged by."
+          },
           "repo": {
             "type": [
               "string",
@@ -5456,6 +5463,13 @@
               }
             ]
           },
+          "pull_request": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address of the pull request the card waits for, or was merged by."
+          },
           "repo": {
             "type": [
               "string",
@@ -5606,6 +5620,9 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "forge": {
+            "$ref": "#/components/schemas/ForgeConfig"
           },
           "harness": {
             "type": "object",
@@ -5938,6 +5955,7 @@
           "asked",
           "merged",
           "nothing_to_merge",
+          "pull_request_opened",
           "harness_auth",
           "harness_limit",
           "harness_error",
@@ -5953,10 +5971,12 @@
           "verify_failed",
           "dirty_worktree",
           "sha_mismatch",
+          "pull_request_closed",
           "by_human",
           "recalled",
           "server_shutdown",
-          "frozen"
+          "frozen",
+          "forge_unavailable"
         ]
       },
       "ErrorBody": {
@@ -6178,6 +6198,21 @@
           }
         ],
         "description": "The value of a field: a tick, a number or a text — in that order, for serde's sake (measure N3)."
+      },
+      "ForgeConfig": {
+        "type": "object",
+        "description": "The forge's program, for the projects that merge by pull request.",
+        "properties": {
+          "program": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Else `gh`, found on the `PATH`.",
+            "default": null
+          }
+        },
+        "additionalProperties": false
       },
       "Freeze": {
         "type": "object",
@@ -6977,6 +7012,14 @@
           }
         }
       },
+      "MergeMode": {
+        "type": "string",
+        "description": "How a project's validated cards reach its main branch.",
+        "enum": [
+          "local",
+          "pull_request"
+        ]
+      },
       "MessageRunBody": {
         "type": "object",
         "required": [
@@ -7377,7 +7420,8 @@
           "status",
           "spec_version",
           "builds_on",
-          "used_by"
+          "used_by",
+          "merge_mode"
         ],
         "properties": {
           "archived_at": {
@@ -7408,6 +7452,9 @@
           },
           "main_branch": {
             "type": "string"
+          },
+          "merge_mode": {
+            "$ref": "#/components/schemas/MergeMode"
           },
           "name": {
             "type": "string"
@@ -7455,6 +7502,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "merge_mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MergeMode"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "name": {
@@ -9581,6 +9638,30 @@
                 ]
               },
               "detail": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "url",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "awaiting_pull_request"
+                ]
+              },
+              "detail": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
                 "type": "string"
               }
             }

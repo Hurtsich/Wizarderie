@@ -23,7 +23,7 @@ function project(over: Partial<Project> = {}): Project {
     status: 'active',
     spec_version: 0,
     builds_on: [],
-    used_by: ['gamma'],
+    used_by: ['gamma'], merge_mode: 'local',
     ...over,
   };
 }
@@ -85,7 +85,7 @@ beforeEach(() => {
   rig = {
     project: project(),
     versions: [],
-    others: [project({ id: 2, slug: 'beta', name: 'Beta', used_by: [] }), project({ id: 3, slug: 'gamma', name: 'Gamma', used_by: [] })],
+    others: [project({ id: 2, slug: 'beta', name: 'Beta', used_by: [], merge_mode: 'local' }), project({ id: 3, slug: 'gamma', name: 'Gamma', used_by: [], merge_mode: 'local' })],
     puts: [],
     patches: [],
     links: [],
@@ -204,7 +204,7 @@ describe('ProjectPage header', () => {
 
   it('t03_used_by_is_read_only_and_builds_on_is_edited_at_once', async () => {
     rig.project = project({ builds_on: ['beta'] });
-    rig.others = [project({ id: 2, slug: 'beta', name: 'Beta', used_by: [] }), project({ id: 3, slug: 'gamma', name: 'Gamma', used_by: [] })];
+    rig.others = [project({ id: 2, slug: 'beta', name: 'Beta', used_by: [], merge_mode: 'local' }), project({ id: 3, slug: 'gamma', name: 'Gamma', used_by: [], merge_mode: 'local' })];
     const { container } = draw({ type: 'human' });
     await screen.findByText('Used by');
     const usedBy = container.querySelector('[data-used-by]') as HTMLElement;
@@ -418,7 +418,7 @@ describe('ProjectPage text', () => {
 // Both projects are on `main`, with no check command: a draft keyed on the value alone would survive the change.
 describe('ProjectPage from one project to the next', () => {
   beforeEach(() => {
-    rig.others = [project({ id: 3, slug: 'gamma', name: 'Gamma', description: 'The third app', used_by: [] })];
+    rig.others = [project({ id: 3, slug: 'gamma', name: 'Gamma', description: 'The third app', used_by: [], merge_mode: 'local' })];
   });
 
   async function goToGamma(container: HTMLElement) {
@@ -499,7 +499,7 @@ describe('ProjectPage repositories', () => {
   });
 
   it('t06_what_was_typed_for_one_projects_repository_does_not_follow_to_the_next', async () => {
-    rig.others = [project({ id: 3, slug: 'gamma', name: 'Gamma', used_by: [] })];
+    rig.others = [project({ id: 3, slug: 'gamma', name: 'Gamma', used_by: [], merge_mode: 'local' })];
     const { container } = draw();
     const label = 'Path of a repository (absolute path of a folder)';
     const path = (await screen.findByLabelText(label)) as HTMLInputElement;

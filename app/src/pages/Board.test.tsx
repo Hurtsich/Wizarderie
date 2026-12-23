@@ -19,7 +19,7 @@ const project: Project = {
   status: 'active',
   spec_version: 0,
   builds_on: [],
-  used_by: [],
+  used_by: [], merge_mode: 'local',
 };
 
 const cardInBacklog: Card = {
