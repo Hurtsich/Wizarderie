@@ -159,14 +159,27 @@ async fn t09b_serve_shutdown_closes_open_stream() {
     let stopped = tokio::time::timeout(Duration::from_secs(3), srv.shutdown()).await;
     assert!(matches!(stopped, Ok(Ok(()))), "serve did not return on shutdown: {stopped:?}");
 
-    let eof = tokio::time::timeout(Duration::from_secs(2), async {
+    // What may still be on the wire: the comments that trail the event (the first leaves 20 ms after
+    // it, so before or after the shutdown), each in a chunk of its own, then the last chunk.
+    let ended = tokio::time::timeout(Duration::from_secs(2), async {
+        let mut last_chunk = false;
         while let Some(line) = lines.next_line().await.unwrap() {
-            assert!(
-                line == "0" || line.is_empty(),
-                "unexpected trailing line after shutdown: {line:?}"
-            );
+            if line.is_empty() {
+                continue;
+            }
+            assert!(!last_chunk, "line after the last chunk: {line:?}");
+            match usize::from_str_radix(&line, 16) {
+                Ok(0) => last_chunk = true,
+                Ok(_) => {
+                    let body = lines.next_line().await.unwrap().unwrap_or_default();
+                    assert!(body.starts_with(':'), "unexpected chunk after shutdown: {body:?}");
+                }
+                Err(_) => panic!("unexpected trailing line after shutdown: {line:?}"),
+            }
         }
+        last_chunk
     })
-    .await;
-    assert!(eof.is_ok(), "SSE client did not observe EOF after shutdown");
+    .await
+    .expect("SSE client did not observe EOF after shutdown");
+    assert!(ended, "the stream was cut before its last chunk");
 }
