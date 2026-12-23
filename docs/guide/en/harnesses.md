@@ -11,8 +11,8 @@ This page compares the three harness adapters shipped with wzdr — `claude-code
 | **Credential in `<home>`** | `<home>/harness/claude-code` (`.credentials.json` or `token` in `token_file` mode) | `<home>/harness/hermes/home` (copied per card to `cards/card-<id>/home`) | `<home>/harness/agy/home` (`.gemini/antigravity-cli/antigravity-oauth-token`) |
 | **Follow-up messages** | `Steer::Stdin` (written to open input pipe) | `Steer::InboxFile` (plugin reads `<run>/steer/inbox` after each tool call) | `Steer::InboxFile` (plugin reads `<run>/steer/inbox` before each model call) |
 | **Process lifecycle** | Single process for the whole run | Exits after each turn; resumed for nudges | Exits after each turn; resumed for nudges |
-| **Session resume** | Yes | Yes (discards on first resume) | Yes (when conversation remains) |
-| **Usage & cost** | Tokens and per-process `cost_usd` | Tokens only (cost is unknown) | Tokens of root conversation only (cost is unknown) |
+| **Session resume** | Yes | Yes (a turn that was cut is discarded first) | Yes (when conversation remains) |
+| **Usage & cost** | Tokens and the run's own cost | Tokens only (cost is unknown) | Tokens of root conversation only (cost is unknown) |
 | **Quota windows** | From `rate_limit_event` in the output stream | None | Polled via `agy usage --json` |
 | **Network required** | Yes (`host`) | Yes (`host`) | Yes (`host`) |
 
@@ -27,6 +27,7 @@ wzdr harness list
 
 - **Sandbox isolation:** all three run inside the sandbox when the role has `sandbox = enforced`. None of your personal `~/.claude`, `~/.hermes`, or user `agy` state is mounted.
 - **Steer delivery:** `claude-code` receives messages directly on stdin (`written`). `hermes` and `agy` receive messages through `<run>/steer/inbox` (`queued`), picked up at the next tool or model call; any message still in the inbox when a run ends is journaled as not delivered.
+- **Another provider or key for Hermes:** the login asks for a provider and a model only when the tool's home of Hermes has none, so a second login does not ask again. Remove `<home>/harness/hermes/home/config.yaml`, then run `wzdr harness login hermes` in a terminal: Hermes's own screen opens.
 - **Lead watch:** waking the interactive lead session automatically via its watch has not yet been verified across all three harnesses in a live trial.
 - **Cross-harness review:** with at least two available harnesses and `review.cross_harness = require`, every card is reviewed by a different harness than the one that authored it.
 

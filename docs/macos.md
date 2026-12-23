@@ -11,7 +11,8 @@ Until then, treat a Mac as a machine whose sandbox is not proven: nothing an age
 for sure, and by the rule of the first increment a machine with no sandbox that runs merges nothing.
 
 You need: Xcode's command line tools, Rust through `rustup`, Node 24 or later, Python 3, git, and Claude
-Code for steps 6 to 9; Hermes for step 14 and `agy` for step 15, if you use them. No system library is needed
+Code for steps 6 to 9; Hermes for step 14 and `agy` for step 15, if you use them; `gh` 2.45.0 or later, logged in, for
+step 19. No system library is needed
 for the desktop shell on a Mac.
 
 ## The checklist
@@ -34,12 +35,15 @@ for the desktop shell on a Mac.
 | 14 | **Hermes — not verified.** `wzdr harness login hermes`, `wzdr harness list`, then a card worked by a role on `hermes`, with a message sent while it works (`wzdr run message`) | `hermes` is available; the card is delivered; the message is journaled `queued`, and the session takes it while it works (its run's inbox empties, which is what proves it). Written for Linux alone, so note each of these: whether the installation's three folders (the code, `installs`, `tools`) are where the adapter looks for them; whether Hermes's gateway starts **under seatbelt** and is gone after the run (`ps`, as in step 8 — nothing unshares its processes on a Mac); whether the card's home under `<home>/harness/hermes/cards/` is made and removed with the card | |
 | 15 | **`agy` — not verified.** `wzdr harness login agy`, `wzdr harness list`, then a card worked by a role on `agy`, with a message sent while it works | `agy` is available; the card is delivered; the message is journaled `queued`, and the session takes it while it works (its run's inbox empties, which is what proves it). Note: where the sign-in landed — the adapter asks for a file (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`), and on a Mac the keychain is out of a sandbox's reach; that its state is found — on Linux three folders are mounted **over the sandbox's home**, which a Mac cannot do (a path is where the host has it): expect this step to fail until the adapter names `agy` its folder another way, and say what it printed | |
 | 16 | **The lead on each harness**, in the application's terminal. Open « Lead »; on Claude Code and Hermes type one first line (a new session does nothing before it), on `agy` type nothing. When the status bar says « watching », touch that terminal no more: write `@lead are you there? Answer with a comment on this card.` on a card. For the next harness: stop the lead, set `harness` under `[lead]` in `<home>/config.toml`, run `wzdr stop`, open the application again | the session's `wzdr wait` ends by itself, the session goes on without a keystroke, its comment comes on the card, and the bar says « watching » again. A session that is not woken is a result too: say which, and what its terminal showed | |
+| 17 | **The pages of the operations — not verified.** Open « Settings » and each of its nine tabs, then `wzdr ops diagnostic`, `wzdr ops consumption` and `wzdr ops harnesses` | the diagnostic names `seatbelt` as the sandbox and finds git; the consumption shows the runs of step 7 with their cost; the harness of step 6 has its quota windows after its first run. Note a figure that differs between a page and its command | |
+| 18 | **Upgrade, backup, restore — not verified.** `wzdr backup`; one card more; `wzdr stop`; `wzdr restore <the file>`; `wzdr serve --detach`. Then `cargo test --release -p wzdr --test e2e_upgrade -- --ignored` | the board is the copy's, the one it replaced is kept under `<home>/backups`, and the restore was refused while the server ran; the homes of the earlier versions are read. Those homes were written on Linux: say what a path or a file's rights gave | |
+| 19 | **A merge by pull request — not verified, and on no system against a real forge.** On a throw-away repository of yours: `wzdr project set <slug> --merge pull_request`, one card validated, its pull request merged on the forge; then another, closed | the branch `card/<id>-…` is pushed and the pull request opened with `gh`; within five minutes of the merge the card is merged and the local main branch follows; the one that was closed is back with its author. Note where `gh` keeps its login: the server calls it on the host, not in the sandbox | |
 
 ## Known before the first run
 
 - **Paths are where the host has them.** `/opt/wzdr/bin/wzdr`, `/opt/claude/claude` and `/opt/agy/agy` are
   Linux's: on a Mac the command line and the harness are used where they are installed.
-- **The two adapters of the third increment were measured on Linux only**, under bubblewrap
+- **The adapters of Hermes and `agy` were measured on Linux only**, under bubblewrap
   ([`harnesses/hermes.md`](harnesses/hermes.md), [`harnesses/agy.md`](harnesses/agy.md)): nothing of either
   was run on a Mac, and two of their means have no twin there — a process namespace that takes Hermes's
   gateway with the run, and a mount at another path than its own for `agy`'s state.

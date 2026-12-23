@@ -48,7 +48,7 @@ Said plainly, so that nobody finds out by accident:
   internet **and every service that listens on the host's loopback** — that is how it reaches the board, and
   it holds for a development database or any other local server the user runs. With `none` it has no network
   at all, the board included: usable only with a harness that needs none — and the three real ones need it.
-  There is no allow-list of hosts yet. This is accepted through the third increment, knowingly: it is the one
+  There is no allow-list of hosts. This is accepted, knowingly: it is the one
   place where the sandbox is weaker than it reads. A third value — the harness's API, the board and a list of
   hosts — was measured before anybody designed it, with the three harnesses under the sandbox
   (three candidates, one recommended), and is not built yet. Until then, do not run agents on a machine whose

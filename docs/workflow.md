@@ -415,6 +415,11 @@ session's turn or its process does. A process that stays, on a command that neve
 (`HANDOVER_GRACE_MS`) from the moment the board shows the hand-over: its process group is then stopped and the
 run ends `succeeded` with that cause, `delivered` or `asked`. What comes next, a review for one, starts then.
 
+**A question is a hand-over even without a freeze.** An agent that asks with no `--freeze` and goes on working has
+those five minutes and no more, an answer in the meantime included: its run then ends `asked`, its commits and its
+worktree stay, and once the request is answered the card waits for `wzdr card relaunch`. An agent that must go on
+asks nothing, or freezes its card and is brought back at the answer.
+
 ### A message to a run
 
 `wzdr run message` (and `POST /api/runs/{id}/messages`) keeps the words as a comment on the card, then hands them to

@@ -7,9 +7,37 @@ it again:
     # put the new binary in place
     wzdr serve --detach
 
-`wzdr stop` ends the runs first; the next start resumes them where their sessions were. Three things of
+`wzdr stop` ends the runs first; the next start launches their cards again, each in the session it was in and
+in the same worktree. **One case starts a new session**: a run of Hermes stopped before the end of its first
+turn, because Hermes gives its session's id at a turn's end
+([`harnesses/hermes.md`](harnesses/hermes.md#the-stream)); what it had written is still in the card's worktree.
+And Hermes holds a session cut in the middle of a turn for five minutes: its run is there meanwhile, and prints
+nothing. Three things of
 your home folder (`WZDR_HOME`, else `~/.local/share/wzdr`) change shape with the versions, and each is
 upgraded at that start, before the server listens.
+
+## From 0.3.0 to 0.4.0
+
+**One gesture is asked of you, if Hermes was logged in**: run `wzdr harness login hermes` once, after the start.
+This version checks that the eight settings a run needs were set by a login of its own, and `0.3.0` left no such
+mark: until then Hermes is « unavailable », its sheet and `wzdr doctor` name the command, and the cards of its
+roles wait with it. The login keeps the provider and the key you chose; it takes some seconds and asks nothing.
+
+What else changes on the board, with nothing to do:
+
+- **The version is a number.** Every binary before this one said `0.1.0`; `wzdr status` now says `0.4.0`, and the
+  schema goes from 7 to 9 (below).
+- **Costs recorded before stay as they were recorded.** Claude Code gives a session's total, and `0.3.0` wrote it
+  down as the run's: a card resumed or sent back counts its earlier runs again. From this version on each run
+  holds its own cost; the consumption page adds the old figures as they are, so a period that reaches back before
+  the upgrade reads high.
+- **« Delivered » says less than it did.** A message to a run told through a file (Hermes, `agy`) is now `queued`
+  until its session takes it. The journal's older lines call the same thing `delivered`.
+- **A run that handed over and stays** is ended a success after five minutes, and **a run whose card was
+  frozen** ends `frozen`, which is no failure ([`workflow.md`](workflow.md#how-a-run-ends)). Runs that ended
+  earlier keep the cause they ended with.
+- **The new pages start with what the board already knows**: performance and incidents are read from the cards
+  and the runs, old ones included; a harness's quota windows appear after its next run.
 
 ## The database
 
@@ -45,7 +73,8 @@ project list` shows the path each project holds. No command changes it: a projec
 works as it did, and stays the one project of that repository as long as nobody registers the repository
 under another spelling ([`workflow.md`](workflow.md), « Projects »).
 
-Migration 9, `pull_requests`, adds a project's `merge_mode` and a card's `pull_request`: every project is
+The fourth increment's two migrations also only add. Migration 8, `ops`, is the table of the last reading of
+each quota window a harness tells of: empty until a harness runs. Migration 9, `pull_requests`, adds a project's `merge_mode` and a card's `pull_request`: every project is
 `local` and merges as it did; nothing is sent anywhere until you switch a project
 ([`workflow.md`](workflow.md#a-merge-by-pull-request)).
 
@@ -105,13 +134,14 @@ that folder lists every card and every count.
 | the skills | the edited one left alone with the new text beside it, one that version installed and this one changed replaced, one this version adds written, and the lead told |
 | a card made after the upgrade | worked, reviewed and merged |
 | a second start | no other backup, no skill written again, and nothing in the journal but that start — played with the dispatcher paused: the card that was at work is launched again at every start |
-| `config.toml` | read as that version wrote it: the same bytes, no copy beside it |
+| `config.toml` | rewritten once in the current shape, with every value it had; the file as that version wrote it beside it, byte for byte; a second start writes neither |
 
 `scripts/upgrade-fixture.sh <commit> <version>` writes such a home: it builds that commit and plays the
 script with that binary. A home that is committed is never edited — it is what that version wrote —,
 so a new version adds a folder, and a new migration adds nothing: the suite reads the schema's number
-from the code. What it cannot play is a real session of a harness across an upgrade:
-that is tried by hand when a version is closed.
+from the code. What it cannot play is a real session of a harness across an upgrade: that is tried by hand when a version is
+closed. For `0.4.0` it was, on Claude Code and on Hermes: a session of each, stopped at work by the binary of
+`0.3.0`, went on under this one with what it knew.
 
 ## Going back
 
@@ -161,7 +191,7 @@ What a restore does not do:
 
 ## What is not upgraded for you
 
-- **The desktop application** is run from the repository in this increment: rebuild it with the binary.
+- **The desktop application** is run from the repository: rebuild it with the binary.
 - **A harness** (Claude Code, Hermes, `agy`) upgrades by its own means. Each adapter was measured against
   one version of its harness, named in its page ([`harnesses/claude-code.md`](harnesses/claude-code.md),
   [`harnesses/hermes.md`](harnesses/hermes.md), [`harnesses/agy.md`](harnesses/agy.md)); `wzdr doctor` shows

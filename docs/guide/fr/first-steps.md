@@ -21,7 +21,9 @@ wzdr setup
 3. **Lead** — choisit votre harnais interactif et écrit `[lead] harness` dans `config.toml` (en redémarrant le serveur si besoin).
 4. **Agents** — lance `wzdr harness login <id>` pour au moins un harnais dédié aux agents autonomes.
 5. **Rôles** — associe un harnais aux rôles actifs de travail et de relecture, et règle `review.cross_harness` sur `require` lorsque deux harnais sont disponibles.
-6. **Projet** — enregistre le dépôt git courant (ou un autre chemin de votre choix).
+6. **Projet** — enregistre le dépôt git courant (ou un autre chemin de votre choix), et demande un nom et une adresse de commit lorsque git n’en a pas pour lui.
+
+Il vous prévient aussi lorsque le port est déjà pris par un autre serveur et en propose un libre, et propose de monter en lecture seule les outils de développement trouvés dans votre dossier personnel (`~/.cargo/bin`, par exemple), que le bac à sable cacherait sinon aux agents. Il se termine sur l’adresse de la page et propose de l’ouvrir, déjà connecté. Si vous avez donné à l’outil un dossier à lui, lancez l’`export WZDR_HOME=…` qu’il affiche avant toute autre commande dans ce terminal.
 
 Pour consulter les six étapes sans rien modifier :
 

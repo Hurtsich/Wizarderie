@@ -21,7 +21,9 @@ wzdr setup
 3. **Lead** — picks your interactive harness and writes `[lead] harness` in `config.toml` (restarting the server if needed).
 4. **Agents** — runs `wzdr harness login <id>` for at least one harness dedicated to headless agents.
 5. **Roles** — assigns harnesses to active work and review roles, and sets `review.cross_harness` to `require` when two harnesses are available.
-6. **Project** — registers the current git repository (or another path you give).
+6. **Project** — registers the current git repository (or another path you give), and asks for a commit name and e-mail when git has none for it.
+
+It also tells you when the port is already taken by another server and proposes a free one, and offers to mount read-only the toolchains it finds in your home folder (`~/.cargo/bin`, for example), which the sandbox would otherwise hide from the agents. It ends on the address of the page and offers to open it, signed in. If you gave the tool a home folder of its own, run the `export WZDR_HOME=…` it prints before any other command in that terminal.
 
 To inspect the six steps without changing anything, run:
 

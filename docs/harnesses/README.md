@@ -129,7 +129,7 @@ A harness whose `capabilities().steer` is `Steer::InboxFile` is not told on its 
 
 ## A harness that is registered and cannot run here
 
-No adapter is a stub any more: `hermes` and `agy` were registered empty while their cards were written, and both are filled. What is left of that state is the general case — a role may name any registered harness, whether or not it can run on this machine. `wzdr harness list` and `wzdr doctor` then show it unavailable with the probe's sentence (not installed, older than the version the adapter was measured on, not logged in for the tool), the cards of that role wait with the reason `harness_unavailable`, nothing is launched on it, and the step `roles` of the installation says which command mends it (`docs/workflow.md`, « The installation »).
+No adapter is a stub any more: `hermes` and `agy` were registered empty while their cards were written, and both are filled. What is left of that state is the general case — a role may name any registered harness, whether or not it can run on this machine. `wzdr harness list` and `wzdr doctor` then show it unavailable with the probe's sentence (not installed, older than the version the adapter was measured on, not logged in for the tool, or logged in without the settings a run needs — Hermes's case: `not_configured`, a login begun and not ended, or made by an earlier version of the tool; the same command mends it), the cards of that role wait with the reason `harness_unavailable`, nothing is launched on it, and the step `roles` of the installation says which command mends it (`docs/workflow.md`, « The installation »).
 
 ## The three adapters side by side
 
