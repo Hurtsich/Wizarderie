@@ -156,3 +156,25 @@ describe('CardTile and WhyLine', () => {
     expect(container.querySelector('[data-badge="repo"]')).toBeNull();
   });
 });
+
+describe('CardTile, a pull request', () => {
+  const url = 'https://forge.invalid/owner/repo/pull/12';
+  const shown = (card: Partial<Card>) =>
+    render(<CardTile card={baseCard(card)} onSelect={() => {}} />).container.querySelector(
+      'a[data-badge="pull-request"]',
+    );
+
+  it('t02_a_card_with_a_pull_request_shows_a_link_that_opens_outside', () => {
+    const link = shown({ status: 'done', pull_request: url });
+    expect(link?.getAttribute('href')).toBe(url);
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.textContent).toContain('Waits for its pull request');
+    cleanup();
+    const merged = shown({ status: 'done', pull_request: url, merged_at: 1_700_000_000_000 });
+    expect(merged?.textContent).not.toContain('Waits');
+    cleanup();
+    expect(shown({})).toBeNull();
+    cleanup();
+    expect(shown({ pull_request: 'javascript:alert(1)' })).toBeNull();
+  });
+});

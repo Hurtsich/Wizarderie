@@ -33,7 +33,7 @@ import type {
   Status,
 } from '../api/types';
 import { actorName, t } from '../i18n';
-import { formatShortTime } from './CardTile';
+import { formatShortTime, webAddress } from './CardTile';
 import { ownRepoName } from './project/Repositories';
 import { GestureDialog } from './GestureDialog';
 import { MarkdownText } from './MarkdownText';
@@ -621,6 +621,27 @@ export function CardPanel({
                 <dd className="font-medium">{t(`priority.${card.priority}`)}</dd>
               </div>
             </dl>
+
+            {card.pull_request ? (
+              <div data-field="pull-request" className="flex flex-col gap-1 text-xs">
+                <span style={{ color: 'var(--wz-text-muted)' }}>{t('projects.pullRequest')}</span>
+                {webAddress(card.pull_request) ? (
+                  <a
+                    href={card.pull_request}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="self-start font-medium underline"
+                    style={{ color: 'var(--wz-accent)', overflowWrap: 'anywhere' }}
+                  >
+                    {card.pull_request}
+                  </a>
+                ) : (
+                  <span className="font-medium" style={{ overflowWrap: 'anywhere' }}>
+                    {card.pull_request}
+                  </span>
+                )}
+              </div>
+            ) : null}
 
             {project !== null && repos.length > 0 ? (
               <div data-field="repo" className="flex flex-col gap-1 text-xs">

@@ -23,6 +23,11 @@ export function formatShortTime(timestampMs: number): string {
   return date.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
+/** Only a web address becomes a link: a card's pull request is what the forge's program printed. */
+export function webAddress(address: string | null | undefined): string | null {
+  return address && /^https?:\/\//i.test(address) ? address : null;
+}
+
 function priorityColors(priority: Priority): { bg: string; fg: string } {
   switch (priority) {
     case 'urgent':
@@ -45,6 +50,8 @@ function runActorLabel(run: Run): string {
 export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }: CardTileProps) {
   const prio = priorityColors(card.priority);
   const project = useContext(ProjectLabelContext)?.(card) ?? null;
+  const pullRequest = webAddress(card.pull_request);
+  const waits = card.status === 'done' && card.merged_at == null;
 
   return (
     <div
@@ -223,6 +230,25 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
             <StateMark shape="check" />
             {t('card.merged')}
           </span>
+        ) : null}
+
+        {pullRequest ? (
+          <a
+            data-badge="pull-request"
+            href={pullRequest}
+            target="_blank"
+            rel="noreferrer noopener"
+            draggable={false}
+            title={pullRequest}
+            className="px-1.5 py-0.5 font-medium underline"
+            style={{
+              backgroundColor: waits ? 'var(--wz-info-soft)' : 'var(--wz-surface-muted)',
+              color: waits ? 'var(--wz-info)' : 'var(--wz-text-muted)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            {t(waits ? 'projects.pullRequest.waits' : 'projects.pullRequest.tile')}
+          </a>
         ) : null}
 
         {card.returned_cause ? (

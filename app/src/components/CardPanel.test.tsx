@@ -81,6 +81,44 @@ function renderPanel(actor: Actor) {
   );
 }
 
+describe('CardPanel, a pull request', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const panelOf = async (pull_request: string | null) => {
+    setStoredToken('test-token');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/cards/10')) {
+          return new Response(JSON.stringify({ ...approvedDetail, status: 'done', pull_request }));
+        }
+        if (url.endsWith('/api/cards/10/why')) return new Response(JSON.stringify(whyResponse));
+        return new Response('[]');
+      }),
+    );
+    renderPanel({ type: 'human' });
+    await screen.findByRole('heading', { name: 'Approved card' });
+    return document.querySelector('[data-field="pull-request"]');
+  };
+
+  it('t02_the_panel_links_the_pull_request_and_says_nothing_without_one', async () => {
+    const url = 'https://forge.invalid/owner/repo/pull/12';
+    const line = await panelOf(url);
+    const link = line?.querySelector('a');
+    expect(link?.getAttribute('href')).toBe(url);
+    expect(link?.getAttribute('target')).toBe('_blank');
+    cleanup();
+    expect(await panelOf(null)).toBeNull();
+    cleanup();
+    const odd = await panelOf('javascript:alert(1)');
+    expect(odd?.querySelector('a')).toBeNull();
+  });
+});
+
 describe('CardPanel permissions and markdown', () => {
   beforeEach(() => {
     setStoredToken('test-token');

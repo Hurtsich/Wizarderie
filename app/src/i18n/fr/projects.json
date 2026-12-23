@@ -76,5 +76,8 @@
   "projects.repos.name": "Nom (facultatif)",
   "projects.repos.submit": "Ajouter le dépôt",
   "projects.repos.remove": "Retirer",
-  "projects.repos.removeNamed": "Retirer le dépôt {name}"
+  "projects.repos.removeNamed": "Retirer le dépôt {name}",
+  "projects.pullRequest": "Pull request",
+  "projects.pullRequest.waits": "Attend sa pull request ↗",
+  "projects.pullRequest.tile": "Pull request ↗"
 }
