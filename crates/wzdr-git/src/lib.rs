@@ -49,7 +49,9 @@ pub enum GitError {
     NotMainCheckout(String),
     #[error("branch {branch} is held by the worktree {holder}")]
     BranchHeld { branch: String, holder: String },
-    #[error("an object is missing or corrupt: {0}")]
+    #[error(
+        "an object is missing or corrupt: {0}\nRun `git fsck --full` in the repository to inspect it; do not delete any card's store before it is repaired."
+    )]
     Corrupt(String),
     /// A `git` call, or a file operation on the repository, that failed.
     #[error("`{args}` failed (code {code:?}): {stderr}")]
@@ -378,12 +380,58 @@ impl Repo {
 
         // Then it must be complete: the scratch folder becomes the repository's store as it is without the cards' stores.
         self.set_stores_aside(&pack.0)?;
-        git(&self.root)
+        let check = git(&self.root)
             .env("GIT_OBJECT_DIRECTORY", &pack.0.0)
+            .args(["rev-list", "--objects", "--quiet", &tip, "--not", &main])
+            .output()?;
+        if check.code == Some(0) {
+            return self.keep_pack(pack);
+        }
+
+        // A `git gc` run while a merged card's store is still there drops from the repository what
+        // that store also holds, leaving `main` leaning on it: pack those objects back too.
+        let base = self.missing_from_main(&pack.0, &main)?;
+        if base.is_empty() {
+            return Err(corrupt(GitError::Command {
+                args: format!("rev-list --objects --quiet {tip} --not {main}"),
+                code: check.code,
+                stderr: check.stderr,
+            }));
+        }
+        let base_pack = self.pack_aside(base)?;
+        self.set_stores_aside(&base_pack.0)?;
+        let base_packs = base_pack.0.0.join("pack");
+        for file in &pack.1 {
+            link_into(file, &base_packs)?;
+        }
+        git(&self.root)
+            .env("GIT_OBJECT_DIRECTORY", &base_pack.0.0)
             .args(["rev-list", "--objects", "--quiet", &tip, "--not", &main])
             .run()
             .map_err(corrupt)?;
+        self.keep_pack(base_pack)?;
         self.keep_pack(pack)
+    }
+
+    /// Objects reachable from `main` that `scratch` (the repository's store without the cards'
+    /// stores, plus the pack being imported) does not hold.
+    fn missing_from_main(&self, scratch: &Scratch, main: &str) -> Result<Vec<u8>, GitError> {
+        let on_main =
+            git(&self.root).args(["rev-list", "--objects", main]).run().map_err(corrupt)?;
+        let ids: Vec<u8> = on_main
+            .split(|b| *b == b'\n')
+            .filter_map(|line| line.split(|b| *b == b' ').next())
+            .filter(|id| !id.is_empty())
+            .flat_map(|id| [id, b"\n"].concat())
+            .collect();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(self
+            .missing(scratch, ids)?
+            .into_iter()
+            .flat_map(|id| [id.as_slice(), b"\n"].concat())
+            .collect())
     }
 
     /// Packs into the repository's own store what only the card's store holds of the objects the
@@ -840,7 +888,9 @@ impl Drop for Scratch {
 /// A failure of `git` itself on the objects, as opposed to a `git` that could not run.
 fn corrupt(error: GitError) -> GitError {
     match error {
-        GitError::Command { code: Some(_), stderr, .. } => GitError::Corrupt(stderr),
+        GitError::Command { code: Some(_), stderr, .. } => {
+            GitError::Corrupt(stderr.trim_end().to_owned())
+        }
         other => other,
     }
 }

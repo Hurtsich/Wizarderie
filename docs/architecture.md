@@ -207,8 +207,10 @@ user's own `git gc`) is not held by it.
 **A merge**: `detach` at the validated commit → `rebase` → `import` → `fast_forward` → `cleanup`.
 
 - `import` builds the pack in a scratch folder of `.git`, hashes every object again (`index-pack --verify`) and
-  reads the tip with the cards' stores set aside. Only then does the pack move into the repository's store: a
-  `Corrupt` import leaves it as it was.
+  reads the tip with the cards' stores set aside. If that check fails because a `git gc` left `main` leaning
+  on a card's store that is still there, it also packs the missing objects of `main` from that store and checks
+  again with no card's store. Only then do the packs move into the repository's store: a `Corrupt` import leaves
+  it as it was and tells the user to run `git fsck --full` without deleting any card's store.
 - `fast_forward` moves the main branch only from the commit it was checked against. When the main checkout is on
   that branch it uses `merge --ff-only`, and stops (`MainDirty`) if a file the card touches is modified,
   untracked or ignored there.
@@ -225,9 +227,10 @@ past `gc.autoPackLimit`. In a repository where only the engine works, run `git g
 else bounds the count.
 
 **A collection of the user while a merged card's store is still there** (a kept worktree, a failed clean-up)
-loses nothing, but leaves the main branch leaning on that store: until that card is cleaned, the `import` of
-another card answers `Corrupt`. Removing what holds the clean-up up repairs it. An automatic collection, past
-the pack limit, does the same.
+loses nothing, and the next card's `import` packs back into the repository whatever `main` still needed from
+that store before verifying without any card's store. An automatic collection, past the pack limit, does the
+same. If an object of `main` or of the card is actually missing or corrupt, `import` still refuses the merge
+(`Corrupt`) and leaves the repository's store as it was.
 
 `orphan_stores` lists every card that still has a store or an alternates line, live ones included: git cannot
 tell which are finished, the caller does.

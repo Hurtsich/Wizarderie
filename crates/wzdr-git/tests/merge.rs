@@ -317,6 +317,7 @@ fn t15_import_refuses_a_damaged_object_and_leaves_the_store() {
 
         let error = repo.import(&tip).expect_err(name);
         assert!(matches!(error, GitError::Corrupt(_)), "{name}: {error}");
+        assert!(error.to_string().contains("git fsck --full"), "{name}: {error}");
         assert_eq!(files(&f.root.join(".git/objects")), before, "{name}");
         let left = fs::read_dir(f.root.join(".git")).unwrap();
         assert!(
@@ -358,8 +359,33 @@ fn an_import_does_not_lean_on_another_cards_store() {
     repo.prepare(&next).unwrap();
     let tip = f.agent_commit(&repo, &next, "more.txt", "done\n");
 
-    let error = repo.import(&tip).unwrap_err();
+    // Importing card 8 also packs what `main` lacked from card 7's store, and verifies both
+    // without any card's store.
+    repo.import(&tip).unwrap();
+    assert!(f.without_stores(|| f.reads(&tip)));
+    f.git(&f.root, &["fsck", "--full"]);
+}
+
+#[test]
+fn an_import_refuses_a_missing_object_in_main_with_what_to_do() {
+    let f = Fixture::new();
+    let (repo, ws7) = f.card();
+    let merged7 = land(&f, &repo, &ws7, "work-7.txt");
+    f.git(&f.root, &["gc", "-q"]);
+    let ws8 = repo.workspace(8, &f.dir.join("home/objects"));
+    repo.prepare(&ws8).unwrap();
+    let tip8 = f.agent_commit(&repo, &ws8, "work-8.txt", "work-8\n");
+
+    let id = f.git(&f.root, &["rev-parse", &format!("{merged7}:work-7.txt")]);
+    let blob = ws7.objects.join(&id[..2]).join(&id[2..]);
+    fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::remove_file(&blob).unwrap();
+    let before = files(&f.root.join(".git/objects"));
+
+    let error = repo.import(&tip8).unwrap_err();
     assert!(matches!(error, GitError::Corrupt(_)), "{error}");
+    assert!(error.to_string().contains("git fsck --full"), "{error}");
+    assert_eq!(files(&f.root.join(".git/objects")), before);
 }
 
 #[test]
@@ -486,6 +512,37 @@ fn a_kept_worktree_survives_the_users_gc_before_its_clean_up() {
     repo.cleanup(&ws, true).unwrap();
     assert!(!ws.objects.exists() && !ws.path.exists());
     f.assert_sound(2);
+}
+
+#[test]
+fn a_kept_merged_card_after_a_gc_does_not_hold_up_another_cards_merge() {
+    let f = Fixture::new();
+    let (repo, ws7) = f.card();
+    let merged7 = land(&f, &repo, &ws7, "work-7.txt");
+    // Card 7 stays uncleaned (e.g. an uncommitted file), so its store stays in alternates.
+    fs::write(ws7.path.join("uncommitted.txt"), "draft\n").unwrap();
+    f.git(&f.root, &["gc", "-q"]);
+    assert!(!f.without_stores(|| f.reads(&merged7)), "the premise: gc dropped card 7's objects");
+
+    // Card 8 merges on top of main while card 7's store is still there.
+    let ws8 = repo.workspace(8, &f.dir.join("home/objects"));
+    repo.prepare(&ws8).unwrap();
+    let tip8 = f.agent_commit(&repo, &ws8, "work-8.txt", "work-8\n");
+    let main = repo.main_sha().unwrap();
+    let tree8 = f.merge_tree(&repo, &tip8);
+    let new8 = rebased(&repo, &tree8);
+    repo.import(&new8).unwrap();
+    assert!(matches!(repo.fast_forward(&new8, &main).unwrap(), FfOutcome::Advanced { .. }));
+    repo.discard(&tree8.path).unwrap();
+
+    // Neither main nor card 8 leans on card 7's store anymore.
+    assert!(f.without_stores(|| f.reads(&new8)));
+    repo.cleanup(&ws8, true).unwrap();
+    f.assert_sound(3);
+
+    // Cleaning card 7 later still leaves a sound repository.
+    repo.cleanup(&ws7, true).unwrap();
+    f.assert_sound(3);
 }
 
 #[test]
