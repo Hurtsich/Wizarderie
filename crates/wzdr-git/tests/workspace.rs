@@ -588,3 +588,43 @@ fn a_prune_while_prepare_rewrites_the_links_takes_nothing() {
     });
     assert_eq!(f.git(&ws.path, &["status", "--porcelain"]), "");
 }
+
+#[test]
+fn a_prune_waits_for_a_worktree_that_is_being_added() {
+    let f = Fixture::new();
+    let (began, over) = (f.dir.join("began"), f.dir.join("over"));
+    // A filter of the user's holds git in the middle of the add. git makes an admin folder before it
+    // fills it: a prune let in there takes a card's worktree from under it, once in some hundreds.
+    let slow = format!(
+        "sh -c 'touch \"{}\"; sleep 1; touch \"{}\"; cat'",
+        began.display(),
+        over.display()
+    );
+    f.git(&f.root, &["config", "filter.slow.smudge", &slow]);
+    fs::write(f.root.join(".gitattributes"), "slow.txt filter=slow\n").unwrap();
+    f.git(&f.root, &["add", ".gitattributes"]);
+    f.commit(&f.root, "slow.txt", "slow\n");
+    let repo = f.open();
+    let main = f.git(&f.root, &["rev-parse", "main"]);
+    let elsewhere = f.dir.join("home/merge/merge-8");
+
+    let card = || repo.prepare(&repo.workspace(7, &f.objects));
+    let review = || repo.detach(&f.dir.join("home/review/review-7"), &main).map(drop);
+    type Add<'a> = &'a (dyn Fn() -> Result<(), GitError> + Sync);
+    let adds: [(&str, Add); 2] = [("a card's", &card), ("a review's", &review)];
+    for (whose, add) in adds {
+        fs::remove_file(&began).ok();
+        fs::remove_file(&over).ok();
+        std::thread::scope(|scope| {
+            let adding = scope.spawn(add);
+            while !began.exists() {
+                assert!(!adding.is_finished(), "{whose} worktree was made without the filter");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            // Never made: discarding it only prunes, as the end of another card's run does.
+            repo.discard(&elsewhere).unwrap();
+            assert!(over.exists(), "pruned while {whose} worktree was being added");
+            adding.join().unwrap().unwrap();
+        });
+    }
+}

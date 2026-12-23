@@ -119,7 +119,7 @@ hour it runs at.
 ```
 <home>/config.toml          how the tool is installed on this machine (versioned)
 <home>/wzdr.db              the board (SQLite)
-<home>/backups/             a snapshot before each migration, then one a day
+<home>/backups/             a copy before a migration and before a restore, one a day, one by `wzdr backup`
 <home>/token                the user's token (0600)        <home>/lead.token   the lead's (0600)
 <home>/server.json          pid, port, start and version of the running server
 <home>/serve.lock           held by the server as long as it lives: what says that one runs
@@ -169,10 +169,11 @@ each turn, as Hermes and `agy` are):
 
 | Suite | Files | Plays |
 |---|---|---|
-| `core` | `crates/wzdr/tests/e2e_*.rs` | the twenty-nine hostile scenarios of the first three increments — S1 to S9 (`e2e_scenarios.rs`), S10 to S19 (`e2e_human.rs`), S20 to S29 (`e2e_org.rs`) — with the real sandbox, the real git mounts and the merge queue; a first-run smoke; the live stream in a WebKit view |
-| `ui` | `app/e2e/*.spec.ts` | the pages in a browser, each page's own tests and nine of the scenarios without a reload (`scenarios.spec.ts`, `human.spec.ts`, `org.spec.ts`) |
+| `core` | `crates/wzdr/tests/e2e_*.rs` | the forty-one hostile scenarios of the four increments — S1 to S9 (`e2e_scenarios.rs`), S10 to S19 (`e2e_human.rs`), S20 to S29 (`e2e_org.rs`), S30 to S41 (`e2e_ops.rs`) — with the real sandbox, the real git mounts and the merge queue; an upgrade from the home each earlier version's binary wrote (`e2e_upgrade.rs`, [`upgrading.md`](upgrading.md)); a first-run smoke; the live stream in a WebKit view |
+| `ui` | `app/e2e/*.spec.ts` | the pages in a browser, each page's own tests and thirteen of the scenarios without a reload (`scenarios.spec.ts`, `human.spec.ts`, `org.spec.ts`, `scenarios-ops.spec.ts`) |
 
-No suite starts a real harness. Real sessions are run by hand, when an adapter is written and when an increment is
+No suite starts a real harness, and none reaches a forge: a harness that tells a cost or a quota, a sandbox that
+refuses and a forge are small scripts a scenario puts in their place. Real sessions are run by hand, when an adapter is written and when an increment is
 closed; what they showed of a harness is in that harness's page ([`harnesses/`](harnesses/README.md)).
 
 ## Git
@@ -199,9 +200,10 @@ throw-away worktree.
 configuration runs a program. Facts about a card are read from the root, by commit id; a clean check
 (`Repo::status_args`) runs in a sandbox; the merge works in a `Detached` worktree of its own. A worktree is
 removed by deleting its folders, then `git worktree prune`. `Repo::prepare` rewrites the link files without
-following what is there. Each of those files is removed before it is written again, and `git worktree prune`
-covers every card: a lock of the process keeps the two apart, so that the end of one card's merge or review
-cannot take the admin folder of another card that is being prepared. A `prune` run by another program (the
+following what is there. Each of those files is removed before it is written again, `git worktree add` makes a
+card's admin folder before it fills it, and `git worktree prune` covers every card: a lock of the process keeps
+the three apart, so that the end of one card's merge or review cannot take the admin folder of another card that
+is being prepared, and two worktrees are made one after the other. A `prune` run by another program (the
 user's own `git gc`) is not held by it.
 
 **A merge**: `detach` at the validated commit → `rebase` → `import` → `fast_forward` → `cleanup`.

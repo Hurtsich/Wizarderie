@@ -16,7 +16,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use run::git;
@@ -30,10 +30,15 @@ pub fn version() -> Option<String> {
 /// Held while the repository's alternates file is rewritten: two cards share it.
 static ALTERNATES: Mutex<()> = Mutex::new(());
 
-/// Held while a worktree's link files are rewritten and while worktrees are pruned. Each file is
-/// removed before it is written again, and `git worktree prune`, which covers every card, deletes
-/// the admin folder it finds without them.
+/// Held while a worktree is added, while its link files are rewritten, while its admin folder is
+/// removed and while worktrees are pruned. git makes an admin folder before it fills it, and each link
+/// file is removed before it is written again: `git worktree prune`, which covers every card, deletes
+/// the folder it finds without them, and `git worktree add`, which reads every other one, dies on it.
 static LINKS: Mutex<()> = Mutex::new(());
+
+fn hold_links() -> MutexGuard<'static, ()> {
+    LINKS.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// What a push or a fetch is given.
 pub const REMOTE_SECS: u64 = 600;
@@ -273,7 +278,9 @@ impl Repo {
         if let Some(parent) = at.parent() {
             fs::create_dir_all(parent).map_err(io("create", parent))?;
         }
+        let held = hold_links();
         git(&self.root).args(["worktree", "add", "--detach"]).arg(at).arg(&sha).run()?;
+        drop(held);
         // Fresh from git, nobody else wrote it yet. Its name is not always the folder's.
         let admin = admin_of(at)?;
         Ok(Detached { path: at.to_owned(), admin, sha })
@@ -292,10 +299,12 @@ impl Repo {
     pub fn discard(&self, path: &Path) -> Result<(), GitError> {
         let admins = self.admins_of(path)?;
         remove_tree(path)?;
+        let _held = hold_links();
         for admin in admins {
             remove_tree(&admin)?;
         }
-        self.prune()
+        git(&self.root).args(["worktree", "prune", "--expire", "now"]).run()?;
+        Ok(())
     }
 
     /// The commit of the card's branch; `None` when there is no branch.
@@ -829,12 +838,6 @@ impl Repo {
         Ok(true)
     }
 
-    fn prune(&self) -> Result<(), GitError> {
-        let _held = LINKS.lock().unwrap_or_else(PoisonError::into_inner);
-        git(&self.root).args(["worktree", "prune", "--expire", "now"]).run()?;
-        Ok(())
-    }
-
     /// The admin folders registered for the worktree at `path`.
     fn admins_of(&self, path: &Path) -> Result<Vec<PathBuf>, GitError> {
         let all = self.git_dir.join("worktrees");
@@ -859,7 +862,7 @@ impl Repo {
     /// Writes the files that tie the worktree to the repository back to what they must be. All of
     /// them are in folders an agent writes.
     fn restore_links(&self, ws: &Workspace) -> Result<(), GitError> {
-        let held = LINKS.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = hold_links();
         fs::create_dir_all(&ws.admin).map_err(io("create", &ws.admin))?;
         replace(&ws.path.join(".git"), &[b"gitdir: ".as_slice(), &line_of(&ws.admin)].concat())?;
         replace(&ws.admin.join("commondir"), b"../..\n")?;
@@ -884,6 +887,7 @@ impl Repo {
     }
 
     fn add_worktree(&self, ws: &Workspace) -> Result<(), GitError> {
+        let _held = hold_links();
         // Another worktree may have taken the card's admin name: leave it alone.
         if let Some(link) = read_link_file(&ws.admin.join("gitdir"))
             && let Some(other) = link.parent()
