@@ -128,7 +128,7 @@ async fn t19_the_status_and_the_snapshot_say_what_the_server_asks() {
     let other = status.harnesses.iter().find(|h| h.id != "script").unwrap();
     assert!(!other.available && other.suspension.is_none());
 
-    // A done card whose branch is one commit ahead.
+    // A done card that waits for its merge, in a repository that is there.
     let done = rig.card_in(Status::InProgress, "user");
     let tree = rig.root.join("by-hand");
     git(
@@ -140,7 +140,6 @@ async fn t19_the_status_and_the_snapshot_say_what_the_server_asks() {
     rig.store.move_card(&Actor::Human, done, Status::Done, None, Some(&tip), 6).unwrap();
     let snapshot = engine.snapshot().unwrap();
     let facts = snapshot.cards.iter().find(|f| f.card.id == done).unwrap();
-    assert_eq!(facts.branch_ahead, Some(1));
     assert_eq!(facts.project_problem, None);
     engine.shutdown().await;
 }

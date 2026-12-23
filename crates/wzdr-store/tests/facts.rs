@@ -357,7 +357,7 @@ fn t18_the_dispatcher_reads_the_runs_newest_first_and_the_open_request() {
     assert_eq!(found.runs.iter().map(|r| r.entry_seq).collect::<Vec<_>>(), [2, 1, 1]);
     assert_eq!(found.open_request, Some(request));
     assert_eq!(found.author_harness.as_deref(), Some("claude-code"));
-    assert_eq!((found.branch_ahead, found.project_problem.as_ref()), (None, None));
+    assert_eq!(found.project_problem, None);
     assert_eq!(facts.active.iter().map(|r| r.id).collect::<Vec<_>>(), [runs[0]]);
     let [(harness, recent)] = &facts.recent_by_harness[..] else {
         panic!("{:?}", facts.recent_by_harness)

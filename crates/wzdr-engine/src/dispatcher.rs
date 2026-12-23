@@ -61,7 +61,7 @@ pub(crate) fn snapshot(ctx: &Ctx) -> Result<Snapshot, Error> {
             card.pull_request_detail = reason.as_ref().map(|r| r.sentence());
             card.pull_request_reason = reason;
         }
-        // Git is asked about a repository once, and about the cards waiting for their merge.
+        // Git is asked about a repository once, and again while a card waits for its merge there.
         if !done && lock(&ctx.ready).contains(&path) {
             continue;
         }
@@ -73,15 +73,16 @@ pub(crate) fn snapshot(ctx: &Ctx) -> Result<Snapshot, Error> {
             Err(error) => Some(error.to_string()),
         });
         card.project_problem.clone_from(problem);
+        // Of this card alone: the same repository's other cards go on working. Nothing else is asked of
+        // git for a card: a tick, and each page that reads this picture, would pay it for every card
+        // that waits for its merge.
         if done
             && problem.is_none()
+            && project.merge_mode == MergeMode::PullRequest
+            && card.card.pull_request.is_none()
             && let Ok(repo) = ctx.repo(&project)
         {
-            card.branch_ahead = repo.ahead(card.card.id).unwrap_or_default();
-            // Of this card alone: the same repository's other cards go on working.
-            if project.merge_mode == MergeMode::PullRequest && card.card.pull_request.is_none() {
-                card.project_problem = forge_problem(ctx, &repo, card.card.id);
-            }
+            card.project_problem = forge_problem(ctx, &repo, card.card.id);
         }
     }
     let of = |list: &[(String, _)], id: &str| -> Option<i64> {

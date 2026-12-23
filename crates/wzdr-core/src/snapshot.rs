@@ -37,7 +37,6 @@ pub struct CardFacts {
     pub runs: Vec<RunBrief>,
     #[schema(value_type = Option<i64>)]
     pub open_request: Option<RequestId>,
-    pub branch_ahead: Option<u32>,
     pub author_harness: Option<String>,
     pub project_problem: Option<String>,
     /// What the last read of the card's pull request found in the way; kept in memory alone.

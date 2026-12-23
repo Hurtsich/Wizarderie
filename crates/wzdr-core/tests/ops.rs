@@ -80,7 +80,6 @@ fn facts(id: i64, status: Status) -> CardFacts {
         card: card(id, status),
         runs: Vec::new(),
         open_request: None,
-        branch_ahead: None,
         author_harness: None,
         project_problem: None,
     }

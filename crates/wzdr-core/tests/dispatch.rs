@@ -70,17 +70,13 @@ fn facts(id: i64, status: Status) -> CardFacts {
         },
         runs: Vec::new(),
         open_request: None,
-        branch_ahead: None,
         author_harness: None,
         project_problem: None,
     }
 }
 
-/// A `done` card with something to merge.
 fn done(id: i64) -> CardFacts {
-    let mut f = facts(id, Status::Done);
-    f.branch_ahead = Some(2);
-    f
+    facts(id, Status::Done)
 }
 
 fn harness(id: &str) -> HarnessState {
@@ -403,7 +399,6 @@ fn t2_awaiting_validation() {
 #[test]
 fn t2_merge_queued() {
     let mut s = snapshot(vec![done(1), done(2)]);
-    s.cards[1].branch_ahead = Some(1);
     s.active = vec![running(7, 2, RunKind::Merge, "", 0)];
     assert_eq!(why(&s, 1), Why::MergeQueued { behind: 2 });
     assert_eq!(plan(&s).launches, Vec::new());
@@ -421,10 +416,7 @@ fn t2_merged() {
 
 #[test]
 fn t2_nothing_to_merge() {
-    // Recorded by a merge that found nothing: git alone settles nothing.
-    let mut empty = done(1);
-    empty.branch_ahead = Some(0);
-    assert_eq!(launched(&plan(&snapshot(vec![empty]))), vec![1]);
+    // Recorded by a merge that found nothing: the plan does not know what a branch holds.
     let mut recorded = done(1);
     recorded.card.merged_sha = Some(String::new());
     assert_eq!(held(recorded, |_| {}), Why::NothingToMerge);
@@ -739,25 +731,17 @@ fn t15_merges() {
     );
     assert_eq!(p.why[&2], Why::MergeQueued { behind: 1 });
 
-    // A branch with nothing ahead has its merge run too: the run records it.
-    s.cards[0].branch_ahead = Some(0);
-    assert_eq!(launched(&plan(&s)), vec![1]);
+    // A branch with nothing ahead, or none at all, has its merge run too: the run records it.
     s.cards[0].card.merged_sha = Some(String::new());
     assert_eq!(why(&s, 1), Why::NothingToMerge);
     s.cards[0].card.merged_sha = Some("abc".into());
     assert_eq!(why(&s, 1), Why::Merged { sha: "abc".into() });
-
-    // No branch seen: the merge's first step finds out, and records it.
-    let mut unseen = done(1);
-    unseen.branch_ahead = None;
-    assert_eq!(launched(&plan(&snapshot(vec![unseen]))), vec![1]);
 }
 
 #[test]
 fn t16_a_frozen_card_launches_nothing() {
     for status in [Status::Todo, Status::InProgress, Status::Review, Status::Done] {
         let mut f = facts(1, status);
-        f.branch_ahead = Some(2);
         f.card.frozen = Some(freeze());
         assert_eq!(code(&held(f, |_| {})), "frozen", "{status:?}");
     }
@@ -801,7 +785,6 @@ fn random_board(r: &mut Random) -> Snapshot {
         let mut f = facts(id, status);
         f.card.project_id = 1 + r.below(3) as i64;
         f.card.priority = r.one(&[Priority::Low, Priority::High, Priority::Urgent]);
-        f.branch_ahead = r.one(&[None, Some(0), Some(1)]);
         if r.below(8) == 0 {
             f.card.frozen = Some(freeze());
         }

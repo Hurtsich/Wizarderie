@@ -73,7 +73,6 @@ fn card_facts(conn: &Connection) -> Result<Vec<CardFacts>, Error> {
         Ok(CardFacts {
             runs: briefs(conn, "WHERE card_id = ?1 ORDER BY id DESC", [card.id])?,
             open_request: open_request(conn, card.id)?,
-            branch_ahead: None,
             pull_request_detail: None,
             pull_request_reason: None,
             author_harness: cards::author_harness(conn, card.id)?,

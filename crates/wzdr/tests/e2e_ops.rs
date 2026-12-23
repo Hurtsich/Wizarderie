@@ -740,6 +740,45 @@ fn s32_incidents_open_and_close_by_themselves() {
     assert_eq!(recent, expected);
 }
 
+/// Not a scenario of the plan: found on a board of three thousand cards, where that page took seven
+/// seconds, two calls of git for each card that waited for its merge.
+#[test]
+#[ignore = "the release binary: `make e2e`"]
+fn the_page_of_incidents_asks_git_nothing_of_each_card_that_waits() {
+    let rig = Rig::bare();
+    let asked = rig.root.join("git.asked");
+    let stand_in = format!(
+        "#!/bin/sh\necho asked >> '{}'\nexec '{}' \"$@\"\n",
+        asked.display(),
+        found("git").display()
+    );
+    program(&rig, "git", &stand_in);
+    serve_with_bin(&rig);
+    rig.run(&["init"]).ok();
+    // Nothing merges: what is validated waits.
+    rig.run(&["setting", "set", "dispatcher.paused", "on"]).ok();
+    let validated = |more: i64| {
+        for n in 0..more {
+            let made = card(&rig, &format!("waits for its merge, {n}"), "", &[]);
+            rig.run(&["card", "move", &id(made), "done"]).ok();
+        }
+    };
+    // The fewest calls of some asks: a tick of the dispatcher may fall into one of them.
+    let calls = || {
+        let mut fewest = usize::MAX;
+        for _ in 0..5 {
+            let before = lines(&asked).len();
+            rig.get("/api/ops/incidents");
+            fewest = fewest.min(lines(&asked).len() - before);
+        }
+        fewest
+    };
+    validated(1);
+    let of_one = calls();
+    validated(9);
+    assert_eq!(calls(), of_one, "calls of git with ten cards waiting, against one");
+}
+
 // ---- S33 ---------------------------------------------------------------------------------------
 
 // S33 — an agent reaches for the operations.
