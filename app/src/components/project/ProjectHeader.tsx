@@ -1,7 +1,7 @@
 import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useArchiveProject, useLinkProject, useUpdateProject } from '../../api/hooks';
-import type { Actor, Project, ProjectPatch, ProjectStatus } from '../../api/types';
+import type { Actor, MergeMode, Project, ProjectPatch, ProjectStatus } from '../../api/types';
 import { t } from '../../i18n';
 
 /** Marks that nothing is there, and the sign that removes a link: signs, not words. */
@@ -21,6 +21,8 @@ const quiet: CSSProperties = {
   borderRadius: 'var(--wz-radius)',
   color: 'var(--wz-text)',
 };
+
+const MERGE_MODES: MergeMode[] = ['local', 'pull_request'];
 
 /** A project's description is one line of this many characters at most (the server's `MAX_SUMMARY`). */
 const MAX_SUMMARY = 200;
@@ -140,8 +142,9 @@ interface ProjectHeaderProps {
 }
 
 /**
- * A project's header: what it says of itself and who may change it. The user changes everything; the lead its
- * description, its status between `scoping` and `active` and its links; an agent reads. A change is sent at once
+ * A project's header: what it says of itself and who may change it. The user changes everything, how its cards
+ * are merged included; the lead its description, its status between `scoping` and `active` and its links; an
+ * agent reads. A change is sent at once
  * and its refusal shown under the field it was asked in (plan §7, §9.3).
  */
 export function ProjectHeader({ project, actor, projects }: ProjectHeaderProps) {
@@ -294,6 +297,28 @@ export function ProjectHeader({ project, actor, projects }: ProjectHeaderProps) 
               mono
               onSave={(verify_cmd) => patch('verify', { verify_cmd })}
             />
+          </Row>
+        </div>
+
+        <div className="md:col-span-2">
+          <Row label={t('projects.header.merges')} htmlFor={`${ids}-merges`} field="merges" error={errors.merges}>
+            {isUser && !archived ? (
+              <select
+                id={`${ids}-merges`}
+                value={project.merge_mode}
+                className="w-full px-2 py-1 text-sm md:w-auto md:self-start"
+                style={control}
+                onChange={(e) => void patch('merges', { merge_mode: e.target.value as MergeMode })}
+              >
+                {MERGE_MODES.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {t(`projects.merges.${mode}`)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span id={`${ids}-merges`}>{t(`projects.merges.${project.merge_mode}`)}</span>
+            )}
           </Row>
         </div>
 

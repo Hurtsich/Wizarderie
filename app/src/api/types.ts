@@ -63,6 +63,7 @@ export type ReadMentionsBody = components['schemas']['ReadMentionsBody'];
 export type ReadMentionsReply = components['schemas']['ReadMentionsReply'];
 export type Session = components['schemas']['Session'];
 export type Span = components['schemas']['Span'];
+export type MergeMode = components['schemas']['MergeMode'];
 export type Mark = components['schemas']['Mark'];
 export type MarkKind = components['schemas']['MarkKind'];
 export type Awaiting = components['schemas']['Awaiting'];
