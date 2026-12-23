@@ -1395,6 +1395,11 @@ async fn t22_a_forge_that_is_away_is_tried_again_on_the_same_branch() {
         assert_eq!(end(&run), (Some(Outcome::Stopped), Some(EndCause::ForgeUnavailable)));
     }
     assert_eq!(forge.branches().len(), 1, "one branch for all the tries: {:?}", forge.branches());
+    // And one period apart: a forge that is away is not asked at every tick.
+    let mut starts: Vec<_> =
+        rig.store.runs(Some(card), false).unwrap().iter().map(|r| r.started_at).collect();
+    starts.sort_unstable();
+    assert!(starts.windows(2).all(|two| two[1] - two[0] >= 1_000), "{starts:?}");
 
     forge.answer("create", "open");
     waits_for_its_pull_request(&rig, card).await;
@@ -1579,4 +1584,78 @@ async fn t25_the_longest_description_is_sent_whole() {
     waits_for_its_pull_request(&rig, card).await;
     engine.shutdown().await;
     assert!(forge.said("body").starts_with(&description), "{} bytes", forge.said("body").len());
+}
+
+#[tokio::test]
+async fn a_main_branch_ahead_of_origin_holds_the_card() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+    commit_main(&rig, "user.txt", "not pushed\n");
+
+    // Known from the last fetch or push: no run is started.
+    let engine = forge.engine(&rig);
+    not_ready(&engine, card, "1 commit(s) that `origin` lacks").await;
+    engine.shutdown().await;
+    assert!(rig.store.runs(Some(card), false).unwrap().is_empty());
+
+    // Never fetched: the run finds it, and charges nothing.
+    git(&rig.repo, &["update-ref", "-d", "refs/remotes/origin/main"]);
+    let engine = forge.engine(&rig);
+    let run = first_end(&rig, card).await;
+    engine.shutdown().await;
+    assert_eq!(end(&run), (Some(Outcome::Stopped), Some(EndCause::ForgeUnavailable)));
+    assert!(note(&run).contains("lacks"), "{}", note(&run));
+    assert_kept(&rig, card);
+    assert!(forge.branches().is_empty());
+}
+
+#[tokio::test]
+async fn a_push_the_forge_refuses_is_not_tried_as_if_it_were_away() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    let hook = forge.bare.join("hooks/pre-receive");
+    let mut write = Command::new("sh")
+        .args(["-c", "cat > \"$1\" && chmod +x \"$1\"", "sh"])
+        .arg(&hook)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    write.stdin.take().unwrap().write_all(b"#!/bin/sh\nexit 1\n").unwrap();
+    assert!(write.wait().unwrap().success());
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+
+    let engine = forge.engine(&rig);
+    let run = first_end(&rig, card).await;
+    engine.shutdown().await;
+    assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::Workspace)));
+    assert!(note(&run).contains("rejected"), "{}", note(&run));
+    assert_eq!(forge.calls("create"), 0);
+}
+
+#[tokio::test]
+async fn a_forge_silent_three_reads_is_said_on_the_card() {
+    let Some(rig) = bwrap_rig() else { return };
+    let forge = Forge::new(&rig);
+    by_pull_request(&rig);
+    let card = validated(&rig, "card.txt");
+    let engine = forge.engine(&rig);
+    waits_for_its_pull_request(&rig, card).await;
+    forge.answer("view", "not json");
+    detail_becomes(&engine, card, Some("does not answer")).await;
+    engine.shutdown().await;
+}
+
+#[test]
+fn a_card_reopened_while_its_pull_request_opens_is_not_given_it() {
+    let rig = Rig::with(SandboxMode::Off);
+    let card = validated(&rig, "card.txt");
+    let run = claim(&rig, card).run.id;
+    rig.store.move_card(&Actor::Human, card, Status::Backlog, None, None, 9).unwrap();
+    rig.store.set_pull_request(run, card, PULL, 10).unwrap();
+    assert_eq!(rig.load(card).pull_request, None);
+    let said = rig.store.comments(card).unwrap();
+    assert!(said.iter().any(|c| c.body.contains("still be merged") && c.body.contains(PULL)));
 }
