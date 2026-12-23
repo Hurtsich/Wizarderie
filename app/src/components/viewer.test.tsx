@@ -54,8 +54,8 @@ describe('who did it, said to the one who reads', () => {
   it('t05_the_page_of_a_request_and_its_answer', () => {
     expect(read(<RequestView request={request} actor={user} />)).toContain('Your request, ');
     expect(read(<RequestView request={request} actor={lead} />)).toContain('Asked by the user, ');
-    expect(read(<AnswerShown request={request} actor={lead} />)).toContain('Applied by you at ');
-    expect(read(<AnswerShown request={request} actor={user} />)).toContain('Applied by the lead at ');
+    expect(read(<AnswerShown request={request} actor={lead} />)).toContain('Applied by you on ');
+    expect(read(<AnswerShown request={request} actor={user} />)).toContain('Applied by the lead on ');
   });
 
   it('t05_the_home_page', () => {

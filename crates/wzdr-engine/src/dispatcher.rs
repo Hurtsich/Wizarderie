@@ -57,7 +57,9 @@ pub(crate) fn snapshot(ctx: &Ctx) -> Result<Snapshot, Error> {
         };
         let path = project.repo.clone();
         if card.card.pull_request.is_some() {
-            card.pull_request_detail = ctx.forge.detail(card.card.id);
+            let reason = ctx.forge.detail(card.card.id);
+            card.pull_request_detail = reason.as_ref().map(|r| r.sentence());
+            card.pull_request_reason = reason;
         }
         // Git is asked about a repository once, and about the cards waiting for their merge.
         if !done && lock(&ctx.ready).contains(&path) {

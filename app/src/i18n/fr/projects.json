@@ -79,5 +79,6 @@
   "projects.repos.removeNamed": "Retirer le dépôt {name}",
   "projects.pullRequest": "Pull request",
   "projects.pullRequest.waits": "Attend sa pull request ↗",
+  "projects.pullRequest.conflict": "Pull request en conflit ↗",
   "projects.pullRequest.tile": "Pull request ↗"
 }

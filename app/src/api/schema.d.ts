@@ -1887,6 +1887,45 @@ export interface components {
             accept: boolean;
             note?: string | null;
         };
+        /**
+         * @description What is in the way of a card waiting for its pull request, as a code a page can put in its own
+         *     language. A newer engine's unknown code falls back to `detail`.
+         */
+        PullRequestReason: {
+            /** @enum {string} */
+            code: "conflict";
+        } | {
+            /** @enum {string} */
+            code: "forge_unreachable";
+            detail: string;
+        } | {
+            /** @enum {string} */
+            code: "forge_unavailable";
+            detail: string;
+        } | {
+            /** @enum {string} */
+            code: "main_dirty";
+            files: string[];
+        } | {
+            /** @enum {string} */
+            code: "main_moved";
+            remote: string;
+        } | {
+            /** @enum {string} */
+            code: "main_cannot_follow";
+            detail: string;
+        } | {
+            base: string;
+            /** @enum {string} */
+            code: "commit_missing";
+        } | {
+            /** @enum {string} */
+            code: "no_merge_run";
+        } | {
+            /** @enum {string} */
+            code: "other";
+            detail: string;
+        };
         /** @enum {string} */
         QuotaSource: "stream" | "status";
         /** @description The last reading kept of a window. */
@@ -2446,6 +2485,7 @@ export interface components {
             /** @enum {string} */
             code: "awaiting_pull_request";
             detail?: string | null;
+            reason?: components["schemas"]["PullRequestReason"] | null;
             url: string;
         };
         WhyResponse: {

@@ -42,6 +42,63 @@ pub struct CardFacts {
     pub project_problem: Option<String>,
     /// What the last read of the card's pull request found in the way; kept in memory alone.
     pub pull_request_detail: Option<String>,
+    /// The typed reason of `pull_request_detail`, for the page to word in its own language.
+    #[serde(default)]
+    pub pull_request_reason: Option<PullRequestReason>,
+}
+
+/// What is in the way of a card waiting for its pull request, as a code a page can put in its own
+/// language. A newer engine's unknown code falls back to `detail`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "code", rename_all = "snake_case")]
+pub enum PullRequestReason {
+    /// The pull request is in conflict with the main branch.
+    Conflict,
+    /// The forge's program did not answer after repeated reads.
+    ForgeUnreachable { detail: String },
+    /// The forge's program could not be found or is too old.
+    ForgeUnavailable { detail: String },
+    /// Merged on the forge, but uncommitted files block the local main branch.
+    MainDirty { files: Vec<String> },
+    /// Merged on the forge, but the local main branch holds commits the remote lacks.
+    MainMoved { remote: String },
+    /// Merged on the forge, but the local main branch could not follow for another reason.
+    MainCannotFollow { detail: String },
+    /// Merged into `base`, and the main branch does not hold the commit.
+    CommitMissing { base: String },
+    /// The card has no merge run.
+    NoMergeRun,
+    /// Another error without a dedicated code.
+    Other { detail: String },
+}
+
+impl PullRequestReason {
+    /// The English sentence of this reason, for the command line and as a fallback.
+    pub fn sentence(&self) -> String {
+        let cannot = "it is merged, and the local main branch cannot follow";
+        match self {
+            PullRequestReason::Conflict => {
+                "it is in conflict with the main branch: resolve it on the forge, or close it"
+                    .to_owned()
+            }
+            PullRequestReason::ForgeUnreachable { detail } => {
+                format!("the forge does not answer: {detail}")
+            }
+            PullRequestReason::ForgeUnavailable { detail } => detail.clone(),
+            PullRequestReason::MainDirty { files } => {
+                format!("{cannot}: files in the way: {}", files.join(", "))
+            }
+            PullRequestReason::MainMoved { remote } => {
+                format!("{cannot}: it holds commits that `{remote}` lacks")
+            }
+            PullRequestReason::MainCannotFollow { detail } => format!("{cannot}: {detail}"),
+            PullRequestReason::CommitMissing { base } => {
+                format!("it was merged into `{base}`, and the main branch does not hold the commit")
+            }
+            PullRequestReason::NoMergeRun => "the card has no merge run".to_owned(),
+            PullRequestReason::Other { detail } => detail.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -211,6 +268,8 @@ pub enum Why {
     AwaitingPullRequest {
         url: String,
         detail: Option<String>,
+        #[serde(default)]
+        reason: Option<PullRequestReason>,
     },
 }
 

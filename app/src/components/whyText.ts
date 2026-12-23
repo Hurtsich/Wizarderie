@@ -1,8 +1,36 @@
-import type { Actor, Why } from '../api/types';
+import type { Actor, PullRequestReason, Why } from '../api/types';
 import { actorName, byActor, dateLocale, t } from '../i18n';
 import { harnessText } from './harnessText';
 
 type Vars = Record<string, string | number>;
+
+function pullRequestReasonText(
+  reason: PullRequestReason | null | undefined,
+  detail: string | null | undefined,
+): string | null {
+  if (reason) {
+    switch (reason.code) {
+      case 'conflict':
+      case 'no_merge_run':
+        return t(`why.pr.${reason.code}`);
+      case 'forge_unreachable':
+      case 'forge_unavailable':
+      case 'main_cannot_follow':
+      case 'other':
+        return t(`why.pr.${reason.code}`, { detail: flat(reason.detail) });
+      case 'main_dirty':
+        return t('why.pr.main_dirty', { files: reason.files.join(', ') });
+      case 'main_moved':
+        return t('why.pr.main_moved', { remote: reason.remote });
+      case 'commit_missing':
+        return t('why.pr.commit_missing', { base: reason.base });
+      default:
+        // Unknown code from a newer engine: fall back to the server's detail string.
+        break;
+    }
+  }
+  return detail ? flat(detail) : null;
+}
 
 function instant(ms: number): string {
   const date = new Date(ms);
@@ -100,10 +128,12 @@ function parts(why: Why, viewer?: Actor): [string, Vars] {
         `why.text.awaiting_validation.${why.delegation ? 'delegation' : 'user'}`,
         { by: byActor(why.approved_by, viewer) },
       ];
-    case 'awaiting_pull_request':
-      return why.detail
-        ? ['why.text.awaiting_pull_request.detail', { url: why.url, detail: flat(why.detail) }]
+    case 'awaiting_pull_request': {
+      const detail = pullRequestReasonText(why.reason, why.detail);
+      return detail
+        ? ['why.text.awaiting_pull_request.detail', { url: why.url, detail }]
         : ['why.text.awaiting_pull_request', { url: why.url }];
+    }
     case 'merge_queued':
       return [`why.text.${why.code}`, { behind: why.behind }];
     default:

@@ -35,6 +35,7 @@ export type Priority = components['schemas']['Priority'];
 export type Project = components['schemas']['Project'];
 export type Proposal = components['schemas']['Proposal'];
 export type ProposalBody = components['schemas']['ProposalBody'];
+export type PullRequestReason = components['schemas']['PullRequestReason'];
 export type Request = components['schemas']['Request'];
 export type RequestAnswer = components['schemas']['RequestAnswer'];
 export type RequestForm = components['schemas']['RequestForm'];

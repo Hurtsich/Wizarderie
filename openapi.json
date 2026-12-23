@@ -7586,6 +7586,177 @@
           }
         }
       },
+      "PullRequestReason": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The pull request is in conflict with the main branch.",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "conflict"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The forge's program did not answer after repeated reads.",
+            "required": [
+              "detail",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "forge_unreachable"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The forge's program could not be found or is too old.",
+            "required": [
+              "detail",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "forge_unavailable"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Merged on the forge, but uncommitted files block the local main branch.",
+            "required": [
+              "files",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "main_dirty"
+                ]
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Merged on the forge, but the local main branch holds commits the remote lacks.",
+            "required": [
+              "remote",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "main_moved"
+                ]
+              },
+              "remote": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Merged on the forge, but the local main branch could not follow for another reason.",
+            "required": [
+              "detail",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "main_cannot_follow"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Merged into `base`, and the main branch does not hold the commit.",
+            "required": [
+              "base",
+              "code"
+            ],
+            "properties": {
+              "base": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "commit_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The card has no merge run.",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "no_merge_run"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Another error without a dedicated code.",
+            "required": [
+              "detail",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "other"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "What is in the way of a card waiting for its pull request, as a code a page can put in its own\nlanguage. A newer engine's unknown code falls back to `detail`."
+      },
       "QuotaSource": {
         "type": "string",
         "enum": [
@@ -9652,6 +9823,16 @@
                 "type": [
                   "string",
                   "null"
+                ]
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PullRequestReason"
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "url": {

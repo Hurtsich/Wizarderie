@@ -3,9 +3,10 @@ import type { Card, Priority, Run } from '../api/types';
 import { actorName, dateLocale, t } from '../i18n';
 import { StateMark } from './StateMark';
 
-interface CardTileProps {
+export interface CardTileProps {
   card: Card;
   runningRun?: Run | null;
+  pullRequestConflict?: boolean;
   onSelect: (cardId: number) => void;
   onDragStart?: (e: DragEvent<HTMLDivElement>, card: Card) => void;
   onDragEnd?: () => void;
@@ -47,7 +48,14 @@ function runActorLabel(run: Run): string {
   return t(`run.kind.${run.kind}`);
 }
 
-export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }: CardTileProps) {
+export function CardTile({
+  card,
+  runningRun,
+  pullRequestConflict = false,
+  onSelect,
+  onDragStart,
+  onDragEnd,
+}: CardTileProps) {
   const prio = priorityColors(card.priority);
   const project = useContext(ProjectLabelContext)?.(card) ?? null;
   const pullRequest = webAddress(card.pull_request);
@@ -235,6 +243,7 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
         {pullRequest ? (
           <a
             data-badge="pull-request"
+            data-pull-request-conflict={waits && pullRequestConflict ? 'true' : undefined}
             href={pullRequest}
             target="_blank"
             rel="noreferrer noopener"
@@ -242,12 +251,26 @@ export function CardTile({ card, runningRun, onSelect, onDragStart, onDragEnd }:
             title={pullRequest}
             className="px-1.5 py-0.5 font-medium underline"
             style={{
-              backgroundColor: waits ? 'var(--wz-info-soft)' : 'var(--wz-surface-muted)',
-              color: waits ? 'var(--wz-info)' : 'var(--wz-text-muted)',
+              backgroundColor: waits
+                ? pullRequestConflict
+                  ? 'var(--wz-warning-soft)'
+                  : 'var(--wz-info-soft)'
+                : 'var(--wz-surface-muted)',
+              color: waits
+                ? pullRequestConflict
+                  ? 'var(--wz-warning)'
+                  : 'var(--wz-info)'
+                : 'var(--wz-text-muted)',
               borderRadius: 'var(--wz-radius-sm)',
             }}
           >
-            {t(waits ? 'projects.pullRequest.waits' : 'projects.pullRequest.tile')}
+            {t(
+              waits
+                ? pullRequestConflict
+                  ? 'projects.pullRequest.conflict'
+                  : 'projects.pullRequest.waits'
+                : 'projects.pullRequest.tile',
+            )}
           </a>
         ) : null}
 

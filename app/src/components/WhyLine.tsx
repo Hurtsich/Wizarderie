@@ -26,7 +26,8 @@ export function WhyLine({ why, loading, viewer }: WhyLineProps) {
     why.why.code === 'harness_suspended' ||
     why.why.code === 'sandbox_unavailable' ||
     why.why.code === 'rework_cap_reached' ||
-    why.why.code === 'project_not_ready';
+    why.why.code === 'project_not_ready' ||
+    (why.why.code === 'awaiting_pull_request' && why.why.reason?.code === 'conflict');
 
   return (
     <div

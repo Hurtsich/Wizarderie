@@ -32,6 +32,7 @@ fn role(name: &str, duty: Duty, harness: &str) -> Role {
 fn facts(id: i64, status: Status) -> CardFacts {
     CardFacts {
         pull_request_detail: None,
+        pull_request_reason: None,
         card: Card {
             pull_request: None,
             id,
@@ -945,6 +946,7 @@ fn t18_every_reason_is_one_sentence_that_names_what_holds() {
             Why::AwaitingPullRequest {
                 url: "https://forge.invalid/pull/1".into(),
                 detail: Some("in conflict".into()),
+                reason: None,
             },
             vec!["https://forge.invalid/pull/1", "in conflict"],
         ),
@@ -1050,6 +1052,7 @@ fn t03_a_card_that_waits_for_its_pull_request_holds_nothing_up() {
         Why::AwaitingPullRequest {
             url: "https://forge.invalid/pull/1".into(),
             detail: Some("in conflict".into()),
+            reason: None,
         }
     );
     assert_eq!(launched(&p), [2], "the next card of the project is not queued behind it");

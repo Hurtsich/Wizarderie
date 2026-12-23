@@ -76,6 +76,7 @@ fn card(id: i64, status: Status) -> Card {
 fn facts(id: i64, status: Status) -> CardFacts {
     CardFacts {
         pull_request_detail: None,
+        pull_request_reason: None,
         card: card(id, status),
         runs: Vec::new(),
         open_request: None,

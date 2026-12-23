@@ -66,6 +66,62 @@ describe('whyText', () => {
     const url = 'https://forge.invalid/pull/1';
     expect(whyText({ code: 'awaiting_pull_request', url, detail: null }, 'x')).toContain(url);
     expect(whyText({ code: 'awaiting_pull_request', url, detail: 'in conflict.' }, 'x')).toMatch(/\(in conflict\)\.$/);
+    setLocale('fr');
+    expect(
+      whyText(
+        {
+          code: 'awaiting_pull_request',
+          url,
+          detail: 'it is in conflict with the main branch: resolve it on the forge, or close it',
+          reason: { code: 'conflict' },
+        },
+        'x',
+      ),
+    ).toContain('elle est en conflit avec la branche principale');
+    // An unknown reason code from a newer engine falls back to `detail` without crashing.
+    expect(
+      whyText(
+        {
+          code: 'awaiting_pull_request',
+          url,
+          detail: 'fallback detail',
+          reason: { code: 'from_the_future' } as unknown as NonNullable<
+            Extract<Why, { code: 'awaiting_pull_request' }>['reason']
+          >,
+        },
+        'x',
+      ),
+    ).toContain('(fallback detail).');
+  });
+
+  it('has a text for every pull request reason the API can send', () => {
+    const file = path.resolve(import.meta.dirname, '../../../openapi.json');
+    const api = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+      components: {
+        schemas: { PullRequestReason: { oneOf: { properties: { code: { enum: string[] } } }[] } };
+      };
+    };
+    const codes = api.components.schemas.PullRequestReason.oneOf.map((v) => v.properties.code.enum[0]);
+    expect(codes.length).toBeGreaterThan(0);
+    for (const locale of ['en', 'fr'] as const) {
+      setLocale(locale);
+      const url = 'https://forge.invalid/pull/1';
+      for (const code of codes) {
+        const text = whyText(
+          {
+            code: 'awaiting_pull_request',
+            url,
+            detail: 'd',
+            reason: { code, detail: 'd', files: ['a.rs'], remote: 'origin', base: 'main' } as unknown as NonNullable<
+              Extract<Why, { code: 'awaiting_pull_request' }>['reason']
+            >,
+          },
+          'fallback',
+        );
+        expect(text, `${locale} ${code}`).not.toContain(`why.pr.${code}`);
+        expect(text, `${locale} ${code}`).toContain(url);
+      }
+    }
   });
 
   it('has a text for every code the API can send', () => {

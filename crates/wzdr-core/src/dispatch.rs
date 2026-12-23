@@ -216,6 +216,7 @@ fn wish<'a>(s: &'a Snapshot, facts: &'a CardFacts) -> Result<Candidate<'a>, Why>
                 return Err(Why::AwaitingPullRequest {
                     url: url.clone(),
                     detail: facts.pull_request_detail.clone(),
+                    reason: facts.pull_request_reason.clone(),
                 });
             }
             None => (RunKind::Merge, None),

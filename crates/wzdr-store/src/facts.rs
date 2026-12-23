@@ -75,6 +75,7 @@ fn card_facts(conn: &Connection) -> Result<Vec<CardFacts>, Error> {
             open_request: open_request(conn, card.id)?,
             branch_ahead: None,
             pull_request_detail: None,
+            pull_request_reason: None,
             author_harness: cards::author_harness(conn, card.id)?,
             project_problem: None,
             card,

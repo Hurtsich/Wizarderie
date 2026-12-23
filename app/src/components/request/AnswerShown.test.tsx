@@ -76,10 +76,10 @@ describe('AnswerShown', () => {
   });
 
   it.each<[string, 'en' | 'fr', Actor, RegExp]>([
-    ['the user', 'en', { type: 'human' }, /^Your answer, at /],
-    ['the user', 'fr', { type: 'human' }, /^Votre réponse, à /],
-    ['the lead', 'en', { type: 'lead' }, /^Answered by the user at /],
-    ['the lead', 'fr', { type: 'lead' }, /^Réponse de l’utilisateur à /],
+    ['the user', 'en', { type: 'human' }, /^Your answer, on .+ at /],
+    ['the user', 'fr', { type: 'human' }, /^Votre réponse, le .+ à /],
+    ['the lead', 'en', { type: 'lead' }, /^Answered by the user on .+ at /],
+    ['the lead', 'fr', { type: 'lead' }, /^Réponse de l’utilisateur le .+ à /],
   ])('t07d_who_answered_is_told_to_%s_in_%s', (_, locale, actor, line) => {
     setLocale(locale);
     render(<AnswerShown request={answered} actor={actor} />);

@@ -47,6 +47,11 @@ test('the time line shows a card’s events newest first, filtered, and the addr
     const all = (await rows.evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-event-id')))));
     expect(all.length).toBeGreaterThan(4);
     expect(all).toEqual([...all].sort((a, b) => b - a));
+    // No snake_case code leaks into any event sentence in either language.
+    const enTexts = await rows.evaluateAll((els) => els.map((e) => e.textContent ?? ''));
+    for (const line of enTexts) {
+      expect(line, 'en timeline line').not.toMatch(/\b[a-z]+_[a-z_]+\b/);
+    }
     // Both cards are in the unfiltered view.
     await expect(page.locator(`[data-timeline] a[href="/board?card=${other}"]`).first()).toBeVisible();
 

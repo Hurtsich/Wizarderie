@@ -121,7 +121,7 @@ export function RequestPage({ actor }: { actor: Actor }) {
 
         {req.withdrawn_at != null ? (
           <p data-withdrawn className="text-sm" style={muted}>
-            {t('request.withdrawn', { time: when(req.withdrawn_at) })}
+            {t('request.withdrawnDate', { time: when(req.withdrawn_at) })}
           </p>
         ) : null}
 

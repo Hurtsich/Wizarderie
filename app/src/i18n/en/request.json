@@ -24,6 +24,11 @@
   "request.waiting": "Waiting for the user to answer.",
   "request.markApplied": "Mark applied",
   "request.answeredByYou": "Your answer, at {time}",
+  "request.answeredByYouDate": "Your answer, {time}",
+  "request.answeredByDate": "Answered by the user {time}",
+  "request.appliedByDate": "Applied {by} {time}",
+  "request.withdrawnDate": "Withdrawn {time}",
+  "request.dateAt": "on {date} at {time}",
   "request.appliedNote": "What was done with the answer (optional)",
   "request.problem.choice": "Pick one of the choices.",
   "request.problem.noneText": "Say what you want instead, in your words.",
@@ -32,5 +37,5 @@
   "request.problem.number": "A number field holds a number.",
   "request.choiceIs": "Choice:",
   "request.fieldIs": "{label}:",
-  "request.appliedWithNote": "Applied {by} at {time} — {note}"
+  "request.appliedWithNote": "Applied {by} {time} — {note}"
 }

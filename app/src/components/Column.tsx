@@ -1,7 +1,16 @@
 import { useState, type DragEvent } from 'react';
+import { useCardWhy } from '../api/hooks';
 import type { Card, Run, Status } from '../api/types';
 import { t } from '../i18n';
-import { CardTile } from './CardTile';
+import { CardTile, webAddress, type CardTileProps } from './CardTile';
+
+function CardTileItem({ card, ...rest }: CardTileProps) {
+  const waits = Boolean(webAddress(card.pull_request)) && card.status === 'done' && card.merged_at == null;
+  const why = useCardWhy(waits ? card.id : null);
+  const conflict =
+    why.data?.why.code === 'awaiting_pull_request' && why.data.why.reason?.code === 'conflict';
+  return <CardTile card={card} pullRequestConflict={conflict} {...rest} />;
+}
 
 interface ColumnProps {
   status: Status;
@@ -112,7 +121,7 @@ export function Column({ status, cards, activeRunsByCard, onSelectCard, onMoveCa
               }}
               onDrop={(e) => handleDropOnCard(e, index)}
             >
-              <CardTile
+              <CardTileItem
                 card={card}
                 runningRun={activeRunsByCard.get(card.id) ?? null}
                 onSelect={onSelectCard}

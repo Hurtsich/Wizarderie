@@ -24,6 +24,11 @@
   "request.waiting": "En attente de la réponse de l'utilisateur.",
   "request.markApplied": "Marquer comme appliquée",
   "request.answeredByYou": "Votre réponse, à {time}",
+  "request.answeredByYouDate": "Votre réponse, {time}",
+  "request.answeredByDate": "Réponse de l’utilisateur {time}",
+  "request.appliedByDate": "Appliquée {by} {time}",
+  "request.withdrawnDate": "Retirée {time}",
+  "request.dateAt": "le {date} à {time}",
   "request.appliedNote": "Ce qui a été fait de la réponse (facultatif)",
   "request.problem.choice": "Choisissez l'une des réponses.",
   "request.problem.noneText": "Dites ce que vous voulez à la place, avec vos mots.",
@@ -32,5 +37,5 @@
   "request.problem.number": "Un champ numérique contient un nombre.",
   "request.choiceIs": "Choix :",
   "request.fieldIs": "{label} :",
-  "request.appliedWithNote": "Appliquée {by} à {time} — {note}"
+  "request.appliedWithNote": "Appliquée {by} {time} — {note}"
 }

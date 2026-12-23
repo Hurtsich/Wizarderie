@@ -53,7 +53,7 @@ export function AnswerShown({ request, actor, onApplied, error }: AnswerShownPro
       }}
     >
       <h3 className="font-semibold" style={{ color: 'var(--wz-success)' }}>
-        {answeredLine(actor, when(request.answered_at ?? 0))}
+        {answeredLine(actor, when(request.answered_at ?? 0), true)}
       </h3>
       {answer?.choice ? (
         <p className="flex flex-wrap gap-x-2" style={wrap}>
@@ -80,7 +80,7 @@ export function AnswerShown({ request, actor, onApplied, error }: AnswerShownPro
       {request.withdrawn_at == null ? (
         request.applied_at != null ? (
           <p data-applied="true" style={muted}>
-            {t(request.applied_note ? 'request.appliedWithNote' : 'request.appliedBy', {
+            {t(request.applied_note ? 'request.appliedWithNote' : 'request.appliedByDate', {
               by: byActor(request.applied_by ?? '', actor),
               time: when(request.applied_at),
               note: request.applied_note ?? '',

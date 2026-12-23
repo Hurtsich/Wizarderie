@@ -98,15 +98,21 @@ export function mayWithdraw(actor: Actor, request: Request): boolean {
   return actor.type === 'agent' && request.run_id != null && actor.run === request.run_id;
 }
 
-/** The day and the hour, in the page's language. */
+/** The day and the hour, in the page's language (« le 23 déc. 2026 à 21:12 » / « on Dec 23, 2026 at 9:12 PM »). */
 export function when(timestampMs: number): string {
   const date = new Date(timestampMs);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+  const locale = dateLocale();
+  const day = date.toLocaleDateString(locale, { dateStyle: 'medium' });
+  const time = date.toLocaleTimeString(locale, { timeStyle: 'short' });
+  return t('request.dateAt', { date: day, time });
 }
 
 /** Who answered, as the viewer reads it: only the user answers a request (`rules::check_answer`). */
-export function answeredLine(viewer: Actor, time: string): string {
+export function answeredLine(viewer: Actor, time: string, dated = false): string {
+  if (dated) {
+    return t(viewer.type === 'human' ? 'request.answeredByYouDate' : 'request.answeredByDate', { time });
+  }
   return t(viewer.type === 'human' ? 'request.answeredByYou' : 'request.answeredBy', { time });
 }
 

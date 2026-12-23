@@ -148,7 +148,7 @@ export function ConsumptionView() {
           </p>
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm" style={{ color: 'var(--wz-text)' }}>
             <span data-cost>{t('insights.cons.cost', { cost: cost(h.total) })}</span>
-            <span>{t('insights.cons.runs', { count: h.total.runs })}</span>
+            <span>{t(h.total.runs <= 1 ? 'insights.cons.runs' : 'insights.cons.runsMany', { count: h.total.runs })}</span>
             {h.total.runs_without_cost > 0 ? (
               <span style={{ color: 'var(--wz-text-muted)' }}>
                 {t('insights.cons.withoutCost', { count: h.total.runs_without_cost })}

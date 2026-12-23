@@ -845,7 +845,7 @@ fn whys() -> Vec<Why> {
         Why::AwaitingValidation { approved_by: who.clone(), delegation: true },
         Why::MergeQueued { behind: 1 },
         Why::ProjectNotReady { detail: who.clone() },
-        Why::AwaitingPullRequest { url: who, detail: None },
+        Why::AwaitingPullRequest { url: who, detail: None, reason: None },
     ]
 }
 

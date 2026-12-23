@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use wzdr_core::config::Config;
 use wzdr_core::model::{Card, CardId, RunKind};
+use wzdr_core::snapshot::PullRequestReason;
 use wzdr_git::FfOutcome;
 
 use crate::ctx::{Ctx, lock};
@@ -245,7 +246,7 @@ pub(crate) struct Forge {
     /// The cards whose pull request did not open: when, and what was in the way.
     held: Mutex<BTreeMap<CardId, (Instant, String)>>,
     /// What the last read found in the way of a waiting card.
-    details: Mutex<BTreeMap<CardId, String>>,
+    details: Mutex<BTreeMap<CardId, PullRequestReason>>,
     /// Reads in a row without an answer.
     silent: Mutex<BTreeMap<CardId, u32>>,
 }
@@ -292,7 +293,7 @@ impl Forge {
         (at.elapsed() < self.period()).then(|| detail.clone())
     }
 
-    pub fn detail(&self, card: CardId) -> Option<String> {
+    pub fn detail(&self, card: CardId) -> Option<PullRequestReason> {
         lock(&self.details).get(&card).cloned()
     }
 
@@ -338,7 +339,8 @@ fn read_all(ctx: &Ctx) -> bool {
         Ok(program) => program,
         Err(error) => {
             for card in waiting {
-                lock(&ctx.forge.details).insert(card, error.clone());
+                lock(&ctx.forge.details)
+                    .insert(card, PullRequestReason::ForgeUnavailable { detail: error.clone() });
             }
             return before != *lock(&ctx.forge.details);
         }
@@ -363,8 +365,8 @@ fn read_all(ctx: &Ctx) -> bool {
                 let reads = silent.entry(card.id).or_default();
                 *reads += 1;
                 if *reads >= SILENT_READS {
-                    let detail = format!("the forge does not answer: {error}");
-                    lock(&ctx.forge.details).insert(card.id, detail);
+                    lock(&ctx.forge.details)
+                        .insert(card.id, PullRequestReason::ForgeUnreachable { detail: error });
                 }
                 break;
             }
@@ -378,17 +380,14 @@ fn read_all(ctx: &Ctx) -> bool {
 }
 
 /// Does what the forge's answer asks. Returns what is in the way, if something is.
-fn follow(ctx: &Ctx, card: &Card, said: PullState) -> Option<String> {
+fn follow(ctx: &Ctx, card: &Card, said: PullState) -> Option<PullRequestReason> {
     let (sha, base, files) = match said {
         PullState::Open { conflicts } => {
-            return conflicts.then(|| {
-                "it is in conflict with the main branch: resolve it on the forge, or close it"
-                    .to_owned()
-            });
+            return conflicts.then_some(PullRequestReason::Conflict);
         }
         PullState::Closed => {
             if let Err(error) = ctx.store.close_pull_request(card.id, ctx.now()) {
-                return Some(error.to_string());
+                return Some(PullRequestReason::Other { detail: error.to_string() });
             }
             return None;
         }
@@ -397,27 +396,28 @@ fn follow(ctx: &Ctx, card: &Card, said: PullState) -> Option<String> {
     let opened = ctx.project_of(card).and_then(|project| ctx.repo(&project));
     let repo = match opened {
         Ok(repo) => repo,
-        Err(error) => return Some(error.to_string()),
+        Err(error) => return Some(PullRequestReason::Other { detail: error.to_string() }),
     };
-    let cannot = "it is merged, and the local main branch cannot follow";
     match repo.follow_remote_main(REMOTE) {
         Ok(FfOutcome::Advanced { .. }) => {}
         Ok(FfOutcome::MainDirty { files }) => {
-            return Some(format!("{cannot}: files in the way: {}", files.join(", ")));
+            return Some(PullRequestReason::MainDirty { files });
         }
         Ok(FfOutcome::MainMoved) => {
-            return Some(format!("{cannot}: it holds commits that `{REMOTE}` lacks"));
+            return Some(PullRequestReason::MainMoved { remote: REMOTE.to_owned() });
         }
-        Err(error) => return Some(format!("{cannot}: {}", first_line(&error.to_string()))),
+        Err(error) => {
+            return Some(PullRequestReason::MainCannotFollow {
+                detail: first_line(&error.to_string()),
+            });
+        }
     }
     match repo.main_holds(&sha) {
         Ok(true) => {}
         Ok(false) => {
-            return Some(format!(
-                "it was merged into `{base}`, and the main branch does not hold the commit"
-            ));
+            return Some(PullRequestReason::CommitMissing { base });
         }
-        Err(error) => return Some(error.to_string()),
+        Err(error) => return Some(PullRequestReason::Other { detail: error.to_string() }),
     }
     // The card may have been reopened while the forge was asked.
     let still = ctx.store.card(card.id).is_ok_and(|now| now.pull_request == card.pull_request);
@@ -430,11 +430,11 @@ fn follow(ctx: &Ctx, card: &Card, said: PullState) -> Option<String> {
         .map(|runs| runs.into_iter().find(|run| run.kind == RunKind::Merge));
     let marked = match run {
         Ok(Some(run)) => ctx.store.mark_merged(run.id, card.id, &sha, &files, ctx.now()),
-        Ok(None) => return Some("the card has no merge run".to_owned()),
-        Err(error) => return Some(error.to_string()),
+        Ok(None) => return Some(PullRequestReason::NoMergeRun),
+        Err(error) => return Some(PullRequestReason::Other { detail: error.to_string() }),
     };
     if let Err(error) = marked {
-        return Some(error.to_string());
+        return Some(PullRequestReason::Other { detail: error.to_string() });
     }
     // Today's clean-up, under its own lock.
     if let Err(error) = merge::finish_interrupted(ctx) {

@@ -285,10 +285,10 @@ impl Why {
             Why::ProjectNotReady { detail } => {
                 format!("Waits: the project is not ready ({}).", flat(detail))
             }
-            Why::AwaitingPullRequest { url, detail: None } => {
+            Why::AwaitingPullRequest { url, detail: None, .. } => {
                 format!("Waits for its pull request to be merged: {url}.")
             }
-            Why::AwaitingPullRequest { url, detail: Some(detail) } => {
+            Why::AwaitingPullRequest { url, detail: Some(detail), .. } => {
                 format!("Waits for its pull request to be merged: {url} ({}).", flat(detail))
             }
         }
@@ -426,10 +426,10 @@ impl Why {
             Why::ProjectNotReady { detail } => {
                 format!("Attend : le projet n'est pas prêt ({}).", flat(detail))
             }
-            Why::AwaitingPullRequest { url, detail: None } => {
+            Why::AwaitingPullRequest { url, detail: None, .. } => {
                 format!("Attend la fusion de sa pull request : {url}.")
             }
-            Why::AwaitingPullRequest { url, detail: Some(detail) } => {
+            Why::AwaitingPullRequest { url, detail: Some(detail), .. } => {
                 format!("Attend la fusion de sa pull request : {url} ({}).", flat(detail))
             }
         }
