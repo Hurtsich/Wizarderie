@@ -1162,7 +1162,10 @@ impl Forge {
         forge.answer("create", "open");
         forge.script(
             r#"
-if [ "$1" = --version ]; then echo "gh version 2.45.0 (2024-01-01)"; exit 0; fi
+if [ "$1" = --version ]; then
+  echo "$1" >> "$d/probes"
+  echo "gh version 2.45.0 (2024-01-01)"; exit 0
+fi
 for a in "$@"; do printf '%s\n' "$a"; done >> "$d/args"
 echo "$2" >> "$d/calls"
 if [ "$2" = create ]; then
@@ -1172,7 +1175,7 @@ if [ "$2" = create ]; then
     *) echo https://forge.invalid/owner/repo/pull/1 ;;
   esac
 else
-  [ "$(cat "$d/view")" != sleep ] || exec sleep 60
+  if [ "$(cat "$d/view")" = sleep ]; then echo $$ > "$d/sleeper"; exec sleep 60; fi
   cat "$d/view"
 fi"#,
         );
@@ -1370,6 +1373,17 @@ async fn t08_a_card_that_cannot_open_waits_and_is_charged_nothing() {
     engine.shutdown().await;
     assert!(rig.store.runs(Some(card), false).unwrap().is_empty());
     assert!(forge.branches().is_empty(), "nothing was pushed");
+
+    // A forge that is away: the fetch fails, and it costs the card nothing.
+    git(&rig.repo, &["remote", "set-url", "origin", rig.root.join("away.git").to_str().unwrap()]);
+    let engine = forge.engine(&rig);
+    let run = first_end(&rig, card).await;
+    engine.shutdown().await;
+    assert_eq!(end(&run), (Some(Outcome::Stopped), Some(EndCause::ForgeUnavailable)));
+    assert_kept(&rig, card);
+    assert_eq!(rig.load(card).rework_rounds, 0);
+    assert_eq!(forge.calls("create"), 0);
+    assert!(forge.branches().is_empty());
 }
 
 #[tokio::test]
@@ -1420,7 +1434,7 @@ async fn t09_a_local_project_merges_as_before_and_reaches_nothing() {
     engine.shutdown().await;
 
     assert_eq!(end(&run), (Some(Outcome::Succeeded), Some(EndCause::Merged)));
-    assert_eq!(forge.said("calls"), "");
+    assert_eq!((forge.said("calls"), forge.said("probes")), Default::default());
     assert!(!rig.repo.join(".git/FETCH_HEAD").exists(), "something was fetched");
     assert_eq!(git(&rig.repo, &["for-each-ref", "refs/remotes"]), "");
     assert_eq!(git(&forge.bare, &["for-each-ref"]), before);
@@ -1502,6 +1516,8 @@ async fn t21_a_program_that_does_not_answer_is_stopped_and_ends_the_round() {
     }
     engine.shutdown().await;
 
+    // A round of the stopped engine may still be under way.
+    tokio::time::sleep(Duration::from_millis(600)).await;
     forge.answer("view", "sleep");
     let before = forge.calls("view");
     // One round, at the start; the next one is a minute away.
@@ -1509,6 +1525,8 @@ async fn t21_a_program_that_does_not_answer_is_stopped_and_ends_the_round() {
     wait("the first read", || (forge.calls("view") > before).then_some(())).await;
     tokio::time::sleep(Duration::from_secs(12)).await;
     assert_eq!(forge.calls("view"), before + 1, "the round goes on past a silent forge");
+    let sleeper = forge.said("sleeper");
+    assert!(!Path::new("/proc").join(sleeper.trim()).exists(), "the program {sleeper} still runs");
     for card in cards {
         assert_eq!(rig.load(card).status, Status::Done);
         assert_eq!(rig.load(card).pull_request.as_deref(), Some(PULL));
