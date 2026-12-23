@@ -444,6 +444,11 @@ the worktree may not go — it holds uncommitted work, or git could not say that
 run to look from, or no sandbox can run git) — a comment of the system on the card says where it is, the journal
 gets `card.worktree_kept` with `archived: true`, and the lead is told; once for each archiving.
 
+**A removal that fails** — the repository's objects in the card's store cannot be packed, or a file cannot be
+deleted — removes nothing that holds commits. A comment of the system on the card gives the error, the journal
+gets `card.cleanup_failed` and the lead is told, once for the merge or the archiving; every merge and every
+start tries again.
+
 ### A merge that fails
 
 A cause that is the branch's returns the card to its author: back to `in_progress`, validation and review

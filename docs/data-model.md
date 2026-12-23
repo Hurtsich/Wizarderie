@@ -206,6 +206,7 @@ and `card.moved` for the column.
 | `card.relaunched` | `{entry_seq}` |
 | `card.merged` | `{sha, files}` |
 | `card.worktree_kept` | `{run}` — once for a merge; `{archived: true}` — once for an archiving: see [Workflow](workflow.md), « What a merge removes » |
+| `card.cleanup_failed` | `{error}` — once for a merge or an archiving: see [Workflow](workflow.md), « What a merge removes » |
 | `card.archived` | `{}` |
 | `card.commented` | `{comment_id}`; `mentions: ["user" \| "lead", …]` when the comment names somebody |
 | `proposal.accepted` | `{note}` |

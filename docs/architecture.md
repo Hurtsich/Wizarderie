@@ -181,7 +181,10 @@ No suite starts a real harness. What each closing ran beside them, a real harnes
 ## Git
 
 `wzdr-git` is the only crate that runs `git`, always through `src/run.rs`: no shell, `LC_ALL=C`, no inherited
-`GIT_*` variable, hooks and the file monitor off. It knows nothing of the board: a card is a number, with
+`GIT_*` variable, hooks and the file monitor off, and **no automatic collection** (`gc.auto=0`,
+`maintenance.auto=false`): git's collection drops from the repository every object a card's store also holds, so
+past `gc.autoPackLimit` (50 packs, one a merge) the fast-forward threw away the pack just imported, and the
+clean-up then deleted the only copy. It knows nothing of the board: a card is a number, with
 
 | What | Where |
 |---|---|
@@ -212,9 +215,17 @@ user's own `git gc`) is not held by it.
 - `fast_forward` moves the main branch only from the commit it was checked against. When the main checkout is on
   that branch it uses `merge --ff-only`, and stops (`MainDirty`) if a file the card touches is modified,
   untracked or ignored there.
-- `cleanup` with a kept branch imports it first and drops its reflog, whose older entries name commits that only
+- `cleanup` packs into the repository, before it removes anything, the objects that only the store holds and
+  that the repository uses (its refs but the card branches, its index): a `git gc` of the user drops them from
+  the repository like the engine's would have, for as long as the store is there. When that fails, nothing is
+  removed. With a kept branch it also imports it and drops its reflog, whose older entries name commits that only
   the store held. It writes the commit-graph again when the repository has one: a `git gc` run during the card
   may have put the store's commits in it.
+
+**What bounds the number of packs**: each merge leaves one (two when its clean-up had something to pack), and
+the engine never repacks. The user's own git does: a `commit`, `merge` or `fetch` in the repository collects
+past `gc.autoPackLimit`. In a repository where only the engine works, run `git gc` from time to time while no
+card is being merged or cleaned; nothing else bounds the count.
 
 `orphan_stores` lists every card that still has a store or an alternates line, live ones included: git cannot
 tell which are finished, the caller does.

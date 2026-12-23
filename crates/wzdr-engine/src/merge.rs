@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::runtime::{Builder, Handle};
 use wzdr_core::error::Error;
 use wzdr_core::model::{Card, CardId, EndCause, Project, RunId, Usage};
-use wzdr_git::Repo;
+use wzdr_git::{Repo, Workspace};
 use wzdr_store::{Claimed, RunEnding};
 
 use crate::ctx::{Ctx, git_error};
@@ -143,9 +143,21 @@ fn finish_card(ctx: &Ctx, repo: &Repo, project: &Project, id: CardId) -> Result<
         return Ok(removed);
     }
     // An archived card's branch stays, with its objects imported.
-    repo.cleanup(&ws, false).map_err(git_error)?;
+    if !cleaned(ctx, repo, &ws, false)? {
+        return Ok(removed);
+    }
     remove_card_state(ctx, id);
     Ok(true)
+}
+
+/// `Repo::cleanup`, a failure of which is said on the card. Returns whether it removed everything.
+fn cleaned(ctx: &Ctx, repo: &Repo, ws: &Workspace, delete_branch: bool) -> Result<bool, Error> {
+    let Err(error) = repo.cleanup(ws, delete_branch) else {
+        return Ok(true);
+    };
+    tracing::warn!(card = ws.card, "not cleaned: {error}");
+    ctx.store.cleanup_failed(ws.card, &error.to_string(), ctx.now())?;
+    Ok(false)
 }
 
 /// Removes what each adapter keeps for the card (`Harness::card_state`), once the card cannot run
@@ -189,7 +201,9 @@ fn remove_merged(
     match took_everything(ctx, repo, project, card, run) {
         Ok(true) => {
             let ws = repo.workspace(card.id, &ctx.objects_root());
-            repo.cleanup(&ws, true).map_err(git_error)?;
+            if !cleaned(ctx, repo, &ws, true)? {
+                return Ok(false);
+            }
             remove_card_state(ctx, card.id);
             return Ok(true);
         }

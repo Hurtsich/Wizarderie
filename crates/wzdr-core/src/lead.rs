@@ -106,6 +106,9 @@ pub fn notices(
                 };
                 told.add(event, NoticeKind::WorktreeKept, run, text);
             }
+            "card.cleanup_failed" => {
+                told.add(event, NoticeKind::WorktreeKept, run, say::cleanup_failed());
+            }
             "card.commented" => told.mention(event, run),
             "request.asked" => {
                 let text = say::request_asked(

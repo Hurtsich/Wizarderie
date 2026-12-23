@@ -465,6 +465,10 @@ pub(crate) mod notice {
             .into()
     }
 
+    pub(crate) fn cleanup_failed() -> String {
+        "its clean-up failed: its worktree or store stays, the comment on the card says why".into()
+    }
+
     pub(crate) fn rework_cap() -> String {
         "sent back a third time: nothing starts until someone looks at it and relaunches it".into()
     }

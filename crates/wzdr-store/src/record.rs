@@ -36,6 +36,7 @@ pub const EVENT_KINDS: &[&str] = &[
     "card.relaunched",
     "card.merged",
     "card.worktree_kept",
+    "card.cleanup_failed",
     "card.archived",
     "card.commented",
     "proposal.accepted",

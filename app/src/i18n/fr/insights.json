@@ -84,6 +84,7 @@
   "insights.event.card.relaunched": "Carte relancée",
   "insights.event.card.merged": "Carte fusionnée ({sha})",
   "insights.event.card.worktree_kept": "Arbre de travail de la carte gardé",
+  "insights.event.card.cleanup_failed": "Nettoyage de la carte en échec",
   "insights.event.card.archived": "Carte archivée",
   "insights.event.card.commented": "Commentaire ajouté",
   "insights.event.proposal.accepted": "Proposition acceptée",

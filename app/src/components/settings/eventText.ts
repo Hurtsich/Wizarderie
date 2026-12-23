@@ -34,6 +34,7 @@ export const KNOWN_KINDS: Readonly<Record<string, readonly string[]>> = {
   'card.relaunched': [],
   'card.merged': ['sha'],
   'card.worktree_kept': [],
+  'card.cleanup_failed': [],
   'card.archived': [],
   'card.commented': [],
   'proposal.accepted': [],

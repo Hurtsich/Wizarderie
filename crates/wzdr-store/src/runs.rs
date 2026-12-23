@@ -407,6 +407,41 @@ impl Store {
         })
     }
 
+    /// The clean-up of a merged or archived card failed, and what it had not removed stays: said on
+    /// the card by the system and journaled for the lead, once for each merge or archiving. The
+    /// sweeps that try again say nothing more.
+    pub fn cleanup_failed(&self, card: CardId, error: &str, now: Timestamp) -> Result<(), Error> {
+        self.mutate(|tx| {
+            let card = cards::load(&tx.db, card)?;
+            let said: bool = tx
+                .db
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM events WHERE card_id = ?1
+                       AND kind = 'card.cleanup_failed' AND id > COALESCE((SELECT MAX(id) FROM events
+                       WHERE card_id = ?1 AND kind IN ('card.merged', 'card.archived')), 0))",
+                    [card.id],
+                    |row| row.get(0),
+                )
+                .map_err(db)?;
+            if said {
+                return Ok(());
+            }
+            let id = card.id;
+            let body = format!(
+                "The clean-up of this card failed. Its private object store is deleted only once \
+                 what the repository needs of it is packed there: keep \
+                 `.worktrees/card-{id}` and the store until then. The next merge or start tries \
+                 again. The error:\n{error}"
+            );
+            // A long error of git must not be what the length limit refuses.
+            let body: String = body.chars().take(2000).collect();
+            comments::insert(&tx.db, id, &Actor::System.label(), None, &body, now)?;
+            let kind = "card.cleanup_failed";
+            let (project, data) = (Some(card.project_id), json!({"error": error}));
+            record(tx, &Actor::System, None, kind, project, Some(id), data, now)
+        })
+    }
+
     /// The merge failed on the branch's account: the card goes back to its author (plan §9.4).
     pub fn return_card(
         &self,

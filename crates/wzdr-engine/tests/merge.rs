@@ -7,6 +7,7 @@ mod support;
 
 use std::fs;
 use std::io::Write as _;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -578,6 +579,71 @@ async fn a_link_rewritten_before_the_clean_up_does_not_hide_a_file() {
     merge::finish_interrupted(&context(&rig, detect())).unwrap();
 
     assert_worktree_kept(&rig, card);
+}
+
+/// Cuts short the card's copy of `file` in its store, after a `git gc` of the user left that copy as
+/// the only one. Returns what repairs it.
+fn damaged(rig: &Rig, card: CardId, file: &str) -> impl FnOnce() + use<> {
+    git(&rig.repo, &["gc", "-q"]);
+    let id = git(&rig.repo, &["rev-parse", &format!("card/{card}:{file}")]);
+    let blob = workspace(rig, card).objects.join(&id[..2]).join(&id[2..]);
+    let sound = fs::read(&blob).unwrap();
+    fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::write(&blob, &sound[..sound.len() / 2]).unwrap();
+    move || fs::write(&blob, sound).unwrap()
+}
+
+/// What the lead and the user are told of a clean-up that failed.
+fn assert_failure_said(rig: &Rig, card: CardId) {
+    let events = rig.store.events_after(0, usize::MAX).unwrap();
+    let told = events.iter().filter(|e| e.card_id == Some(card) && e.kind == "card.cleanup_failed");
+    assert_eq!(told.count(), 1, "the lead is told once");
+    let said = rig.store.comments(card).unwrap();
+    assert!(said.iter().any(|c| c.author == "system" && c.body.contains("missing or corrupt")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merged_cards_store_that_cannot_be_packed_is_kept_and_said() {
+    let Some(rig) = bwrap_rig() else { return };
+    let card = validated(&rig, "feature.txt");
+    let claimed = claim(&rig, card);
+    let tip = repo(&rig).tip(card).unwrap().unwrap();
+    let before = main_sha(&rig);
+    repo(&rig).import(&tip).unwrap();
+    repo(&rig).fast_forward(&tip, &before).unwrap();
+    rig.store.mark_merged(claimed.run.id, card, &tip, &[], 9).unwrap();
+    rig.store.end_run(claimed.run.id, &ending(EndCause::ServerShutdown), 10).unwrap();
+    let repair = damaged(&rig, card, "feature.txt");
+    let ctx = context(&rig, detect());
+
+    for _ in 0..2 {
+        assert_eq!(merge::finish_interrupted(&ctx).unwrap(), Vec::<CardId>::new());
+        assert!(workspace(&rig, card).objects.exists() && workspace(&rig, card).path.exists());
+        assert_failure_said(&rig, card);
+    }
+    repair();
+    assert_eq!(merge::finish_interrupted(&ctx).unwrap(), vec![card]);
+    assert_cleaned(&rig, card);
+    fsck(&rig);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archived_cards_store_that_cannot_be_packed_is_kept_and_said() {
+    let rig = Rig::new();
+    let card = archived(&rig, "feature.txt");
+    fs::remove_dir_all(workspace(&rig, card).path).unwrap();
+    let repair = damaged(&rig, card, "feature.txt");
+    let ctx = context(&rig, detect());
+
+    for _ in 0..2 {
+        assert_eq!(merge::finish_interrupted(&ctx).unwrap(), Vec::<CardId>::new());
+        assert!(workspace(&rig, card).objects.exists());
+        assert_failure_said(&rig, card);
+    }
+    repair();
+    assert_eq!(merge::finish_interrupted(&ctx).unwrap(), vec![card]);
+    assert!(!workspace(&rig, card).objects.exists());
+    fsck(&rig);
 }
 
 /// A branch holding nothing the main branch lacks loses nothing when it goes, wherever it was put
