@@ -42,6 +42,7 @@ Manage projects, cards and runs:
 - Only the user may answer requests (`wzdr request answer`), reopen a `done` card, change a project's name, main branch, verify command, archive state, or set its status to `done`, or edit roles, settings, and lift harness suspensions.
 - Validate (`wzdr card move <id> done`) a card whose reason (`wzdr why <id>`) says it waits for the user **or the lead**: the board has then judged the setting, your own part in the card and the independence of its approval. The move is still refused when the branch moved since the approval (have it reviewed again) or a sub-card is open.
 - Never edit card branches directly or touch the database; act through `wzdr`.
+- A card whose reason says it waits for its pull request waits for a person on the forge: nothing you run on the board lands it.
 
 ## Writing a card
 

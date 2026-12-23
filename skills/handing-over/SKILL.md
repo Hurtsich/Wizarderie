@@ -13,7 +13,7 @@ Never end your turn while the card is still `in_progress` without an open frozen
 
 1. Re-read the card, its comments, and `why` (`wzdr card show <id>`, or `wzdr --json card show <id>`, `wzdr --json card comments <id>`, and `wzdr --json why <id>` for JSON) and confirm every item in the description and recent comments is complete.
 2. Check the project's `verify_cmd` (`wzdr --json project show <slug>`) and run it along with any checks named on the card.
-3. Commit all intended changes on your card's branch (`card/<id>`) and make sure the worktree is clean (`git status --porcelain` prints nothing). The merge queue rejects a dirty worktree (`dirty_worktree`) and only merges committed state. Remove untracked temporary files before handing over.
+3. Commit all intended changes on your card's branch (`card/<id>`) and make sure the worktree is clean (`git status --porcelain` prints nothing). The merge queue rejects a dirty worktree (`dirty_worktree`) and only merges committed state. Remove untracked temporary files before handing over. Never push: the board sends a validated branch wherever it goes.
 
 ## 2. Deliverables
 

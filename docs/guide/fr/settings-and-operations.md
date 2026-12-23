@@ -20,6 +20,8 @@ Seuls `user` et `lead` peuvent ouvrir **Paramètres** (les jetons d’agents re�
 
 Les mêmes données d’opérations sont accessibles en ligne de commande via `wzdr ops harnesses`, `wzdr ops incidents`, `wzdr ops consumption`, `wzdr ops performance`, `wzdr ops diagnostic` et `wzdr events`.
 
+La façon dont un projet fusionne ne se règle pas sur ces pages mais dans l’en-tête du projet (**Fusions**), ou par `wzdr project set <slug> --merge <local|pull_request>` ; seul `user` la change, et pas tant qu’une carte attend sa pull request. Une pull request demande un dépôt distant nommé `origin` et `gh` 2.45.0 ou plus récent, connecté : celui du `PATH`, ou celui que nomme `[forge] program` dans `config.toml`.
+
 ## Ce qu’est un incident
 
 Un incident n’est **ni stocké ni acquitté** — il reste ouvert tant que sa cause demeure dans le dispatcher :

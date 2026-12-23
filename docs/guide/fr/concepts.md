@@ -67,6 +67,23 @@ Chaque carte dispose de son propre worktree dans `.worktrees/card-<id>` et de la
 
 Si la branche est en conflit, contient des fichiers non commités ou échoue à la commande de vérification, la carte retourne en `En cours` avec le détail de l’échec.
 
+## Une pull request à la place d’une fusion
+
+Un projet peut proposer ses cartes à sa forge au lieu de les fusionner sur votre machine : dans l’en-tête du projet, **Fusions : par une pull request** (le choix est le vôtre ; `local` est le réglage par défaut).
+
+Ce qui change : une carte validée est poussée sur le dépôt distant `origin` et sa pull request est ouverte avec votre propre connexion `gh`. La carte reste `Fait`, attend, et **n’est intégrée qu’une fois la pull request fusionnée sur la forge** — un acte que fait une personne, là-bas. Sa vignette et son panneau y mènent, et sa raison dit quand quelque chose bloque. Fermée sans fusion, elle retourne à son auteur.
+
+Ce qui ne change pas : la relecture par une autre instance, et votre validation.
+
+Avant de basculer un projet :
+
+- Le titre et la description de la carte partent vers la forge, où `#12` et `@name` ont le sens que la forge leur donne : un lien, une notification.
+- Les branches restent sur la forge après la fusion, sauf si la forge est réglée pour les supprimer.
+- Un « squash » fait par la forge est signé avec l’adresse que montre le compte de la forge.
+- La vérification du projet a tourné à l’ouverture de la pull request, pas sur ce que la forge fusionne ensuite.
+
+Les étapes exactes et chaque refus figurent dans la [référence du workflow](../../workflow.md#a-merge-by-pull-request).
+
 ## Projets et spécification
 
 Un **projet** correspond à une application dotée d’un dépôt principal (`wzdr init`), éventuellement liée à d’autres projets (`wzdr project link`) ou complétée par d’autres dépôts de services (`wzdr project repo add`). Chaque carte vise un dépôt.

@@ -67,6 +67,23 @@ Each card gets its own worktree under `.worktrees/card-<id>` and branch `card/<i
 
 If the branch conflicts, has uncommitted changes, or fails the verify command, the card returns to `in_progress` with the failure details.
 
+## A pull request in place of a merge
+
+A project can propose its cards to its forge instead of merging them on your machine: in the project's header, **Merges: by a pull request** (yours to choose; `local` is the default).
+
+What changes: a validated card is pushed to the remote `origin` and its pull request is opened with your own `gh` login. The card stays `done`, waits, and **lands when the pull request is merged on the forge** — a person's act there. Its tile and its panel link to it, and its reason says when something is in the way. Closed without a merge, it goes back to its author.
+
+What does not change: the review by another instance, and your validation.
+
+Before you switch a project:
+
+- The card's title and description leave for the forge, where `#12` and `@name` have the forge's meaning: a link, a notification.
+- The branches stay on the forge after a merge, unless the forge is set to delete them.
+- A squash done by the forge is signed with the address the forge's account shows.
+- The project's check ran when the pull request was opened, not on what the forge merges later.
+
+The exact steps and every refusal are in [the workflow reference](../../workflow.md#a-merge-by-pull-request).
+
 ## Projects and their specification
 
 A **project** corresponds to an app with a main repository (`wzdr init`), optionally linked to other projects (`wzdr project link`) or holding additional service repositories (`wzdr project repo add`). Each card targets one repository.
