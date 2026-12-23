@@ -14,8 +14,8 @@
 //!   reads it (S33, S39);
 //! - **a forge** is a bare repository of the test and a script (S39). No test reaches a real one.
 //!
-//! S38 waits the real five minutes: the grace is a constant of the engine, and nothing on the binary
-//! shortens it. S32, S36 and S37 are also played in the page (`app/e2e/scenarios-ops.spec.ts`).
+//! S38 shortens the grace of a hand-over, which is five minutes on a user's server: a switch that only
+//! the harness of the tests turns on. S32, S36 and S37 are also played in the page (`app/e2e/scenarios-ops.spec.ts`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod support;
@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 use support::{HOMES, Ran, Rig, git, held, sandbox, wait, write_executable};
 use wzdr_core::config::CONFIG_VERSION;
 use wzdr_core::dispatch::{ERRORS_TO_SUSPEND, TRIAL_MARGIN_MS};
-use wzdr_engine::{HANDOVER_GRACE_MS, STOP_GRACE_MS, forge};
+use wzdr_engine::{STOP_GRACE_MS, forge};
 use wzdr_harness::{agy, claude, hermes, steer};
 use wzdr_store::SCHEMA_VERSION;
 
@@ -1182,14 +1182,21 @@ fn s37_every_command_the_guide_names_is_on_the_binary() {
 
 // ---- S38 ---------------------------------------------------------------------------------------
 
-// S38 — a run that handed over and stays, and what the figures make of it. It waits the engine's own
-// grace, five minutes: the two runs wait together.
+/// The grace S38 gives in place of the five minutes: long enough to see that nothing is stopped in it.
+const GRACE: Duration = Duration::from_secs(6);
+
+// S38 — a run that handed over and stays, and what the figures make of it.
 #[test]
 #[ignore = "the release binary: `make e2e`"]
 fn s38_a_run_that_handed_over_and_stays() {
     let Some(rig) = board() else { return };
+    // The board again, on a server whose grace is short.
+    stop(&rig);
+    let mut serve = rig.command(&["serve", "--detach", "--port", "0"]);
+    serve.env("WZDR_FAKE_HANDOVER_GRACE_MS", GRACE.as_millis().to_string());
+    Ran::from(serve.output().unwrap()).ok();
     role(&rig, "worker", &["--max-instances", "2"]);
-    // Its last command never returns: an hour, against a grace of five minutes.
+    // Its last command never returns: an hour, against a grace of a few seconds.
     let stays = "sleep 3600000";
     let script = format!("commit a.txt a\nmove review\nreview approve read\n{stays}");
     let review = &["--reviewer", "qc", "--status", "todo"];
@@ -1204,8 +1211,7 @@ fn s38_a_run_that_handed_over_and_stays() {
         assert!(left_running(&rig, number(run)));
     }
 
-    let grace = Duration::from_millis(HANDOVER_GRACE_MS);
-    let limit = grace + Duration::from_millis(STOP_GRACE_MS) + Duration::from_secs(60);
+    let limit = GRACE + Duration::from_millis(STOP_GRACE_MS) + Duration::from_secs(60);
     let over = |card: i64| {
         within(limit, "the end of the grace", || {
             runs(&rig, card).into_iter().next().filter(|run| !run["ended_at"].is_null())
@@ -1215,14 +1221,13 @@ fn s38_a_run_that_handed_over_and_stays() {
     // Each ends a success, with the cause the board says, and leaves no process.
     assert_eq!(end(&delivered), ("work", "succeeded", "delivered"));
     assert_eq!(end(&question), ("work", "succeeded", "asked"));
-    for run in [&delivered, &question] {
+    for (run, kind) in [(&delivered, "card.moved"), (&question, "request.asked")] {
         wait("its processes gone", || (!left_running(&rig, number(run))).then_some(()));
-        let lasted = run["ended_at"].as_i64().unwrap() - run["started_at"].as_i64().unwrap();
-        assert!(
-            lasted >= i64::try_from(HANDOVER_GRACE_MS).unwrap(),
-            "the grace was not given: {lasted}"
-        );
-        assert!(lasted < i64::try_from(limit.as_millis()).unwrap(), "{lasted}");
+        // Not a moment before the end of its grace, which is counted from its hand-over.
+        let mut told = of_kind(&rig, kind).into_iter().filter(|e| e["run_id"] == run["id"]);
+        let handed_at = told.next().unwrap()["at"].as_i64().unwrap();
+        let stayed = Duration::from_millis((run["ended_at"].as_i64().unwrap() - handed_at) as u64);
+        assert!((GRACE..limit).contains(&stayed), "it stayed {stayed:?}");
     }
     assert_eq!(rig.get("/api/ops/incidents"), json!({"open": [], "recent": []}));
 
@@ -1238,7 +1243,7 @@ fn s38_a_run_that_handed_over_and_stays() {
         page["runs"].as_array().unwrap().iter().find(|row| row["kind"] == "work").unwrap();
     assert_eq!(of_work["stats"]["count"], 2, "{of_work}");
     let longest = of_work["stats"]["max_secs"].as_u64().unwrap();
-    assert!((grace.as_secs()..limit.as_secs()).contains(&longest), "{of_work}");
+    assert!((GRACE.as_secs()..limit.as_secs()).contains(&longest), "{of_work}");
     assert_eq!(page["review_wait"]["count"], 1, "{page}");
     assert!(page["review_wait"]["max_secs"].as_u64().unwrap() < 30, "{page}");
 }

@@ -22,7 +22,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use wzdr_core::config::Config;
 use wzdr_core::error::Error;
 use wzdr_core::model::Timestamp;
-use wzdr_engine::{Engine, EngineConfig};
+use wzdr_engine::{Engine, EngineConfig, HANDOVER_GRACE_MS};
 use wzdr_server::{AppState, LeadWatch};
 use wzdr_store::Store;
 
@@ -340,6 +340,9 @@ async fn serve(home: &Path, port: Option<u16>) -> Result<(), CliError> {
         }
     };
 
+    let asked = std::env::var("WZDR_FAKE_HANDOVER_GRACE_MS").ok();
+    engine.set_handover_grace_ms(handover_grace_ms(fake_harness(), asked.as_deref()));
+
     let closing = store.clone();
     let state = AppState {
         store,
@@ -374,6 +377,13 @@ async fn serve(home: &Path, port: Option<u16>) -> Result<(), CliError> {
 /// `WZDR_FAKE_HARNESS=1` registers the harness of the tests (plan §10.5).
 pub(crate) fn fake_harness() -> bool {
     std::env::var("WZDR_FAKE_HARNESS").is_ok_and(|value| value == "1")
+}
+
+/// The grace of a run that handed over: `HANDOVER_GRACE_MS`. Beside the harness of the tests, and only
+/// there, `WZDR_FAKE_HANDOVER_GRACE_MS` shortens it: a scenario cannot wait five minutes at every run.
+fn handover_grace_ms(fake_harness: bool, asked: Option<&str>) -> u64 {
+    let asked = asked.filter(|_| fake_harness).and_then(|ms| ms.parse().ok());
+    asked.unwrap_or(HANDOVER_GRACE_MS)
 }
 
 fn busy(port: u16, error: &Error) -> CliError {
@@ -548,6 +558,16 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+
+    #[test]
+    fn the_grace_of_a_hand_over_is_five_minutes_but_for_the_harness_of_the_tests() {
+        assert_eq!(HANDOVER_GRACE_MS, 300_000);
+        assert_eq!(handover_grace_ms(false, None), HANDOVER_GRACE_MS);
+        assert_eq!(handover_grace_ms(true, None), HANDOVER_GRACE_MS);
+        assert_eq!(handover_grace_ms(true, Some("4000")), 4000);
+        assert_eq!(handover_grace_ms(false, Some("4000")), HANDOVER_GRACE_MS, "a user's server");
+        assert_eq!(handover_grace_ms(true, Some("a while")), HANDOVER_GRACE_MS);
+    }
 
     #[test]
     fn t4_an_older_config_is_migrated_and_kept() {
