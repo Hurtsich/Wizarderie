@@ -248,7 +248,18 @@ pub(crate) fn restart(port: Option<u16>) -> Result<(), CliError> {
 pub(crate) fn write_config(config: &Config) -> Result<(), CliError> {
     let home = home();
     make_home(&home)?;
-    write_private(&home.join("config.toml"), &config.to_toml())
+    replace_config(&home, config)
+}
+
+/// A file of an older version that no start has migrated yet is kept beside, as a start keeps it.
+fn replace_config(home: &Path, config: &Config) -> Result<(), CliError> {
+    let path = home.join("config.toml");
+    if let Ok(text) = fs::read_to_string(&path)
+        && let Ok((_, Some(from))) = Config::parse(&text)
+    {
+        write_private(&home.join(format!("config.toml.v{from}.bak")), &text)?;
+    }
+    write_private(&path, &config.to_toml())
 }
 
 pub fn run(args: &ServeArgs) -> Result<(), CliError> {
@@ -558,5 +569,10 @@ mod tests {
         fs::remove_file(&kept).unwrap();
         load_config(home.path(), Config::parse).unwrap();
         assert!(!kept.exists());
+
+        // A command that writes the file before any start keeps the older one too.
+        fs::write(&path, old).unwrap();
+        replace_config(home.path(), &Config::initial()).unwrap();
+        assert_eq!(fs::read_to_string(&kept).unwrap(), old);
     }
 }
