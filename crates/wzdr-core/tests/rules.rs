@@ -152,7 +152,6 @@ fn new_card() -> NewCard {
 
 fn empty_patch() -> CardPatch {
     CardPatch {
-        pull_request: None,
         title: None,
         description: None,
         priority: None,

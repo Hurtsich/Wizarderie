@@ -506,8 +506,6 @@ pub struct CardPatch {
     pub parent_id: Option<CardId>,
     /// `Some("")`: the project's own.
     pub repo: Option<String>,
-    /// The address of the pull request the card waits for, or was merged by.
-    pub pull_request: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]

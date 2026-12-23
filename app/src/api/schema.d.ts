@@ -1291,8 +1291,6 @@ export interface components {
              */
             parent_id?: number | null;
             priority?: components["schemas"]["Priority"] | null;
-            /** @description The address of the pull request the card waits for, or was merged by. */
-            pull_request?: string | null;
             /** @description `Some("")`: the project's own. */
             repo?: string | null;
             /** @description `Some("")` clears it. */

@@ -5463,13 +5463,6 @@
               }
             ]
           },
-          "pull_request": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The address of the pull request the card waits for, or was merged by."
-          },
           "repo": {
             "type": [
               "string",

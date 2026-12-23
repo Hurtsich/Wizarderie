@@ -175,7 +175,6 @@ fn t5_one_mutation_one_event() {
         writes(s, &["card.created"], || s.create_card(&USER, &new_card(Status::Todo, false), 2)).id;
     refused(s, || s.create_card(&USER, &new_card(Status::Done, false), 2));
     let title = CardPatch {
-        pull_request: None,
         title: Some("B".into()),
         description: None,
         priority: None,

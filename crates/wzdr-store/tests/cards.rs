@@ -46,7 +46,6 @@ fn card(store: &Store, status: Status) -> Card {
 
 fn patch() -> CardPatch {
     CardPatch {
-        pull_request: None,
         title: None,
         description: None,
         priority: None,
@@ -179,7 +178,6 @@ fn an_edit_journals_what_changed_and_a_new_reviewer_clears_the_verdict() {
     store.review_card(&USER, id, Verdict::Approve, None, Some("abc"), 3).unwrap();
 
     let edit = CardPatch {
-        pull_request: None,
         title: Some("Another".into()),
         description: Some("long".into()),
         priority: Some(Priority::Urgent),
