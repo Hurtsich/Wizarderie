@@ -59,7 +59,7 @@ Projects, roles, settings (the user alone changes them):
 | `wzdr init [--name <n>] [--verify <cmd>]` | register the repository of the current folder |
 | `wzdr project list` | the projects, with their status and description |
 | `wzdr project show <slug>` | one project: status, description, links, and a `repository:` line for each repository more |
-| `wzdr project set <slug> [--name <n>] [--main-branch <b>] [--verify <cmd>] [--description <text>] [--status <s>]` | change it; an empty `--verify` clears the check; `--description` (one line) and `--status` `scoping` or `active` are the lead's too, `done` the user's |
+| `wzdr project set <slug> [--name <n>] [--main-branch <b>] [--verify <cmd>] [--description <text>] [--status <s>] [--merge <local\|pull_request>]` | change it; an empty `--verify` clears the check; `--merge` is the user's: `local` merges here, `pull_request` pushes a branch and opens a pull request ([the merge queue](workflow.md)); `--description` (one line) and `--status` `scoping` or `active` are the lead's too, `done` the user's |
 | `wzdr project archive <slug>` | set a project apart, when none of its cards is open (the user) |
 | `wzdr project unarchive <slug>` | bring an archived project back as it was (the user) |
 | `wzdr project link <slug> <to>` | say that a project builds on another (the user or the lead) |

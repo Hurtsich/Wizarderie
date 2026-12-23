@@ -5,6 +5,7 @@ mod support;
 
 use serde_json::json;
 use support::{Recorder, Rig, sandbox};
+use wzdr_core::config::CONFIG_VERSION;
 use wzdr_core::model::{EndCause, RunKind, Timestamp, Usage};
 use wzdr_core::snapshot::Launch;
 use wzdr_store::{RunEnding, Store};
@@ -603,6 +604,11 @@ fn t10_a_project_is_described_linked_and_archived() {
     for part in ["scoping", "A small app"] {
         assert!(shown.contains(part), "`{part}` is not in:\n{shown}");
     }
+    assert!(shown.contains("local"), "{shown}");
+    rig.run(&["project", "set", "repo", "--merge", "pull_request"]).ok();
+    let shown = rig.run(&["project", "show", "repo"]).ok();
+    assert!(shown.contains("pull_request"), "{shown}");
+    assert_eq!(rig.run(&["project", "set", "repo", "--merge", "rebase"]).code, 1);
 
     // The repository is one project's: `init` again names the project that holds it.
     let again = rig.run(&["init", "--name", "Twin"]);
@@ -710,7 +716,7 @@ fn t16_setup_status_prints_the_six_steps_and_exits_with_the_state() {
         std::fs::create_dir_all(&rig.home).unwrap();
         std::fs::write(
             rig.home.join("config.toml"),
-            "config_version = 1\n\n[lead]\nharness = \"fake\"\n",
+            format!("config_version = {CONFIG_VERSION}\n\n[lead]\nharness = \"fake\"\n"),
         )
         .unwrap();
         rig.serve();

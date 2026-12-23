@@ -75,6 +75,15 @@ async fn t07_projects_over_http() {
     let reply = srv.http("PATCH", "/api/projects/demo", Some(&l), Some(&described));
     assert_eq!(reply.status, 200, "{}", reply.body);
     assert_eq!(reply.json()["description"], "An app");
+    // Only the user chooses how cards are merged.
+    let by_pull_request = json!({"merge_mode": "pull_request"}).to_string();
+    for (who, token) in [("lead", &l), ("agent", &agent)] {
+        let reply = srv.http("PATCH", "/api/projects/demo", Some(token), Some(&by_pull_request));
+        assert_eq!(reply.status, 403, "{who}: {}", reply.body);
+    }
+    let reply = srv.http("PATCH", "/api/projects/demo", Some(&u), Some(&by_pull_request));
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    assert_eq!(reply.json()["merge_mode"], "pull_request");
     let named = json!({"name": "Other"}).to_string();
     let reply = srv.http("PATCH", "/api/projects/demo", Some(&l), Some(&named));
     assert_eq!(reply.status, 403, "{}", reply.body);

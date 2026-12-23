@@ -187,6 +187,7 @@ const HELP: &[(&str, &str)] = &[
     ("The cards, column by column", "Les cartes, colonne par colonne"),
     ("The check command run before a merge in this repository", "La commande de vérification lancée avant une fusion dans ce dépôt"),
     ("The check command; an empty one clears it", "La commande de vérification ; vide, elle l'efface"),
+    ("`local` or `pull_request`: how validated cards reach the main branch (the user)", "`local` ou `pull_request` : comment les cartes validées arrivent sur la branche principale (l'utilisateur)"),
     ("The closed ones too", "Aussi celles qui sont fermées"),
     ("The column it is born in (default: `backlog`)", "La colonne où elle naît (défaut : `backlog`)"),
     ("The command that checks the project before a merge", "La commande qui vérifie le projet avant une fusion"),

@@ -555,23 +555,39 @@ fn folder_text(folder: &Path) -> BTreeMap<PathBuf, String> {
     found
 }
 
-// 5 — each home's `config.toml` is read as it is.
+// 5 — each home's `config.toml` is migrated once, with the file as it was beside it, and every
+// project goes on merging locally.
 #[test]
 #[ignore = "the release binary: `make e2e`"]
-fn t05_the_configuration_is_read_as_it_is() {
+fn t05_the_configuration_is_migrated_once_and_kept_beside() {
+    let beside = |rig: &Rig| -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(&rig.home)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("config.toml") && name != "config.toml")
+            .collect();
+        names.sort();
+        names
+    };
     for version in versions() {
         let written = text(&Path::new(HOMES).join(&version).join("config.toml"));
         let mut rig = Rig::from_home(&version);
         rig.serve();
         assert_eq!(rig.get("/api/health")["schema"], SCHEMA_VERSION);
+        for project in rig.get("/api/projects").as_array().unwrap() {
+            assert_eq!(project["merge_mode"], "local", "{version}: {project}");
+        }
         stop(&mut rig);
-        assert_eq!(text(&rig.home.join("config.toml")), written, "{version}");
-        let beside: Vec<String> = std::fs::read_dir(&rig.home)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|name| name.starts_with("config.toml") && name != "config.toml")
-            .collect();
-        assert_eq!(beside, [""; 0], "{version}");
+        let migrated = text(&rig.home.join("config.toml"));
+        assert!(migrated.starts_with("config_version = 2\n"), "{version}: {migrated}");
+        assert_eq!(beside(&rig), ["config.toml.v1.bak"], "{version}");
+        assert_eq!(text(&rig.home.join("config.toml.v1.bak")), written, "{version}");
+
+        rig.serve();
+        stop(&mut rig);
+        assert_eq!(text(&rig.home.join("config.toml")), migrated, "{version}");
+        assert_eq!(beside(&rig), ["config.toml.v1.bak"], "{version}");
+        assert_eq!(text(&rig.home.join("config.toml.v1.bak")), written, "{version}");
     }
 }
 

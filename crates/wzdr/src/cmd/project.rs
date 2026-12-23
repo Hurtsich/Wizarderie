@@ -43,6 +43,9 @@ pub enum ProjectCommand {
         /// `scoping`, `active` or `done` (the lead may move between the first two)
         #[arg(long, value_name = "STATUS")]
         status: Option<String>,
+        /// `local` or `pull_request`: how validated cards reach the main branch (the user)
+        #[arg(long, value_name = "MODE")]
+        merge: Option<String>,
     },
     /// Set a project apart, when none of its cards is open (the user)
     Archive { slug: String },
@@ -265,6 +268,7 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
                     "repo",
                     "main_branch",
                     "verify_cmd",
+                    "merge_mode",
                     "spec_version",
                     "builds_on",
                     "used_by",
@@ -278,7 +282,7 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
                 text
             })
         }
-        ProjectCommand::Set { slug, name, main_branch, verify, description, status } => {
+        ProjectCommand::Set { slug, name, main_branch, verify, description, status, merge } => {
             let verify = verify.as_deref().map(text_or_stdin).transpose()?;
             let body = json!({
                 "name": name,
@@ -286,6 +290,7 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
                 "verify_cmd": verify,
                 "description": description,
                 "status": status,
+                "merge_mode": merge,
             });
             context.send("PATCH", &format!("/api/projects/{}", encoded(&slug)), &body, &line)
         }
