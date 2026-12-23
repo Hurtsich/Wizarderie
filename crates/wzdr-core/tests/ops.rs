@@ -649,7 +649,16 @@ fn t08_a_healthy_board_is_ok_in_the_table_s_order() {
 #[test]
 fn t08_database() {
     assert_eq!(after("database", |_| {}), OK);
-    assert_eq!(after("database", |f| f.wal_bytes = 101), WARNING);
+    // A board just made, or just upgraded, is all in the write-ahead file: that is no trouble.
+    assert_eq!(after("database", |f| f.wal_bytes = WAL_QUIET_BYTES), OK);
+    assert_eq!(after("database", |f| f.wal_bytes = WAL_QUIET_BYTES + 1), WARNING);
+    // A large board may write as much as it holds.
+    let large = |f: &mut DiagFacts, more: u64| {
+        f.db_bytes = 2 * WAL_QUIET_BYTES;
+        f.wal_bytes = f.db_bytes + more;
+    };
+    assert_eq!(after("database", |f| large(f, 0)), OK);
+    assert_eq!(after("database", |f| large(f, 1)), WARNING);
 }
 
 #[test]

@@ -29,6 +29,9 @@ pub const MAX_PERF_RUNS: usize = 20_000;
 pub const MAX_USAGE_RUNS: usize = 50_000;
 /// The age of the last backup that is said.
 pub const BACKUP_STALE_SECS: i64 = 129_600;
+/// A write-ahead file up to here is SQLite's own working: it folds the file into the database about
+/// every four mebibytes, so a young board is all in it.
+pub const WAL_QUIET_BYTES: u64 = 8 * 1024 * 1024;
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -738,7 +741,7 @@ pub fn diagnostic(facts: &DiagFacts) -> Diagnostic {
 }
 
 fn database(facts: &DiagFacts) -> Check {
-    let state = match facts.wal_bytes > facts.db_bytes {
+    let state = match facts.wal_bytes > facts.db_bytes.max(WAL_QUIET_BYTES) {
         true => CheckState::Warning,
         false => CheckState::Ok,
     };
