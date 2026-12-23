@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { Choice, Request } from '../../api/types';
-import { actorName, t } from '../../i18n';
+import type { Actor, Choice, Request } from '../../api/types';
+import { byActor, t } from '../../i18n';
 import { MarkdownText } from '../MarkdownText';
 import { when } from './answer';
 
@@ -93,7 +93,7 @@ function OptionBlock({ option }: { option: Choice }) {
 }
 
 /** What a request shows, from its stored form, top to bottom; a part the form leaves out has no heading. */
-export function RequestView({ request }: { request: Request }) {
+export function RequestView({ request, actor }: { request: Request; actor: Actor }) {
   const form = request.form;
   // The recommended option comes first; the others keep the order they were asked in.
   const options = [...(form.options ?? [])].sort(
@@ -127,8 +127,8 @@ export function RequestView({ request }: { request: Request }) {
           {request.text}
         </h2>
         <p className="text-xs" style={muted}>
-          {t('request.askedFrom', {
-            who: actorName(request.asked_by),
+          {t(request.asked_by === 'user' && actor.type === 'human' ? 'request.askedFromByYou' : 'request.askedFrom', {
+            by: byActor(request.asked_by, actor),
             time: when(request.asked_at),
           })}
           <Link

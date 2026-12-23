@@ -135,12 +135,12 @@ test('t11_the_lead_sees_no_form_and_marks_the_answer_applied', async ({ page, br
 
     await leadPage.getByLabel(/What was done/).fill('reprinted the twelve tiles');
     await leadPage.getByRole('button', { name: 'Mark applied' }).click();
-    await expect(leadPage.locator('[data-applied="true"]')).toContainText('Applied by Lead');
+    await expect(leadPage.locator('[data-applied="true"]')).toContainText('Applied by you');
     await expect(leadPage.locator('[data-applied="true"]')).toContainText('reprinted the twelve tiles');
 
     // The user's own page says the same, by whom.
     await page.goto(rig.url(`/requests/${request}`));
-    await expect(page.locator('[data-applied="true"]')).toContainText('Applied by Lead');
+    await expect(page.locator('[data-applied="true"]')).toContainText('Applied by the lead');
 
     const listed = rig.wzdrJson<Listed[]>(['request', 'list']).find((r) => r.id === request);
     expect(listed?.applied_by).toBe('lead');

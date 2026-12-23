@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Actor } from '../api/types';
 import en from './en.json';
 import enDeliverables from './en/deliverables.json';
 import enDocs from './en/docs.json';
@@ -173,6 +174,18 @@ export function actorName(label: string): string {
     default:
       return label;
   }
+}
+
+/**
+ * « by someone », whole, to follow a participle: a reserved name is not a person's name (« by User »), and the
+ * one who reads is « you ».
+ */
+export function byActor(label: string, viewer?: Actor): string {
+  if ((label === 'user' && viewer?.type === 'human') || (label === 'lead' && viewer?.type === 'lead')) {
+    return t('actor.by.you');
+  }
+  if (label === 'user' || label === 'lead' || label === 'system') return t(`actor.by.${label}`);
+  return t('actor.by.other', { who: label });
 }
 
 /** The locale dates are written in: the system's own variant when it speaks the chosen language. */

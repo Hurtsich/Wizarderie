@@ -38,8 +38,8 @@ export function Home({ actor }: { actor: Actor }) {
           {incompleteSetup ? (
             <SetupBlock state={incompleteSetup} inShell={Boolean(getShell().lead)} />
           ) : null}
-          <Awaiting home={home.data} />
-          <Answers answers={home.data.answers ?? []} />
+          <Awaiting home={home.data} actor={actor} />
+          <Answers answers={home.data.answers ?? []} actor={actor} />
           <Notes />
           <Sessions sessions={home.data.sessions ?? []} dispatcher={dispatcher.data} />
           <Logbook />

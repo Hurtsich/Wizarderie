@@ -105,7 +105,7 @@ export function RequestPage({ actor }: { actor: Actor }) {
   return (
     <Frame id={id}>
       <div className="flex min-w-0 flex-col gap-4">
-        <RequestView request={req} />
+        <RequestView request={req} actor={actor} />
 
         {open && actor.type === 'human' ? <AnswerForm request={req} onSend={send} error={error} /> : null}
 

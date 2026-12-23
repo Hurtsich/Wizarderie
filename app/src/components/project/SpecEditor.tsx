@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { ApiError } from '../../api/client';
 import { queryKeys, useSaveSpec } from '../../api/hooks';
-import type { Spec } from '../../api/types';
-import { actorName, dateLocale, t } from '../../i18n';
+import type { Actor, Spec } from '../../api/types';
+import { actorName, byActor, dateLocale, t } from '../../i18n';
 import { diffLines } from '../../lib/diff';
 import { MarkdownText } from '../MarkdownText';
 import { DiffView } from './DiffView';
@@ -75,6 +75,8 @@ function useLeaveGuard(dirty: boolean) {
 }
 
 interface SpecEditorProps {
+  /** Who is reading the page. */
+  actor: Actor;
   slug: string;
   /** The current specification: version 0 and an empty text when the project has none. */
   spec: Spec;
@@ -90,7 +92,7 @@ interface SpecEditorProps {
  * the project's version moves under the draft, or a save is refused as stale, the draft is kept and the banner
  * shows what the other changed; nothing is merged by the page (plan §9.3).
  */
-export function SpecEditor({ slug, spec, refresh, canEdit, archived }: SpecEditorProps) {
+export function SpecEditor({ slug, spec, refresh, canEdit, archived, actor }: SpecEditorProps) {
   const qc = useQueryClient();
   const save = useSaveSpec();
   const ids = useId();
@@ -173,7 +175,7 @@ export function SpecEditor({ slug, spec, refresh, canEdit, archived }: SpecEdito
               ? t('projects.spec.none')
               : t('projects.spec.meta', {
                   version: spec.version,
-                  author: actorName(spec.author),
+                  by: byActor(spec.author, actor),
                   date: savedAt(spec.created_at),
                 })}
             {archived ? ` ${t('projects.spec.archived')}` : ''}

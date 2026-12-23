@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Actor, Request } from '../../api/types';
-import { actorName, t } from '../../i18n';
+import { byActor, t } from '../../i18n';
 import { answeredLine, choiceLabel, when } from './answer';
 
 const muted = { color: 'var(--wz-text-muted)' } as const;
@@ -81,7 +81,7 @@ export function AnswerShown({ request, actor, onApplied, error }: AnswerShownPro
         request.applied_at != null ? (
           <p data-applied="true" style={muted}>
             {t(request.applied_note ? 'request.appliedWithNote' : 'request.appliedBy', {
-              who: actorName(request.applied_by ?? ''),
+              by: byActor(request.applied_by ?? '', actor),
               time: when(request.applied_at),
               note: request.applied_note ?? '',
             })}

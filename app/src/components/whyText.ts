@@ -1,5 +1,5 @@
 import type { Why } from '../api/types';
-import { actorName, dateLocale, t } from '../i18n';
+import { actorName, byActor, dateLocale, t } from '../i18n';
 import { harnessText } from './harnessText';
 
 type Vars = Record<string, string | number>;
@@ -47,7 +47,7 @@ function parts(why: Why): [string, Vars] {
     case 'merged':
       return ['why.text.merged', { sha: why.sha }];
     case 'frozen':
-      return ['why.text.frozen', { by: actorName(why.by), reason: flat(why.reason), until: untilOf(why) }];
+      return ['why.text.frozen', { by: byActor(why.by), reason: flat(why.reason), until: untilOf(why) }];
     case 'running':
       return [`why.text.running.${why.kind}`, { who: actorName(why.who), since: instant(why.since), run: why.run }];
     case 'awaiting_answer':
@@ -98,7 +98,7 @@ function parts(why: Why): [string, Vars] {
     case 'awaiting_validation':
       return [
         `why.text.awaiting_validation.${why.delegation ? 'delegation' : 'user'}`,
-        { by: actorName(why.approved_by) },
+        { by: byActor(why.approved_by) },
       ];
     case 'awaiting_pull_request':
       return why.detail

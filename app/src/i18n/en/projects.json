@@ -34,7 +34,7 @@
   "projects.header.unarchive": "Bring the project back",
   "projects.spec.title": "Specification",
   "projects.spec.none": "This project has no specification yet.",
-  "projects.spec.meta": "Version {version}, saved by {author} on {date}.",
+  "projects.spec.meta": "Version {version}, saved {by} on {date}.",
   "projects.spec.archived": "The project is archived: its specification is read-only.",
   "projects.spec.write": "Write the first version",
   "projects.spec.edit": "Edit",

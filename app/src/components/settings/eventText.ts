@@ -35,6 +35,8 @@ export const KNOWN_KINDS: Readonly<Record<string, readonly string[]>> = {
   'card.merged': ['sha'],
   'card.worktree_kept': [],
   'card.cleanup_failed': [],
+  'card.pull_request_opened': ['url'],
+  'card.pull_request_closed': ['url'],
   'card.archived': [],
   'card.commented': [],
   'proposal.accepted': [],
@@ -92,6 +94,8 @@ export function eventText(event: BoardEvent): string {
   for (const field of fields) {
     if (field === 'keys') vars.keys = Object.keys(data).join(', ') || t('settings.format.none');
     else if ((field === 'sha') && typeof data[field] === 'string') vars[field] = data[field].slice(0, 7);
+    // An address is shown whole: cut short, it loses the number of the pull request.
+    else if (field === 'url' && typeof data[field] === 'string') vars[field] = data[field];
     else vars[field] = word(data[field]);
   }
   return t(`insights.event.${event.kind}`, vars);

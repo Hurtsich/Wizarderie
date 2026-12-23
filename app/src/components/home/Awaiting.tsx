@@ -1,9 +1,9 @@
 import { Link } from 'react-router';
 import { useReadMentions } from '../../api/hooks';
-import type { Home } from '../../api/types';
+import type { Actor, Home } from '../../api/types';
 
 type CardLine = Home['awaiting']['gestures'][number];
-import { actorName, t } from '../../i18n';
+import { actorName, byActor, t } from '../../i18n';
 
 // What waits for the user is the page's strongest element: larger words, a strong frame, a lifted shadow the other
 // blocks of the page do not have.
@@ -52,7 +52,7 @@ function CardItem({ line, note }: { line: CardLine; note?: string }) {
 }
 
 /** What waits for the user: the first line, then the blocks as the server gave them. Computes nothing. */
-export function Awaiting({ home }: { home: Home }) {
+export function Awaiting({ home, actor }: { home: Home; actor: Actor }) {
   const read = useReadMentions();
   const { count } = home;
   // The server sends every list; a missing one is an empty block, never a crash.
@@ -101,7 +101,7 @@ export function Awaiting({ home }: { home: Home }) {
             <CardItem
               key={v.card.id}
               line={v.card}
-              note={t('home.approvedBy', { who: actorName(v.approved_by) })}
+              note={t('home.approvedBy', { by: byActor(v.approved_by, actor) })}
             />
           ))}
         </Block>

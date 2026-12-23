@@ -85,6 +85,8 @@
   "insights.event.card.merged": "Carte fusionnée ({sha})",
   "insights.event.card.worktree_kept": "Arbre de travail de la carte gardé",
   "insights.event.card.cleanup_failed": "Nettoyage de la carte en échec",
+  "insights.event.card.pull_request_opened": "Pull request ouverte : {url}",
+  "insights.event.card.pull_request_closed": "Pull request fermée sans fusion : {url}",
   "insights.event.card.archived": "Carte archivée",
   "insights.event.card.commented": "Commentaire ajouté",
   "insights.event.proposal.accepted": "Proposition acceptée",

@@ -57,4 +57,24 @@ describe('RequestList', () => {
     expect(screen.getByText(/^Answered by the user at /)).toBeTruthy();
     expect(screen.queryByText(/Your answer/)).toBeNull();
   });
+
+  it('t14d_who_asked_and_who_applied_are_said_to_the_one_who_reads', () => {
+    const applied = {
+      ...request,
+      asked_by: 'user',
+      answered_by: 'user',
+      answered_at: 1_700_000_100_000,
+      applied_by: 'user',
+      applied_at: 1_700_000_200_000,
+    };
+    const shown = (type: 'human' | 'lead') => (
+      <RequestList requests={[applied]} actor={{ type }} onAnswer={async () => {}} onWithdraw={async () => {}} />
+    );
+    const { rerender } = render(shown('human'));
+    expect(screen.getByText(/^Your request, at /)).toBeTruthy();
+    expect(screen.getByText(/^Applied by you at /)).toBeTruthy();
+    rerender(shown('lead'));
+    expect(screen.getByText(/^Asked by the user at /)).toBeTruthy();
+    expect(screen.getByText(/^Applied by the user at /)).toBeTruthy();
+  });
 });

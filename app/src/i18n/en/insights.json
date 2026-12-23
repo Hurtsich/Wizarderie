@@ -85,6 +85,8 @@
   "insights.event.card.merged": "Card merged ({sha})",
   "insights.event.card.worktree_kept": "Worktree of the card kept",
   "insights.event.card.cleanup_failed": "Clean-up of the card failed",
+  "insights.event.card.pull_request_opened": "Pull request opened: {url}",
+  "insights.event.card.pull_request_closed": "Pull request closed without a merge: {url}",
   "insights.event.card.archived": "Card archived",
   "insights.event.card.commented": "Comment added",
   "insights.event.proposal.accepted": "Proposal accepted",

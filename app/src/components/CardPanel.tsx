@@ -32,7 +32,7 @@ import type {
   Role,
   Status,
 } from '../api/types';
-import { actorName, t } from '../i18n';
+import { actorName, byActor, t } from '../i18n';
 import { formatShortTime, webAddress } from './CardTile';
 import { ownRepoName } from './project/Repositories';
 import { GestureDialog } from './GestureDialog';
@@ -443,7 +443,7 @@ export function CardPanel({
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold">
                 {t('card.frozenSince', {
-                  by: actorName(card.frozen.by),
+                  by: byActor(card.frozen.by, actor),
                   since: formatShortTime(card.frozen.since),
                 })}
               </span>

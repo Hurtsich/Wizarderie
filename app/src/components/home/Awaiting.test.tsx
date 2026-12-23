@@ -40,7 +40,7 @@ describe('Awaiting', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
-          <Awaiting home={home} />
+          <Awaiting home={home} actor={{ type: 'human' }} />
         </MemoryRouter>
       </QueryClientProvider>,
     );

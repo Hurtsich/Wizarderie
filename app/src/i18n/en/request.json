@@ -3,7 +3,8 @@
   "request.backHome": "Back to the home page",
   "request.loading": "Loading the request…",
   "request.loadFailed": "The request could not be read.",
-  "request.askedFrom": "Asked by {who}, {time}, from",
+  "request.askedFrom": "Asked {by}, {time}, from",
+  "request.askedFromByYou": "Your request, {time}, from",
   "request.cardLink": "card #{id}",
   "request.recommended": "Recommended",
   "request.context": "Context",
@@ -31,5 +32,5 @@
   "request.problem.number": "A number field holds a number.",
   "request.choiceIs": "Choice:",
   "request.fieldIs": "{label}:",
-  "request.appliedWithNote": "Applied by {who} at {time} — {note}"
+  "request.appliedWithNote": "Applied {by} at {time} — {note}"
 }

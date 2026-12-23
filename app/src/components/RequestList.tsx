@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useInRouterContext } from 'react-router';
 import type { Actor, Request, RequestAnswer, RequestKind } from '../api/types';
-import { actorName, t } from '../i18n';
+import { byActor, t } from '../i18n';
 import { formatShortTime } from './CardTile';
 import { answeredLine } from './request/answer';
 
@@ -114,8 +114,8 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
                 </span>
               </div>
               <span style={{ color: 'var(--wz-text-muted)' }}>
-                {t('request.askedBy', {
-                  who: actorName(req.asked_by),
+                {t(req.asked_by === 'user' && actor.type === 'human' ? 'request.askedByYou' : 'request.askedBy', {
+                  by: byActor(req.asked_by, actor),
                   time: formatShortTime(req.asked_at),
                 })}
               </span>
@@ -264,7 +264,7 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
               <span style={{ color: 'var(--wz-text-muted)' }}>
                 {req.applied_at != null
                   ? t('request.appliedBy', {
-                      who: actorName(req.applied_by ?? ''),
+                      by: byActor(req.applied_by ?? '', actor),
                       time: formatShortTime(req.applied_at),
                     })
                   : t('request.toApply')}

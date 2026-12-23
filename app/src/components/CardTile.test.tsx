@@ -111,7 +111,7 @@ describe('CardTile and WhyLine', () => {
       sentence: 'card 7 is frozen by lead: Waiting on #5',
     };
     render(<WhyLine why={why} />);
-    expect(screen.getByText('Is frozen by Lead (until card 5): Waiting on #5.')).toBeTruthy();
+    expect(screen.getByText('Is frozen by the lead (until card 5): Waiting on #5.')).toBeTruthy();
   });
 
   it('t01b_card_tile_hides_absent_badges', () => {

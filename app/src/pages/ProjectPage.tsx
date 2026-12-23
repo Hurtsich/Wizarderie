@@ -51,6 +51,7 @@ export function ProjectPage({ actor }: { actor: Actor }) {
       <Repositories project={shown} />
       {spec.data ? (
         <SpecEditor
+          actor={actor}
           slug={slug}
           spec={spec.data}
           refresh={() => void spec.refetch()}

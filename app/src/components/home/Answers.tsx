@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMarkApplied } from '../../api/hooks';
-import type { Request } from '../../api/types';
-import { actorName, t } from '../../i18n';
+import type { Actor, Request } from '../../api/types';
+import { byActor, t } from '../../i18n';
 
-function Answer({ req }: { req: Request }) {
+function Answer({ req, actor }: { req: Request; actor: Actor }) {
   const apply = useMarkApplied();
   const [note, setNote] = useState('');
   const applied = req.applied_at != null;
@@ -20,7 +20,7 @@ function Answer({ req }: { req: Request }) {
       {applied ? (
         <span className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
           {t('home.answers.appliedBy', {
-            who: actorName(req.applied_by ?? ''),
+            by: byActor(req.applied_by ?? '', actor),
           })}
           {req.applied_note ? `${t('home.dash')}${req.applied_note}` : ''}
         </span>
@@ -68,7 +68,7 @@ function Answer({ req }: { req: Request }) {
   );
 }
 
-export function Answers({ answers }: { answers: Request[] }) {
+export function Answers({ answers, actor }: { answers: Request[]; actor: Actor }) {
   return (
     <section
       data-block="answers"
@@ -92,7 +92,7 @@ export function Answers({ answers }: { answers: Request[] }) {
       ) : (
         <ul>
           {answers.map((r) => (
-            <Answer key={r.id} req={r} />
+            <Answer key={r.id} req={r} actor={actor} />
           ))}
         </ul>
       )}

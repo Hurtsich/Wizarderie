@@ -3,7 +3,8 @@
   "request.backHome": "Retour à l'accueil",
   "request.loading": "Chargement de la demande…",
   "request.loadFailed": "La demande n'a pas pu être lue.",
-  "request.askedFrom": "Demandée par {who}, {time}, depuis la",
+  "request.askedFrom": "Demandée {by}, {time}, depuis la",
+  "request.askedFromByYou": "Votre demande, {time}, depuis la",
   "request.cardLink": "carte #{id}",
   "request.recommended": "Recommandée",
   "request.context": "Contexte",
@@ -31,5 +32,5 @@
   "request.problem.number": "Un champ numérique contient un nombre.",
   "request.choiceIs": "Choix :",
   "request.fieldIs": "{label} :",
-  "request.appliedWithNote": "Appliquée par {who} à {time} — {note}"
+  "request.appliedWithNote": "Appliquée {by} à {time} — {note}"
 }

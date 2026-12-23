@@ -50,7 +50,7 @@ describe('AnswerShown', () => {
       />,
     );
     expect(screen.queryByText('Answer to apply')).toBeNull();
-    expect(screen.getByText(/Applied by Lead/)).toBeTruthy();
+    expect(screen.getByText(/Applied by the lead/)).toBeTruthy();
     expect(screen.getByText(/reprinted/)).toBeTruthy();
   });
 

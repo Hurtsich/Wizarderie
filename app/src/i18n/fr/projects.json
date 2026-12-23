@@ -34,7 +34,7 @@
   "projects.header.unarchive": "Rétablir le projet",
   "projects.spec.title": "Cahier des charges",
   "projects.spec.none": "Ce projet n'a pas encore de cahier des charges.",
-  "projects.spec.meta": "Version {version}, enregistrée par {author} le {date}.",
+  "projects.spec.meta": "Version {version}, enregistrée {by} le {date}.",
   "projects.spec.archived": "Le projet est archivé : son cahier des charges est en lecture seule.",
   "projects.spec.write": "Écrire la première version",
   "projects.spec.edit": "Modifier",
