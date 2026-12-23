@@ -1,13 +1,15 @@
-import type { WhyResponse } from '../api/types';
+import type { Actor, WhyResponse } from '../api/types';
 import { t, useLocale } from '../i18n';
 import { whyText } from './whyText';
 
 interface WhyLineProps {
   why?: WhyResponse | null;
   loading?: boolean;
+  /** Who is reading, when the page knows: the sentence then says « you » to that actor. */
+  viewer?: Actor;
 }
 
-export function WhyLine({ why, loading }: WhyLineProps) {
+export function WhyLine({ why, loading, viewer }: WhyLineProps) {
   useLocale();
   if (loading && !why) {
     return (
@@ -37,7 +39,7 @@ export function WhyLine({ why, loading }: WhyLineProps) {
         border: '1px solid var(--wz-border)',
       }}
     >
-      {whyText(why.why, why.sentence)}
+      {whyText(why.why, why.sentence, viewer)}
     </div>
   );
 }

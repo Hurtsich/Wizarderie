@@ -426,7 +426,7 @@ export function CardPanel({
           <h3 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>
             {t('panel.why')}
           </h3>
-          <WhyLine why={why} loading={whyLoading} />
+          <WhyLine why={why} loading={whyLoading} viewer={actor} />
         </section>
 
         {card.frozen ? (

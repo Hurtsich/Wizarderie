@@ -28,6 +28,7 @@ describe('whyText', () => {
     const why: Why = { code: 'frozen', by: 'user', reason: 'Stop', until_cards: [5], until_request: null };
     setLocale('fr');
     expect(whyText(why, 'x')).toBe('Est gelée par l’utilisateur (jusqu’à la carte 5) : Stop.');
+    expect(whyText(why, 'x', { type: 'human' })).toBe('Est gelée par vous (jusqu’à la carte 5) : Stop.');
   });
 
   const causes = (): string[] => {

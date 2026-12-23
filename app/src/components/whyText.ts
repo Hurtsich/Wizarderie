@@ -1,4 +1,4 @@
-import type { Why } from '../api/types';
+import type { Actor, Why } from '../api/types';
 import { actorName, byActor, dateLocale, t } from '../i18n';
 import { harnessText } from './harnessText';
 
@@ -36,7 +36,7 @@ function untilOf(why: Extract<Why, { code: 'frozen' }>): string {
 }
 
 /** The key of the sentence for this reason, and the values its places take. */
-function parts(why: Why): [string, Vars] {
+function parts(why: Why, viewer?: Actor): [string, Vars] {
   switch (why.code) {
     case 'will_launch': {
       const what = t(`why.what.${why.kind}`);
@@ -47,7 +47,7 @@ function parts(why: Why): [string, Vars] {
     case 'merged':
       return ['why.text.merged', { sha: why.sha }];
     case 'frozen':
-      return ['why.text.frozen', { by: byActor(why.by), reason: flat(why.reason), until: untilOf(why) }];
+      return ['why.text.frozen', { by: byActor(why.by, viewer), reason: flat(why.reason), until: untilOf(why) }];
     case 'running':
       return [`why.text.running.${why.kind}`, { who: actorName(why.who), since: instant(why.since), run: why.run }];
     case 'awaiting_answer':
@@ -98,7 +98,7 @@ function parts(why: Why): [string, Vars] {
     case 'awaiting_validation':
       return [
         `why.text.awaiting_validation.${why.delegation ? 'delegation' : 'user'}`,
-        { by: byActor(why.approved_by) },
+        { by: byActor(why.approved_by, viewer) },
       ];
     case 'awaiting_pull_request':
       return why.detail
@@ -112,8 +112,8 @@ function parts(why: Why): [string, Vars] {
 }
 
 /** The reason of a card in the language of the page; the server's English sentence when the page has no text for it. */
-export function whyText(why: Why, sentence: string): string {
-  const [key, vars] = parts(why);
+export function whyText(why: Why, sentence: string, viewer?: Actor): string {
+  const [key, vars] = parts(why, viewer);
   const text = t(key, vars);
   return text === key ? sentence : text;
 }
