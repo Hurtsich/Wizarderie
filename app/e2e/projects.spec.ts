@@ -68,3 +68,24 @@ test('t09_write_two_versions_open_a_change_restore_then_cross_with_another_save'
     await rig.stop();
   }
 });
+
+test('t03_how_a_project_merges_is_switched_in_its_page_and_read_back', async ({ page }) => {
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    await page.goto(rig.url('/projects/repo'));
+    const choice = page.getByRole('combobox', { name: 'Merges' });
+    await expect(choice).toHaveValue('local');
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith('/api/projects/repo') && r.request().method() === 'PATCH',
+    );
+    await choice.selectOption('pull_request');
+    expect((await saved).ok()).toBeTruthy();
+    await page.reload();
+    await expect(choice).toHaveValue('pull_request');
+    await assertNoHorizontalOverflow(page);
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
