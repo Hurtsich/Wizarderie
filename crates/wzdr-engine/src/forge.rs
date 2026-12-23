@@ -352,8 +352,10 @@ fn read_all(ctx: &Ctx) -> bool {
         let detail = match state(&program, &url) {
             Ok(said) => {
                 lock(&ctx.forge.silent).remove(&card.id);
+                // An open pull request changes nothing on the board but, at times, its detail.
+                let ends = !matches!(said, PullState::Open { .. });
                 let detail = follow(ctx, &card, said);
-                landed |= detail.is_none();
+                landed |= ends && detail.is_none();
                 detail
             }
             Err(error) => {
