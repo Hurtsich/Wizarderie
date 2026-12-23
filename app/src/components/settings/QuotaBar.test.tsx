@@ -12,7 +12,7 @@ afterEach(() => {
   cleanup();
 });
 
-const NOW = 1_700_000_000;
+const NOW = 1_700_000_000_000;
 
 function makeWindow(overrides: Partial<QuotaWindow> = {}): QuotaWindow {
   return {
@@ -21,8 +21,8 @@ function makeWindow(overrides: Partial<QuotaWindow> = {}): QuotaWindow {
     label: '5-hour window',
     used: 0.42,
     status: 'allowed',
-    reset_at: NOW + 38 * 60,
-    read_at: NOW - 120,
+    reset_at: NOW + 38 * 60_000,
+    read_at: NOW - 120_000,
     source: 'status',
     ...overrides,
   };
@@ -47,7 +47,7 @@ describe('QuotaBar', () => {
           name: 'seven_day',
           used: null,
           status: 'allowed',
-          reset_at: NOW + 3600,
+          reset_at: NOW + 3_600_000,
         })}
         now={NOW}
       />,
@@ -63,7 +63,7 @@ describe('QuotaBar', () => {
       <QuotaBar
         window={makeWindow({
           status: 'rejected',
-          read_at: NOW - 2 * 3600,
+          read_at: NOW - 2 * 3_600_000,
         })}
         now={NOW}
       />,

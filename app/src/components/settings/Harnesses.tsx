@@ -20,11 +20,12 @@ function steerLabel(steer: string): string {
   return KNOWN_STEER.has(steer) ? t(`settings.harnesses.steer.${steer}`) : steer;
 }
 
-function formatDateTime(epochSecs: number): string {
+// The API's instants are milliseconds, as everywhere on the board; `duration` takes seconds.
+function formatDateTime(epochMs: number): string {
   return new Intl.DateTimeFormat(dateLocale(), {
     dateStyle: 'short',
     timeStyle: 'short',
-  }).format(new Date(epochSecs * 1000));
+  }).format(new Date(epochMs));
 }
 
 function suspendedText(since: number, cause: string): string {
@@ -220,7 +221,7 @@ function HarnessCard({
               <span>
                 {sheet.suspension.next_trial_at > now
                   ? t('settings.harnesses.nextTrial', {
-                      duration: duration(sheet.suspension.next_trial_at - now),
+                      duration: duration((sheet.suspension.next_trial_at - now) / 1000),
                     })
                   : t('settings.harnesses.nextTrialDue')}
               </span>
@@ -271,11 +272,11 @@ export function Harnesses({ canEdit }: { canEdit: boolean }) {
   const resume = useResumeHarness();
   const [resumingId, setResumingId] = useState<string | null>(null);
   const [resumeErrors, setResumeErrors] = useState<Record<string, string>>({});
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setNow(Math.floor(Date.now() / 1000));
+      setNow(Date.now());
     }, 15_000);
     return () => window.clearInterval(timer);
   }, []);

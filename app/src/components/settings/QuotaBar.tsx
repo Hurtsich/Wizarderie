@@ -9,6 +9,7 @@ function statusText(status: string): string {
   return KNOWN_STATUSES.has(status) ? t(`settings.quota.status.${status}`) : status;
 }
 
+/** `now` and the window's instants are milliseconds, as the API gives them. */
 export function QuotaBar({ window, now }: { window: QuotaWindow; now: number }) {
   const title = window.label || window.name;
   const hasShare = window.used !== null && window.used !== undefined && Number.isFinite(window.used);
@@ -75,11 +76,11 @@ export function QuotaBar({ window, now }: { window: QuotaWindow; now: number }) 
         {window.reset_at !== null && window.reset_at !== undefined ? (
           <span>
             {window.reset_at > now
-              ? t('settings.quota.resetsIn', { duration: duration(window.reset_at - now) })
+              ? t('settings.quota.resetsIn', { duration: duration((window.reset_at - now) / 1000) })
               : t('settings.quota.resetDue')}
           </span>
         ) : null}
-        <span>{t('settings.quota.readAgo', { duration: duration(Math.max(0, now - window.read_at)) })}</span>
+        <span>{t('settings.quota.readAgo', { duration: duration(Math.max(0, now - window.read_at) / 1000) })}</span>
       </div>
     </div>
   );

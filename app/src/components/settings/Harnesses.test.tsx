@@ -5,7 +5,8 @@ import type { ConfigView, HarnessSheet } from '../../api/types';
 import { setLocale } from '../../i18n';
 import { Harnesses } from './Harnesses';
 
-const NOW = Math.floor(Date.now() / 1000);
+// The noon of `test-clock.ts`, in milliseconds as every instant the API gives.
+const NOW = new Date(2026, 5, 21, 12, 0).getTime();
 
 const SHEETS: HarnessSheet[] = [
   {
@@ -27,8 +28,8 @@ const SHEETS: HarnessSheet[] = [
         label: '5-hour',
         used: 0.25,
         status: 'allowed',
-        reset_at: NOW + 1800,
-        read_at: NOW - 60,
+        reset_at: NOW + 1_800_000,
+        read_at: NOW - 60_000,
         source: 'status',
       },
     ],
@@ -47,8 +48,8 @@ const SHEETS: HarnessSheet[] = [
     suspension: {
       cause: 'harness_limit',
       losses: 1,
-      since: NOW - 600,
-      next_trial_at: NOW + 1200,
+      since: NOW - 600_000,
+      next_trial_at: NOW + 1_200_000,
     },
     windows: [],
   },
@@ -126,8 +127,11 @@ describe('Harnesses settings', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy());
 
     expect(screen.getByText('Suspended')).toBeTruthy();
-    expect(screen.getByText(/Suspended since/)).toBeTruthy();
-    expect(screen.getByText(/Next trial in/)).toBeTruthy();
+    // Instants read as seconds give another century and thousands of days.
+    expect(screen.getByText(/Suspended since 6\/21\/26, 11:50/)).toBeTruthy();
+    expect(screen.getByText('Next trial in 20 min')).toBeTruthy();
+    expect(screen.getByText('resets in 30 min')).toBeTruthy();
+    expect(screen.getByText('read 1 min ago')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Lift suspension' }));
     await waitFor(() => expect(resumeCalls).toEqual(['fake']));
@@ -140,7 +144,7 @@ describe('Harnesses settings', () => {
 
   it('updates_countdown_as_time_advances', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(NOW * 1000);
+    vi.setSystemTime(NOW);
     try {
       renderHarnesses(true);
       expect(await screen.findByText('Next trial in 20 min')).toBeTruthy();
