@@ -116,7 +116,7 @@ export function RequestPage({ actor }: { actor: Actor }) {
         ) : null}
 
         {req.answered_at != null ? (
-          <AnswerShown request={req} onApplied={mayMark ? markApplied : undefined} error={error} />
+          <AnswerShown request={req} actor={actor} onApplied={mayMark ? markApplied : undefined} error={error} />
         ) : null}
 
         {req.withdrawn_at != null ? (

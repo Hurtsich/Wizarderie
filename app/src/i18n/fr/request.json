@@ -22,6 +22,7 @@
   "request.no": "non",
   "request.waiting": "En attente de la réponse de l'utilisateur.",
   "request.markApplied": "Marquer comme appliquée",
+  "request.answeredByYou": "Votre réponse, à {time}",
   "request.appliedNote": "Ce qui a été fait de la réponse (facultatif)",
   "request.problem.choice": "Choisissez l'une des réponses.",
   "request.problem.noneText": "Dites ce que vous voulez à la place, avec vos mots.",

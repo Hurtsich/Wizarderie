@@ -1,9 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Request } from '../../api/types';
+import type { Actor, Request } from '../../api/types';
+import { setLocale } from '../../i18n';
 import { AnswerShown } from './AnswerShown';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setLocale('en');
+});
 
 const answered: Request = {
   id: 7,
@@ -29,7 +33,7 @@ const answered: Request = {
 
 describe('AnswerShown', () => {
   it('t07_shows_the_option_by_its_label_the_values_by_theirs_the_words_and_who_applied_it', () => {
-    const { rerender } = render(<AnswerShown request={answered} />);
+    const { rerender } = render(<AnswerShown request={answered} actor={{ type: 'human' }} />);
     expect(screen.getByText('Go to 12 mm')).toBeTruthy();
     expect(screen.queryByText('wider')).toBeNull();
     expect(screen.getByText('Needed by:')).toBeTruthy();
@@ -41,6 +45,7 @@ describe('AnswerShown', () => {
 
     rerender(
       <AnswerShown
+        actor={{ type: 'human' }}
         request={{ ...answered, applied_by: 'lead', applied_at: 1_700_000_200_000, applied_note: 'reprinted' }}
       />,
     );
@@ -53,6 +58,7 @@ describe('AnswerShown', () => {
     const onApplied = vi.fn(async () => {});
     render(
       <AnswerShown
+        actor={{ type: 'human' }}
         request={{ ...answered, kind: 'trial', form: {}, answer: { choice: 'failed', text: 'it jammed' } }}
         onApplied={onApplied}
       />,
@@ -64,8 +70,19 @@ describe('AnswerShown', () => {
   });
 
   it('t07c_a_withdrawn_request_is_never_to_apply', () => {
-    render(<AnswerShown request={{ ...answered, withdrawn_at: 1_700_000_300_000 }} onApplied={async () => {}} />);
+    render(<AnswerShown actor={{ type: 'human' }} request={{ ...answered, withdrawn_at: 1_700_000_300_000 }} onApplied={async () => {}} />);
     expect(screen.queryByText('Answer to apply')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark applied' })).toBeNull();
+  });
+
+  it.each<[string, 'en' | 'fr', Actor, RegExp]>([
+    ['the user', 'en', { type: 'human' }, /^Your answer, at /],
+    ['the user', 'fr', { type: 'human' }, /^Votre réponse, à /],
+    ['the lead', 'en', { type: 'lead' }, /^Answered by the user at /],
+    ['the lead', 'fr', { type: 'lead' }, /^Réponse de l’utilisateur à /],
+  ])('t07d_who_answered_is_told_to_%s_in_%s', (_, locale, actor, line) => {
+    setLocale(locale);
+    render(<AnswerShown request={answered} actor={actor} />);
+    expect(screen.getByRole('heading', { level: 3 }).textContent).toMatch(line);
   });
 });

@@ -3,6 +3,7 @@ import { Link, useInRouterContext } from 'react-router';
 import type { Actor, Request, RequestAnswer, RequestKind } from '../api/types';
 import { actorName, t } from '../i18n';
 import { formatShortTime } from './CardTile';
+import { answeredLine } from './request/answer';
 
 interface RequestListProps {
   requests: Request[];
@@ -234,10 +235,7 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
             {req.answered_at != null ? (
               <div className="flex flex-col gap-0.5" style={{ color: 'var(--wz-success)' }}>
                 <span>
-                  {t('request.answeredBy', {
-                    who: actorName(req.answered_by ?? ''),
-                    time: formatShortTime(req.answered_at),
-                  })}
+                  {answeredLine(actor, formatShortTime(req.answered_at))}
                 </span>
                 {req.answer?.choice && (req.form.options ?? []).length === 0 ? (
                   <span

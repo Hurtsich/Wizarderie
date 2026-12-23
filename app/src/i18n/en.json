@@ -127,7 +127,7 @@
   "request.kind.trial": "Trial",
   "request.kind.validation": "Validation",
   "request.askedBy": "Asked by {who} at {time}",
-  "request.answeredBy": "Answered by {who} at {time}",
+  "request.answeredBy": "Answered by the user at {time}",
   "request.withdrawn": "Withdrawn at {time}",
   "request.answerPlaceholder": "Optional answer note...",
   "request.answer": "Submit answer",

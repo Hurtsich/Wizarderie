@@ -105,6 +105,11 @@ export function when(timestampMs: number): string {
   return date.toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** Who answered, as the viewer reads it: only the user answers a request (`rules::check_answer`). */
+export function answeredLine(viewer: Actor, time: string): string {
+  return t(viewer.type === 'human' ? 'request.answeredByYou' : 'request.answeredBy', { time });
+}
+
 /** The words of a choice already made: an option's label, or the board's word. */
 export function choiceLabel(request: Request, id: string): string {
   return choices(request).find((c) => c.id === id)?.label ?? id;

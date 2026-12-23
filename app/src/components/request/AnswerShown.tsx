@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import type { Request } from '../../api/types';
+import type { Actor, Request } from '../../api/types';
 import { actorName, t } from '../../i18n';
-import { choiceLabel, when } from './answer';
+import { answeredLine, choiceLabel, when } from './answer';
 
 const muted = { color: 'var(--wz-text-muted)' } as const;
 const wrap = { overflowWrap: 'anywhere' } as const;
@@ -14,13 +14,15 @@ function shown(value: string | number | boolean): string {
 
 interface AnswerShownProps {
   request: Request;
+  /** Who is reading the page. */
+  actor: Actor;
   /** Says what was done with the answer; given to whoever may (the user, the lead). */
   onApplied?: (note: string) => Promise<void>;
   error?: string | null;
 }
 
 /** The answer of a closed request, by the words the form used, and whether it was applied. */
-export function AnswerShown({ request, onApplied, error }: AnswerShownProps) {
+export function AnswerShown({ request, actor, onApplied, error }: AnswerShownProps) {
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const answer = request.answer;
@@ -51,10 +53,7 @@ export function AnswerShown({ request, onApplied, error }: AnswerShownProps) {
       }}
     >
       <h3 className="font-semibold" style={{ color: 'var(--wz-success)' }}>
-        {t('request.answeredBy', {
-          who: actorName(request.answered_by ?? ''),
-          time: when(request.answered_at ?? 0),
-        })}
+        {answeredLine(actor, when(request.answered_at ?? 0))}
       </h3>
       {answer?.choice ? (
         <p className="flex flex-wrap gap-x-2" style={wrap}>

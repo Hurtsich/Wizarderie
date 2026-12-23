@@ -127,7 +127,7 @@
   "request.kind.trial": "Essai",
   "request.kind.validation": "Validation",
   "request.askedBy": "Demandée par {who} à {time}",
-  "request.answeredBy": "Réponse de {who} à {time}",
+  "request.answeredBy": "Réponse de l’utilisateur à {time}",
   "request.withdrawn": "Retirée à {time}",
   "request.answerPlaceholder": "Précision facultative…",
   "request.answer": "Répondre",

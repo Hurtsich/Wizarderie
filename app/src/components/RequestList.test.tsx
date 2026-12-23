@@ -45,4 +45,16 @@ describe('RequestList', () => {
     // Outside a router the line is still a link, a plain one.
     expect(screen.getByRole('link', { name: 'Is the new palette fine?' }).getAttribute('href')).toBe('/requests/7');
   });
+
+  it('t14c_an_answered_line_tells_the_user_it_is_theirs_and_anyone_else_whose_it_is', () => {
+    const answered = { ...request, answered_by: 'user', answered_at: 1_700_000_100_000 };
+    const shown = (type: 'human' | 'lead') => (
+      <RequestList requests={[answered]} actor={{ type }} onAnswer={async () => {}} onWithdraw={async () => {}} />
+    );
+    const { rerender } = render(shown('human'));
+    expect(screen.getByText(/^Your answer, at /)).toBeTruthy();
+    rerender(shown('lead'));
+    expect(screen.getByText(/^Answered by the user at /)).toBeTruthy();
+    expect(screen.queryByText(/Your answer/)).toBeNull();
+  });
 });
