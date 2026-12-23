@@ -653,3 +653,121 @@ fn what_only_a_reflog_of_the_user_holds_survives_the_clean_up() {
     .unwrap();
     f.git(&f.root, &["fsck", "--full"]);
 }
+
+/// A bare repository that plays the forge, as `origin` of the fixture's repository.
+fn forge(f: &Fixture) -> PathBuf {
+    let bare = f.dir.join("forge.git");
+    f.git(&f.dir, &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
+    f.git(&f.root, &["remote", "add", "origin", bare.to_str().unwrap()]);
+    f.git(&f.root, &["push", "-q", "origin", "main"]);
+    bare
+}
+
+/// A clone of the forge: what somebody merging there works in.
+fn clone_of(f: &Fixture, bare: &Path, name: &str) -> PathBuf {
+    let clone = f.dir.join(name);
+    f.git(&f.dir, &["clone", "-q", bare.to_str().unwrap(), clone.to_str().unwrap()]);
+    for (key, value) in [("user.name", "forge"), ("user.email", "forge@wzdr.invalid")] {
+        f.git(&clone, &["config", key, value]);
+    }
+    f.git(&clone, &["config", "commit.gpgsign", "false"]);
+    clone
+}
+
+#[test]
+fn t04_a_push_never_replaces_a_branch_and_the_main_branch_follows_the_remote() {
+    let f = Fixture::new();
+    let bare = forge(&f);
+    let repo = Repo::open(&f.root, "main").unwrap();
+    assert_eq!(repo.remote_address("origin").unwrap().as_deref(), bare.to_str());
+    assert_eq!(repo.remote_address("upstream").unwrap(), None);
+
+    let first = repo.main_sha().unwrap();
+    let second = f.commit(&f.root, "b.txt", "two\n");
+    repo.push_branch("origin", &first, "card/1").unwrap();
+    repo.push_branch("origin", &first, "card/1").unwrap();
+    // `second` descends from `first`: a plain push of it would move the branch.
+    let refused = repo.push_branch("origin", &second, "card/1").unwrap_err().to_string();
+    assert!(refused.contains("[rejected]"), "{refused}");
+    assert_eq!(f.git(&bare, &["rev-parse", "card/1"]), first);
+    f.git(&f.root, &["reset", "-q", "--hard", &first]);
+
+    let clone = clone_of(&f, &bare, "other");
+    let landed = f.commit(&clone, "c.txt", "three\n");
+    f.git(&clone, &["push", "-q", "origin", "main"]);
+    let followed = repo.follow_remote_main("origin").unwrap();
+    assert_eq!(followed, FfOutcome::Advanced { sha: landed.clone() });
+    assert_eq!(repo.main_sha().unwrap(), landed);
+    assert_eq!(repo.unpushed("origin").unwrap(), Some(0));
+    assert!(repo.main_holds(&landed).unwrap());
+    assert!(!repo.main_holds(&second).unwrap());
+    assert!(!repo.main_holds("0123456789012345678901234567890123456789").unwrap());
+}
+
+#[test]
+fn t15_following_a_remote_leaves_a_main_branch_that_is_ahead() {
+    let f = Fixture::new();
+    forge(&f);
+    let repo = Repo::open(&f.root, "main").unwrap();
+    let ahead = f.commit(&f.root, "b.txt", "two\n");
+    assert_eq!(repo.follow_remote_main("origin").unwrap(), FfOutcome::MainMoved);
+    assert_eq!(repo.main_sha().unwrap(), ahead);
+    assert_eq!(repo.unpushed("origin").unwrap(), Some(1));
+}
+
+#[test]
+fn t16_a_push_takes_no_tag_with_it() {
+    let f = Fixture::new();
+    let bare = forge(&f);
+    f.git(&f.root, &["config", "push.followTags", "true"]);
+    let tip = f.commit(&f.root, "b.txt", "two\n");
+    f.git(&f.root, &["tag", "-a", "-m", "v9", "v9"]);
+    let repo = Repo::open(&f.root, "main").unwrap();
+    repo.push_branch("origin", &tip, "card/1").unwrap();
+    assert_eq!(f.git(&bare, &["rev-parse", "card/1"]), tip);
+    assert_eq!(f.git(&bare, &["tag", "--list"]), "");
+}
+
+#[test]
+fn t14_a_card_merged_on_the_forge_each_way_survives_a_gc_and_the_clean_up() {
+    for way in ["merge", "squash", "rebase"] {
+        let f = Fixture::new();
+        let bare = forge(&f);
+        let (repo, ws) = f.card();
+        f.agent_commit(&repo, &ws, "card.txt", "the card\n");
+        let tip = f.agent_commit(&repo, &ws, "more.txt", "and more\n");
+        let tree = f.merge_tree(&repo, &tip);
+        let tip = match repo.rebase_reproducible(&tree).unwrap() {
+            RebaseOutcome::Rebased { tip } => tip,
+            other => panic!("{other:?}"),
+        };
+        repo.import(&tip).unwrap();
+        repo.push_branch("origin", &tip, "card/7").unwrap();
+        repo.discard(&tree.path).unwrap();
+
+        let clone = clone_of(&f, &bare, "other");
+        match way {
+            "merge" => {
+                f.git(&clone, &["merge", "-q", "--no-ff", "-m", "merge", "origin/card/7"]);
+            }
+            "squash" => {
+                f.git(&clone, &["merge", "-q", "--squash", "origin/card/7"]);
+                f.git(&clone, &["commit", "-q", "-m", "squash"]);
+            }
+            _ => {
+                f.git(&clone, &["checkout", "-q", "-b", "theirs", "origin/card/7"]);
+                f.git(&clone, &["rebase", "-q", "--force-rebase", "main"]);
+                f.git(&clone, &["checkout", "-q", "main"]);
+                f.git(&clone, &["merge", "-q", "--ff-only", "theirs"]);
+            }
+        }
+        f.git(&clone, &["push", "-q", "origin", "main"]);
+
+        f.git(&f.root, &["gc", "-q"]);
+        let followed = repo.follow_remote_main("origin").unwrap();
+        assert!(matches!(followed, FfOutcome::Advanced { .. }), "{way}: {followed:?}");
+        repo.cleanup(&ws, true).unwrap();
+        f.git(&f.root, &["fsck", "--connectivity-only"]);
+        f.git(&f.root, &["rev-list", "--objects", "main"]);
+    }
+}

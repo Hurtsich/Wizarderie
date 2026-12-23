@@ -1,9 +1,12 @@
 //! The one place that spawns `git` (GC2). No shell, `LC_ALL=C`, no inherited `GIT_*` variable.
 
 use std::ffi::{OsStr, OsString};
-use std::io::Write;
+use std::io::{Read, Write};
+use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::GitError;
 
@@ -28,6 +31,7 @@ pub(crate) struct Git {
     command: Command,
     args: Vec<OsString>,
     stdin: Option<Vec<u8>>,
+    patience: Option<Duration>,
 }
 
 /// What a call that ran answered, whatever its exit code.
@@ -46,7 +50,7 @@ pub(crate) fn git(dir: &Path) -> Git {
         }
     }
     command.env("LC_ALL", "C").current_dir(dir).args(HOST_CONFIG);
-    Git { command, args: Vec::new(), stdin: None }
+    Git { command, args: Vec::new(), stdin: None, patience: None }
 }
 
 impl Git {
@@ -67,6 +71,18 @@ impl Git {
 
     pub fn stdin(mut self, bytes: Vec<u8>) -> Git {
         self.stdin = Some(bytes);
+        self
+    }
+
+    /// A call that reaches a remote: it asks nothing of anybody, and after `patience` its whole
+    /// group of processes is stopped, ssh included.
+    pub fn remote(mut self, patience: Duration) -> Git {
+        self.command
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("SSH_ASKPASS", "/bin/false")
+            .env("SSH_ASKPASS_REQUIRE", "force")
+            .process_group(0);
+        self.patience = Some(patience);
         self
     }
 
@@ -97,7 +113,10 @@ impl Git {
                 let _ = pipe.write_all(&bytes);
             })
         });
-        let output = child.wait_with_output().map_err(failed)?;
+        let output = match self.patience {
+            None => child.wait_with_output().map_err(failed)?,
+            Some(patience) => wait_within(child, patience).map_err(failed)?,
+        };
         if let Some(writer) = writer {
             let _ = writer.join();
         }
@@ -123,4 +142,38 @@ impl Git {
         let stdout = self.run()?;
         Ok(String::from_utf8_lossy(&stdout).trim_end_matches('\n').to_owned())
     }
+}
+
+/// `wait_with_output` with a limit. The pipes are read from threads: a full one would stop git.
+fn wait_within(mut child: Child, patience: Duration) -> std::io::Result<std::process::Output> {
+    fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            bytes
+        })
+    }
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+    let deadline = Instant::now() + patience;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            // The group, by its leader's number; `kill` because no code here is `unsafe`.
+            let group = format!("-{}", child.id());
+            let _ = Command::new("kill").args(["-KILL", "--", &group]).status();
+            child.wait()?;
+            return Err(std::io::Error::other(format!(
+                "no answer in {} s: it was stopped",
+                patience.as_secs()
+            )));
+        }
+        thread::sleep(Duration::from_millis(20));
+    };
+    let joined = |reader: thread::JoinHandle<Vec<u8>>| reader.join().unwrap_or_default();
+    Ok(std::process::Output { status, stdout: joined(stdout), stderr: joined(stderr) })
 }

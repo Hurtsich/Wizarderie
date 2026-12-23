@@ -17,6 +17,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use run::git;
 
@@ -33,6 +34,9 @@ static ALTERNATES: Mutex<()> = Mutex::new(());
 /// removed before it is written again, and `git worktree prune`, which covers every card, deletes
 /// the admin folder it finds without them.
 static LINKS: Mutex<()> = Mutex::new(());
+
+/// What a push or a fetch is given.
+pub const REMOTE_SECS: u64 = 600;
 
 /// Who commits a rebase when the user configured no identity.
 const MERGE_NAME: &str = "wzdr-merge";
@@ -331,6 +335,20 @@ impl Repo {
 
     /// Rebases a worktree of the engine's own on the main branch. A conflict is aborted.
     pub fn rebase(&self, tree: &Detached) -> Result<RebaseOutcome, GitError> {
+        self.rebase_dated(tree, None)
+    }
+
+    /// [`Repo::rebase`] whose new commits carry the committer date of the commit that is rebased:
+    /// the same commit on the same main branch gives the same tip each time (unless the user's git
+    /// signs its commits), so that a try again pushes the branch of the try before.
+    pub fn rebase_reproducible(&self, tree: &Detached) -> Result<RebaseOutcome, GitError> {
+        let date = git(&self.root)
+            .args(["log", "-1", "--no-show-signature", "--date=raw", "--format=%cd", &tree.sha])
+            .line()?;
+        self.rebase_dated(tree, Some(&date))
+    }
+
+    fn rebase_dated(&self, tree: &Detached, date: Option<&str>) -> Result<RebaseOutcome, GitError> {
         let main = self.main_sha()?;
         let mut call = git(&tree.path).args([
             "-c",
@@ -344,6 +362,9 @@ impl Repo {
             let name = format!("user.name={MERGE_NAME}");
             let email = format!("user.email={MERGE_EMAIL}");
             call = call.args(["-c", &name, "-c", &email]);
+        }
+        if let Some(date) = date {
+            call = call.env("GIT_COMMITTER_DATE", date);
         }
         let out = call.args(["rebase", &main]).output()?;
         if out.code == Some(0) {
@@ -675,6 +696,110 @@ impl Repo {
             cards.extend(stores.iter().filter(|p| p.is_dir()).filter_map(|p| card_of(p)));
         }
         Ok(cards.into_iter().collect())
+    }
+
+    /// The address of a remote as git would use it; `None` when there is no remote of this name.
+    pub fn remote_address(&self, name: &str) -> Result<Option<String>, GitError> {
+        let remotes = git(&self.root).args(["remote"]).run()?;
+        if !remotes.split(|b| *b == b'\n').any(|line| line == name.as_bytes()) {
+            return Ok(None);
+        }
+        git(&self.root).args(["remote", "get-url", "--", name]).line().map(Some)
+    }
+
+    /// How many commits the local main branch holds that the remote's lacked at the last fetch;
+    /// none when it was never fetched. No network.
+    pub fn unpushed(&self, remote: &str) -> Result<Option<u32>, GitError> {
+        let tracking = self.tracking_ref(remote);
+        let known =
+            git(&self.root).args(["rev-parse", "--verify", "--quiet", &tracking]).output()?;
+        if known.code != Some(0) {
+            return Ok(None);
+        }
+        let range = format!("{tracking}..{}", self.main_ref());
+        let count = git(&self.root).args(["rev-list", "--count", &range]).line()?;
+        count.parse().map(Some).map_err(|_| GitError::Command {
+            args: format!("rev-list --count {range}"),
+            code: Some(0),
+            stderr: count,
+        })
+    }
+
+    /// Fetches the remote's main branch and fast-forwards the local one to it.
+    /// Checks first that the local main is an ancestor; ahead or diverged: MainMoved.
+    pub fn follow_remote_main(&self, remote: &str) -> Result<FfOutcome, GitError> {
+        let tracking = self.tracking_ref(remote);
+        let refspec = format!("+{}:{tracking}", self.main_ref());
+        self.reaching(["fetch", "--no-tags", "--no-recurse-submodules", "--", remote, &refspec])
+            .run()?;
+        let theirs = self.commit_id(&tracking)?;
+        let ours = self.main_sha()?;
+        if ours == theirs {
+            return Ok(FfOutcome::Advanced { sha: theirs });
+        }
+        // `fast_forward` answers `Advanced` for a main branch that is ahead.
+        if !self.is_ancestor(&ours, &theirs)? {
+            return Ok(FfOutcome::MainMoved);
+        }
+        self.fast_forward(&theirs, &ours)
+    }
+
+    /// Makes `branch` on the remote at `tip`; an error when it is there with another.
+    /// Runs with `--no-follow-tags --recurse-submodules=no`.
+    pub fn push_branch(&self, remote: &str, tip: &str, branch: &str) -> Result<(), GitError> {
+        let name = format!("refs/heads/{branch}");
+        let there = self.reaching(["ls-remote", "--", remote, &name]).run()?;
+        // A line is `<id>\t<ref>`; a plain push would move a branch that is behind `tip`.
+        let held = String::from_utf8_lossy(&there)
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .find(|(_, found)| *found == name)
+            .map(|(id, _)| id.to_owned());
+        match held {
+            Some(held) if held == tip => Ok(()),
+            Some(held) => Err(GitError::Command {
+                args: format!("push {remote} {tip}:{name}"),
+                code: Some(1),
+                stderr: format!("! [rejected] {branch} is already there, at {held}"),
+            }),
+            None => {
+                let refspec = format!("{tip}:{name}");
+                let flags = ["--no-follow-tags", "--recurse-submodules=no"];
+                self.reaching(["push", flags[0], flags[1], "--", remote, &refspec]).run()?;
+                Ok(())
+            }
+        }
+    }
+
+    /// True when the local main branch holds `sha`; a commit that is not here is false.
+    pub fn main_holds(&self, sha: &str) -> Result<bool, GitError> {
+        let commit = format!("{sha}^{{commit}}");
+        let here = git(&self.root).args(["cat-file", "-e", &commit]).output()?;
+        if here.code != Some(0) {
+            return Ok(false);
+        }
+        self.is_ancestor(sha, &self.main_ref())
+    }
+
+    fn is_ancestor(&self, one: &str, other: &str) -> Result<bool, GitError> {
+        let out = git(&self.root).args(["merge-base", "--is-ancestor", one, other]).output()?;
+        match out.code {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            code => Err(GitError::Command {
+                args: format!("merge-base --is-ancestor {one} {other}"),
+                code,
+                stderr: out.stderr,
+            }),
+        }
+    }
+
+    fn reaching<'a>(&self, args: impl IntoIterator<Item = &'a str>) -> run::Git {
+        git(&self.root).args(args).remote(Duration::from_secs(REMOTE_SECS))
+    }
+
+    fn tracking_ref(&self, remote: &str) -> String {
+        format!("refs/remotes/{remote}/{}", self.main_branch)
     }
 
     fn main_ref(&self) -> String {
