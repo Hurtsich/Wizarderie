@@ -14,7 +14,8 @@ keep them out instead.
 
 - **No commit of this repository holds a plan.** They live in a repository of their own, which is never pushed.
 - **The pages say the thing themselves.** What a page took from a plan — a fact measured, the steps of a trial,
-  the table of what each crate may touch — is written in the page. Nothing here links to a plan.
+  the table of what each crate may touch — is written in the page. Nothing here links to a plan nor gives a path
+  into their folder: `scripts/public-check.sh`, the last step of `make check`, refuses both.
 - **`make check` no longer checks the plans.** That check goes with them. The code and the pages keep theirs.
 - **The citations stay, as names.** Comments, tests and decisions cite the plans in some three hundred places:
   they say where a line comes from.

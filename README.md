@@ -27,9 +27,9 @@ was written without a Mac ([`docs/macos.md`](docs/macos.md) is the checklist tha
 the real harnesses**: a card worked, reviewed and merged, a message read by a session at work, a stopped run
 resumed — on Claude Code, on Hermes and on `agy`. **Not seen yet**, because it takes a person at the
 application: the lead woken by its watch without a keystroke, on any of the three. The fourth increment, not
-closed yet, is the running of it: the settings and operations pages (harnesses, roles and models, incidents, consumption, diagnosis, performance, time line) and the
-documentation as a page of the application. Not there yet: a pull request in place of a local merge, a list
-of hosts for an agent's network.
+closed yet, is the running of it: the settings and operations pages (harnesses, roles and models, incidents,
+consumption, diagnosis, performance, time line) and the documentation as a page of the application. Not there
+yet: a pull request in place of a local merge, a list of hosts for an agent's network.
 The tool has no final name: its command line is `wzdr`.
 
 ## The first run

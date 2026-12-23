@@ -76,6 +76,24 @@ t04_a_home_path_is_refused() {
   done
 }
 
+t09_a_page_that_points_to_the_plans_is_refused() {
+  cd "$(new_repo t08)" || fail "no repository"
+  # Written in two pieces, as in t04.
+  local plans="pla""ns" sample
+  mkdir -p "docs/$plans"
+  echo "see docs/$plans/I4.md" >"docs/$plans/I4.md"
+  echo "the plan of I4, §10.4; decisions/2026-12-22-the-$plans-are-not-published.md" >clean.md
+  git add clean.md "docs/$plans/I4.md"
+  "$repo/scripts/public-check.sh" >out || fail "a citation by name, or a plan, is refused: $(cat out)"
+
+  for sample in "measured in \`docs/$plans/i4/measures.md\`" "[its plan]($plans/I4.md)" "[the plan](../$plans/I4.md)"; do
+    printf 'first\n%s\n' "$sample" >dirty.md
+    git add dirty.md
+    "$repo/scripts/public-check.sh" >out && fail "accepted: $sample"
+    [[ $(cat out) == "dirty.md:2: "* && $(wc -l <out) == 1 ]] || fail "hit printed as: $(cat out)"
+  done
+}
+
 # A folder of stubs to put first in PATH: `pkg-config` answers $1, `cargo` writes its arguments to the
 # file `cargo.args` beside it and answers $2.
 stubs() {
@@ -138,7 +156,8 @@ t08_check_plays_the_shell() {
 for current in t01_a_failing_step_stops_the_gate t02_a_green_gate_says_the_commit_and_the_time \
   t03_the_diff_names_its_e2e_suites t04_a_home_path_is_refused \
   t05_without_the_libraries_the_shell_is_skipped_aloud t06_with_the_libraries_a_broken_shell_is_red \
-  t07_check_app_asked_for_by_name_never_skips t08_check_plays_the_shell; do
+  t07_check_app_asked_for_by_name_never_skips t08_check_plays_the_shell \
+  t09_a_page_that_points_to_the_plans_is_refused; do
   ("$current") || exit 1
   echo "gates: $current ok"
 done
