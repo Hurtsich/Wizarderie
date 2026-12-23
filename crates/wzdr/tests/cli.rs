@@ -984,7 +984,9 @@ fn t10_the_operations_are_read_from_the_command_line() {
     assert!(text.contains("no run in this period"), "{text}");
     let performance = rig.run(&["ops", "performance"]).ok();
     assert!(performance.contains("cycle (first work run to merge): none"), "{performance}");
-    assert!(rig.run(&["ops", "harnesses"]).ok().contains("fake"));
+    // What a harness can do, by its own name: `usage` is the count of its tokens, not a quota.
+    let sheets = rig.run(&["ops", "harnesses"]).ok();
+    assert!(sheets.contains("steer: stdin · resume: yes · token count: yes"), "{sheets}");
 
     // The checks, in the order of the plan, and exit 1 when one is failing.
     let diagnostic = rig.run(&["ops", "diagnostic"]);

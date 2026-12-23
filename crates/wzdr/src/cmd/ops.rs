@@ -116,8 +116,8 @@ fn sheet(harness: &Value) -> String {
     let yes =
         |name: &str| if harness[name] == true { pick("yes", "oui") } else { pick("no", "non") };
     lines.push(tr!(
-        "  steer: {} · resume: {} · quota reading: {}",
-        "  message en cours : {} · reprise : {} · lecture du quota : {}",
+        "  steer: {} · resume: {} · token count: {}",
+        "  message en cours : {} · reprise : {} · comptage des jetons : {}",
         field(harness, "steer"),
         yes("resume"),
         yes("usage")
