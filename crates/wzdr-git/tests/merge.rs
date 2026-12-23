@@ -565,6 +565,11 @@ fn what_only_a_reflog_of_the_user_holds_survives_the_clean_up() {
     // the store and writes no copy.
     f.agent_commit(&repo, &ws, "a.txt", "draft\n");
     f.git(&ws.path, &["reset", "-q", "--hard", "main"]);
+    // Another the user looked at: only the reflog of `HEAD` names it.
+    let seen = f.agent_commit(&repo, &ws, "a.txt", "seen\n");
+    f.git(&ws.path, &["reset", "-q", "--hard", "main"]);
+    f.git(&f.root, &["checkout", "-q", "--detach", &seen]);
+    f.git(&f.root, &["checkout", "-q", "main"]);
     let new = land(&f, &repo, &ws, "work.txt");
     // The merge undone: the reflog is what holds it.
     f.git(&f.root, &["reset", "-q", "--hard", "HEAD~1"]);
@@ -582,6 +587,7 @@ fn what_only_a_reflog_of_the_user_holds_survives_the_clean_up() {
 
     repo.cleanup(&ws, true).unwrap();
     assert!(f.reads(&new));
+    assert!(f.reads(&seen));
     f.git(&f.root, &["stash", "show", "-p", "stash@{1}"]);
     fs::write(
         &log,

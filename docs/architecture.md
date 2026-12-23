@@ -216,7 +216,7 @@ user's own `git gc`) is not held by it.
   that branch it uses `merge --ff-only`, and stops (`MainDirty`) if a file the card touches is modified,
   untracked or ignored there.
 - `cleanup` packs into the repository, before it removes anything, the objects that only the store holds and
-  that the repository uses (its refs but the card branches, its index): a `git gc` of the user drops them from
+  that the repository uses (its refs, their reflogs and its index, the card branches left out): a `git gc` of the user drops them from
   the repository like the engine's would have, for as long as the store is there. When that fails, nothing is
   removed. With a kept branch it also imports it and drops its reflog, whose older entries name commits that only
   the store held. It writes the commit-graph again when the repository has one: a `git gc` run during the card
@@ -224,8 +224,13 @@ user's own `git gc`) is not held by it.
 
 **What bounds the number of packs**: each merge leaves one (two when its clean-up had something to pack), and
 the engine never repacks. The user's own git does: a `commit`, `merge` or `fetch` in the repository collects
-past `gc.autoPackLimit`. In a repository where only the engine works, run `git gc` from time to time while no
-card is being merged or cleaned; nothing else bounds the count.
+past `gc.autoPackLimit`. In a repository where only the engine works, run `git gc` from time to time; nothing
+else bounds the count.
+
+**A collection of the user while a merged card's store is still there** (a kept worktree, a failed clean-up)
+loses nothing, but leaves the main branch leaning on that store: until that card is cleaned, the `import` of
+another card answers `Corrupt`. Removing what holds the clean-up up repairs it. An automatic collection, past
+the pack limit, does the same.
 
 `orphan_stores` lists every card that still has a store or an alternates line, live ones included: git cannot
 tell which are finished, the caller does.
@@ -323,8 +328,8 @@ commands. The eight steps are those of the plan (§9.4):
    the folder a harness kept for the card (`Harness::card_state`, under `<home>/harness` only) go.
    The author's four go only if nothing appeared there since step 2: `git status` is asked again in the
    sandbox, and the branch holds no commit but the validated one. Else they stay, and
-   `Store::keep_worktree` says so on the card and to the lead (`card.worktree_kept`). Nothing fails the run
-   any more.
+   `Store::keep_worktree` says so on the card and to the lead (`card.worktree_kept`). A removal that fails is
+   said the same way (`Store::cleanup_failed`, `card.cleanup_failed`). Nothing fails the run any more.
 
 **From a card to its repository.** A project holds repositories more beside its own (`docs/workflow.md`,
 « Several repositories »), and a card names one or none. Every site of the engine that needs a card's

@@ -145,6 +145,9 @@ fn t19_one_case_for_each_row_of_the_table() {
     let kept = event(7, "system", "card.worktree_kept", json!({"run": 3}));
     let got = one(kept, &[], &[], WorktreeKept);
     assert_eq!((got.card, got.run), (Some(1), Some(3)));
+    let failed = event(7, "system", "card.cleanup_failed", json!({"error": "e"}));
+    let got = one(failed, &[], &[], WorktreeKept);
+    assert!(got.text.starts_with("its clean-up failed"), "{}", got.text);
 
     // The merge's own defect is told by the return alone.
     assert_eq!(told(&[ended(7, 3, "merge", EndCause::VerifyFailed)], &[], &[]), []);
