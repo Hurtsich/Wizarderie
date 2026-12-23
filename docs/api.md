@@ -42,7 +42,7 @@ unless noted), `—` none.
 | `GET /api/projects` | U L A | — | `[Project]` |
 | `POST /api/projects` | U | `NewProject` | `Project` (201); `repo` is resolved (links followed, no `..`, no trailing separator): 400 when it is not absolute or names no folder — **after** the actor is judged, so 403 for anyone else whatever the path —, 409 naming the project that holds it |
 | `GET /api/projects/{slug}` | U L A | — | `Project` |
-| `PATCH /api/projects/{slug}` | U; L for `description` and for `status` between `scoping` and `active` | `ProjectPatch` | `Project`; 404 on an unknown slug whoever asks |
+| `PATCH /api/projects/{slug}` | U; L for `description` and for `status` between `scoping` and `active` | `ProjectPatch` | `Project`; 404 on an unknown slug whoever asks. `merge_mode` (`local`, `pull_request`) is the user's, 409 while a card of the project is `done` and not merged ([the merge queue](workflow.md#a-merge-by-pull-request)) |
 | `POST /api/projects/{slug}/archive` | U | — | `Project`; 409 while a card of it is open, with the count |
 | `POST /api/projects/{slug}/unarchive` | U | — | `Project` |
 | `PUT /api/projects/{slug}/links/{to}` | U L | — | `Project`: `slug` builds on `to` (400 to itself or in a cycle or past 16 links, 409 twice or on an archived end) |

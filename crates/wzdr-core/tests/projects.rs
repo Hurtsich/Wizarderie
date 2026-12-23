@@ -18,6 +18,7 @@ fn agent() -> Actor {
 
 fn project(id: ProjectId, slug: &str) -> Project {
     Project {
+        merge_mode: Default::default(),
         id,
         slug: slug.into(),
         name: slug.into(),
@@ -36,6 +37,7 @@ fn project(id: ProjectId, slug: &str) -> Project {
 
 fn patch() -> ProjectPatch {
     ProjectPatch {
+        merge_mode: None,
         name: None,
         main_branch: None,
         verify_cmd: None,
@@ -163,4 +165,21 @@ fn t3_a_link_between_projects() {
     }
     assert_eq!(out(check_unlink(&Actor::Lead, &a)), Out::Ok);
     assert_eq!(out(check_unlink(&agent(), &a)), Out::Forbidden);
+}
+
+/// The user alone switches how a project merges, and not under a card that waits.
+#[test]
+fn t02_who_switches_the_way_a_project_merges() {
+    let local = project(1, "demo");
+    let switch = ProjectPatch { merge_mode: Some(MergeMode::PullRequest), ..patch() };
+    assert_eq!(out(check_project_patch(&Actor::Human, &local, &switch)), Out::Ok);
+    for actor in [Actor::Lead, agent(), Actor::System] {
+        assert_eq!(out(check_project_patch(&actor, &local, &switch)), Out::Forbidden);
+    }
+    assert_eq!(out(check_merge_switch(&local, &switch, 0)), Out::Ok);
+    assert_eq!(out(check_merge_switch(&local, &switch, 1)), Out::Conflict);
+    // What changes nothing is not a switch.
+    let same = ProjectPatch { merge_mode: Some(MergeMode::Local), ..patch() };
+    assert_eq!(out(check_merge_switch(&local, &same, 1)), Out::Ok);
+    assert_eq!(out(check_merge_switch(&local, &patch(), 1)), Out::Ok);
 }

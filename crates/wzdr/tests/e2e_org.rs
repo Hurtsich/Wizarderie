@@ -22,6 +22,7 @@ mod support;
 use std::os::unix::fs::FileTypeExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use wzdr_core::config::CONFIG_VERSION;
 
 use serde_json::{Value, json};
 use support::{Ran, Rig, git, held, sandbox, wait};
@@ -950,7 +951,8 @@ fn s26_the_assistant_on_a_new_home() {
     let rig = Rig::bare();
     std::fs::create_dir_all(&rig.home).unwrap();
     let config = rig.home.join("config.toml");
-    std::fs::write(&config, "config_version = 1\n\n[server]\nport = 0\n").unwrap();
+    let held = format!("config_version = {CONFIG_VERSION}\n\n[server]\nport = 0\n");
+    std::fs::write(&config, held).unwrap();
     let untouched = (files(&rig.home), text(&config));
 
     // `--status`, then the assistant without a terminal: neither starts anything.

@@ -110,6 +110,10 @@ project of one repository reads and writes as before.
 - **A change across two repositories is two cards** — sub-cards of one parent, one frozen on the other when
   their order matters; nothing merges two repositories as one act. A sub-card may be on another repository
   than its parent's.
+- **How validated cards reach the main branch** is the project's `merge_mode`, the user's choice alone (the
+  lead and an agent read 403): `local`, the default, merges here; `pull_request` pushes a branch and opens a
+  pull request ([below](#a-merge-by-pull-request)). It cannot be switched (409) while a card of the project
+  is `done` and not merged, waiting for a merge or for its pull request.
 - **One merge at a time a project**, whatever the repositories: the second card waits (`merge_queued`), then
   both land, each in its own repository's branch.
 - **The deliverables, the work folders and the specification are the project's**, one set. The lead starts in
@@ -213,7 +217,7 @@ Whatever the act:
 | into `todo` or `review` | the card gets a new entry: it asks for a run again |
 | into `review` | the verdict in force is cleared |
 | to `done` | the validation is recorded with the branch's tip, and the entry is new (the merge is a run). A frozen card is thawed (the user only). A run still active gives a warning |
-| out of `done` | the validation, the verdict and the merge (`merged_sha`, `merged_at`) are cleared: validated again, the card is merged again. The journal keeps `card.merged` |
+| out of `done` | the validation, the verdict and the merge (`merged_sha`, `merged_at`) are cleared: validated again, the card is merged again. The journal keeps `card.merged`. The address of a pull request is taken off the card; when it was not merged, a comment says it is still open on the forge |
 | to the card's own column | only its position changes |
 
 A « changes » verdict, a relaunch, the answer to the request a card is frozen on, and the gesture it waits for done, give a new entry too.
@@ -383,14 +387,14 @@ alone, never the card.
 
 | End | Class | Causes |
 |---|---|---|
-| `succeeded` | `ok` | `delivered` (the card reached `review`, or a verdict was given), `asked` (the agent asked a request, or a frozen gesture, and stopped), `merged`, `nothing_to_merge` |
+| `succeeded` | `ok` | `delivered` (the card reached `review`, or a verdict was given), `asked` (the agent asked a request, or a frozen gesture, and stopped), `merged`, `nothing_to_merge`, `pull_request_opened` |
 | `failed` | `harness_wide` | `harness_auth`, `harness_limit` |
 | `failed` | `machine` | `harness_error`, `sandbox_unavailable`, `workspace`, `launch`, `timeout`, `main_moved`, `internal` |
-| `failed` | `agent` | `no_delivery` (the session ended, the card neither moved nor asks), `blocked` (a tool the session needed was refused; the run's note names it), `rebase_conflict`, `verify_failed`, `dirty_worktree`, `sha_mismatch` |
+| `failed` | `agent` | `no_delivery` (the session ended, the card neither moved nor asks), `blocked` (a tool the session needed was refused; the run's note names it), `rebase_conflict`, `verify_failed`, `dirty_worktree`, `sha_mismatch`, `pull_request_closed` |
 | `stopped` | `operator` | `by_human` (a stop asked for), `recalled` (the card left the state the run was for) |
-| `stopped` | `machine` | `server_shutdown`, `frozen` (the card was frozen under its agent) |
+| `stopped` | `machine` | `server_shutdown`, `frozen` (the card was frozen under its agent), `forge_unavailable` (a pull request could not be opened) |
 
-`harness_auth`, `harness_limit`, `server_shutdown` and `frozen` are not charged to the card.
+`harness_auth`, `harness_limit`, `server_shutdown`, `frozen` and `forge_unavailable` are not charged to the card.
 
 What each end leaves behind, and what happens next:
 
@@ -400,7 +404,7 @@ What each end leaves behind, and what happens next:
 | The branch and the worktree | kept, cleaned only after the merge | kept, uncommitted files included | kept, uncommitted files included |
 | The harness's session | its id stays on the run: the next run of the card resumes it | kept | kept |
 | What was under way (a commit, a comment, a merge's check) | finished | not rolled back; a merge's check command is killed and the main branch is untouched unless the fast-forward had happened | as for `failed` |
-| Next | nothing: the card's new state decides | `machine`: tried once more for this entry, resuming the session; `harness_wide`: the harness is suspended; `agent`: nothing starts and the lead is told, but a merge sends the card back to its author | `server_shutdown`: resumed at the next start; `frozen`: resumed once the card is thawed; `by_human` and `recalled`: nothing until a relaunch or a new entry |
+| Next | nothing: the card's new state decides | `machine`: tried once more for this entry, resuming the session; `harness_wide`: the harness is suspended; `agent`: nothing starts and the lead is told, but a merge sends the card back to its author | `server_shutdown`: resumed at the next start; `frozen`: resumed once the card is thawed; `forge_unavailable`: tried again after five minutes; `by_human` and `recalled`: nothing until a relaunch or a new entry |
 
 The fast-forward of the main branch is the only atomic point of a merge.
 
@@ -469,8 +473,60 @@ Neither moves the main branch.
 | `internal` | anything else of the tool's | stays `done` | tried once more |
 | `server_shutdown` | the server stopped | stays `done` | replayed from the first step at the next start |
 | `by_human` · `recalled` | a stop asked for; the card reopened during the check | stays where it is | nothing until a relaunch or a new entry |
+| `forge_unavailable` | by pull request only: see below | stays `done` | tried again after five minutes, as often as it takes |
+| `pull_request_closed` | by pull request only: it was closed on the forge without a merge | returned | after the card is validated again |
 
 A machine's cause that comes back at the second try holds the card: `already_ran`, until a relaunch.
+
+### A merge by pull request
+
+For a project of `merge_mode` `pull_request`. The forge is reached with two things only: git, on the remote
+`origin`, and the forge's program — `gh` 2.45.0 or newer, the one `[forge] program` of `config.toml` names,
+else the one on the `PATH` —, with your own login. The tool holds no credential of a forge.
+
+**Opening it** is the merge run, in this order:
+
+1. the program, the remote `origin`, and a local main branch that holds nothing `origin` lacks;
+2. the main branch follows `origin` (fetch, then fast-forward only);
+3. the first steps of a local merge, unchanged: clean worktree, validated commit, rebase, the project's check;
+4. the rebased commit is pushed to `card/<id>-<the first eight of its sha>`, never forced;
+5. `gh pr create` on the address of `origin`, with the card's title and description.
+
+The run ends `pull_request_opened`. The card stays `done` and not merged, keeps its worktree and branch, and
+carries the address (`pull_request`); the project's next merge may start. A card with nothing ahead of the
+main branch ends `nothing_to_merge`, as a local one does, and nothing is pushed.
+
+**What holds it** costs the card nothing. Known without the network — no remote `origin`, no program or one
+too old, a main branch ahead of `origin` as of the last fetch or push —, no run starts and the card says
+`project_not_ready` with what is missing. Found by the run — the fetch, the push or the program that fails,
+files of yours in the way, commits of the main branch that `origin` lacks —, the run ends
+`forge_unavailable` and is tried again after five minutes; meanwhile the card says `project_not_ready` with
+the error's first line. A push the forge **refuses** (a protected branch, a hook) is not the forge being away:
+the run ends `workspace`, and a second refusal holds the card until a relaunch.
+
+**Trying again** finds the same commit: the rebase takes its committer date from the validated commit, so
+two tries on the same main branch push one branch, and a pull request that was opened before the tool could
+record it (a crash, a lost answer) is found again (« already exists ») and kept. Two cases leave something
+behind, which you may delete on the forge:
+
+- the main branch moved between two tries: the commit changes, so does the branch's name, and the branch of
+  the earlier try stays — if its pull request had been opened, a second one is opened beside it;
+- your git signs commits with a key whose signatures carry the time (GPG): each try makes a new commit.
+
+A card reopened while its pull request was being opened does not take it: a comment gives the address, and
+says it can still be merged.
+
+**Following it.** Every five minutes each waiting pull request is read (`gh pr view`), ten seconds each; a
+round stops at the first that does not answer. The card says `awaiting_pull_request` with the address, and
+what is in the way when something is: a conflict with the main branch, a forge silent for three reads.
+
+| The forge says | Then |
+|---|---|
+| open | the card waits |
+| merged | the main branch follows `origin`; once it holds the merge's commit, the card is merged as that commit and cleaned as after a local merge. Files of yours in the way, or a merge into another branch, are said on the card, which waits |
+| closed without a merge | the card returns to its author: `pull_request_closed`, one more rework round |
+
+Reopening a card that waits takes the address off it; the pull request stays open on the forge.
 
 ## The operations
 
@@ -520,7 +576,8 @@ Every card has exactly one reason.
 | `rework_cap_reached` | was sent back too many times: a human looks |
 | `awaiting_validation` | is approved and waits to be validated |
 | `merge_queued` | waits behind another merge of its project |
-| `project_not_ready` | belongs to a project whose repository cannot be used |
+| `awaiting_pull_request` | waits for its pull request to be merged |
+| `project_not_ready` | belongs to a project whose repository cannot be used, or cannot open a [pull request](#a-merge-by-pull-request) now |
 
 ## The dispatcher
 
@@ -538,7 +595,7 @@ entry leave room for one.
 |---|---|---|
 | `todo`, `in_progress` | work | the assignee, an active role of duty work; none after the third « changes » |
 | `review`, not yet approved | review | the card's reviewer, else the role picked for it |
-| `done`, not yet merged | merge | no role. Also when the branch has nothing ahead: the merge's first step records it |
+| `done`, not yet merged | merge | no role. Also when the branch has nothing ahead: the merge's first step records it. None while its pull request is open |
 
 A card that names no reviewer gets the first active review role by name that `review.cross_harness` allows:
 `off`, any; `prefer`, one of another harness than the author's if its harness is available, else any
@@ -555,7 +612,7 @@ For the runs of this kind in the current entry, from the last one:
 | `failed`, `machine` | once more, 30 s after the end; a second failure of the machine in the entry: nothing |
 | `failed`, `harness_wide` | again, not counted: the suspension below holds it |
 | `failed`, `agent` | nothing |
-| `stopped`, `server_shutdown` or `frozen` | again, not counted (a card still frozen starts nothing) |
+| `stopped`, `server_shutdown`, `frozen` or `forge_unavailable` | again, not counted (a card still frozen starts nothing; after `forge_unavailable`, five minutes later) |
 | `stopped`, `by_human` or `recalled` | nothing until a relaunch or a new entry |
 
 A new run resumes the session of the card's last ended run of the same kind, role and harness.
@@ -580,7 +637,7 @@ A card that asks is held by the first of these that applies, in this order:
 | Gate | Reason | Merges |
 |---|---|---|
 | dispatching is paused | `paused` | held |
-| the project's repository cannot be used | `project_not_ready` | held |
+| the project's repository cannot be used; for a card that is to open a pull request, its forge cannot | `project_not_ready` | held |
 | the harness is not available | `harness_unavailable` | no harness |
 | the harness is suspended, and this card has no trial | `harness_suspended` | no harness |
 | the sandbox is unavailable while the role enforces it, and for a merge always | `sandbox_unavailable` | held |

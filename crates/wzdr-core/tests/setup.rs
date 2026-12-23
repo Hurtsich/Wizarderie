@@ -41,6 +41,7 @@ fn role(name: &str, harness: &str, active: bool, sandbox: SandboxMode) -> Role {
 
 fn project(archived: bool) -> Project {
     Project {
+        merge_mode: Default::default(),
         id: 1,
         slug: "demo".into(),
         name: "demo".into(),

@@ -25,7 +25,8 @@ project's folder and never changes), `name`, `repo` (`UNIQUE`: a repository is o
 `verify_cmd` (the merge queue's check; NULL: none), `created_at`, `archived_at`, and, from migration 5,
 `description` (one line, 200 characters at most; empty by default), `status` (`scoping`, `active`, `done`;
 `active` by default; the dispatcher never reads it) and `spec_version` (the current version of the
-specification, 0 for none; set by `Store::save_spec`).
+specification, 0 for none; set by `Store::save_spec`) and, from migration 9, `merge_mode` (`local`, the default,
+or `pull_request`).
 
 ### `project_links`
 
@@ -76,6 +77,7 @@ empty prompt.
 | `entry_seq`, `entered_at` | one more each time the card asks for a run again |
 | `rework_rounds` | « changes » and returns since the last relaunch |
 | `merged_sha`, `merged_at` | the integration branch after the merge; empty when there was nothing to merge. NULL again once the card is reopened |
+| `pull_request` | the address of the pull request the card waits for, or was merged by; NULL: none. Taken off when the card is reopened or the pull request is closed |
 | `created_by`, `created_at`, `updated_at`, `archived_at` | |
 
 A freeze with `until_cards` and/or `until_request` lifts inside the mutation that meets the last of them
@@ -204,6 +206,8 @@ and `card.moved` for the column.
 | `card.unfrozen` | `{auto, how}` — `how`: `hand`, `validated`, `cards`, `request`, `cards_and_request` |
 | `card.relaunched` | `{entry_seq}` |
 | `card.merged` | `{sha, files}` |
+| `card.pull_request_opened` | `{url}` |
+| `card.pull_request_closed` | `{url}` — followed by `card.returned` |
 | `card.worktree_kept` | `{run}` — once for a merge; `{archived: true}` — once for an archiving: see [Workflow](workflow.md), « What a merge removes » |
 | `card.cleanup_failed` | `{error}` — once for a merge or an archiving: see [Workflow](workflow.md), « What a merge removes » |
 | `card.archived` | `{}` |

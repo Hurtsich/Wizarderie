@@ -37,6 +37,7 @@ fn role(name: &str, duty: Duty, harness: &str) -> Role {
 
 fn card(id: i64, status: Status) -> Card {
     Card {
+        pull_request: None,
         id,
         project_id: 1,
         parent_id: None,
@@ -74,6 +75,7 @@ fn card(id: i64, status: Status) -> Card {
 
 fn facts(id: i64, status: Status) -> CardFacts {
     CardFacts {
+        pull_request_detail: None,
         card: card(id, status),
         runs: Vec::new(),
         open_request: None,

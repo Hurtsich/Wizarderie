@@ -4,6 +4,7 @@
 
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
+use wzdr_core::model::MergeMode;
 use wzdr_core::model::{Duty, Settings};
 use wzdr_store::{SCHEMA_VERSION, Store};
 
@@ -17,6 +18,8 @@ const SPECS_SHA256: &str = "b052bc879a42961272848fdb4936b25bbfb6d0804d2301686ae3
 const REPOSITORIES_SHA256: &str =
     "32d047f337de9c9f864dd85fc941c76d57547f36a14931113a994aa90d1409d4";
 const OPS_SHA256: &str = "1bf482c5ebc7aaeb506fc3bc20672f109292fb52238cfa313db9463ce07ce7c5";
+const PULL_REQUESTS_SHA256: &str =
+    "f931e2696f19bc700032d1c01b1a2e069ec3adeb59e74906a0f7281aab18311e";
 
 fn names(conn: &Connection, kind: &str) -> Vec<String> {
     let mut statement = conn
@@ -134,6 +137,12 @@ fn t2_the_migrations_are_the_ones_released() {
     let text = include_str!("../migrations/0008_ops.sql");
     let sum: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(sum, OPS_SHA256, "a merged migration is never edited: add a new one");
+    let text = include_str!("../migrations/0009_pull_requests.sql");
+    assert_eq!(
+        sha256(text),
+        PULL_REQUESTS_SHA256,
+        "a merged migration is never edited: add a new one"
+    );
 }
 
 #[test]
@@ -487,4 +496,32 @@ fn t01_migration_8_adds_the_quota_windows_and_keeps_every_row() {
         backup.query_row("SELECT max(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
     assert_eq!(version, 7, "the copy is the board before");
     assert!(!names(&backup, "table").contains(&"quota_windows".to_owned()));
+}
+
+#[test]
+fn t01_migration_9_leaves_every_project_local_and_no_card_with_a_pull_request() {
+    let home = tempfile::tempdir().unwrap();
+    let (path, backups) = (home.path().join("wzdr.db"), home.path().join("backups"));
+    version_seven(&path);
+    let old = Connection::open(&path).unwrap();
+    let sql = include_str!("../migrations/0008_ops.sql");
+    old.execute_batch(sql).unwrap();
+    old.execute(
+        "INSERT INTO schema_migrations VALUES (8, 'ops', ?1, 1)",
+        rusqlite::params![sha256(sql)],
+    )
+    .unwrap();
+    let tables = names(&old, "table");
+    drop(old);
+
+    let store = Store::open(&path, &backups, 12).unwrap();
+
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+    let projects = store.projects().unwrap();
+    assert_eq!(projects.len(), 2);
+    assert!(projects.iter().all(|p| p.merge_mode == MergeMode::Local));
+    for id in [1, 2] {
+        assert_eq!(store.card(id).unwrap().pull_request, None, "card {id}");
+    }
+    assert_eq!(names(&Connection::open(&path).unwrap(), "table"), tables);
 }

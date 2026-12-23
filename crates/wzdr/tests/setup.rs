@@ -6,11 +6,12 @@ mod support;
 
 use serde_json::Value;
 use support::{Ran, Rig, sandbox, wait, write_executable};
+use wzdr_core::config::CONFIG_VERSION;
 
 /// A new home that names no port — the server reads 0 as « any free one » — and nothing else.
 fn fresh(rig: &Rig, extra: &str) {
     std::fs::create_dir_all(&rig.home).unwrap();
-    let config = format!("config_version = 1\n\n[server]\nport = 0\n{extra}");
+    let config = format!("config_version = {CONFIG_VERSION}\n\n[server]\nport = 0\n{extra}");
     std::fs::write(rig.home.join("config.toml"), config).unwrap();
 }
 
@@ -464,7 +465,7 @@ fn t13_a_port_held_by_another_server_is_said_and_another_one_is_taken() {
     std::fs::create_dir_all(&rig.home).unwrap();
     std::fs::write(
         rig.home.join("config.toml"),
-        format!("config_version = 1\n\n[server]\nport = {port}\n"),
+        format!("config_version = {CONFIG_VERSION}\n\n[server]\nport = {port}\n"),
     )
     .unwrap();
     let ran = rig.run(&["setup", "--yes", "--lead", "fake"]);
@@ -479,7 +480,7 @@ fn t13_a_port_held_by_another_server_is_said_and_another_one_is_taken() {
     // A no: nothing is started, nothing is written, and the way out is said.
     let rig = Rig::bare();
     std::fs::create_dir_all(&rig.home).unwrap();
-    let text = format!("config_version = 1\n\n[server]\nport = {port}\n");
+    let text = format!("config_version = {CONFIG_VERSION}\n\n[server]\nport = {port}\n");
     std::fs::write(rig.home.join("config.toml"), &text).unwrap();
     let ran = rig.feed(rig.command(&["setup", "--lead", "fake"]), "n\n");
     assert_eq!(ran.code, 1, "{}", ran.err);

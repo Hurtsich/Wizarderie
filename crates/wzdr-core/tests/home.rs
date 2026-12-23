@@ -17,6 +17,7 @@ const DAY: i64 = 86_400_000;
 
 fn card(id: i64, status: Status, entered: i64) -> Card {
     Card {
+        pull_request: None,
         id,
         project_id: 1,
         parent_id: None,

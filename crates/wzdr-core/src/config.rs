@@ -8,7 +8,9 @@ use utoipa::ToSchema;
 
 use crate::error::Error;
 
-pub const CONFIG_VERSION: u32 = 1;
+pub const CONFIG_VERSION: u32 = 2;
+/// The version before this one: read, and migrated.
+const OLDER_VERSION: u32 = 1;
 const DEFAULT_PORT: u16 = 7717;
 const DEFAULT_LEAD_HARNESS: &str = "claude-code";
 const ACCESS: [&str; 2] = ["ro", "rw"];
@@ -62,6 +64,14 @@ impl Default for LeadConfig {
     }
 }
 
+/// The forge's program, for the projects that merge by pull request.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ForgeConfig {
+    /// Else `gh`, found on the `PATH`.
+    pub program: Option<String>,
+}
+
 /// A section the file leaves out keeps its initial value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -75,6 +85,8 @@ pub struct Config {
     pub harness: BTreeMap<String, HarnessConfig>,
     #[serde(default)]
     pub lead: LeadConfig,
+    #[serde(default)]
+    pub forge: ForgeConfig,
 }
 
 impl Config {
@@ -85,14 +97,16 @@ impl Config {
             sandbox: SandboxConfig::default(),
             harness: BTreeMap::new(),
             lead: LeadConfig::default(),
+            forge: ForgeConfig::default(),
         }
     }
 
-    /// `Some(v)`: the text was of the version `v` and was migrated. No older version exists yet.
+    /// `Some(v)`: the text was of the version `v` and was migrated.
     pub fn parse(text: &str) -> Result<(Config, Option<u32>), Error> {
         let table: toml::Table = text.parse().map_err(unreadable)?;
         let version = table.get("config_version").and_then(toml::Value::as_integer);
-        if version != Some(i64::from(CONFIG_VERSION)) {
+        let older = version == Some(i64::from(OLDER_VERSION));
+        if !older && version != Some(i64::from(CONFIG_VERSION)) {
             let found = table.get("config_version").map_or_else(
                 || "no `config_version`".into(),
                 |v| format!("`config_version = {v}`"),
@@ -102,9 +116,10 @@ impl Config {
                  {CONFIG_VERSION}`"
             )));
         }
-        let config: Config = toml::from_str(text).map_err(unreadable)?;
+        let mut config: Config = toml::from_str(text).map_err(unreadable)?;
         config.check()?;
-        Ok((config, None))
+        config.config_version = CONFIG_VERSION;
+        Ok((config, older.then_some(OLDER_VERSION)))
     }
 
     pub fn to_toml(&self) -> String {

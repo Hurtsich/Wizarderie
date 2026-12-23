@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Map, Value, json};
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, NewProject, Project, ProjectId, ProjectPatch, ProjectStatus, Timestamp,
+    Actor, MergeMode, NewProject, Project, ProjectId, ProjectPatch, ProjectStatus, Timestamp,
 };
 use wzdr_core::rules;
 
@@ -13,7 +13,7 @@ use crate::repos;
 use crate::{Store, db};
 
 const COLUMNS: &str = "id, slug, name, repo, main_branch, verify_cmd, created_at, archived_at, \
-                       description, status, spec_version";
+                       description, status, spec_version, merge_mode";
 const DEFAULT_BRANCH: &str = "main";
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Project> {
@@ -36,6 +36,13 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Project> {
         spec_version: row.get("spec_version")?,
         builds_on: Vec::new(),
         used_by: Vec::new(),
+        merge_mode: {
+            let text: String = row.get("merge_mode")?;
+            MergeMode::parse(&text).ok_or_else(|| {
+                let kind = rusqlite::types::Type::Text;
+                rusqlite::Error::InvalidColumnType(11, "merge_mode".into(), kind)
+            })?
+        },
     })
 }
 
@@ -149,6 +156,16 @@ impl Store {
         self.mutate(|tx| {
             let mut project = load(&tx.db, slug)?;
             rules::check_project_patch(actor, &project, patch)?;
+            let waiting: u32 = tx
+                .db
+                .query_row(
+                    "SELECT COUNT(*) FROM cards WHERE project_id = ?1 AND status = 'done'
+                     AND merged_sha IS NULL AND pull_request IS NOT NULL AND archived_at IS NULL",
+                    [project.id],
+                    |row| row.get(0),
+                )
+                .map_err(db)?;
+            rules::check_merge_switch(&project, patch, waiting)?;
             let mut changes = Map::new();
             let mut change = |field: &str, from: Value, to: Value| {
                 changes.insert(field.to_owned(), json!({"from": from, "to": to}));
@@ -184,20 +201,27 @@ impl Store {
                 change("status", json!(project.status), json!(status));
                 project.status = status;
             }
+            if let Some(mode) = patch.merge_mode
+                && mode != project.merge_mode
+            {
+                change("merge_mode", json!(project.merge_mode), json!(mode));
+                project.merge_mode = mode;
+            }
             if changes.is_empty() {
                 return Ok(project);
             }
             tx.db
                 .execute(
                     "UPDATE projects SET name = ?2, main_branch = ?3, verify_cmd = ?4,
-                     description = ?5, status = ?6 WHERE id = ?1",
+                     description = ?5, status = ?6, merge_mode = ?7 WHERE id = ?1",
                     params![
                         project.id,
                         project.name,
                         project.main_branch,
                         project.verify_cmd,
                         project.description,
-                        project.status.as_str()
+                        project.status.as_str(),
+                        project.merge_mode.as_str()
                     ],
                 )
                 .map_err(db)?;

@@ -58,6 +58,14 @@ const PATTERNS: &[(&str, &str)] = &[
         "seul l'utilisateur change le nom, la branche ou la commande de contrôle d'un projet",
     ),
     (
+        "only the user changes how a project's cards are merged",
+        "seul l'utilisateur change la façon dont les cartes d'un projet sont fusionnées",
+    ),
+    (
+        "project `{slug}` has {count} card(s) waiting for a pull request: merge or close them first",
+        "le projet `{slug}` a {count} carte(s) en attente d'une pull request : fusionnez-les ou fermez-les d'abord",
+    ),
+    (
         "only the user moves a project to `done`, or out of it",
         "seul l'utilisateur passe un projet à `done`, ou l'en sort",
     ),

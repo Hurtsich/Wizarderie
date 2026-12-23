@@ -4,6 +4,7 @@
 mod support;
 
 use std::process::Command;
+use wzdr_core::config::CONFIG_VERSION;
 
 use serde_json::Value;
 use support::{Ran, Rig, wait};
@@ -270,7 +271,7 @@ fn t14_with_a_project_and_a_harness_the_lead_has_its_own_launch() {
     std::fs::create_dir_all(&rig.home).unwrap();
     std::fs::write(
         rig.home.join("config.toml"),
-        "config_version = 1\n\n[lead]\nharness = \"fake\"\n",
+        format!("config_version = {CONFIG_VERSION}\n\n[lead]\nharness = \"fake\"\n"),
     )
     .unwrap();
     rig.serve();

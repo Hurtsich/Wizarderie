@@ -31,6 +31,8 @@ pub const EVENT_KINDS: &[&str] = &[
     "card.reopened",
     "card.reviewed",
     "card.returned",
+    "card.pull_request_opened",
+    "card.pull_request_closed",
     "card.frozen",
     "card.unfrozen",
     "card.relaunched",

@@ -210,7 +210,16 @@ fn wish<'a>(s: &'a Snapshot, facts: &'a CardFacts) -> Result<Candidate<'a>, Why>
         }
         // Nothing ahead included: only a merge run records that there was nothing to merge, which is
         // what thaws the cards waiting for this one and removes its worktree.
-        Status::Done => (RunKind::Merge, None),
+        Status::Done => match &card.pull_request {
+            // The merge run is over: the forge has the card, and the queue is free behind it.
+            Some(url) => {
+                return Err(Why::AwaitingPullRequest {
+                    url: url.clone(),
+                    detail: facts.pull_request_detail.clone(),
+                });
+            }
+            None => (RunKind::Merge, None),
+        },
     };
     let retry = entry_allows(s.now, facts, kind)?;
     let resumed = role.and_then(|role| {

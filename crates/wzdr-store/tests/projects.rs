@@ -167,6 +167,7 @@ fn a_project_is_described_and_moved_between_statuses() {
     let s = store();
     project(&s, "demo", "Demo", "/srv/demo");
     let patch = ProjectPatch {
+        merge_mode: None,
         name: None,
         main_branch: None,
         verify_cmd: None,

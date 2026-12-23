@@ -33,7 +33,7 @@ pub(crate) const COLUMNS: &str = "id, project_id, parent_id, title, description,
     validated_by, validated_at, validated_sha, delegated, returned_cause, frozen_at, frozen_by,
     frozen_reason, frozen_until_cards, frozen_until_request, proposal, gesture_for, entry_seq, entered_at,
     rework_rounds, merged_sha, merged_at, created_by, created_at, updated_at, archived_at,
-    (SELECT name FROM project_repos WHERE project_repos.id = cards.repo_id) AS repo";
+    (SELECT name FROM project_repos WHERE project_repos.id = cards.repo_id) AS repo, pull_request";
 
 pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<Card> {
     let frozen = match row.get::<_, Option<Timestamp>>("frozen_at")? {
@@ -79,6 +79,7 @@ pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<Card> {
         updated_at: row.get("updated_at")?,
         archived_at: row.get("archived_at")?,
         repo: row.get("repo")?,
+        pull_request: row.get("pull_request")?,
     })
 }
 
@@ -108,7 +109,7 @@ pub(crate) fn save(conn: &Connection, card: &mut Card, now: Timestamp) -> Result
            frozen_by = ?20, frozen_reason = ?21, frozen_until_cards = ?22,
            frozen_until_request = ?23, proposal = ?24, entry_seq = ?25, entered_at = ?26,
            rework_rounds = ?27, merged_sha = ?28, merged_at = ?29, updated_at = ?30,
-           archived_at = ?31
+           archived_at = ?31, pull_request = ?32
          WHERE id = ?1",
         params![
             card.id,
@@ -142,6 +143,7 @@ pub(crate) fn save(conn: &Connection, card: &mut Card, now: Timestamp) -> Result
             card.merged_at,
             card.updated_at,
             card.archived_at,
+            card.pull_request,
         ],
     )
     .map_err(db)?;
@@ -728,7 +730,11 @@ impl Store {
                 clear_review(&mut card);
             }
             let validator = card.validated_by.clone();
+            let mut left_open = None;
             if effect.reopens {
+                // A card the forge still holds: the address leaves it, and is said once.
+                let address = card.pull_request.take();
+                left_open = address.filter(|_| card.merged_sha.is_none());
                 clear_validation(&mut card);
                 clear_review(&mut card);
                 // A reopened card is to be merged again. The journal keeps `card.merged`.
@@ -756,6 +762,13 @@ impl Store {
                 ("card.moved", json!({"from": from, "to": to, "by_claim": false}))
             };
             record_card(tx, actor, kind, &card, data, now)?;
+            if let Some(url) = left_open {
+                let body = format!(
+                    "The card is reopened. Its pull request is still open on the forge, and can \
+                     still be merged there: {url}"
+                );
+                comments::insert(&tx.db, id, &Actor::System.label(), None, &body, now)?;
+            }
             if effect.thaws {
                 let data = json!({"auto": false, "how": "validated"});
                 record_card(tx, actor, "card.unfrozen", &card, data, now)?;

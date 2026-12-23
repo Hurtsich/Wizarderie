@@ -45,6 +45,10 @@ project list` shows the path each project holds. No command changes it: a projec
 works as it did, and stays the one project of that repository as long as nobody registers the repository
 under another spelling ([`workflow.md`](workflow.md), « Projects »).
 
+Migration 9, `pull_requests`, adds a project's `merge_mode` and a card's `pull_request`: every project is
+`local` and merges as it did; nothing is sent anywhere until you switch a project
+([`workflow.md`](workflow.md#a-merge-by-pull-request)).
+
 ## The configuration
 
 `<home>/config.toml` starts with `config_version`. It holds how the tool is installed on this machine: the
@@ -57,7 +61,10 @@ settings (`wzdr setting list`), kept in the database and upgraded with it.
 - A version the binary does not know, a key it does not know or a value it cannot use is refused at start,
   by name. Fix the file, or move it away: a start with no file writes a fresh one.
 
-There has been one version of this file so far, so no upgrade has had anything to rewrite yet.
+The current version is 2, which adds `[forge]` (`program`: the `gh` to use, when it is not the one on the
+`PATH`). The first start of a new binary on a file of version 1 rewrites it and keeps it as
+`config.toml.v1.bak`. **The rewritten file holds no comment**: comments you had written are in the `.bak`
+only.
 
 ## The skills
 

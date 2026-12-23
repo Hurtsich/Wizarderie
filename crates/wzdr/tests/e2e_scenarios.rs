@@ -897,7 +897,7 @@ fn s8_the_lead_is_away_then_back() {
     std::fs::create_dir_all(&rig.home).unwrap();
     std::fs::write(
         rig.home.join("config.toml"),
-        "config_version = 1\n\n[lead]\nharness = \"fake\"\n",
+        format!("config_version = {CONFIG_VERSION}\n\n[lead]\nharness = \"fake\"\n"),
     )
     .unwrap();
     rig.serve();

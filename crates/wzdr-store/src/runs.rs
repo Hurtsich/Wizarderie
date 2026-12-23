@@ -11,7 +11,7 @@ use wzdr_core::model::{
 use wzdr_core::rules::{self, MAX_COMMENT};
 use wzdr_core::snapshot::Launch;
 
-use crate::record::{record, record_card};
+use crate::record::{Tx, record, record_card};
 use crate::{Store, cards, column_required, column_word, comments, db, roles, tokens, word};
 
 /// The kinds `note_run` and `note_system` take from their callers (plan §6.3).
@@ -112,6 +112,33 @@ fn journaled_since_start(
         |row| row.get(0),
     )
     .map_err(db)
+}
+
+/// The card goes back to its author: its merge failed on the branch's account.
+fn send_back(
+    tx: &mut Tx<'_>,
+    card: &mut Card,
+    run: RunId,
+    cause: EndCause,
+    note: &str,
+    now: Timestamp,
+) -> Result<(), Error> {
+    cards::place(&tx.db, card, Status::InProgress)?;
+    cards::clear_validation(card);
+    cards::clear_review(card);
+    card.returned_cause = Some(cause);
+    card.pull_request = None;
+    card.rework_rounds += 1;
+    cards::new_entry(card, now);
+    cards::save(&tx.db, card, now)?;
+    let body = match note.trim() {
+        "" => format!("The merge failed: {}.", word(&cause)?),
+        _ => note.chars().take(MAX_COMMENT).collect(),
+    };
+    comments::insert(&tx.db, card.id, &Actor::System.label(), Some(run), &body, now)?;
+    let data = json!({"cause": cause, "run": run});
+    let (project, id) = (Some(card.project_id), Some(card.id));
+    record(tx, &Actor::System, Some(run), "card.returned", project, id, data, now)
 }
 
 /// What an agent run is made of; a merge has none of it.
@@ -459,21 +486,88 @@ impl Store {
                     card.id
                 )));
             }
-            cards::place(&tx.db, &mut card, Status::InProgress)?;
-            cards::clear_validation(&mut card);
-            cards::clear_review(&mut card);
-            card.returned_cause = Some(cause);
-            card.rework_rounds += 1;
-            cards::new_entry(&mut card, now);
-            cards::save(&tx.db, &mut card, now)?;
-            let body = match note.trim() {
-                "" => format!("The merge failed: {}.", word(&cause)?),
-                _ => note.chars().take(MAX_COMMENT).collect(),
-            };
-            comments::insert(&tx.db, card.id, &Actor::System.label(), Some(run), &body, now)?;
-            let data = json!({"cause": cause, "run": run});
+            send_back(tx, &mut card, run, cause, note, now)?;
+            Ok(card)
+        })
+    }
+
+    /// The merge run opened the card's pull request: the card keeps its address and waits. A card
+    /// reopened while the run was merging is not given it, and is told where it is.
+    pub fn set_pull_request(
+        &self,
+        run: RunId,
+        card: CardId,
+        url: &str,
+        now: Timestamp,
+    ) -> Result<Card, Error> {
+        self.mutate(|tx| {
+            let mut card = merging(&tx.db, run, card)?;
+            let waits = card.status == Status::Done
+                && card.merged_sha.is_none()
+                && card.archived_at.is_none()
+                && !journaled_since_start(&tx.db, card.id, run, "card.reopened")?;
+            if waits {
+                card.pull_request = Some(url.to_owned());
+                cards::save(&tx.db, &mut card, now)?;
+            } else {
+                let body = format!(
+                    "The card left its validation while its pull request was being opened. The \
+                     pull request is open on the forge, and can still be merged there: {url}"
+                );
+                comments::insert(&tx.db, card.id, &Actor::System.label(), Some(run), &body, now)?;
+            }
+            let data = json!({"url": url});
             let (project, id) = (Some(card.project_id), Some(card.id));
-            record(tx, &Actor::System, Some(run), "card.returned", project, id, data, now)?;
+            let kind = "card.pull_request_opened";
+            record(tx, &Actor::System, Some(run), kind, project, id, data, now)?;
+            Ok(card)
+        })
+    }
+
+    /// The cards that are done, not merged, and wait for the forge.
+    pub fn cards_awaiting_pull_request(&self) -> Result<Vec<Card>, Error> {
+        self.read(|conn| {
+            let columns = cards::COLUMNS;
+            let mut statement = conn
+                .prepare(&format!(
+                    "SELECT {columns} FROM cards WHERE status = 'done' AND merged_sha IS NULL
+                     AND pull_request IS NOT NULL AND archived_at IS NULL ORDER BY id"
+                ))
+                .map_err(db)?;
+            let rows = statement.query_map([], cards::from_row).map_err(db)?;
+            rows.collect::<Result<_, _>>().map_err(db)
+        })
+    }
+
+    /// The pull request was closed without a merge: the card goes back to its author as a failed
+    /// merge does, and loses the address.
+    pub fn close_pull_request(&self, card: CardId, now: Timestamp) -> Result<Card, Error> {
+        self.mutate(|tx| {
+            let mut card = cards::load(&tx.db, card)?;
+            let waits = card.status == Status::Done
+                && card.merged_sha.is_none()
+                && card.archived_at.is_none();
+            let Some(url) = card.pull_request.clone().filter(|_| waits) else {
+                return Err(Error::Conflict(format!(
+                    "card {} is not waiting for a pull request",
+                    card.id
+                )));
+            };
+            let run: RunId = tx
+                .db
+                .query_row(
+                    "SELECT id FROM runs WHERE card_id = ?1 AND kind = 'merge'
+                     ORDER BY id DESC LIMIT 1",
+                    [card.id],
+                    |row| row.get(0),
+                )
+                .map_err(db)?;
+            let cause = EndCause::PullRequestClosed;
+            let note = format!("{}\n{url}", cause.sentence());
+            let (project, id) = (Some(card.project_id), Some(card.id));
+            let kind = "card.pull_request_closed";
+            record(tx, &Actor::System, Some(run), kind, project, id, json!({"url": url}), now)?;
+            send_back(tx, &mut card, run, cause, &note, now)?;
             Ok(card)
         })
     }

@@ -903,12 +903,33 @@ pub fn check_project_patch(
             return Err(forbidden("only the user or the lead may change a project"));
         }
     }
+    if patch.merge_mode.is_some() && *actor != Actor::Human {
+        return Err(forbidden("only the user changes how a project's cards are merged"));
+    }
     project_open(project)?;
     if let Some(text) = &patch.description {
         if text.contains(['\n', '\r']) {
             return Err(invalid("a project's description is one line: remove the line breaks"));
         }
         check_length("a project's description", text, MAX_SUMMARY)?;
+    }
+    Ok(())
+}
+
+/// A project's mode does not change under a card that waits for its pull request: `waiting` of them
+/// do. Judged after [`check_project_patch`].
+pub fn check_merge_switch(
+    project: &Project,
+    patch: &ProjectPatch,
+    waiting: u32,
+) -> Result<(), Error> {
+    let switches = patch.merge_mode.is_some_and(|to| to != project.merge_mode);
+    if switches && waiting > 0 {
+        return Err(conflict(format!(
+            "project `{}` has {waiting} card(s) waiting for a pull request: merge or close them \
+             first",
+            project.slug
+        )));
     }
     Ok(())
 }
@@ -1064,7 +1085,8 @@ pub fn check_claim(card: &Card, kind: RunKind, role: Option<&Role>) -> Result<()
     if kind == RunKind::Review && card.review_state == Some(ReviewState::Approved) {
         return Err(conflict(format!("card {id} is already approved")));
     }
-    if kind == RunKind::Merge && card.merged_at.is_some() {
+    // A card with a pull request is the forge's.
+    if kind == RunKind::Merge && (card.merged_at.is_some() || card.pull_request.is_some()) {
         return Err(conflict(format!("card {id} is already merged")));
     }
     match (duty, role) {

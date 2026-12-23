@@ -40,6 +40,8 @@ pub struct CardFacts {
     pub branch_ahead: Option<u32>,
     pub author_harness: Option<String>,
     pub project_problem: Option<String>,
+    /// What the last read of the card's pull request found in the way; kept in memory alone.
+    pub pull_request_detail: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -205,6 +207,10 @@ pub enum Why {
     },
     ProjectNotReady {
         detail: String,
+    },
+    AwaitingPullRequest {
+        url: String,
+        detail: Option<String>,
     },
 }
 

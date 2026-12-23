@@ -5,6 +5,7 @@ mod support;
 
 use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
+use wzdr_core::config::CONFIG_VERSION;
 
 use support::{Rig, wait};
 
@@ -115,7 +116,7 @@ fn t2_detach_returns_once_healthy_and_a_second_serve_is_refused() {
 fn t3_the_first_start_writes_the_config_and_the_tokens() {
     let rig = Rig::new();
     let config = std::fs::read_to_string(rig.home.join("config.toml")).unwrap();
-    assert!(config.contains("config_version = 1\n"), "{config}");
+    assert!(config.contains(&format!("config_version = {CONFIG_VERSION}\n")), "{config}");
     for name in ["token", "lead.token"] {
         let held = std::fs::metadata(rig.home.join(name)).unwrap();
         assert_eq!(held.permissions().mode() & 0o777, 0o600, "{name}");

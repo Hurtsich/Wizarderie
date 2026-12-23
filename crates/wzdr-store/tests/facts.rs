@@ -116,6 +116,7 @@ fn t5_one_mutation_one_event() {
     assert!(matches!(twice, Err(Error::Conflict(m)) if m.contains("`demo`")));
     refused(s, || s.create_project(&USER, &project("../up"), 1));
     let patch = ProjectPatch {
+        merge_mode: None,
         name: Some("New".into()),
         main_branch: None,
         verify_cmd: None,
@@ -126,6 +127,7 @@ fn t5_one_mutation_one_event() {
     writes(s, &[], || s.update_project(&USER, "demo", &patch, 1));
     refused(s, || s.update_project(&LEAD, "demo", &patch, 1));
     let checked = |command: &str, branch: &str| ProjectPatch {
+        merge_mode: None,
         name: None,
         main_branch: Some(branch.into()),
         verify_cmd: Some(command.into()),
@@ -173,6 +175,7 @@ fn t5_one_mutation_one_event() {
         writes(s, &["card.created"], || s.create_card(&USER, &new_card(Status::Todo, false), 2)).id;
     refused(s, || s.create_card(&USER, &new_card(Status::Done, false), 2));
     let title = CardPatch {
+        pull_request: None,
         title: Some("B".into()),
         description: None,
         priority: None,

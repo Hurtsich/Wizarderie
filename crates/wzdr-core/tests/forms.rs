@@ -70,6 +70,7 @@ fn t1_a_form_with_five_faults_is_refused_once_with_the_five_in_order() {
     );
     // Through `check_ask`, one refusal holds them all, in that order.
     let card = Card {
+        pull_request: None,
         id: 1,
         project_id: 1,
         parent_id: None,

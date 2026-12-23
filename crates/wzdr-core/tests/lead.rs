@@ -33,6 +33,7 @@ fn ended(id: i64, run: i64, kind: &str, cause: EndCause) -> Event {
 
 fn card(status: Status) -> Card {
     Card {
+        pull_request: None,
         id: 1,
         project_id: 1,
         parent_id: None,

@@ -110,6 +110,7 @@ pub enum EndCause {
     Asked,
     Merged,
     NothingToMerge,
+    PullRequestOpened,
     // failed, harness-wide
     HarnessAuth,
     HarnessLimit,
@@ -128,45 +129,46 @@ pub enum EndCause {
     VerifyFailed,
     DirtyWorktree,
     ShaMismatch,
+    PullRequestClosed,
     // stopped, operator
     ByHuman,
     Recalled,
     // stopped, machine, not counted
     ServerShutdown,
     Frozen,
+    ForgeUnavailable,
 }
 
 impl EndCause {
     pub fn outcome(self) -> Outcome {
         use EndCause::*;
         match self {
-            Delivered | Asked | Merged | NothingToMerge => Outcome::Succeeded,
+            Delivered | Asked | Merged | NothingToMerge | PullRequestOpened => Outcome::Succeeded,
             HarnessAuth | HarnessLimit | HarnessError | SandboxUnavailable | Workspace | Launch
             | Timeout | MainMoved | Internal | NoDelivery | Blocked | RebaseConflict
-            | VerifyFailed | DirtyWorktree | ShaMismatch => Outcome::Failed,
-            ByHuman | Recalled | ServerShutdown | Frozen => Outcome::Stopped,
+            | VerifyFailed | DirtyWorktree | ShaMismatch | PullRequestClosed => Outcome::Failed,
+            ByHuman | Recalled | ServerShutdown | Frozen | ForgeUnavailable => Outcome::Stopped,
         }
     }
 
     pub fn class(self) -> CauseClass {
         use EndCause::*;
         match self {
-            Delivered | Asked | Merged | NothingToMerge => CauseClass::Ok,
+            Delivered | Asked | Merged | NothingToMerge | PullRequestOpened => CauseClass::Ok,
             HarnessAuth | HarnessLimit => CauseClass::HarnessWide,
             HarnessError | SandboxUnavailable | Workspace | Launch | Timeout | MainMoved
-            | Internal | ServerShutdown | Frozen => CauseClass::Machine,
-            NoDelivery | Blocked | RebaseConflict | VerifyFailed | DirtyWorktree | ShaMismatch => {
-                CauseClass::Agent
-            }
+            | Internal | ServerShutdown | Frozen | ForgeUnavailable => CauseClass::Machine,
+            NoDelivery | Blocked | RebaseConflict | VerifyFailed | DirtyWorktree | ShaMismatch
+            | PullRequestClosed => CauseClass::Agent,
             ByHuman | Recalled => CauseClass::Operator,
         }
     }
 
-    /// Whether the run is charged to the card: an outage of the provider or of the server is not, nor
-    /// a freeze that ended it.
+    /// Whether the run is charged to the card: an outage of the provider, of the forge or
+    /// of the server is not, nor a freeze that ended it.
     pub fn counted(self) -> bool {
         use EndCause::*;
-        !matches!(self, HarnessAuth | HarnessLimit | ServerShutdown | Frozen)
+        !matches!(self, HarnessAuth | HarnessLimit | ServerShutdown | Frozen | ForgeUnavailable)
     }
 }
 
@@ -255,6 +257,34 @@ impl ProjectStatus {
     }
 }
 
+/// How a project's validated cards reach its main branch.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeMode {
+    /// The merge queue advances the main branch of the repository.
+    #[default]
+    Local,
+    /// The merge queue opens a pull request on the forge of the remote `origin`.
+    PullRequest,
+}
+
+impl MergeMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MergeMode::Local => "local",
+            MergeMode::PullRequest => "pull_request",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<MergeMode> {
+        match text {
+            "local" => Some(MergeMode::Local),
+            "pull_request" => Some(MergeMode::PullRequest),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Project {
     #[schema(value_type = i64)]
@@ -277,6 +307,7 @@ pub struct Project {
     pub builds_on: Vec<String>,
     /// Slugs of the projects that build on this one: never stored, filled at each read.
     pub used_by: Vec<String>,
+    pub merge_mode: MergeMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -296,6 +327,7 @@ pub struct ProjectPatch {
     pub verify_cmd: Option<String>,
     pub description: Option<String>,
     pub status: Option<ProjectStatus>,
+    pub merge_mode: Option<MergeMode>,
 }
 
 /// A repository more of a project: what a card on it opens, in place of the project's own.
@@ -442,6 +474,8 @@ pub struct Card {
     pub archived_at: Option<Timestamp>,
     /// A repository more of its project, by name; `None`: the project's own.
     pub repo: Option<String>,
+    /// The address of the pull request the card waits for, or was merged by.
+    pub pull_request: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -472,6 +506,8 @@ pub struct CardPatch {
     pub parent_id: Option<CardId>,
     /// `Some("")`: the project's own.
     pub repo: Option<String>,
+    /// The address of the pull request the card waits for, or was merged by.
+    pub pull_request: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]

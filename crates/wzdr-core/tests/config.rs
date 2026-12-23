@@ -1,7 +1,7 @@
 //! `config.toml` (plan §6.5).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use wzdr_core::config::{CONFIG_VERSION, Config, HarnessConfig, MountConfig};
+use wzdr_core::config::{CONFIG_VERSION, Config, ForgeConfig, HarnessConfig, MountConfig};
 
 #[track_caller]
 fn refusal(text: &str) -> String {
@@ -30,7 +30,7 @@ fn t14_the_file_round_trips() {
 
 #[test]
 fn t14_another_version_is_refused_by_name() {
-    for version in ["0", "2", "\"1\""] {
+    for version in ["0", "3", "\"2\""] {
         let sentence = refusal(&format!("config_version = {version}\n[unheard_of]\n"));
         assert!(sentence.contains(&format!("config_version = {version}")), "{sentence}");
     }
@@ -53,4 +53,22 @@ fn t14_unknown_keys_and_bad_values_are_refused() {
     ] {
         refusal(&format!("config_version = {CONFIG_VERSION}\n{text}\n"));
     }
+}
+
+#[test]
+fn t10_an_older_file_is_migrated_and_the_forge_is_checked() {
+    let older = "config_version = 1\n\n[server]\nport = 4242\n";
+    let (config, from) = Config::parse(older).unwrap();
+    assert_eq!((config.config_version, config.server.port, from), (2, 4242, Some(1)));
+    assert_eq!(config.forge, ForgeConfig::default());
+    assert_eq!(Config::parse(&config.to_toml()).unwrap(), (config, None));
+
+    let named = "config_version = 2\n[forge]\nprogram = \"/opt/gh\"\n";
+    let (config, from) = Config::parse(named).unwrap();
+    assert_eq!((config.forge.program.as_deref(), from), (Some("/opt/gh"), None));
+
+    let unknown = refusal("config_version = 2\n[forge]\nsurprise = 1\n");
+    assert!(unknown.contains("surprise"), "{unknown}");
+    let later = refusal("config_version = 3\n");
+    assert!(later.contains("config_version = 3"), "{later}");
 }

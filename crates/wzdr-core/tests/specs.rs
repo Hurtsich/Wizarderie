@@ -18,6 +18,7 @@ fn agent() -> Actor {
 
 fn project(spec_version: u32) -> Project {
     Project {
+        merge_mode: Default::default(),
         id: 1,
         slug: "demo".into(),
         name: "demo".into(),

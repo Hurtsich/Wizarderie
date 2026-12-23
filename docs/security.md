@@ -151,6 +151,23 @@ folders, not by a git command that looks inside. What is left to you: **do not r
 `<repo>/.worktrees/card-<id>`** while you do not trust what the agent did there. Read a card's work from the
 repository's root instead (`git log card/<id>`, `git diff main...card/<id>`).
 
+## What the tool sends out
+
+A project that merges `local`, the default, sends nothing anywhere. One that the user switched to
+`pull_request` ([the merge queue](workflow.md#a-merge-by-pull-request)) sends, with your own git access and
+your own login of `gh`, the tool holding neither:
+
+- **the card's commits**, pushed to `origin` in a branch `card/<id>-…`; the branch stays on the forge after
+  the merge unless the forge is set to delete it;
+- **the card's title and description**, as the title and body of the pull request — anybody who reads the
+  repository reads them. A `#12` or an `@name` in them means on the forge what the forge makes of it: a link,
+  a notification.
+
+The check command ran on the branch as rebased when the pull request was opened, not on what the forge merges
+later. A squash done by the forge is signed with the account's address, as the forge is set. A user name or a
+token written in the address of an `https` remote is not passed to `gh`, whose command line other users of the
+machine could read.
+
 ## Linux
 
 The sandbox is [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`), which needs no privilege:

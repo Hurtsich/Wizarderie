@@ -536,28 +536,19 @@ pub fn stop() -> Result<(), CliError> {
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 
-    use wzdr_core::config::CONFIG_VERSION;
-
     use super::*;
-
-    /// No version older than the first exists: the test makes one up, `config_version = 0`.
-    fn parse_from_zero(text: &str) -> Result<(Config, Option<u32>), Error> {
-        let current = format!("config_version = {CONFIG_VERSION}");
-        let (config, _) = Config::parse(&text.replace("config_version = 0", &current))?;
-        Ok((config, text.contains("config_version = 0").then_some(0)))
-    }
 
     #[test]
     fn t4_an_older_config_is_migrated_and_kept() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("config.toml");
-        let old = "config_version = 0\n\n[server]\nport = 4242\n";
+        let old = "config_version = 1\n\n[server]\nport = 4242\n";
         fs::write(&path, old).unwrap();
 
-        let config = load_config(home.path(), parse_from_zero).unwrap();
+        let config = load_config(home.path(), Config::parse).unwrap();
 
         assert_eq!(config.server.port, 4242);
-        let kept = home.path().join("config.toml.v0.bak");
+        let kept = home.path().join("config.toml.v1.bak");
         assert_eq!(fs::read_to_string(&kept).unwrap(), old);
         assert_eq!(fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o600);
         let written = fs::read_to_string(&path).unwrap();
@@ -565,7 +556,7 @@ mod tests {
 
         // Of the current version: nothing more is written.
         fs::remove_file(&kept).unwrap();
-        load_config(home.path(), parse_from_zero).unwrap();
+        load_config(home.path(), Config::parse).unwrap();
         assert!(!kept.exists());
     }
 }

@@ -18,6 +18,7 @@ const OTHER_HARNESS: &str = "other";
 
 fn card(status: Status) -> Card {
     Card {
+        pull_request: None,
         id: CARD,
         project_id: 1,
         parent_id: None,
@@ -151,6 +152,7 @@ fn new_card() -> NewCard {
 
 fn empty_patch() -> CardPatch {
     CardPatch {
+        pull_request: None,
         title: None,
         description: None,
         priority: None,
@@ -763,6 +765,7 @@ fn t11_causes() {
         (Asked, Succeeded, Fine),
         (Merged, Succeeded, Fine),
         (NothingToMerge, Succeeded, Fine),
+        (PullRequestOpened, Succeeded, Fine),
         (HarnessAuth, Failed, HarnessWide),
         (HarnessLimit, Failed, HarnessWide),
         (HarnessError, Failed, Machine),
@@ -778,17 +781,19 @@ fn t11_causes() {
         (VerifyFailed, Failed, Agent),
         (DirtyWorktree, Failed, Agent),
         (ShaMismatch, Failed, Agent),
+        (PullRequestClosed, Failed, Agent),
         (ByHuman, Stopped, Operator),
         (Recalled, Stopped, Operator),
         (ServerShutdown, Stopped, Machine),
         (Frozen, Stopped, Machine),
+        (ForgeUnavailable, Stopped, Machine),
     ];
     assert_eq!(table.len(), variants::<EndCause>("\"?\"").len());
     for (cause, outcome, class) in table {
         assert_eq!((cause.outcome(), cause.class()), (outcome, class), "{cause:?}");
     }
     let uncounted: Vec<_> = table.iter().map(|row| row.0).filter(|c| !c.counted()).collect();
-    assert_eq!(uncounted, [HarnessAuth, HarnessLimit, ServerShutdown, Frozen]);
+    assert_eq!(uncounted, [HarnessAuth, HarnessLimit, ServerShutdown, Frozen, ForgeUnavailable]);
 }
 
 fn snake_case(name: &str) -> bool {
@@ -840,7 +845,8 @@ fn whys() -> Vec<Why> {
         Why::ReworkCapReached { rounds: 3 },
         Why::AwaitingValidation { approved_by: who.clone(), delegation: true },
         Why::MergeQueued { behind: 1 },
-        Why::ProjectNotReady { detail: who },
+        Why::ProjectNotReady { detail: who.clone() },
+        Why::AwaitingPullRequest { url: who, detail: None },
     ]
 }
 

@@ -31,7 +31,9 @@ fn role(name: &str, duty: Duty, harness: &str) -> Role {
 
 fn facts(id: i64, status: Status) -> CardFacts {
     CardFacts {
+        pull_request_detail: None,
         card: Card {
+            pull_request: None,
             id,
             project_id: 1,
             parent_id: None,
@@ -939,6 +941,13 @@ fn t18_every_reason_is_one_sentence_that_names_what_holds() {
         (Why::AwaitingValidation { approved_by: "qc-1".into(), delegation: false }, vec!["qc-1"]),
         (Why::MergeQueued { behind: 2 }, vec!["card 2"]),
         (Why::ProjectNotReady { detail: "not a repository".into() }, vec!["not a repository"]),
+        (
+            Why::AwaitingPullRequest {
+                url: "https://forge.invalid/pull/1".into(),
+                detail: Some("in conflict".into()),
+            },
+            vec!["https://forge.invalid/pull/1", "in conflict"],
+        ),
     ];
     let one_sentence = |s: &str| {
         assert!(s.ends_with('.') && s.len() > 1, "{s}");
@@ -1027,4 +1036,21 @@ fn t20_the_reason_of_an_approved_card_says_whether_the_lead_may_validate_it() {
     let mut busy = snapshot(vec![approved(&|_| {})]);
     busy.active = vec![running(7, 1, RunKind::Review, "qc", 1)];
     assert!(matches!(plan(&busy).why[&1], Why::Running { .. }));
+}
+
+#[test]
+fn t03_a_card_that_waits_for_its_pull_request_holds_nothing_up() {
+    let mut waiting = done(1);
+    waiting.card.validated_sha = Some("abc".into());
+    waiting.card.pull_request = Some("https://forge.invalid/pull/1".into());
+    waiting.pull_request_detail = Some("in conflict".into());
+    let p = plan(&snapshot(vec![waiting, done(2)]));
+    assert_eq!(
+        p.why[&1],
+        Why::AwaitingPullRequest {
+            url: "https://forge.invalid/pull/1".into(),
+            detail: Some("in conflict".into()),
+        }
+    );
+    assert_eq!(launched(&p), [2], "the next card of the project is not queued behind it");
 }

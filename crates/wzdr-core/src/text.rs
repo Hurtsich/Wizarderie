@@ -44,6 +44,7 @@ causes! {
     Asked => "the agent asked the user and stopped", "l'agent a posé une question à l'utilisateur et s'est arrêté";
     Merged => "the branch was merged", "la branche a été fusionnée";
     NothingToMerge => "there was nothing to merge", "il n'y avait rien à fusionner";
+    PullRequestOpened => "the pull request was opened", "la pull request a été ouverte";
     HarnessAuth => "the provider refused the harness's credentials", "le fournisseur a refusé les identifiants du harnais";
     HarnessLimit => "the harness reached its usage limit", "le harnais a atteint sa limite d'usage";
     HarnessError => "the harness failed", "le harnais a échoué";
@@ -59,10 +60,12 @@ causes! {
     VerifyFailed => "the project's check failed", "la vérification du projet a échoué";
     DirtyWorktree => "the worktree has uncommitted changes", "le worktree contient des changements non commités";
     ShaMismatch => "the branch moved after its validation", "la branche a bougé après sa validation";
+    PullRequestClosed => "the pull request was closed without a merge", "la pull request a été fermée sans fusion";
     ByHuman => "it was stopped on request", "il a été arrêté à la demande";
     Recalled => "the card left the state the run was for", "la carte a quitté l'état pour lequel il tournait";
     ServerShutdown => "the server stopped", "le serveur s'est arrêté";
     Frozen => "its card was frozen", "sa carte a été gelée";
+    ForgeUnavailable => "the forge could not be reached", "la forge est injoignable";
 }
 
 /// A field's value as a word: a number as a number, a tick as yes or no.
@@ -282,6 +285,12 @@ impl Why {
             Why::ProjectNotReady { detail } => {
                 format!("Waits: the project is not ready ({}).", flat(detail))
             }
+            Why::AwaitingPullRequest { url, detail: None } => {
+                format!("Waits for its pull request to be merged: {url}.")
+            }
+            Why::AwaitingPullRequest { url, detail: Some(detail) } => {
+                format!("Waits for its pull request to be merged: {url} ({}).", flat(detail))
+            }
         }
     }
 }
@@ -416,6 +425,12 @@ impl Why {
             Why::MergeQueued { behind } => format!("Attend la fusion de la carte {behind}."),
             Why::ProjectNotReady { detail } => {
                 format!("Attend : le projet n'est pas prêt ({}).", flat(detail))
+            }
+            Why::AwaitingPullRequest { url, detail: None } => {
+                format!("Attend la fusion de sa pull request : {url}.")
+            }
+            Why::AwaitingPullRequest { url, detail: Some(detail) } => {
+                format!("Attend la fusion de sa pull request : {url} ({}).", flat(detail))
             }
         }
     }
