@@ -418,12 +418,7 @@ impl Repo {
         if wanted.is_empty() {
             return Ok(());
         }
-        let pack = self.pack_aside(wanted.clone())?;
-        self.set_stores_aside(&pack.0)?;
-        if !self.missing(&pack.0, wanted)?.is_empty() {
-            return Err(GitError::Corrupt("the pack of a card's store is incomplete".to_owned()));
-        }
-        self.keep_pack(pack)
+        self.keep_pack(self.pack_aside(wanted)?)
     }
 
     /// The ids among `ids`, one a line, that `scratch` as a store does not have.
