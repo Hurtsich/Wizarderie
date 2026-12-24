@@ -414,14 +414,16 @@ fn t10_a_harness_logged_in_during_the_setup_is_probed_again_and_keeps_its_roles(
     let err = ran.err;
     assert!(err.contains("claude-code · available"), "the line after the login:\n{err}");
     assert!(!err.contains("claude-code · unavailable"), "{err}");
-    // Nothing is moved on the word of a probe that is a minute old: `worker` keeps `claude-code`,
-    // and `qc` is offered another usable harness for cross-harness review.
+    // Nothing is moved on the word of a probe that is a minute old: `claude-code` keeps its roles,
+    // and the current review choice is printed with how to change it.
     assert_eq!(role_harness(&rig, "worker"), "claude-code", "{err}");
+    assert_eq!(role_harness(&rig, "qc"), "claude-code", "{err}");
     assert!(
-        err.contains("Which harness runs `qc`? [fake / claude-code / fake-oneshot, or `keep` it on claude-code]"),
+        err.contains("review: `qc` on `claude-code`")
+            && err.contains("wzdr role set qc --harness <id>")
+            && err.contains("wzdr setting set review.cross_harness require"),
         "{err}"
     );
-    assert_eq!(role_harness(&rig, "qc"), "fake", "{err}");
 }
 
 /// What the last lines of a setup hand to the user: the page and the command that opens it signed
