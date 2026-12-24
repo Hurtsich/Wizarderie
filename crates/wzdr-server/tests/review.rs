@@ -115,3 +115,61 @@ async fn t06_review_and_validation_shas() {
     assert_eq!(r2.status, 200, "{}", r2.body);
     assert_eq!(r2.json()["approved_sha"], "sha-user-tip");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_agent_does_not_hand_over_a_worktree_that_is_not_clean() {
+    let srv = TestServer::start().await;
+    create_project(&srv, "demo");
+    let new = NewCard {
+        project: "demo".into(),
+        title: "work".into(),
+        description: String::new(),
+        status: Some(Status::Todo),
+        priority: None,
+        assignee: Some("worker".into()),
+        reviewer: Some("qc".into()),
+        parent_id: None,
+        proposal: false,
+    };
+    let card = srv.store.create_card(&Actor::Human, &new, FIXED_NOW).unwrap();
+    let launch = Launch {
+        card: card.id,
+        kind: RunKind::Work,
+        role: Some("worker".into()),
+        instance: Some(1),
+        harness: Some("claude-code".into()),
+        entry_seq: card.entry_seq,
+        resumed_from: None,
+        session: None,
+        sandboxed: true,
+        trial: false,
+    };
+    let claim = srv.store.claim_run(&launch, FIXED_NOW + 1).unwrap();
+    let path = format!("/api/cards/{}/move", card.id);
+    let hand_over = || srv.http("POST", &path, Some(&claim.token), Some(r#"{"to":"review"}"#));
+
+    let files: Vec<String> = (1..=22).map(|n| format!("?? left-{n}")).collect();
+    srv.engine.set_dirty(files);
+    let refused = hand_over();
+    assert_eq!(refused.status, 409, "{}", refused.body);
+    let said = refused.json()["error"]["message"].as_str().unwrap().to_owned();
+    for part in ["?? left-1\n", "?? left-20\n(+2)\n", "Commit", "delete", ".gitignore"] {
+        assert!(said.contains(part), "no {part} in {said}");
+    }
+    assert!(!said.contains("left-21"), "{said}");
+    let french = wzdr_core::refusals::french(&said);
+    assert!(french.is_some_and(|f| f.contains("n'est pas remise") && f.contains("?? left-20")));
+    assert_eq!(srv.store.card(card.id).unwrap().status, Status::InProgress);
+
+    srv.engine.set_dirty(Vec::new());
+    assert_eq!(hand_over().status, 200);
+
+    // The user moves what they like: their gesture is not the agent's handover.
+    srv.engine.set_dirty(vec!["?? left".to_owned()]);
+    let user = srv.user_token.clone();
+    for to in ["in_progress", "review"] {
+        let body = format!(r#"{{"to":"{to}"}}"#);
+        let moved = srv.http("POST", &path, Some(&user), Some(&body));
+        assert_eq!(moved.status, 200, "{}", moved.body);
+    }
+}

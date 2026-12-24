@@ -16,6 +16,7 @@ pub mod prompt;
 mod recover;
 pub mod skills;
 mod spec;
+mod status;
 mod supervisor;
 mod transcript;
 

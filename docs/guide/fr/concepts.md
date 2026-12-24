@@ -73,7 +73,7 @@ Chaque carte dispose de son propre worktree dans `.worktrees/card-<id>` et de la
 2. Exécute la commande de vérification du projet dans un bac à sable.
 3. Avance la branche principale en avance rapide et supprime le worktree, le magasin d’objets privé et la branche (uniquement si tout est propre et fusionné).
 
-Si la branche est en conflit, contient des fichiers non commités ou échoue à la commande de vérification, la carte retourne en `En cours` avec le détail de l’échec.
+Si la branche est en conflit, contient des fichiers non commités ou échoue à la commande de vérification, la carte retourne en `En cours` avec le détail de l’échec. Un fichier oublié est attrapé plus tôt : un agent ne peut pas passer sa carte en relecture tant que son worktree n’est pas propre.
 
 ## Une pull request à la place d’une fusion
 

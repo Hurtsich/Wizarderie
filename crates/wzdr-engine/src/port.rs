@@ -6,8 +6,8 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use wzdr_core::config::Config;
 use wzdr_core::changes::{CardChanges, FileLines};
+use wzdr_core::config::Config;
 use wzdr_core::dispatch::suspension;
 use wzdr_core::error::Error;
 use wzdr_core::model::{CardId, EndCause, RunId, RunKind};
@@ -24,6 +24,9 @@ use wzdr_sandbox::backend_name;
 
 use crate::ctx::{Ctx, create_dir, lock};
 use crate::{EngineHandle, changes, deliver, diag, dispatcher, skills, transcript};
+
+/// What git is given at a handover: less than the minute a command line waits for its answer.
+const HANDOVER_STATUS_SECS: u64 = 30;
 
 /// How long `message_run` waits for the session to take a message.
 const WRITE_WAIT: Duration = Duration::from_secs(5);
@@ -59,6 +62,37 @@ impl EnginePort for EngineHandle {
         let card = self.ctx.store.card(card)?;
         let project = self.ctx.project_of(&card)?;
         self.ctx.repo(&project)?.tip(card.id).map_err(crate::ctx::git_error)
+    }
+
+    fn uncommitted(&self, card: CardId, run: RunId) -> Result<Vec<String>, Error> {
+        let card = self.ctx.store.card(card)?;
+        let project = self.ctx.project_of(&card)?;
+        let repo = self.ctx.repo(&project)?;
+        let at = repo.workspace(card.id, &self.ctx.objects_root()).path;
+        if !at.exists() {
+            return Ok(Vec::new());
+        }
+        // Beside the running session's folders, never among them.
+        let scratch = self.ctx.run_dir(run).join("handover");
+        let asked = crate::status::uncommitted(
+            &self.ctx,
+            &repo,
+            &project,
+            &card,
+            run,
+            "handover",
+            scratch.join("tmp"),
+            HANDOVER_STATUS_SECS,
+        );
+        // Called from a blocking task of the server's runtime.
+        let files = tokio::runtime::Handle::current().block_on(asked);
+        let _ = std::fs::remove_dir_all(&scratch);
+        // A sandbox that does not run, or a git that does not answer, must not hold every card: the
+        // merge asks again, and stops there.
+        Ok(files.unwrap_or_else(|error| {
+            tracing::warn!(run, "the worktree is not looked at before the handover: {error}");
+            Vec::new()
+        }))
     }
 
     fn reviewed_sha(&self, run: RunId) -> Result<Option<String>, Error> {

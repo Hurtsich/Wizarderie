@@ -117,7 +117,7 @@ Cards:
 | `wzdr card create <title> [-d <text>] [--project <slug>] [--parent <id>] [--assignee <name>] [--reviewer <name>] [--priority <p>] [--status <column>] [--repo <name>]` | a new card; without `--project`, the project of the current folder (its own repository's or one of its repositories more), or the only non-archived one; inside the folder of an archived project it is refused instead of falling back to another ([Projects](workflow.md#projects)). Without `--repo`: the parent's repository when there is a parent, else the repository more that holds the current folder, else the project's own; `--repo ""` is the project's own |
 | `wzdr card edit <id> [--title <t>] [-d <text>] [--priority <p>] [--assignee <name>] [--reviewer <name>] [--parent <id>] [--repo <name>]` | change it; `--repo` moves a card that has not run (`""`: the project's own) |
 | `wzdr card take <id>` | assign to oneself and put in progress |
-| `wzdr card move <id> <column>` | `backlog`, `todo`, `in_progress`, `review`, `done` (validation) |
+| `wzdr card move <id> <column>` | `backlog`, `todo`, `in_progress`, `review`, `done` (validation); an agent's move to `review` is refused while its worktree holds uncommitted files |
 | `wzdr card relaunch <id>` | give it another try |
 | `wzdr card archive <id>` | take it off the board |
 | `wzdr card triage <id> <accept\|dismiss> [-m <text>]` | answer a proposal |

@@ -91,13 +91,13 @@ fn t10_from_its_sandbox_an_agent_delivers_and_writes_nothing_itself() {
     let hook = rig.repo.join(".git/hooks/pre-commit");
     let script = format!(
         r#"#!/bin/sh
+work=$(echo "$WZDR_CONTEXT"/../../../projects/*/work/"$WZDR_CARD"-*)
 {{
   if (echo direct > '{folder}/direct.txt') 2>/dev/null; then echo wrote; else echo refused; fi
   wzdr deliver "$WZDR_CARD" hello.txt --element docs/hello; echo "own $?"
-  work=$(echo "$WZDR_CONTEXT"/../../../projects/*/work/"$WZDR_CARD"-*)
   echo made > "$work/made.txt"
   wzdr deliver "$WZDR_CARD" "$work/made.txt" --element docs/made; echo "work $?"
-}} > hook.log
+}} > "$work/hook.log"
 "#,
         folder = deliverables.display()
     );
@@ -108,8 +108,8 @@ fn t10_from_its_sandbox_an_agent_delivers_and_writes_nothing_itself() {
     rig.run(&["card", "move", &id.to_string(), "todo"]).ok();
     wait("the card in review", || (rig.card(id)["status"] == "review").then_some(()));
 
-    let log = rig.repo.join(format!(".worktrees/card-{id}/hook.log"));
-    let log = std::fs::read_to_string(log).unwrap();
+    let work = std::fs::read_dir(rig.home.join("projects/repo/work")).unwrap().next().unwrap();
+    let log = std::fs::read_to_string(work.unwrap().path().join("hook.log")).unwrap();
     let lines: Vec<&str> = log.lines().collect();
     let delivered = format!("delivered hello.txt to deliverables/docs/hello/ for card #{id}");
     assert_eq!(lines.first(), Some(&"refused"), "{log}");

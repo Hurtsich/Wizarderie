@@ -12,6 +12,7 @@ use wzdr_core::model::{
     Actor, Card, CardId, CardPatch, Comment, NewCard, NewFreeze, NewGesture, NewRequest, Priority,
     Request, RequestId, Run, RunKind, Status, Verdict,
 };
+use wzdr_core::rules;
 use wzdr_core::snapshot::Why;
 use wzdr_store::CardFilter;
 
@@ -259,6 +260,16 @@ pub(crate) async fn move_card(
     ApiPath(id): ApiPath<CardId>,
     ApiJson(body): ApiJson<MoveCardBody>,
 ) -> Result<Json<Card>, ReplyError> {
+    // An agent hands over a clean worktree: it is still there to commit, delete or ignore.
+    if let Actor::Agent { card: own, kind: RunKind::Work, run, .. } = &actor
+        && *own == id
+        && body.to == Status::Review
+        && state.store(move |s| s.card(id)).await?.status == Status::InProgress
+    {
+        let run = *run;
+        let files = state.engine(move |e| e.uncommitted(id, run)).await?;
+        rules::check_handover(id, &files).map_err(ReplyError::from)?;
+    }
     let tip = match (body.to, &actor) {
         (Status::Done, Actor::Human | Actor::Lead) => {
             state.engine(move |e| e.branch_tip(id)).await?

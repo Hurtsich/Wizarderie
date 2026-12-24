@@ -30,6 +30,10 @@ const PATTERNS: &[(&str, &str)] = &[
         "seul l'utilisateur rouvre une carte qui est `done`",
     ),
     (
+        "card {id} is not handed over, its worktree holds uncommitted changes:\n{files}\nCommit what belongs to the card, delete what does not (caches, build outputs), or add it to `.gitignore` and commit that; then run `wzdr card move {again} review` again",
+        "la carte {id} n'est pas remise, son worktree contient des changements non commités :\n{files}\nCommitez ce qui appartient à la carte, supprimez le reste (caches, fichiers de construction), ou ajoutez-le à `.gitignore` et commitez-le ; puis relancez `wzdr card move {again} review`",
+    ),
+    (
         "an agent only moves its own card from `in_progress` to `review`, from a work run",
         "un agent ne déplace que sa propre carte, de `in_progress` à `review`, depuis une exécution de travail",
     ),

@@ -274,3 +274,27 @@ fn c50_t05_fake_agent_prints_quota_line() {
     assert!(log.contains(r#""used":0.42"#), "{log}");
     assert!(log.contains(r#""status":"allowed""#), "{log}");
 }
+
+/// A file left behind comes back to the agent while it is still there to deal with it.
+#[test]
+fn a_handover_with_a_file_left_behind_is_refused_and_the_next_one_passes() {
+    let Some(rig) = rig() else { return };
+    let id = card(
+        &rig,
+        "commit a.txt the work\nruns mkdir __pycache__ && touch __pycache__/m.pyc\nmove review\n\
+         comment refused\nruns rm -r __pycache__\nmove review",
+    );
+    let run = ended(&rig, id);
+    assert_eq!(run["cause"], "delivered", "{run}");
+    let log = rig.run(&["run", "log", &run["id"].to_string(), "--tail", "200"]).ok();
+    assert!(log.contains("is not handed over"), "{log}");
+    assert!(log.contains("?? __pycache__/"), "{log}");
+    assert_eq!(rig.card(id)["status"], "review");
+    // Refused once, handed over once.
+    let events = rig.get("/api/events?limit=1000");
+    let handed =
+        events.as_array().unwrap().iter().filter(|e| {
+            e["kind"] == "card.moved" && e["card_id"] == id && e["data"]["to"] == "review"
+        });
+    assert_eq!(handed.count(), 1);
+}

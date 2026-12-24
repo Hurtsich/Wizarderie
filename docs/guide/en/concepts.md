@@ -73,7 +73,7 @@ Each card gets its own worktree under `.worktrees/card-<id>` and branch `card/<i
 2. Runs the project's verify command inside a sandbox.
 3. Fast-forwards the main branch and cleans up the worktree, private object store, and branch (only if clean and fully merged).
 
-If the branch conflicts, has uncommitted changes, or fails the verify command, the card returns to `in_progress` with the failure details.
+If the branch conflicts, has uncommitted changes, or fails the verify command, the card returns to `in_progress` with the failure details. A file left behind is caught earlier: an agent cannot move its card to `review` while its worktree is not clean.
 
 ## A pull request in place of a merge
 

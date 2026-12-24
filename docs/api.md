@@ -69,7 +69,7 @@ unless noted), `—` none.
 | `POST /api/cards` | U L A | `CreateCardBody` | `Card` (201; `A`: proposals only). `repo` names a repository more of the project; left out, the parent's, else the project's own (`""`: its own); a name the project does not have is 400 and lists the ones it has |
 | `GET /api/cards/{id}` | U L A | — | `Card` flattened + `{running, comment_count, sub_cards}` |
 | `PATCH /api/cards/{id}` | U L | `CardPatch` | `Card`; `repo` (`""`: the project's own) moves a card that has not run: 409 once it has had a run of any kind, 400 on a name the project does not have |
-| `POST /api/cards/{id}/move` | U L A | `{to, position?}` | `Card` (validation and reopening included) |
+| `POST /api/cards/{id}/move` | U L A | `{to, position?}` | `Card` (validation and reopening included); an agent handing over a worktree with uncommitted files is refused (409, the files named) |
 | `POST /api/cards/{id}/take` | U L | — | `Card` (assign to self and move to `in_progress`) |
 | `POST /api/cards/{id}/review` | U L A | `{verdict, comment?}` | `Card` (`A`: review run on own card) |
 | `POST /api/cards/{id}/freeze` | U L A | `{reason, until_cards?, until_request?}` | `Card` |

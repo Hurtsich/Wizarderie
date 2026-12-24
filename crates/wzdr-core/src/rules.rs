@@ -243,6 +243,28 @@ pub fn check_edit(
     Ok(())
 }
 
+/// How many files of a worktree a refusal names.
+const FILES_NAMED: usize = 20;
+
+/// An agent hands its card over with nothing uncommitted: `files` are the lines of `git status`. The
+/// merge would return the card otherwise, after a review and a validation were spent on it.
+pub fn check_handover(id: CardId, files: &[String]) -> Result<(), Error> {
+    if files.is_empty() {
+        return Ok(());
+    }
+    let mut named: Vec<&str> = files.iter().take(FILES_NAMED).map(String::as_str).collect();
+    let rest = format!("(+{})", files.len().saturating_sub(FILES_NAMED));
+    if files.len() > FILES_NAMED {
+        named.push(&rest);
+    }
+    let named = named.join("\n");
+    Err(conflict(format!(
+        "card {id} is not handed over, its worktree holds uncommitted changes:\n{named}\nCommit what \
+         belongs to the card, delete what does not (caches, build outputs), or add it to \
+         `.gitignore` and commit that; then run `wzdr card move {id} review` again"
+    )))
+}
+
 /// A move to the card's own column only changes its position.
 pub fn check_move(
     actor: &Actor,

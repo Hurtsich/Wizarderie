@@ -21,7 +21,8 @@ use super::{MAIN_MOVED_RETRIES, finish_interrupted, merge_dir, old_merge_dir, re
 use crate::ctx::{Ctx, lock};
 use crate::forge;
 use crate::spec::{SpecInput, sandbox_spec};
-use crate::supervisor::{capture_sandboxed, clean_run_dir, run_sandboxed};
+use crate::status::uncommitted;
+use crate::supervisor::{clean_run_dir, run_sandboxed};
 
 /// What git is given to say whether a worktree is clean.
 const STATUS_SECS: u64 = 600;
@@ -357,7 +358,7 @@ fn still_wanted(ctx: &Ctx, run: RunId, claimed: &Card) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Whether the card's worktree has nothing uncommitted, asked of git in a sandbox.
+/// Whether the card's worktree has nothing uncommitted.
 pub(super) async fn clean(
     ctx: &Ctx,
     repo: &Repo,
@@ -365,27 +366,9 @@ pub(super) async fn clean(
     card: &Card,
     run: RunId,
 ) -> Result<bool, Error> {
-    let ws = repo.workspace(card.id, &ctx.objects_root());
-    let mut git = repo.work_mounts(&ws, "merge");
-    // `status` refreshes the index: its admin folder is all it writes.
-    git.read_write = vec![ws.admin.clone()];
-    let input = SpecInput {
-        project,
-        card,
-        run,
-        workdir: &ws.path,
-        git: &git,
-        network: false,
-        needs: None,
-        env: &[],
-    };
-    let spec = sandbox_spec(ctx, &input)?;
-    let args = repo.status_args();
-    let (exit, said) = capture_sandboxed(ctx, &spec, Path::new("git"), &args, STATUS_SECS).await?;
-    if exit.code != Some(0) {
-        return Err(Error::Internal(format!("git status in the sandbox ended with {exit:?}")));
-    }
-    Ok(said.trim().is_empty())
+    let tmp = ctx.run_dir(run).join("tmp");
+    let files = uncommitted(ctx, repo, project, card, run, "merge", tmp, STATUS_SECS).await?;
+    Ok(files.is_empty())
 }
 
 /// Runs the project's check command on the rebased branch, sandboxed: the merge's worktree is all it

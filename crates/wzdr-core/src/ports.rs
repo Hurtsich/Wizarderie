@@ -139,6 +139,9 @@ pub trait EnginePort: Send + Sync {
     /// that just ran must not be read through an answer kept before it.
     fn reprobe(&self) {}
     fn branch_tip(&self, card: CardId) -> Result<Option<String>, Error>;
+    /// What the card's worktree holds uncommitted, one line of `git status` each, for the work run
+    /// `run` that hands the card over. Empty too when it cannot be told: the merge asks again.
+    fn uncommitted(&self, card: CardId, run: RunId) -> Result<Vec<String>, Error>;
     /// The commit a live review run reads.
     fn reviewed_sha(&self, run: RunId) -> Result<Option<String>, Error>;
     fn stop_run(&self, run: RunId) -> Result<(), Error>;

@@ -29,6 +29,7 @@ struct FakeInner {
     pokes: usize,
     branch_tips: HashMap<CardId, String>,
     reviewed_shas: HashMap<RunId, String>,
+    dirty: Vec<String>,
     stop_calls: Vec<RunId>,
     message_calls: Vec<(RunId, String)>,
     message_reply: Option<Delivery>,
@@ -69,6 +70,11 @@ impl FakeEngine {
 
     pub fn set_branch_tip(&self, card: CardId, sha: impl Into<String>) {
         self.inner.lock().unwrap().branch_tips.insert(card, sha.into());
+    }
+
+    /// What the worktree of every card holds uncommitted.
+    pub fn set_dirty(&self, lines: Vec<String>) {
+        self.inner.lock().unwrap().dirty = lines;
     }
 
     pub fn set_reviewed_sha(&self, run: RunId, sha: impl Into<String>) {
@@ -365,6 +371,10 @@ impl EnginePort for FakeEngine {
             lead_present,
             lead_armed,
         })
+    }
+
+    fn uncommitted(&self, _: CardId, _: RunId) -> Result<Vec<String>, Error> {
+        Ok(self.inner.lock().unwrap().dirty.clone())
     }
 
     fn config(&self) -> ConfigView {

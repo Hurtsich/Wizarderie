@@ -231,6 +231,8 @@ read go; turn; hold"#,
   git rev-parse HEAD
   echo z > scratch && echo wrote
   (echo no >> {a}/made) 2>/dev/null || echo author-read-only
+  mkdir __pycache__ && touch __pycache__/m.pyc
+  (mkdir {a}/__pycache__) 2>/dev/null || echo author-takes-no-file
   git commit -q --allow-empty -m x 2>/dev/null || echo no-commit
   git log --all --format=%s 2>&1 | grep -x theirs
   (echo x > {g}/refs/heads/card/probe) 2>/dev/null || echo refs-read-only
@@ -274,7 +276,7 @@ read go; turn; hold"#,
     assert_eq!(
         seen,
         format!(
-            "{}\n{tip}\nwrote\nauthor-read-only\nno-commit\ntheirs\nrefs-read-only\n\
+            "{}\n{tip}\nwrote\nauthor-read-only\nauthor-takes-no-file\nno-commit\ntheirs\nrefs-read-only\n\
              store-read-only\nadmin-read-only\nother-store-read-only\nend\n",
             tree.display()
         )
@@ -290,6 +292,8 @@ read go; turn; hold"#,
     assert_eq!(review.cause, Some(EndCause::Delivered));
     assert_eq!(review.head_sha, Some(tip.clone()));
     assert!(!tree.exists());
+    // What the reviewer left is gone with its worktree: the merge finds the author's clean.
+    assert_eq!(git(&author, &["status", "--porcelain"]), "");
     // The repository, the author's and the other card's: the review's is gone.
     assert_eq!(git(&rig.repo, &["worktree", "list"]).lines().count(), 3);
     assert_eq!(engine.reviewed_sha(review.id).unwrap(), None);
