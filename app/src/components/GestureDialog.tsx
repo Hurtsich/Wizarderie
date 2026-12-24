@@ -21,7 +21,7 @@ const FIELD_STYLE = {
 /** Asks the user for something only a human can do: a card assigned to them, which the asking card may wait for. */
 export function GestureDialog({ card, onClose }: GestureDialogProps) {
   const qc = useQueryClient();
-  const { dialogRef, onKeyDown } = useModalDialog(true, onClose);
+  const dialogRef = useModalDialog(true, onClose);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [freeze, setFreeze] = useState(true);
@@ -61,7 +61,6 @@ export function GestureDialog({ card, onClose }: GestureDialogProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="gesture-dialog-title"
-        onKeyDown={onKeyDown}
         className="max-h-full w-full max-w-lg overflow-y-auto p-5"
         style={{
           backgroundColor: 'var(--wz-surface)',

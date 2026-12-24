@@ -122,7 +122,7 @@ export function CardPanel({
     setRequestOptions(['', '']);
   }, [cardId]);
 
-  const { dialogRef, onKeyDown } = useModalDialog(true, onClose);
+  const dialogRef = useModalDialog(true, onClose);
 
   const runAction = async (fn: () => Promise<unknown>) => {
     try {
@@ -148,7 +148,6 @@ export function CardPanel({
           role="dialog"
           aria-modal="true"
           aria-label={t('panel.loading')}
-          onKeyDown={onKeyDown}
           className="h-full w-full max-w-2xl overflow-y-auto p-5"
           style={{
             backgroundColor: 'var(--wz-surface)',
@@ -308,7 +307,6 @@ export function CardPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="card-panel-title"
-        onKeyDown={onKeyDown}
         className="flex h-full w-full max-w-2xl min-w-0 flex-col gap-5 overflow-x-hidden overflow-y-auto p-5"
         style={{
           backgroundColor: 'var(--wz-surface)',

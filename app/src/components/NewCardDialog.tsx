@@ -31,7 +31,7 @@ export function NewCardDialog({
   onCreate,
 }: NewCardDialogProps) {
   const isAgent = actor.type === 'agent';
-  const { dialogRef, onKeyDown } = useModalDialog(open, onClose);
+  const dialogRef = useModalDialog(open, onClose);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<Status>('backlog');
@@ -94,7 +94,6 @@ export function NewCardDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-card-title"
-        onKeyDown={onKeyDown}
         className="w-full max-w-lg p-5"
         style={{
           backgroundColor: 'var(--wz-surface)',
