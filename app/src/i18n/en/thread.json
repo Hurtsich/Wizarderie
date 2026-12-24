@@ -43,5 +43,11 @@
   "thread.usage.cost": "· {amount}",
   "thread.usage.parts": "· input {input}, cache {cache}, output {output}",
   "thread.usage.later": "Tokens: counted at the end of a turn",
-  "thread.usage.none": "Tokens: no count received"
+  "thread.usage.none": "Tokens: no count received",
+  "system.mergeFailed": "The merge failed: {cause}.",
+  "system.mergedKept": "The card is merged. Its worktree `.worktrees/card-{id}` and its branch are kept: they hold work the merge did not take, or git could not say that they hold none. Take out of them what you want to keep. Once nothing there is uncommitted and `card/{id}` has no commit of its own, the next merge or start removes them.",
+  "system.archivedKept": "The card is archived. Its worktree `.worktrees/card-{id}` and its branch are kept: the worktree holds uncommitted work, or git could not say that it holds none. Take out of it what you want to keep. Once nothing there is uncommitted, the next merge or start removes the worktree; the branch `card/{id}` stays.",
+  "system.cleanupFailed": "The clean-up of this card failed. Its private object store is deleted only once what the repository needs of it is packed there: keep `.worktrees/card-{id}` and the store until then. The next merge or start tries again. The error:",
+  "system.leftWhileOpening": "The card left its validation while its pull request was being opened. The pull request is open on the forge, and can still be merged there: {url}",
+  "system.reopenedOpen": "The card is reopened. Its pull request is still open on the forge, and can still be merged there: {url}"
 }

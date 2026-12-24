@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import type { Actor, Choice, Request } from '../../api/types';
 import { byActor, t } from '../../i18n';
 import { MarkdownText } from '../MarkdownText';
-import { when } from './answer';
+import { orderedOptions, when } from './answer';
 
 const muted = { color: 'var(--wz-text-muted)' } as const;
 const wrap = { overflowWrap: 'anywhere' } as const;
@@ -95,10 +95,7 @@ function OptionBlock({ option }: { option: Choice }) {
 /** What a request shows, from its stored form, top to bottom; a part the form leaves out has no heading. */
 export function RequestView({ request, actor }: { request: Request; actor: Actor }) {
   const form = request.form;
-  // The recommended option comes first; the others keep the order they were asked in.
-  const options = [...(form.options ?? [])].sort(
-    (a, b) => Number(b.recommended ?? false) - Number(a.recommended ?? false),
-  );
+  const options = orderedOptions(request);
   const recommended = options.find((o) => o.recommended);
   const steps = form.steps ?? [];
   const criteria = form.criteria ?? [];

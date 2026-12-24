@@ -43,5 +43,11 @@
   "thread.usage.cost": "· {amount}",
   "thread.usage.parts": "· entrée {input}, cache {cache}, sortie {output}",
   "thread.usage.later": "Jetons : comptés à la fin d’un tour",
-  "thread.usage.none": "Jetons : aucun compte reçu"
+  "thread.usage.none": "Jetons : aucun compte reçu",
+  "system.mergeFailed": "La fusion a échoué : {cause}.",
+  "system.mergedKept": "La carte est fusionnée. Son worktree `.worktrees/card-{id}` et sa branche sont gardés : ils contiennent du travail que la fusion n’a pas pris, ou git n’a pas su dire qu’il n’y en a pas. Sortez-en ce que vous voulez garder. Quand plus rien n’y est non commité et que `card/{id}` n’a plus de commit à elle, la prochaine fusion ou le prochain démarrage les retire.",
+  "system.archivedKept": "La carte est archivée. Son worktree `.worktrees/card-{id}` et sa branche sont gardés : le worktree contient du travail non commité, ou git n’a pas su dire qu’il n’y en a pas. Sortez-en ce que vous voulez garder. Quand plus rien n’y est non commité, la prochaine fusion ou le prochain démarrage retire le worktree ; la branche `card/{id}` reste.",
+  "system.cleanupFailed": "Le nettoyage de cette carte a échoué. Sa réserve d’objets n’est supprimée qu’une fois ce dont le dépôt a besoin rangé chez lui : gardez `.worktrees/card-{id}` et la réserve jusque-là. La prochaine fusion ou le prochain démarrage réessaie. L’erreur :",
+  "system.leftWhileOpening": "La carte a perdu sa validation pendant que sa pull request s’ouvrait. La pull request est ouverte sur la forge et peut encore y être fusionnée : {url}",
+  "system.reopenedOpen": "La carte est rouverte. Sa pull request est toujours ouverte sur la forge et peut encore y être fusionnée : {url}"
 }

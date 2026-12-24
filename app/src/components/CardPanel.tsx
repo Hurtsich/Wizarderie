@@ -32,6 +32,7 @@ import type {
   Role,
   Status,
 } from '../api/types';
+import { commentText } from './systemText';
 import { CardDeliverables } from './deliverables/CardDeliverables';
 import { actorName, byActor, t } from '../i18n';
 import { formatShortTime, webAddress } from './CardTile';
@@ -1370,7 +1371,7 @@ export function CardPanel({
                     </span>
                   </div>
                   <div className="wz-comment">
-                    <MarkdownText text={comment.body} />
+                    <MarkdownText text={commentText(comment.author, comment.body)} />
                   </div>
                 </li>
               ))}

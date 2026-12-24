@@ -25,11 +25,21 @@ function isFree(request: Request): boolean {
   return request.kind === 'decision' && (request.form.options ?? []).length === 0;
 }
 
+/**
+ * A decision's options as every place shows them: the recommended one first, the others in the order
+ * they were asked in.
+ */
+export function orderedOptions(request: Request) {
+  return [...(request.form.options ?? [])].sort(
+    (a, b) => Number(b.recommended ?? false) - Number(a.recommended ?? false),
+  );
+}
+
 /** What to choose from: a decision's options then `none`, or the two verdicts. The board's own words come from the catalogue. */
 export function choices(request: Request): { id: string; label: string }[] {
   if (request.kind === 'decision') {
     return [
-      ...(request.form.options ?? []).map((o) => ({ id: o.id, label: o.label })),
+      ...orderedOptions(request).map((o) => ({ id: o.id, label: o.label })),
       { id: NONE_OF_THESE, label: t('request.verdict.none') },
     ];
   }

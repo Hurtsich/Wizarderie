@@ -93,7 +93,7 @@ fn every_other_reason() {
         (Why::NoAssignee, "N'a pas de responsable : nommer un rôle du service, `user` ou `lead`."),
         (
             Why::AssigneeActs { who: s("user") },
-            "C'est à `user` de la traiter : aucun agent n'est lancé.",
+            "C'est à user de la traiter : aucun agent n'est lancé.",
         ),
         (Why::RoleUnknown { role: s("r") }, "Nomme le rôle `r`, qui n'existe pas pour ce service."),
         (Why::RoleInactive { role: s("r") }, "Attend : le rôle `r` est désactivé."),
@@ -105,7 +105,7 @@ fn every_other_reason() {
         ),
         (
             Why::ReviewerActs { who: s("user") },
-            "C'est à `user` de la relire : aucun agent n'est lancé.",
+            "C'est à user de la relire : aucun agent n'est lancé.",
         ),
         (
             Why::HarnessUnavailable { harness: s("h"), reason: None, detail: s("gone.") },

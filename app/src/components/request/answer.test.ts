@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Request } from '../../api/types';
-import { choices, problems, toAnswer, type Draft } from './answer';
+import { choices, orderedOptions, problems, toAnswer, type Draft } from './answer';
 
 /** The decision of the plan's §7.1, with one field of each kind that the tests below need. */
 const decision: Request = {
@@ -32,8 +32,9 @@ const draft = (over: Partial<Draft> = {}): Draft => ({ choice: null, values: {},
 
 describe('what the form offers', () => {
   it('t01_a_decision_offers_its_options_then_none_and_a_trial_its_two_verdicts', () => {
-    expect(choices(decision).map((c) => c.id)).toEqual(['keep', 'wider', 'none']);
-    expect(choices(decision)[0]?.label).toBe('Keep 11 mm');
+    // `wider` is the recommended one.
+    expect(choices(decision).map((c) => c.id)).toEqual(['wider', 'keep', 'none']);
+    expect(choices(decision)[1]?.label).toBe('Keep 11 mm');
     expect(choices(trial).map((c) => c.id)).toEqual(['passed', 'failed']);
     expect(choices(validation).map((c) => c.id)).toEqual(['approved', 'changes']);
   });
@@ -94,5 +95,16 @@ describe('what an answer is', () => {
     const bare = toAnswer(decision, draft({ choice: 'keep', values: { by_when: '' } }));
     expect(bare).toEqual({ choice: 'keep', values: {} });
     expect('text' in bare).toBe(false);
+  });
+});
+
+describe('the order of the options', () => {
+  it('is_the_same_in_the_form_as_above_it_the_recommended_one_first', () => {
+    const asked: Request = {
+      ...decision,
+      form: { ...decision.form, options: [{ id: 'vider', label: 'vider' }, { id: 'clear', label: 'clear', recommended: true }] },
+    };
+    expect(orderedOptions(asked).map((o) => o.id)).toEqual(['clear', 'vider']);
+    expect(choices(asked).map((c) => c.id)).toEqual(['clear', 'vider', 'none']);
   });
 });

@@ -145,3 +145,16 @@ describe('whyText', () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe('the name of an actor in a reason', () => {
+  afterEach(() => setLocale('en'));
+
+  it('is_written_bare', () => {
+    setLocale('fr');
+    for (const code of ['assignee_acts', 'reviewer_acts'] as const) {
+      const text = whyText({ code, who: 'user' }, '');
+      expect(text).toContain('C’est à Utilisateur de');
+      expect(text).not.toContain('`');
+    }
+  });
+});

@@ -245,7 +245,7 @@ impl Why {
                 "Has no assignee: name a role of duty work, `user` or `lead`.".into()
             }
             Why::AssigneeActs { who } => {
-                format!("Is for `{who}` to work on: no agent is started.")
+                format!("Is for {who} to work on: no agent is started.")
             }
             Why::RoleUnknown { role } => {
                 format!("Names the role `{role}`, which does not exist for this duty.")
@@ -257,7 +257,7 @@ impl Why {
                  ran on `{author_harness}`."
             ),
             Why::ReviewerActs { who } => {
-                format!("Is for `{who}` to review: no agent is started.")
+                format!("Is for {who} to review: no agent is started.")
             }
             Why::HarnessUnavailable { harness, reason, detail } => {
                 let why = harness_words(reason.as_ref(), harness, detail, false);
@@ -386,7 +386,7 @@ impl Why {
                 "N'a pas de responsable : nommer un rôle du service, `user` ou `lead`.".into()
             }
             Why::AssigneeActs { who } => {
-                format!("C'est à `{who}` de la traiter : aucun agent n'est lancé.")
+                format!("C'est à {who} de la traiter : aucun agent n'est lancé.")
             }
             Why::RoleUnknown { role } => {
                 format!("Nomme le rôle `{role}`, qui n'existe pas pour ce service.")
@@ -398,7 +398,7 @@ impl Why {
                  l'auteur tournait sur `{author_harness}`."
             ),
             Why::ReviewerActs { who } => {
-                format!("C'est à `{who}` de la relire : aucun agent n'est lancé.")
+                format!("C'est à {who} de la relire : aucun agent n'est lancé.")
             }
             Why::HarnessUnavailable { harness, reason, detail } => {
                 let why = harness_words(reason.as_ref(), harness, detail, true);

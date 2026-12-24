@@ -3,7 +3,7 @@ import { Link, useInRouterContext } from 'react-router';
 import type { Actor, Request, RequestAnswer, RequestKind } from '../api/types';
 import { byActor, t } from '../i18n';
 import { formatShortTime } from './CardTile';
-import { answeredLine } from './request/answer';
+import { answeredLine, orderedOptions } from './request/answer';
 
 interface RequestListProps {
   requests: Request[];
@@ -39,7 +39,7 @@ function PageLink({ id, children, ...rest }: { id: number; children: ReactNode; 
 function choicesOf(req: Request): { id: string; label: string; recommended: boolean }[] {
   if (req.kind === 'decision') {
     return [
-      ...(req.form.options ?? []).map((o) => ({
+      ...orderedOptions(req).map((o) => ({
         id: o.id,
         label: o.label,
         recommended: o.recommended ?? false,
@@ -214,7 +214,7 @@ export function RequestList({ requests, actor, onAnswer, onWithdraw }: RequestLi
               </form>
             ) : (req.form.options ?? []).length > 0 ? (
               <ul className="list-disc pl-5" style={{ color: 'var(--wz-text-muted)' }}>
-                {(req.form.options ?? []).map((option) => {
+                {orderedOptions(req).map((option) => {
                   const picked = req.answer?.choice === option.id;
                   return (
                     <li
