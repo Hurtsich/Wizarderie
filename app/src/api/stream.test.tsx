@@ -131,3 +131,42 @@ describe('SSE stream client', () => {
     expect(qc.getQueryState(queryKeys.cardComments(2))?.isInvalidated).toBe(true);
   });
 });
+
+describe('the shared stream', () => {
+  beforeEach(() => {
+    setStoredToken('stream-token');
+    document.documentElement.removeAttribute('data-stream');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.documentElement.removeAttribute('data-stream');
+  });
+
+  it('t05_marks_the_page_live_while_it_follows_the_journal', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(new ReadableStream({ start() {} }), { status: 200 })),
+    );
+    expect(document.documentElement.getAttribute('data-stream')).toBeNull();
+    const stop = follow(0, () => {});
+    await vi.waitFor(() =>
+      expect(document.documentElement.getAttribute('data-stream')).toBe('live'),
+    );
+    stop();
+    expect(document.documentElement.getAttribute('data-stream')).toBeNull();
+  });
+
+  it('t05b_a_refused_credential_tells_the_page_and_stops', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"error":{"status":401}}', { status: 401 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const refused = vi.fn();
+    const stop = follow(0, () => {}, { onUnauthorized: refused, reconnectDelayMs: 1 });
+    await vi.waitFor(() => expect(refused).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.getAttribute('data-stream')).toBeNull();
+    stop();
+  });
+});

@@ -254,16 +254,13 @@ export async function pinTheme(context: BrowserContext): Promise<void> {
 }
 
 /**
- * Navigates to `url` and waits until the page's live SSE stream (`/api/stream`) has
- * responded 200 — meaning `GET /api/events?tail=1` finished and the server subscribed
- * to broadcasts, so any `rig.wzdr(...)` mutation run afterwards cannot be missed.
+ * Navigates to `url` and waits until the page follows the journal: `html[data-stream="live"]`
+ * (the page's one stream is up — its own, or the tab that holds it for the browser's others —
+ * so any `rig.wzdr(...)` mutation run afterwards cannot be missed).
  */
 export async function gotoWithStream(page: Page, url: string): Promise<void> {
-  const streamReady = page.waitForResponse(
-    (res) => res.url().includes('/api/stream') && res.status() === 200,
-  );
   await page.goto(url);
-  await streamReady;
+  await page.waitForSelector('html[data-stream="live"]', { timeout: 15_000 });
 }
 
 /** Playwright's `test`, with every context pinned to the light theme. */

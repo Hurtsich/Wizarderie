@@ -59,12 +59,18 @@ fails when either differs from the code.
 
 ## The front
 
-`app/src` is one page with a shell around it. The shell (`App.tsx`) holds the token, the language, the theme and
-the navigation — Home, Board, Projects, Mine, Deliverables, Lead, Settings (for the user and the lead, with a dot while an incident is open), Docs — and opens **one** live stream for every page
-(`useBoardStream`: it asks `GET /api/events?tail=1`, then follows `GET /api/stream` from that id). One page opens
-its own, the time line of the settings, to add the events that pass its filter: it reads its cursor the same way,
-then reads its journal again (a load in flight is let end first), since what was committed before the cursor is
-never said by its stream. The pages load while that id is being read, and the stream never says a change committed before it: once
+`app/src` is one page with a shell around it. The shell (`App.tsx`) holds who the page is (a browser's `HttpOnly`
+session cookie, a test rig's `#token=…` kept for the tab; an agent's or the lead's token for the desktop shell over
+Tauri IPC), the language, the theme and the navigation — Home, Board, Projects, Mine, Deliverables, Lead, Settings
+(for the user and the lead, with a dot while an incident is open), Docs — and follows **one** live stream for every
+page (`useBoardStream`: it asks `GET /api/events?tail=1`, then follows `GET /api/stream` from that id). A browser
+opens one connection to an origin six times over at most (HTTP/1.1's own limit), so **one tab of the browser holds
+the stream** — a Web Lock names it (`wzdr.journal.stream`), which the browser releases when that tab reloads or
+closes — and hands every event to the other tabs over a `BroadcastChannel` of the same name
+([decision](decisions/2026-12-24-one-stream-for-every-tab-of-a-browser.md)); `html[data-stream="live"]` says a page
+follows the journal now. The time line of the settings follows it too, to add the events that pass its filter: it
+reads its cursor the same way, then reads its journal again (a load in flight is let end first), since what was
+committed before the cursor is never said by its stream. The pages load while that id is being read, and the stream never says a change committed before it: once
 the id is known every query is read again, and a first load still in flight when an invalidation reaches it is read
 once more when it ends. The home's link carries the count of what waits for the user, asked only for the user's and
 the lead's token (`GET /api/home`); an agent's token sees the board first and no count.

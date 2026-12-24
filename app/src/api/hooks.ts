@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   useInfiniteQuery,
   useMutation,
@@ -1170,9 +1170,12 @@ export function readAgain(qc: QueryClient, queryKey: QueryKey): void {
 /**
  * Subscribes to the live SSE event stream starting from the current journal tail; never polls. A change
  * committed before that tail is not said by the stream, so everything is read again once it is known.
+ * `onUnauthorized` is called once when the server refuses this page's credential (its session ended).
  */
-export function useBoardStream(enabled: boolean): void {
+export function useBoardStream(enabled: boolean, onUnauthorized?: () => void): void {
   const qc = useQueryClient();
+  const refused = useRef(onUnauthorized);
+  refused.current = onUnauthorized;
 
   useEffect(() => {
     if (!enabled) return;
@@ -1193,10 +1196,14 @@ export function useBoardStream(enabled: boolean): void {
       const waiting = new Set<string>();
       void qc.invalidateQueries();
       readFirstLoadsAgain(qc, waiting);
-      stopStream = follow(after, (event) => {
-        invalidateForEvent(qc, event);
-        readFirstLoadsAgain(qc, waiting);
-      });
+      stopStream = follow(
+        after,
+        (event) => {
+          invalidateForEvent(qc, event);
+          readFirstLoadsAgain(qc, waiting);
+        },
+        { onUnauthorized: () => refused.current?.() },
+      );
     };
 
     void start();
