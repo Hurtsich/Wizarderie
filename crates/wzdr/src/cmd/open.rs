@@ -1,8 +1,8 @@
 //! `wzdr open`: the board in the browser, signed in, with no token in any address.
 //!
-//! The server gives a code that is good once and for two minutes; the page exchanges it for the
-//! token. The address shown never carries it, and the one handed to the browser carries the code
-//! alone.
+//! The server gives a code that is good once and for two minutes; the page exchanges it for a session
+//! and never holds the token. The address shown carries neither, and the one handed to the browser
+//! carries the code alone.
 
 use crate::text::tr;
 use std::io::Write as _;

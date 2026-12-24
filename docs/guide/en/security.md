@@ -28,12 +28,14 @@ The sandbox limits what an agent mistake can damage, **not** a determined hostil
 
 | Credential | Location | Who can read it |
 |---|---|---|
-| **User token** | `<home>/token` (`0600`), SHA-256 hashed in SQLite | Only `user`; a browser page gets it as an `HttpOnly` session cookie shared by its tabs; desktop shell passes it over Tauri IPC. |
+| **User token** | `<home>/token` (`0600`), SHA-256 hashed in SQLite | Only `user`; a browser page never holds it: `wzdr open` signs the browser in with a session its tabs share; desktop shell passes it over Tauri IPC. |
 | **Lead token** | `<home>/lead.token` (`0600`) | Passed to the lead's terminal (`WZDR_TOKEN`); the lead runs unsandboxed on the host. |
 | **Run token** | `WZDR_TOKEN` in the sandboxed run's environment | Issued on claim, scoped to that run's card, and revoked when the run ends. |
 | **Harness logins** | `<home>/harness/<id>/` | Dedicated to wzdr (`wzdr harness login <id>`); revoking them leaves your personal logins untouched. |
 
 Agent tokens receive `403` on user/lead endpoints (`/api/home`, `/api/logbook`, `/api/notes`, `/api/setup`, `/api/ops/*`, `/api/config`, and run logs).
+
+**A link to a local preview cannot take your session.** Your browser hands the board's cookie to every server of `127.0.0.1`, an agent's included; that cookie alone opens nothing, because the page adds a proof that only the board's own address can read. « Sign out » closes the session in every tab.
 
 ## Read next
 

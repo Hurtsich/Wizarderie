@@ -5012,7 +5012,7 @@
     },
     "/api/session": {
       "post": {
-        "summary": "Signs a page in: a code of `wzdr open` (spent, it stands for the user's token) or a token typed\nby hand; the answer is one session cookie, never a token in the body.",
+        "summary": "Signs a page in: a code of `wzdr open` (spent, it stands for the user's token) or a token typed\nby hand; the answer is a session cookie and the proof that goes with it, never a token. The\nsession the browser had is closed: it has one at a time, and leaving it leaves nothing behind.",
         "operationId": "exchange",
         "requestBody": {
           "content": {
@@ -5025,8 +5025,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Signed in: the session cookie is set, no token is sent back"
+          "200": {
+            "description": "Signed in: the session cookie is set, the body holds its proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            }
           },
           "400": {
             "description": "Neither a code nor a token, or both",
@@ -5051,11 +5058,21 @@
         }
       },
       "delete": {
-        "summary": "Leaves: the session the cookie stands for is closed here and every stream it holds stops — so\nevery tab that shares the cookie is signed out with this one.",
+        "summary": "Leaves: the session of this request is closed here and every stream it holds stops — so every tab\nthat shares it is signed out with this one. A token in `Authorization` holds no session: nothing ends.",
         "operationId": "sign_out",
         "responses": {
           "204": {
-            "description": "Signed out: the cookie is cleared and its session closed"
+            "description": "Signed out: the session is closed and its cookie cleared"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -10157,6 +10174,18 @@
               "null"
             ],
             "description": "A token, typed by hand."
+          }
+        }
+      },
+      "SignedIn": {
+        "type": "object",
+        "required": [
+          "proof"
+        ],
+        "properties": {
+          "proof": {
+            "type": "string",
+            "description": "The page's half of its session, sent back in the header `Wzdr-Proof` of every request: the\ncookie alone is refused."
           }
         }
       },

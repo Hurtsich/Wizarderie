@@ -24,4 +24,5 @@ browser's opener, where another user of the machine could read it before the pag
 
 **Revisited.** [`2026-12-24-a-session-cookie-shared-by-the-tabs.md`](2026-12-24-a-session-cookie-shared-by-the-tabs.md)
 keeps the one-time code and the rule that no token is in an address, and replaces the last leg: a code is
-spent for a session cookie, never for the token in the page.
+spent for a session, never for the token in the page. What this page feared of a cookie was right: the
+browser sends it to every port of the host. It is half of a session, and opens nothing alone.

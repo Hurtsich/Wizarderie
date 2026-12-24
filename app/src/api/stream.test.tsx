@@ -79,6 +79,26 @@ describe('SSE stream client', () => {
     expect(calls[1].headers['Last-Event-ID']).toBe('41');
   });
 
+  it('t04a_a_refusal_under_a_session_replaced_meanwhile_is_asked_again_under_the_new_one', async () => {
+    setStoredToken('');
+    window.localStorage.setItem('wzdr.proof', 'old');
+    const proofs: Array<string | undefined> = [];
+    vi.stubGlobal('fetch', async (_input: string, init?: RequestInit) => {
+      const proof = (init?.headers as Record<string, string>)['Wzdr-Proof'];
+      proofs.push(proof);
+      if (proof === 'new') return new Response(new ReadableStream({ start() {} }));
+      // Another tab signs in again while the old half is being refused.
+      window.localStorage.setItem('wzdr.proof', 'new');
+      return new Response(null, { status: 401 });
+    });
+    const refused = vi.fn();
+    const stop = follow(0, () => {}, { reconnectDelayMs: 5, onUnauthorized: refused });
+    await vi.waitFor(() => expect(proofs).toEqual(['old', 'new']));
+    expect(refused).not.toHaveBeenCalled();
+    stop();
+    window.localStorage.clear();
+  });
+
   it('t04b_invalidate_for_event_refreshes_open_parent_card_and_why', async () => {
     const qc = new QueryClient();
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');

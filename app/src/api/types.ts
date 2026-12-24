@@ -106,3 +106,4 @@ export type Entry = components['schemas']['Entry'];
 export type Action = components['schemas']['Action'];
 export type Activity = components['schemas']['Activity'];
 export type Doing = components['schemas']['Doing'];
+export type SignedIn = components['schemas']['SignedIn'];

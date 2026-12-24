@@ -18,8 +18,8 @@ use wzdr_core::error::Error;
 use wzdr_core::model::{CardId, Event, EventId};
 use wzdr_store::{EventFilter, Store};
 
-use crate::auth::SessionEnd;
 use crate::reply::{ApiQuery, ReplyError};
+use crate::sessions::Resolved;
 use crate::state::{ServerState, wait_shutdown};
 use crate::stream::commented;
 
@@ -152,7 +152,7 @@ fn filtered_page(store: &Store, query: EventsQuery, limit: usize) -> Result<Vec<
 pub(crate) async fn stream(
     State(state): State<ServerState>,
     headers: HeaderMap,
-    signed_in_for: Option<Extension<SessionEnd>>,
+    page: Option<Extension<Resolved>>,
     ApiQuery(query): ApiQuery<StreamQuery>,
 ) -> impl IntoResponse {
     let last_event_id = headers
@@ -164,7 +164,7 @@ pub(crate) async fn stream(
     // Subscribe to live broadcasts before reading the journal so no committed event falls in between.
     let mut broadcast_rx = state.broadcast.subscribe();
     let mut shutdown_rx = state.shutdown.subscribe();
-    let mut session_end = signed_in_for.map(|Extension(SessionEnd(rx))| rx);
+    let mut session_end = page.map(|Extension(session)| session.ends);
     let store = Arc::clone(&state.app.store);
     let (tx, rx) = mpsc::channel::<Result<SseEvent, Infallible>>(128);
 
@@ -179,7 +179,7 @@ pub(crate) async fn stream(
         loop {
             tokio::select! {
                 () = wait_shutdown(&mut shutdown_rx) => break,
-                // The session of the cookie signed out: nothing waits for this client.
+                // The page signed out: nothing waits for this client.
                 () = wait_session_end(&mut session_end) => break,
                 recv = broadcast_rx.recv() => {
                     match recv {

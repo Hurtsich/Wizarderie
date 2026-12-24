@@ -580,3 +580,35 @@ pub fn create_project(srv: &TestServer, slug: &str) {
         )
         .unwrap();
 }
+
+/// What a browser holds of a session: the cookie it sends by itself, and the proof its page sends.
+pub struct PageSession {
+    /// `wzdr_session_<port>=<secret>`.
+    pub cookie: String,
+    pub proof: String,
+}
+
+impl PageSession {
+    pub fn headers(&self) -> [(&str, &str); 2] {
+        [("Cookie", &self.cookie), ("Wzdr-Proof", &self.proof)]
+    }
+}
+
+/// Reads the session out of an answer of `POST /api/session`.
+pub fn page_session(signed: &HttpReply) -> PageSession {
+    assert_eq!(signed.status, 200, "{}", signed.body);
+    let set_cookie = signed.header("set-cookie").expect("a session cookie");
+    PageSession {
+        cookie: set_cookie.split(';').next().unwrap().to_owned(),
+        proof: signed.json()["proof"].as_str().expect("a proof").to_owned(),
+    }
+}
+
+/// The session a page gets from `wzdr open`: a code of the user, spent once.
+pub fn sign_in(srv: &TestServer) -> PageSession {
+    let made = srv.http("POST", "/api/session/codes", Some(&srv.user_token), None);
+    assert_eq!(made.status, 200, "{}", made.body);
+    let code = made.json()["code"].as_str().unwrap().to_owned();
+    let body = serde_json::json!({ "code": code }).to_string();
+    page_session(&srv.http("POST", "/api/session", None, Some(&body)))
+}

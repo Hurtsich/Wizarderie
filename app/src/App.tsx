@@ -80,7 +80,7 @@ function AppShell() {
     };
   }, []);
 
-  // The credential is the browser's cookie, or the token a test rig put in the address: the page
+  // The credential is the browser's session, or the token a test rig put in the address: the page
   // asks who it is and lets the answer say whether it is signed in.
   const whoami = useWhoami(tokenReady && !signedOut);
 
@@ -98,6 +98,27 @@ function AppShell() {
     setSignedOut(true);
     setRefused('session');
   }, []);
+
+  // The page is signed in anew: another credential may see another board, nothing of the last one stays.
+  const enter = useCallback(() => {
+    setRefused(null);
+    setCodeRejected(false);
+    setSignedOut(false);
+    void qc.resetQueries();
+  }, [qc]);
+
+  // Another tab signed in or left: this one follows. When this page is in already, the session was only
+  // replaced (`wzdr open` run again): it reads again under it, and keeps what is being typed.
+  const inside = !signedOut && refused === null && Boolean(whoami.data);
+  useEffect(
+    () =>
+      getShell().onSession?.((signedIn) => {
+        if (!signedIn) sessionRefused();
+        else if (inside) void qc.invalidateQueries();
+        else enter();
+      }),
+    [inside, enter, sessionRefused, qc],
+  );
 
   // One stream for every page, opened when the token is accepted.
   useBoardStream(Boolean(whoami.data), sessionRefused);
@@ -143,11 +164,7 @@ function AppShell() {
       return;
     }
     setTokenInput('');
-    setRefused(null);
-    setCodeRejected(false);
-    setSignedOut(false);
-    // Another credential may see another board: nothing of the last one stays.
-    void qc.resetQueries();
+    enter();
   };
 
   const handleSignOut = async () => {

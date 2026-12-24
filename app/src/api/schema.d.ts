@@ -1137,12 +1137,13 @@ export interface paths {
         put?: never;
         /**
          * Signs a page in: a code of `wzdr open` (spent, it stands for the user's token) or a token typed
-         *     by hand; the answer is one session cookie, never a token in the body.
+         *     by hand; the answer is a session cookie and the proof that goes with it, never a token. The
+         *     session the browser had is closed: it has one at a time, and leaving it leaves nothing behind.
          */
         post: operations["exchange"];
         /**
-         * Leaves: the session the cookie stands for is closed here and every stream it holds stops — so
-         *     every tab that shares the cookie is signed out with this one.
+         * Leaves: the session of this request is closed here and every stream it holds stops — so every tab
+         *     that shares it is signed out with this one. A token in `Authorization` holds no session: nothing ends.
          */
         delete: operations["sign_out"];
         options?: never;
@@ -2563,6 +2564,13 @@ export interface components {
             code?: string | null;
             /** @description A token, typed by hand. */
             token?: string | null;
+        };
+        SignedIn: {
+            /**
+             * @description The page's half of its session, sent back in the header `Wzdr-Proof` of every request: the
+             *     cookie alone is refused.
+             */
+            proof: string;
         };
         Span: {
             /** Format: int64 */
@@ -6869,12 +6877,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed in: the session cookie is set, no token is sent back */
-            204: {
+            /** @description Signed in: the session cookie is set, the body holds its proof */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
             };
             /** @description Neither a code nor a token, or both */
             400: {
@@ -6905,12 +6915,21 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed out: the cookie is cleared and its session closed */
+            /** @description Signed out: the session is closed and its cookie cleared */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

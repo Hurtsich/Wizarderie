@@ -60,6 +60,7 @@ export const tauriShell: Shell = {
   async signOut() {
     clearStoredToken();
   },
+  onSession: null,
   lead: tauriLead,
   async openExternal(url) {
     await invoke('open_external', { url });

@@ -53,18 +53,24 @@ fn export_line(rig: &Rig) -> String {
     )
 }
 
-/// The session cookie a one-time code gives, asked of the server with no token; none once it is
-/// spent. The cookie is checked to open `/api/whoami` as the user, and it is not the token.
-fn exchange(page: &str, code: &str) -> Option<String> {
+/// The session a one-time code gives, asked of the server with no token: its cookie and its proof;
+/// none once the code is spent. Together they are checked to open `/api/whoami` as the user.
+fn exchange(page: &str, code: &str) -> Option<(String, String)> {
     let answer = ureq::post(format!("{page}api/session"))
         .header("Content-Type", "application/json")
         .send(serde_json::json!({ "code": code }).to_string())
         .ok()?;
     let set_cookie = answer.headers().get("set-cookie")?.to_str().ok()?;
     let cookie = set_cookie.split(';').next()?.to_owned();
-    let me = ureq::get(format!("{page}api/whoami")).header("Cookie", &cookie).call().ok()?;
+    let body: Value = serde_json::from_str(&answer.into_body().read_to_string().ok()?).ok()?;
+    let proof = body["proof"].as_str()?.to_owned();
+    let me = ureq::get(format!("{page}api/whoami"))
+        .header("Cookie", &cookie)
+        .header("Wzdr-Proof", &proof)
+        .call()
+        .ok()?;
     let who: Value = serde_json::from_str(&me.into_body().read_to_string().ok()?).ok()?;
-    (who["type"] == "human").then_some(cookie)
+    (who["type"] == "human").then_some((cookie, proof))
 }
 
 fn role_harness(rig: &Rig, name: &str) -> String {
@@ -484,9 +490,9 @@ fn t12_the_page_is_opened_signed_in_by_a_code_good_once_and_never_with_yes() {
     assert_eq!(code.len(), 10, "{opened}");
     let token = rig.token();
     assert!(!opened.contains(&token) && !ran.err.contains(&token), "{opened}\n{}", ran.err);
-    let cookie = exchange(page, code).expect("a code signs the page in");
+    let (cookie, proof) = exchange(page, code).expect("a code signs the page in");
     assert!(cookie.starts_with("wzdr_session_"), "{cookie}");
-    assert!(!cookie.contains(&token), "the cookie is not the token: {cookie}");
+    assert!(!cookie.contains(&token) && proof != token, "neither half is the token");
     assert_eq!(exchange(page, code), None, "a code is good once");
 
     // `wzdr open` on the running server: the address shown is bare, the code is typed by hand.

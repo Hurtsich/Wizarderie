@@ -46,7 +46,9 @@ Said plainly, so that nobody finds out by accident:
 
 - **The network is all or nothing.** A role's network is `host` or `none`. With `host` the agent reaches the
   internet **and every service that listens on the host's loopback** — that is how it reaches the board, and
-  it holds for a development database or any other local server the user runs. With `none` it has no network
+  it holds for a development database or any other local server the user runs. It can also **listen** there:
+  a « preview » an agent links from its card is a server of its own, which your browser visits (« A page's
+  session » below says what it is sent, and why that opens nothing). With `none` it has no network
   at all, the board included: usable only with a harness that needs none — and the three real ones need it.
   There is no allow-list of hosts. This is accepted, knowingly: it is the one
   place where the sandbox is weaker than it reads. A third value — the harness's API, the board and a list of
@@ -280,12 +282,11 @@ whose sandbox is not proven.
 
 The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP routes carry two guards:
 
-- **Bearer tokens, or a session cookie.** Every route under `/api` except `GET /api/health`,
-  `POST /api/session` (the sign-in) and `DELETE /api/session` (leaving) requires
-  `Authorization: Bearer <token>` — or, from a browser page, the session cookie that route gives it
-  (« A page's session cookie », below) — missing, unknown, or revoked credentials answer `401
-  unauthorized`. Each token is 32 random bytes encoded as hex and stored only as its SHA-256 digest in
-  `tokens`:
+- **Bearer tokens, or a page's session.** Every route under `/api` except `GET /api/health` and
+  `POST /api/session` (the sign-in) requires `Authorization: Bearer <token>` — or, from a browser page, the
+  **two halves** of the session that route gives it (« A page's session », below) — missing, unknown, or
+  revoked credentials answer `401 unauthorized`. Each token is 32 random bytes encoded as hex and stored
+  only as its SHA-256 digest in `tokens`:
   - **user** (`<home>/token`, mode `0600`) resolves to `Actor::Human`;
   - **lead** (`<home>/lead.token`, mode `0600`) resolves to `Actor::Lead`;
   - **run** (`WZDR_TOKEN` in the agent's environment — never on a command line, « What an agent sees ») is
@@ -296,11 +297,11 @@ The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP r
   journaled rule rather than a filesystem boundary: the lead *could* read your token file, and what it does
   under its own name — a validation by delegation, for one — is in the journal with that name.
   In a plain browser the page is signed in by `wzdr open`, or by what you type (the code it shows, or
-  your token): it receives a session cookie and never the token itself.
+  your token): it receives a session and never the token itself.
 - **No token in an address.** An address ends up in a history, a process list, a screenshot. `wzdr open`
   asks the server (`POST /api/session/codes`, the user alone) for a code of 50 random bits that stands for
   your token; the browser is handed `#code=…`, the page removes it from the address at once and trades it
-  (`POST /api/session`, no token) for a session cookie. The code works once, for two minutes, and lives in
+  (`POST /api/session`, no token) for a session. The code works once, for two minutes, and lives in
   the server's memory only: nothing is written, and a restart forgets it. Nothing the tool prints carries a
   token in an address. What remains: on a shared machine, another user who reads the browser's command line
   in the instant before the page spends the code could spend it first — the page then says the code was
@@ -313,42 +314,71 @@ The server binds `127.0.0.1` only (`bind` refuses any other address). All HTTP r
   the exact `Origin` in `Access-Control-Allow-Origin` (never `*`) along with `Vary: Origin`. This blocks
   cross-origin requests from browser tabs and DNS rebinding while letting the desktop shell reach the API.
 
-### A page's session cookie
+### A page's session
 
-A browser page is signed in by a **session cookie** ([decision](decisions/2026-12-24-a-session-cookie-shared-by-the-tabs.md)):
+A browser page is signed in by a **session**, which every tab of that browser shares
+([decision](decisions/2026-12-24-a-session-cookie-shared-by-the-tabs.md)). `POST /api/session` (a code of
+`wzdr open`, spent, or a token typed by hand) opens it in the server's memory and gives the browser two
+secrets of 32 random bytes, neither of them the token:
 
-- **What it holds.** 32 random bytes in hex, a secret of its own — never the token. `POST /api/session`
-  (a code of `wzdr open`, spent, or a token typed by hand) opens a session in the server's memory and
-  sets it; the answer is `204`, no body, no token. The server keeps the secret's SHA-256 only, like the
-  tokens; a restart forgets every session and the page asks to sign in again. At most 64 are open at
-  once: the oldest gives way, and its streams stop with it.
-- **Its attributes.** `HttpOnly` (no script reads it — `document.cookie` is empty), `SameSite=Strict`
-  (no other site sends it), `Path=/`, no `Domain` (host-only: `127.0.0.1` or `localhost`, whichever
-  served the page), no `Max-Age` (the browser forgets it when closed). Its name carries the server's
-  port — `wzdr_session_<port>` — because a cookie is shared by every port of a host: two boards of
-  `127.0.0.1` keep separate sessions.
-- **It is sent by the browser on its own**, so the Origin guard and the CORS rules above are what stand
-  between it and a page of another origin. Another port of `127.0.0.1` is another *origin* and the same
-  *site*: the browser sends it there and the server answers `403 forbidden` with no
-  `Access-Control-Allow-Origin` — a page of that origin reads nothing and writes nothing (measured in
-  `app/e2e/session.spec.ts` and `crates/wzdr-server/tests/auth.rs`). A program that can open
-  `127.0.0.1:<port>` is on the machine that holds `<home>/token` anyway.
-- **Signing out ends it here**: `DELETE /api/session` closes the session in the server's memory and
-  clears the cookie; the streams it holds stop at once, so every tab of that browser that was signed in
-  by it lands on the sign-in screen. The desktop shell is untouched: its token travels over Tauri IPC.
-- **What it is not.** Not a session of its own rights: it stands for the token that asked for it, and a
-  revoked token (a run's) stops it at the next request like any bearer token. The `#token=…` hash the
-  test rigs use is unchanged — for them alone, and nothing the tool prints writes such an address.
+- **the cookie**, `wzdr_session_<port>`: `HttpOnly` (no script reads it — `document.cookie` is empty),
+  `SameSite=Strict` (no other site sends it), `Path=/`, no `Domain` (host-only), no `Max-Age` (the browser
+  forgets it when closed). Its name carries the port so that two boards of `127.0.0.1` keep separate sessions;
+- **the proof**, in the answer's body: the page keeps it in `localStorage` and sends it in the header
+  `Wzdr-Proof` of every request, the live stream included. It is never in an address.
+
+**A request that has one without the other is refused, `401`, on every route.** The server keeps the SHA-256
+of both; a restart forgets every session and the page asks to sign in again. At most 64 are open at once: past
+that the oldest gives way — those of the same token first — and its streams stop with it.
+
+**What the cookie does not protect, and why there is a second half.** A cookie belongs to a host, not to a
+port: the browser sends it to **any server of `127.0.0.1`**, on any port, that a link or an address leads to.
+`HttpOnly` and `SameSite` change nothing to that. Such a server is not only yours: **an agent whose role has
+the network can listen on the host's loopback** (« What is left open », above), serve a « preview », and link it
+from its card. It receives the cookie, and no guard on `Origin` stops a program that sends no `Origin`. The
+proof is what it lacks: `localStorage` belongs to one origin, port included. `app/e2e/session.spec.ts` plays it
+in a browser — a click on the link, the address typed — and sends back all that server received: a read, a
+write, the stream and the sign-out answer `401`.
+
+**What the proof does not protect.** A script that ran in the page would read it, and act as you while the
+page is open; it would not get the cookie, so what it carried away would open nothing elsewhere. The next
+section says why no script of an agent runs there.
+
+Four rules keep the two halves apart, and yours:
+
+- **Another origin reads and writes nothing.** Another port of `127.0.0.1` is another *origin* and the same
+  *site*: a page of it does have the cookie sent with its requests, and gets `403 forbidden` with no
+  `Access-Control-Allow-Origin` when the browser names its origin, `401` for want of the proof when it does not.
+- **The page has one address**, `http://127.0.0.1:<port>`; `localhost` is redirected there. A browser tries
+  `localhost` on `[::1]` first, where another program can listen on the same port while the board runs: a
+  session kept for that name would be that program's to take.
+- **No page shows the board in a frame**: the page's files answer `Content-Security-Policy: frame-ancestors
+  'none'` and `X-Frame-Options: DENY`. In a frame of another port the board would be signed in, under a page
+  that chooses what you believe you click on.
+- **Nothing opens by the cookie alone, a file included.** The page fetches all it shows, header and all; it
+  opens no image, no download and no deliverable by a bare address. A route that would need one takes a
+  ticket good once, not the cookie.
+
+**Signing out** (`DELETE /api/session`) closes the session in the server's memory, clears the cookie and the
+proof, and stops the streams at once: every tab of that browser lands on the sign-in screen. A browser has one
+session: signing in again closes the one it replaces. The desktop shell is untouched: its token travels over
+Tauri IPC.
+
+**What remains.** A program of yours, outside any sandbox, can read `<home>/token`: none of this is against it.
+One that takes the board's port while the server is **stopped** is the page's origin for the browser, and gets
+both halves of a session that no server knows any more. A session has no rights of its own: it stands for the
+token that asked for it, and a revoked token (a run's) stops it at the next request. The `#token=…` hash the
+test rigs use is for them alone; nothing the tool prints writes such an address.
 
 ## What an agent can show you, and what it cannot read
 
-The page holds your token, and what it draws comes in part from agents: a card's comments, a request's form.
+The page acts for you, and what it draws comes in part from agents: a card's comments, a request's form.
 Two rules keep the first from the second.
 
 **No page is written by an agent.** What an agent or the lead sends is data — a comment, a request's form —
 and the application draws it. Nobody writes HTML, and nothing an agent wrote runs in the page: a page of its
-own served by the board would run where your token is kept, and one shown in a frame could not be given the
-header that token travels in. So a request's page is the same component for every request, drawn from the
+own served by the board would run where your session is kept, and one shown in a frame could not be given the
+header the session's proof travels in. So a request's page is the same component for every request, drawn from the
 stored form.
 
 What a form may hold (`RequestForm`, checked when the request is asked, refused once with every problem):

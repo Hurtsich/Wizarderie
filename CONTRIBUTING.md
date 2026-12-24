@@ -43,7 +43,7 @@ which suites they call for. The build folder is whatever `CARGO_TARGET_DIR` says
   rule, writes the change and appends the event. No route and no engine task writes SQL. A read never writes.
 - **Rules live in `rules.rs`.** A refusal is a `wzdr_core::Error` variant with one HTTP status.
 - **Migrations are append-only.** A merged migration is never edited; a schema change is a new file.
-- **The server listens on `127.0.0.1` only.** Every route but `GET /api/health`, the sign-in (`POST /api/session`) and the sign-out (`DELETE /api/session`) needs a credential — `Authorization: Bearer <token>`, or the `HttpOnly` session cookie a browser page is given; a foreign `Origin`
+- **The server listens on `127.0.0.1` only.** Every route but `GET /api/health` and the sign-in (`POST /api/session`) needs a credential — `Authorization: Bearer <token>`, or both halves of a page's session, the cookie **and** the header: the browser sends the cookie to every port of the host, so a route that took it alone would open to any local server ([security](docs/security.md#a-pages-session)); a foreign `Origin`
   or `Host` is refused.
 - **Generated files are committed and compared.** `openapi.json` and `app/src/api/schema.d.ts` come from
   `make types`; the front takes API types from `schema.d.ts` only.

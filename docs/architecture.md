@@ -59,9 +59,9 @@ fails when either differs from the code.
 
 ## The front
 
-`app/src` is one page with a shell around it. The shell (`App.tsx`) holds who the page is (a browser's `HttpOnly`
-session cookie, a test rig's `#token=…` kept for the tab; an agent's or the lead's token for the desktop shell over
-Tauri IPC), the language, the theme and the navigation — Home, Board, Projects, Mine, Deliverables, Lead, Settings
+`app/src` is one page with a shell around it. The shell (`App.tsx`) holds who the page is (a browser's session,
+half of it a cookie and half a proof the page sends itself, `api/credential.ts`; a test rig's `#token=…` kept for
+the tab; the user's token for the desktop shell over Tauri IPC), the language, the theme and the navigation — Home, Board, Projects, Mine, Deliverables, Lead, Settings
 (for the user and the lead, with a dot while an incident is open), Docs — and follows **one** live stream for every
 page (`useBoardStream`: it asks `GET /api/events?tail=1`, then follows `GET /api/stream` from that id). A browser
 opens one connection to an origin six times over at most (HTTP/1.1's own limit), so **one tab of the browser holds

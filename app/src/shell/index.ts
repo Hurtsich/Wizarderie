@@ -4,6 +4,8 @@ import { available as tauriAvailable, tauriShell } from './tauri';
 export interface ServerInfo {
   url: string;
   token: string;
+  /** In a browser, the page's half of its session (`api/credential.ts`). */
+  proof?: string;
   /** The address carried a one-time code the server refused. */
   codeRejected?: boolean;
 }
@@ -25,6 +27,8 @@ export interface Shell {
   signIn(typed: string, kind: 'code' | 'token'): Promise<void>;
   /** Leaves: the server closes the session of this page, and any token kept for it is forgotten. */
   signOut(): Promise<void>;
+  /** Tells when another tab signed in or left; null where the page has no other tab. Returns the cleanup. */
+  onSession: ((listen: (signedIn: boolean) => void) => () => void) | null;
   lead: LeadTerminal | null;
   /** Opens an http(s) address outside the application; null where the page itself can (a browser). */
   openExternal: ((url: string) => Promise<void>) | null;

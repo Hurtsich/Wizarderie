@@ -1,4 +1,5 @@
 import { getShell } from '../shell';
+import { credential } from './credential';
 import type { BoardEvent } from './types';
 
 export interface FollowOptions {
@@ -137,16 +138,14 @@ function openWire(
     const signal = controller.signal;
 
     try {
-      const { url, token } = await getShell().serverInfo();
+      const info = await getShell().serverInfo();
       if (stopped) return;
 
-      const base = url.replace(/\/$/, '');
+      const base = info.url.replace(/\/$/, '');
       const headers: Record<string, string> = {
         Accept: 'text/event-stream',
+        ...credential(info),
       };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
       if (reconnected || state.lastId > 0) {
         headers['Last-Event-ID'] = String(state.lastId);
       }
@@ -158,6 +157,11 @@ function openWire(
 
       if (!response.ok || !response.body) {
         if (response.status === 401 || response.status === 403) {
+          // Another tab may have signed in again while this was asked: that session is this page's too.
+          if ((await getShell().serverInfo()).proof !== info.proof) {
+            scheduleReconnect();
+            return;
+          }
           stopped = true;
           onRefused();
           return;

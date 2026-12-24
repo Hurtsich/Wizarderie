@@ -7,7 +7,7 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use support::{FIXED_NOW, TestServer, create_project};
+use support::{FIXED_NOW, TestServer, create_project, sign_in};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
@@ -189,29 +189,19 @@ async fn t09b_serve_shutdown_closes_open_stream() {
     assert!(ended, "the stream was cut before its last chunk");
 }
 
-/// The session cookie a page gets from `wzdr open`: a code of the user, spent once.
-fn session_cookie(srv: &TestServer) -> String {
-    let made = srv.http("POST", "/api/session/codes", Some(&srv.user_token), None);
-    let code = made.json()["code"].as_str().unwrap().to_owned();
-    let body = serde_json::json!({ "code": code }).to_string();
-    let signed = srv.http("POST", "/api/session", None, Some(&body));
-    assert_eq!(signed.status, 204, "{}", signed.body);
-    signed.header("set-cookie").unwrap().split(';').next().unwrap().to_owned()
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn t09c_signing_out_ends_the_stream_of_the_session() {
     let srv = TestServer::start().await;
     create_project(&srv, "demo");
-    let cookie = session_cookie(&srv);
-    let credential = format!("Cookie: {cookie}\r\n");
+    let page = sign_in(&srv);
+    let credential = format!("Cookie: {}\r\nWzdr-Proof: {}\r\n", page.cookie, page.proof);
     let (mut lines, _writer) = open_sse(srv.port, "/api/stream?after=0", &credential, None).await;
     let (id1, _) = next_event(&mut lines, Duration::from_secs(3)).await;
     assert_eq!(id1, 1);
 
     // Leaving the board closes the session: its stream ends at once, without waiting for the next
     // event or the 15 s keep-alive.
-    let out = srv.http_headers("DELETE", "/api/session", None, &[("Cookie", &cookie)], None);
+    let out = srv.http_headers("DELETE", "/api/session", None, &page.headers(), None);
     assert_eq!(out.status, 204, "{}", out.body);
     let ended = tokio::time::timeout(Duration::from_secs(3), async {
         while let Some(line) = lines.next_line().await.unwrap() {

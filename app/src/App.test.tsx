@@ -338,7 +338,7 @@ describe('the sign-in screen', () => {
         asked.push(`POST ${url.pathname} ${body.code ?? body.token ?? ''}`);
         if (body.code === 'ABCDE12345' || body.token === 'the-real-token') {
           state.signed = true;
-          return new Response(null, { status: 204 });
+          return new Response('{"proof":"a-proof"}', { status: 200 });
         }
         return new Response('{"error":{"status":401,"code":"unauthorized"}}', { status: 401 });
       }
@@ -416,5 +416,50 @@ describe('the sign-in screen', () => {
       expect(screen.getByRole('alert').textContent).toBe(en['auth.sessionEnded']),
     );
     expect(screen.getByLabelText(en['auth.tokenLabel'])).toBeTruthy();
+  });
+
+  /** Another tab wrote (or removed) the proof the tabs of a browser share. */
+  function anotherTab(proof: string | null) {
+    if (proof === null) window.localStorage.removeItem('wzdr.proof');
+    else window.localStorage.setItem('wzdr.proof', proof);
+    fireEvent(window, new StorageEvent('storage', { key: 'wzdr.proof' }));
+  }
+
+  it('t05c_the_page_leaves_and_comes_back_with_the_other_tabs', async () => {
+    const state = { signed: true };
+    window.history.pushState(null, '', '/board');
+    window.localStorage.setItem('wzdr.proof', 'one');
+    stubServer(state, []);
+    render(<App />);
+    const board = { name: new RegExp(`^${en['nav.board']}`) };
+    await screen.findByRole('link', board);
+
+    state.signed = false;
+    anotherTab(null);
+    await screen.findByLabelText(en['auth.tokenLabel']);
+    expect(screen.queryByRole('link', board)).toBeNull();
+
+    state.signed = true;
+    anotherTab('two');
+    await screen.findByRole('link', board);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('t05d_a_session_replaced_in_another_tab_leaves_the_page_and_its_form_as_they_are', async () => {
+    window.history.pushState(null, '', '/');
+    window.localStorage.setItem('wzdr.proof', 'one');
+    const asked: string[] = [];
+    stubServer({ signed: true }, asked);
+    render(<App />);
+    const link = await screen.findByRole('link', { name: new RegExp(`^${en['nav.board']}`) });
+    await waitFor(() => expect(asked).toContain('GET /api/stream'));
+    const before = asked.filter((one) => one === 'GET /api/whoami').length;
+    anotherTab('two');
+    // It asks who it is again, under the new session…
+    await waitFor(() =>
+      expect(asked.filter((one) => one === 'GET /api/whoami').length).toBeGreaterThan(before),
+    );
+    // …and nothing was unmounted: the very same element is still there.
+    expect(link.isConnected).toBe(true);
   });
 });

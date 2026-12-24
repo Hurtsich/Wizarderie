@@ -1,5 +1,5 @@
-//! Authentication by bearer token or by the browser's session cookie, and the Origin / Host guard
-//! (plan §13.1).
+//! Authentication by bearer token or by the two halves of a page's session, and the Origin / Host
+//! guard (plan §13.1).
 
 use axum::extract::{FromRequestParts, Request, State};
 use axum::http::header::{
@@ -10,11 +10,11 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use tokio::sync::watch;
 use wzdr_core::error::Error;
 use wzdr_core::model::Actor;
 
 use crate::reply::ReplyError;
+use crate::sessions::Resolved;
 use crate::state::ServerState;
 
 const ALLOW_DEV_ORIGIN: bool = cfg!(debug_assertions);
@@ -22,15 +22,13 @@ const ALLOWED_METHODS: &str = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 const ALLOWED_HEADERS: &str = "Authorization, Content-Type, Accept, Last-Event-ID";
 /// The session cookie's name, before the port: `wzdr_session_<port>`.
 const SESSION_COOKIE: &str = "wzdr_session_";
+/// The header the page sends its half of the session in. Not one of `ALLOWED_HEADERS`: no page of
+/// another origin sends it.
+const PROOF_HEADER: &str = "wzdr-proof";
 
 /// Authenticated actor extracted from request extensions.
 #[derive(Debug, Clone)]
 pub(crate) struct CurrentActor(pub Actor);
-
-/// The end of the session cookie a request was authenticated by: a stream stops there, and with it
-/// every tab of that session (`super::sessions`).
-#[derive(Debug, Clone)]
-pub(crate) struct SessionEnd(pub watch::Receiver<bool>);
 
 /// The session cookie's name. A cookie is shared by every port of a host: the port in its name is
 /// what keeps two boards of `127.0.0.1` from overwriting each other's session.
@@ -38,21 +36,22 @@ pub(crate) fn cookie_name(port: u16) -> String {
     format!("{SESSION_COOKIE}{port}")
 }
 
-/// The session secret the page sent in its `Cookie` header, when it sent one under `name`.
-pub(crate) fn session_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
-    for header in headers.get_all(COOKIE) {
-        let Ok(raw) = header.to_str() else { continue };
-        for part in raw.split(';') {
-            let Some((key, value)) = part.trim().split_once('=') else { continue };
-            if key.trim() == name {
-                let value = value.trim();
-                if !value.is_empty() {
-                    return Some(value.to_owned());
-                }
-            }
-        }
-    }
-    None
+/// The session this request came with: its cookie **and** its proof. The cookie alone is what every
+/// program listening on this host may have been handed by the browser (`crate::sessions`).
+///
+/// Every cookie of the name is tried: another port of the host can set one too, on a narrower path,
+/// and the browser then sends both.
+pub(crate) fn page_session(state: &ServerState, headers: &HeaderMap) -> Option<Resolved> {
+    let name = cookie_name(state.app.port);
+    let proof = headers.get(PROOF_HEADER)?.to_str().ok()?;
+    headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|header| header.to_str().ok())
+        .flat_map(|raw| raw.split(';'))
+        .filter_map(|part| part.trim().split_once('='))
+        .filter(|(key, _)| *key == name)
+        .find_map(|(_, cookie)| state.sessions.resolve(cookie, proof))
 }
 
 impl<S> FromRequestParts<S> for CurrentActor
@@ -99,20 +98,15 @@ pub(crate) async fn require_auth_and_origin(
     let is_api = path == "/api" || path.starts_with("/api/");
     let is_health = method == Method::GET && path == "/api/health";
 
-    // The exchange of a one-time code, or of a token typed by hand, for a session cookie: the code
-    // is its proof, and leaving ends only what the cookie holds (`routes::session`).
+    // The exchange of a one-time code, or of a token typed by hand, for a session: the code is its
+    // proof (`routes::session`). Every other route asks for a credential, leaving included.
     let is_sign_in = method == Method::POST && path == "/api/session";
-    let is_sign_out = method == Method::DELETE && path == "/api/session";
 
-    if is_api && !is_health && !is_sign_in && !is_sign_out {
-        let name = cookie_name(state.app.port);
-        let (token, end) = match bearer_token(req.headers()) {
+    if is_api && !is_health && !is_sign_in {
+        let (token, session) = match bearer_token(req.headers()) {
             Some(token) => (Some(token), None),
-            None => match session_cookie(req.headers(), &name) {
-                Some(secret) => match state.sessions.resolve(&secret) {
-                    Some((token, ends)) => (Some(token), Some(ends)),
-                    None => (None, None),
-                },
+            None => match page_session(&state, req.headers()) {
+                Some(session) => (Some(session.token.clone()), Some(session)),
                 None => (None, None),
             },
         };
@@ -125,8 +119,8 @@ pub(crate) async fn require_auth_and_origin(
         match state.store(move |s| s.actor_for(&token)).await {
             Ok(Some(actor)) => {
                 req.extensions_mut().insert(actor);
-                if let Some(ends) = end {
-                    req.extensions_mut().insert(SessionEnd(ends));
+                if let Some(session) = session {
+                    req.extensions_mut().insert(session);
                 }
             }
             Ok(None) => {

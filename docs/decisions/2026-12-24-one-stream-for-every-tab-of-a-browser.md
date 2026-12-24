@@ -20,7 +20,7 @@ and hands every event to the other tabs over a `BroadcastChannel` of the same na
   says a page follows the journal now, whatever its role.
 - The events reach a subscriber only when they are newer than the cursor it subscribed with.
 - A refusal of the credential (`401`) is told once to the holder and to every tab (`refused`); no tab
-  reconnects then.
+  reconnects then. When another tab signed in again meanwhile, the holder connects under that session instead.
 - `pagehide` lets the lock go at once (a page in the back/forward cache holds none); `pageshow` asks for it
   again.
 - A browser without Web Locks or `BroadcastChannel` falls back to a connection per tab, as before.
@@ -32,5 +32,5 @@ and hands every event to the other tabs over a `BroadcastChannel` of the same na
   second one after the holder closed).
 - 60 reloads in one tab never wait for a connection (`requestStart` of each navigation under a second, its
   signature being 30 s when six streams sat in the pool).
-- On the server, the stream of a session cookie ends when that session ends (`DELETE /api/session`,
-  `wait_session_end` in `crates/wzdr-server/src/routes/events.rs`).
+- On the server, the stream of a page ends when its session ends (`DELETE /api/session`, or a new sign-in
+  of the same browser; `wait_session_end` in `crates/wzdr-server/src/routes/events.rs`).

@@ -1,5 +1,6 @@
 import { getLocale } from '../i18n';
 import { getShell } from '../shell';
+import { credential } from './credential';
 import type { ErrorBody } from './types';
 
 export class ApiError extends Error {
@@ -19,16 +20,14 @@ export async function api<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
-  const { url, token } = await getShell().serverInfo();
-  const base = url.replace(/\/$/, '');
+  const info = await getShell().serverInfo();
+  const base = info.url.replace(/\/$/, '');
   const headers: Record<string, string> = {
     Accept: 'application/json',
     // The server writes its refusals in this language (the ones it knows; the others stay English).
     'Accept-Language': getLocale(),
+    ...credential(info),
   };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }

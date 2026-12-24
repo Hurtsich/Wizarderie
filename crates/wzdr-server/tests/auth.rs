@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 
 use serde_json::json;
-use support::{FIXED_NOW, TestServer, create_project};
+use support::{FIXED_NOW, TestServer, create_project, page_session, sign_in};
 use wzdr_core::model::{
     Actor, CardId, EndCause, NewCard, NewSpec, RequestKind, RunKind, Status, Usage,
 };
@@ -37,9 +37,6 @@ async fn t01_missing_or_revoked_token_is_401() {
             // The exchange of a one-time code needs no token; the code is its proof.
             let guess = srv.http(method, &concrete, None, Some(r#"{"code":"ABCDE12345"}"#));
             assert_eq!(guess.status, 401, "a made-up code: {}", guess.body);
-        } else if path == "/api/session" && method == "DELETE" {
-            // Leaving holds what the cookie holds: a plain session with no cookie is signed out.
-            assert_eq!(srv.http(method, &concrete, None, None).status, 204);
         } else {
             assert_eq!(reply.status, 401, "{method} {concrete} without token: {}", reply.body);
             let err = reply.json();
@@ -1669,18 +1666,8 @@ async fn t13_ui_and_api_fallback() {
     assert_eq!(v["error"]["code"], "not_found");
 }
 
-/// The session cookie a page gets from `wzdr open`: a code of the user, spent once.
-fn session_cookie(srv: &TestServer) -> String {
-    let made = srv.http("POST", "/api/session/codes", Some(&srv.user_token), None);
-    assert_eq!(made.status, 200, "{}", made.body);
-    let code = made.json()["code"].as_str().unwrap().to_owned();
-    let signed = srv.http("POST", "/api/session", None, Some(&json!({ "code": code }).to_string()));
-    assert_eq!(signed.status, 204, "{}", signed.body);
-    signed.header("set-cookie").expect("a session cookie").split(';').next().unwrap().to_owned()
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_code_signs_a_page_in_with_a_session_cookie_and_the_token_never_reaches_it() {
+async fn a_code_signs_a_page_in_with_two_halves_and_the_token_never_reaches_it() {
     let srv = TestServer::start().await;
     let tok = Some(srv.user_token.as_str());
     let made = srv.http("POST", "/api/session/codes", tok, None);
@@ -1691,61 +1678,40 @@ async fn a_code_signs_a_page_in_with_a_session_cookie_and_the_token_never_reache
 
     let body = json!({ "code": code }).to_string();
     let first = srv.http("POST", "/api/session", None, Some(&body));
-    assert_eq!(first.status, 204, "{}", first.body);
     assert_eq!(first.header("cache-control"), Some("no-store"));
     assert!(!first.body.contains(&srv.user_token), "no token in the answer: {}", first.body);
-    let set_cookie = first.header("set-cookie").expect("a session cookie");
-    let name = format!("wzdr_session_{}", srv.port);
-    let cookie = set_cookie.split(';').next().unwrap().to_owned();
-    assert!(cookie.starts_with(&format!("{name}=")), "{set_cookie}");
-    let secret = cookie.strip_prefix(&format!("{name}=")).unwrap();
-    assert_eq!(secret.len(), 64, "32 random bytes in hex: {secret}");
+    let page = page_session(&first);
+    let set_cookie = first.header("set-cookie").unwrap();
+    let name = format!("wzdr_session_{}=", srv.port);
+    let secret = page.cookie.strip_prefix(&name).expect(set_cookie);
+    assert_eq!((secret.len(), page.proof.len()), (64, 64), "32 random bytes in hex, twice");
     assert_ne!(secret, srv.user_token, "the cookie is not the token");
+    assert!(!first.body.contains(secret), "no script is told the cookie: {}", first.body);
+    assert!(!set_cookie.contains(&page.proof), "the cookie does not carry the proof");
     for attribute in ["HttpOnly", "SameSite=Strict", "Path=/"] {
         assert!(set_cookie.contains(attribute), "{attribute} in {set_cookie}");
     }
     assert!(!set_cookie.to_ascii_lowercase().contains("domain="), "host-only: {set_cookie}");
 
-    // The cookie alone is the credential: no Authorization header, `/api/whoami` answers the user.
-    let me = srv.http_headers("GET", "/api/whoami", None, &[("Cookie", &cookie)], None);
+    // The two halves are the credential: no Authorization header, `/api/whoami` answers the user.
+    let me = srv.http_headers("GET", "/api/whoami", None, &page.headers(), None);
     assert_eq!(me.status, 200, "{}", me.body);
     assert_eq!(me.json()["type"], "human");
-
-    // A made-up secret is no credential.
-    let forged =
-        srv.http_headers("GET", "/api/whoami", None, &[("Cookie", &format!("{name}=00"))], None);
-    assert_eq!(forged.status, 401, "{}", forged.body);
 
     // A code is good once.
     let again = srv.http("POST", "/api/session", None, Some(&body));
     assert_eq!(again.status, 401, "{}", again.body);
 
-    // Another origin of the same machine, holding the cookie, reads and writes nothing: the Origin
+    // Another origin of the same machine, were it to hold both, reads and writes nothing: the Origin
     // guard refuses it and no CORS header ever names it.
     let other = format!("http://127.0.0.1:{}", srv.port + 1);
-    let read = srv.http_headers(
-        "GET",
-        "/api/cards",
-        None,
-        &[("Cookie", &cookie), ("Origin", &other)],
-        None,
-    );
-    assert_eq!(read.status, 403, "{}", read.body);
-    assert_eq!(read.header("access-control-allow-origin"), None);
-    let cards_before =
-        srv.http_headers("GET", "/api/cards", None, &[("Cookie", &cookie)], None).body;
-    let write = srv.http_headers(
-        "POST",
-        "/api/cards",
-        None,
-        &[("Cookie", &cookie), ("Origin", &other), ("Content-Type", "application/json")],
-        Some(r#"{"project":"demo","title":"from another origin"}"#),
-    );
-    assert_eq!(write.status, 403, "{}", write.body);
-    assert_eq!(write.header("access-control-allow-origin"), None);
-    let cards_after =
-        srv.http_headers("GET", "/api/cards", None, &[("Cookie", &cookie)], None).body;
-    assert_eq!(cards_after, cards_before, "nothing was written");
+    let [cookie, proof] = page.headers();
+    for (method, body) in [("GET", None), ("POST", Some(r#"{"project":"demo","title":"x"}"#))] {
+        let headers = [cookie, proof, ("Origin", other.as_str())];
+        let reply = srv.http_headers(method, "/api/cards", None, &headers, body);
+        assert_eq!(reply.status, 403, "{method}: {}", reply.body);
+        assert_eq!(reply.header("access-control-allow-origin"), None);
+    }
 
     // The address of another site is refused as before.
     let foreign = srv.http_headers(
@@ -1758,69 +1724,164 @@ async fn a_code_signs_a_page_in_with_a_session_cookie_and_the_token_never_reache
     assert_eq!(foreign.status, 403, "{}", foreign.body);
 }
 
+/// A browser hands the cookie to every port of the host: no route may take it for a credential. This
+/// reads the table of the routes, so that one added later — a file, an image, a page of its own — that
+/// opened to the cookie alone would be named here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_route_opens_to_one_half_of_a_session() {
+    let srv = TestServer::start().await;
+    create_project(&srv, "demo");
+    let page = sign_in(&srv);
+    let other = sign_in(&srv);
+    let secret = page.cookie.split_once('=').unwrap().1;
+    let named = |value: &str| format!("wzdr_session_{}={value}", srv.port);
+    let (swapped, made_up) = (named(&page.proof), named("00"));
+    let tries: [&[(&str, &str)]; 8] = [
+        &[("Cookie", &page.cookie)],
+        &[("Wzdr-Proof", &page.proof)],
+        &[("Cookie", &page.cookie), ("Wzdr-Proof", "")],
+        &[("Cookie", &page.cookie), ("Wzdr-Proof", secret)],
+        &[("Cookie", &page.cookie), ("Wzdr-Proof", &other.proof)],
+        &[("Cookie", &swapped), ("Wzdr-Proof", secret)],
+        &[("Cookie", &made_up), ("Wzdr-Proof", &page.proof)],
+        &[("Authorization", &format!("Bearer {}", page.proof))],
+    ];
+    let mut refused = 0;
+    for &(method, path) in ROUTES {
+        // The two that ask for no credential: the health, and the exchange of a code.
+        if [("GET", "/api/health"), ("POST", "/api/session")].contains(&(method, path)) {
+            continue;
+        }
+        let concrete = sample_path(path);
+        for headers in tries {
+            let reply = srv.http_headers(method, &concrete, None, headers, None);
+            assert_eq!(reply.status, 401, "{method} {concrete} with {headers:?}: {}", reply.body);
+            refused += 1;
+        }
+    }
+    assert_eq!(refused, (ROUTES.len() - 2) * tries.len());
+
+    // `DELETE /api/session` was among them: neither session was closed by a half of it.
+    for session in [&page, &other] {
+        let me = srv.http_headers("GET", "/api/whoami", None, &session.headers(), None);
+        assert_eq!(me.status, 200, "{}", me.body);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cookie_another_port_set_does_not_hide_the_boards() {
+    let srv = TestServer::start().await;
+    let page = sign_in(&srv);
+    // A cookie of the same name on a narrower path: the browser sends both, that one first.
+    let both = format!("wzdr_session_{}=planted; theme=dark; {}", srv.port, page.cookie);
+    let headers = [("Cookie", both.as_str()), ("Wzdr-Proof", page.proof.as_str())];
+    let me = srv.http_headers("GET", "/api/whoami", None, &headers, None);
+    assert_eq!(me.status, 200, "{}", me.body);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_token_typed_by_hand_opens_a_session_too_and_nothing_else_does() {
     let srv = TestServer::start().await;
-    let name = format!("wzdr_session_{}", srv.port);
     let body = json!({ "token": srv.user_token }).to_string();
     let signed = srv.http("POST", "/api/session", None, Some(&body));
-    assert_eq!(signed.status, 204, "{}", signed.body);
     assert!(!signed.body.contains(&srv.user_token), "{}", signed.body);
-    let cookie = signed.header("set-cookie").unwrap().split(';').next().unwrap().to_owned();
-    assert!(cookie.starts_with(&format!("{name}=")), "{cookie}");
-    let me = srv.http_headers("GET", "/api/whoami", None, &[("Cookie", &cookie)], None);
+    let page = page_session(&signed);
+    let me = srv.http_headers("GET", "/api/whoami", None, &page.headers(), None);
     assert_eq!(me.status, 200, "{}", me.body);
     assert_eq!(me.json()["type"], "human");
 
-    for refused in [
-        json!({ "token": "not-a-token" }),
-        json!({ "code": "ABCDE12345" }),
-        json!({}),
-        json!({ "code": "ABCDE12345", "token": srv.user_token }),
+    for (refused, status) in [
+        (json!({ "token": "not-a-token" }), 401),
+        (json!({ "code": "ABCDE12345" }), 401),
+        (json!({}), 400),
+        (json!({ "code": "ABCDE12345", "token": srv.user_token }), 400),
     ] {
-        let reply = srv.http("POST", "/api/session", None, Some(&refused.to_string()));
-        assert!(
-            reply.status == 400 || reply.status == 401,
-            "{}: {} {}",
-            refused,
-            reply.status,
-            reply.body
-        );
-        assert_eq!(reply.header("set-cookie"), None, "{}", refused);
+        // Sent by a page that is signed in: a refusal leaves it so.
+        let body = refused.to_string();
+        let reply =
+            srv.http_headers("POST", "/api/session", None, &page.headers(), Some(body.as_str()));
+        assert_eq!(reply.status, status, "{refused}: {}", reply.body);
+        assert_eq!(reply.header("set-cookie"), None, "{refused}");
     }
+    let me = srv.http_headers("GET", "/api/whoami", None, &page.headers(), None);
+    assert_eq!(me.status, 200, "{}", me.body);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn leaving_ends_the_session_and_clears_its_cookie() {
     let srv = TestServer::start().await;
-    let cookie = session_cookie(&srv);
-    let out = srv.http_headers("DELETE", "/api/session", None, &[("Cookie", &cookie)], None);
+    let page = sign_in(&srv);
+    let out = srv.http_headers("DELETE", "/api/session", None, &page.headers(), None);
     assert_eq!(out.status, 204, "{}", out.body);
     let cleared = out.header("set-cookie").expect("the cookie is cleared");
-    assert!(cleared.starts_with(&format!("wzdr_session_{}=", srv.port)), "{cleared}");
+    assert!(cleared.starts_with(&format!("wzdr_session_{}=;", srv.port)), "{cleared}");
     assert!(cleared.contains("Max-Age=0"), "{cleared}");
     assert!(cleared.contains("HttpOnly") && cleared.contains("SameSite=Strict"), "{cleared}");
 
-    // The old secret holds nothing any more.
-    let after = srv.http_headers("GET", "/api/whoami", None, &[("Cookie", &cookie)], None);
+    // The two halves hold nothing any more.
+    let after = srv.http_headers("GET", "/api/whoami", None, &page.headers(), None);
     assert_eq!(after.status, 401, "{}", after.body);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn signing_in_again_closes_the_session_the_browser_had() {
+    let srv = TestServer::start().await;
+    let old = sign_in(&srv);
+    let stranger = sign_in(&srv);
+    let body = json!({ "token": srv.user_token }).to_string();
+    let again = srv.http_headers("POST", "/api/session", None, &old.headers(), Some(&body));
+    let new = page_session(&again);
+    for (session, status) in [(&old, 401), (&new, 200), (&stranger, 200)] {
+        let me = srv.http_headers("GET", "/api/whoami", None, &session.headers(), None);
+        assert_eq!(me.status, status, "{}", me.body);
+    }
+    // With the cookie alone — another server's replay — a session is not closed.
+    let half = [("Cookie", new.cookie.as_str())];
+    let reply = srv.http_headers("POST", "/api/session", None, &half, Some(&body));
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let me = srv.http_headers("GET", "/api/whoami", None, &new.headers(), None);
+    assert_eq!(me.status, 200, "{}", me.body);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_session_of_one_board_is_no_credential_on_another() {
     let one = TestServer::start().await;
     let two = TestServer::start().await;
-    let cookie = session_cookie(&one);
-    // The other board does not even look at a cookie of this port's name.
-    let reply = one.http_headers("GET", "/api/whoami", None, &[("Cookie", &cookie)], None);
-    assert_eq!(reply.status, 200);
-    let secret = cookie.split_once('=').unwrap().1;
-    let elsewhere = two.http_headers(
-        "GET",
-        "/api/whoami",
-        None,
-        &[("Cookie", &format!("wzdr_session_{}={secret}", two.port))],
-        None,
-    );
+    let page = sign_in(&one);
+    let secret = page.cookie.split_once('=').unwrap().1;
+    // Even under the name the other board reads.
+    let renamed = format!("wzdr_session_{}={secret}", two.port);
+    let headers = [("Cookie", renamed.as_str()), ("Wzdr-Proof", page.proof.as_str())];
+    let elsewhere = two.http_headers("GET", "/api/whoami", None, &headers, None);
     assert_eq!(elsewhere.status, 401, "{}", elsewhere.body);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_page_may_show_the_board_in_a_frame() {
+    let srv = TestServer::start().await;
+    for path in ["/", "/board", "/cards/12"] {
+        let page = srv.http("GET", path, None, None);
+        assert_eq!(
+            page.header("content-security-policy"),
+            Some("frame-ancestors 'none'"),
+            "{path}"
+        );
+        assert_eq!(page.header("x-frame-options"), Some("DENY"), "{path}");
+    }
+}
+
+/// `localhost` is also `[::1]`, where another program may hold the same port: no page lives there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_page_has_one_address_and_localhost_leads_to_it() {
+    let srv = TestServer::start().await;
+    let host = format!("localhost:{}", srv.port);
+    for path in ["/", "/board?card=3"] {
+        let answer = raw_get(srv.port, path, &host, None).to_ascii_lowercase();
+        assert!(answer.starts_with("http/1.1 307"), "{answer}");
+        let there = format!("location: http://127.0.0.1:{}{path}\r\n", srv.port);
+        assert!(answer.contains(&there), "{there} in {answer}");
+    }
+    // The API answers there as before: it is no page, and asks for its credential.
+    let answer = raw_get(srv.port, "/api/whoami", &host, Some(&srv.user_token));
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
 }
