@@ -37,10 +37,16 @@ For non-interactive setup using defaults, pass `--yes` with `--lead` and `--agen
 
 ## Opening the application
 
-Open the page in your browser, already signed in (no token is ever in an address), or launch the desktop application:
+Open the page in your browser, already signed in (no token is ever in an address):
 
 ```sh
 wzdr open
+```
+
+The desktop application — the same page, with the lead's terminal integrated — has no installer yet: it runs from a clone of the repository, with Node and, on Linux, Tauri's system libraries ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)):
+
+```sh
+cd app && npm run tauri dev
 ```
 
 The application opens on **Home**, which shows what waits for you (open requests, cards to validate, cards to review, gestures, and unread mentions). The **Board** tab shows your project's lane and the five columns.

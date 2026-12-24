@@ -37,10 +37,16 @@ Pour une configuration non interactive avec les valeurs par défaut, passez `--y
 
 ## Ouvrir l’application
 
-Ouvrez la page dans votre navigateur, déjà connecté (aucun jeton ne passe dans une adresse), ou lancez l’application de bureau :
+Ouvrez la page dans votre navigateur, déjà connecté (aucun jeton ne passe dans une adresse) :
 
 ```sh
 wzdr open
+```
+
+L’application de bureau — la même page, avec le terminal du lead intégré — n’a pas encore d’installeur : elle se lance depuis un clone du dépôt, avec Node et, sur Linux, les bibliothèques système de Tauri ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)) :
+
+```sh
+cd app && npm run tauri dev
 ```
 
 L’application s’ouvre sur **Accueil**, qui affiche ce qui vous attend (demandes ouvertes, cartes à valider, cartes à relire, gestes et mentions non lues). L’onglet **Tableau** présente la ligne de votre projet et ses cinq colonnes.
