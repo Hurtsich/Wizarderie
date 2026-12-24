@@ -71,3 +71,5 @@ the cookie. **One without the other is `401`, on every route**, signing out incl
   back). At most 64 are open at once; past that the oldest gives way, those of the same token first, so that
   an agent that signs in in a loop closes its own.
 - The cookie has no `Max-Age`: the browser forgets it when closed. The proof left behind opens nothing.
+- A server of another port can set a cookie of the same name over the board's: it opens nothing and the page
+  asks to sign in again (measured). Here too, no attribute of a cookie names a port.

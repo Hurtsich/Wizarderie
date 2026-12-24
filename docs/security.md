@@ -370,6 +370,9 @@ both halves of a session that no server knows any more. A session has no rights 
 token that asked for it, and a revoked token (a run's) stops it at the next request. The `#token=…` hash the
 test rigs use is for them alone; nothing the tool prints writes such an address.
 
+A server of another port can also **set** a cookie of the board's name, over yours: that opens nothing, and asks
+you to sign in again (measured). It is a nuisance, not a way in.
+
 ## What an agent can show you, and what it cannot read
 
 The page acts for you, and what it draws comes in part from agents: a card's comments, a request's form.
