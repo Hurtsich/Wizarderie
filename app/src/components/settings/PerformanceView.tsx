@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { usePerformance } from '../../api/hooks';
 import type { Stats } from '../../api/types';
-import { t } from '../../i18n';
+import { dateLocale, t } from '../../i18n';
 import { PeriodChoice } from './ConsumptionView';
 import { DayBars, dayLabel, utcDays } from './DayBars';
 import { duration } from './format';
@@ -39,7 +39,12 @@ function Figure({ name, stats }: { name: (typeof FIGURES)[number]; stats: Stats 
         </p>
       )}
       <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
-        {t('insights.perf.count', { count: stats.count })}
+        {t(
+          (dateLocale() === 'fr' ? stats.count <= 1 : stats.count === 1)
+            ? 'insights.perf.countOne'
+            : 'insights.perf.count',
+          { count: stats.count },
+        )}
       </p>
     </div>
   );
@@ -99,7 +104,10 @@ export function PerformanceView() {
                 </span>
               ) : null}
             </div>
-            <DayBars days={bars} unit={t('insights.unit.cards')} />
+            <DayBars
+              days={bars}
+              unit={{ one: t('insights.unit.cardsOne'), many: t('insights.unit.cards') }}
+            />
           </div>
           <div className="flex flex-col gap-2">
             <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>

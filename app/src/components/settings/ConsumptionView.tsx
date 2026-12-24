@@ -182,7 +182,10 @@ export function ConsumptionView() {
                 </span>
               ) : null}
             </div>
-            <DayBars days={bars} unit={t('insights.unit.tokens')} />
+            <DayBars
+              days={bars}
+              unit={{ one: t('insights.unit.tokensOne'), many: t('insights.unit.tokens') }}
+            />
           </div>
           <div className="flex flex-col gap-2">
             <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>

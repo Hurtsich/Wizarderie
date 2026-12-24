@@ -1,6 +1,8 @@
 //! What the operations pages read, and the one thing kept for them: the last reading of each quota
 //! window (plan I4 §6.1).
 
+use std::collections::BTreeSet;
+
 use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use serde_json::json;
@@ -280,6 +282,23 @@ impl Store {
             values.len()
         );
         self.read(|conn| rows(conn, &sql, params_from_iter(values), facts::event))
+    }
+
+    /// Distinct event families present in the entire journal, each written with its dot (`run.`), sorted.
+    pub fn event_families(&self) -> Result<Vec<String>, Error> {
+        self.read(|conn| {
+            let kinds =
+                rows(conn, "SELECT DISTINCT kind FROM events", [], |row| row.get::<_, String>(0))?;
+            let mut families = BTreeSet::new();
+            for kind in kinds {
+                let family = match kind.find('.') {
+                    Some(dot) => kind[..=dot].to_string(),
+                    None => kind,
+                };
+                families.insert(family);
+            }
+            Ok(families.into_iter().collect())
+        })
     }
 
     /// None on a board with an empty journal.

@@ -39,6 +39,7 @@ describe('Timeline', () => {
     push = null;
     replies = (url) => {
       if (url.pathname === '/api/projects') return [{ id: 1, slug: 'demo', name: 'Demo' }];
+      if (url.pathname === '/api/events/families') return ['card.', 'run.'];
       if (url.searchParams.has('tail')) return url.searchParams.get('tail') === '1' ? [ev(500)] : page(500, 100).reverse();
       return page(Number(url.searchParams.get('before') ?? 500) - 1, 3);
     };
@@ -100,6 +101,7 @@ describe('Timeline', () => {
   it('t05_an_event_of_the_stream_that_passes_the_filter_comes_on_top_and_one_that_does_not_does_not', async () => {
     replies = (url) => {
       if (url.pathname === '/api/projects') return [{ id: 1, slug: 'demo', name: 'Demo' }];
+      if (url.pathname === '/api/events/families') return ['run.'];
       if (url.searchParams.has('tail')) return [ev(10, { kind: 'run.ended', card_id: 3 })];
       return [ev(10, { kind: 'run.ended', card_id: 3 })];
     };
@@ -122,6 +124,7 @@ describe('Timeline', () => {
   it('t05_the_actor_and_the_project_of_a_streamed_event_are_judged_too', async () => {
     replies = (url) => {
       if (url.pathname === '/api/projects') return [{ id: 1, slug: 'demo', name: 'Demo' }];
+      if (url.pathname === '/api/events/families') return ['card.'];
       return [ev(10, { actor: 'worker-1' })];
     };
     show('/settings/timeline?actor=worker-1&project=demo');
@@ -153,7 +156,9 @@ describe('Timeline', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = new URL(String(input));
-        if (url.pathname === '/api/projects') return new Response('[]', { status: 200 });
+        if (url.pathname === '/api/projects' || url.pathname === '/api/events/families') {
+          return new Response('[]', { status: 200 });
+        }
         const what = url.searchParams.get('tail') === '1' ? 'cursor' : 'page';
         reads[what] += 1;
         // A page says what the journal held when it was asked; the cursor, when it answers.
@@ -244,16 +249,51 @@ describe('Timeline', () => {
   it('t05_the_family_select_lists_only_families_in_the_journal_and_the_current_filter', async () => {
     const options = () =>
       [...(screen.getByLabelText('Family') as HTMLSelectElement).options].map((o) => o.value);
+    const journalEvents = [
+      ev(1, { kind: 'card.created', actor: 'alice', project_id: 1, card_id: 1 }),
+      ev(2, { kind: 'run.started', actor: 'bob', project_id: 1, card_id: 2 }),
+      ev(3, { kind: 'setting.changed', actor: 'user', project_id: 1, card_id: null }),
+    ];
 
     replies = (url) => {
+      if (url.pathname === '/api/projects') return [{ id: 1, slug: 'demo', name: 'Demo' }];
+      if (url.pathname === '/api/events/families') return ['card.', 'run.', 'setting.'];
+      if (url.searchParams.has('tail')) {
+        return url.searchParams.get('tail') === '1' ? [journalEvents[2]] : journalEvents;
+      }
+      const kind = url.searchParams.get('kind');
+      const actor = url.searchParams.get('actor');
+      return journalEvents
+        .filter((e) => (!kind || e.kind.startsWith(kind)) && (!actor || e.actor === actor))
+        .reverse();
+    };
+    show();
+    await waitFor(() => expect(ids()).toEqual([3, 2, 1]));
+    await waitFor(() => expect(options()).toEqual(['', 'card.', 'run.', 'setting.']));
+
+    // Selecting a family keeps every journal family in the select so another can be chosen directly.
+    fireEvent.change(screen.getByLabelText('Family'), { target: { value: 'run.' } });
+    await waitFor(() => expect(ids()).toEqual([2]));
+    expect(options()).toEqual(['', 'card.', 'run.', 'setting.']);
+    fireEvent.change(screen.getByLabelText('Family'), { target: { value: 'card.' } });
+    await waitFor(() => expect(ids()).toEqual([1]));
+    expect(options()).toEqual(['', 'card.', 'run.', 'setting.']);
+
+    // An actor filter with no matching event still keeps every journal family in the select.
+    fireEvent.change(screen.getByLabelText('Actor'), { target: { value: 'nobody' } });
+    await waitFor(() => expect(screen.getByText('No event matches.')).toBeTruthy());
+    expect(options()).toEqual(['', 'card.', 'run.', 'setting.']);
+    cleanup();
+
+    // A live event of a new family adds it to the select.
+    replies = (url) => {
       if (url.pathname === '/api/projects') return [];
+      if (url.pathname === '/api/events/families') return ['card.', 'run.'];
       return [ev(1, { kind: 'card.created' }), ev(2, { kind: 'run.started' })];
     };
     show();
     await waitFor(() => expect(ids()).toEqual([2, 1]));
-    expect(options()).toEqual(['', 'card.', 'run.']);
-
-    // A live event of a new family adds it to the select.
+    await waitFor(() => expect(options()).toEqual(['', 'card.', 'run.']));
     await waitFor(() => expect(push).not.toBeNull());
     act(() => push?.(ev(3, { kind: 'harness.disabled' })));
     await waitFor(() => expect(options()).toEqual(['', 'card.', 'harness.', 'run.']));

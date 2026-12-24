@@ -269,4 +269,15 @@ async fn t05_the_journal_is_read_backwards_through_its_filters() {
     // The answers of today are unchanged: ascending after a cursor, the last n with `tail`.
     let tail = ids(&get(&srv, &u, "/api/events?tail=2"));
     assert_eq!(tail, ascending[ascending.len() - 2..]);
+
+    // Families come from the whole journal, sorted, dotted, and without duplicates.
+    let fams = get(&srv, &u, "/api/events/families");
+    assert_eq!(fams.status, 200, "{}", fams.body);
+    let list: Vec<String> =
+        fams.json().as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_owned()).collect();
+    assert!(list.contains(&"card.".to_owned()), "{list:?}");
+    let mut sorted = list.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(list, sorted, "{list:?}");
 }

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Performance, Stats } from '../../api/types';
+import { setLocale } from '../../i18n';
 import { setStoredToken } from '../../shell/browser';
 import { PerformanceView } from './PerformanceView';
 
@@ -49,6 +50,7 @@ describe('PerformanceView', () => {
   });
   afterEach(() => {
     cleanup();
+    setLocale('en');
     vi.unstubAllGlobals();
   });
 
@@ -112,5 +114,27 @@ describe('PerformanceView', () => {
     body = perf(false, { runs: [] });
     show();
     expect(await screen.findByText('No run ended in this period.')).toBeTruthy();
+  });
+
+  it('t03_singular_count_and_bar_unit_in_en_and_fr', async () => {
+    const to = 1_700_000_000_000;
+    const today = to - (to % DAY);
+    body = perf(false, {
+      cycle: stats(1, 60, 60, 60),
+      merged_per_day: [{ day: today, count: 1 }],
+    }, 7);
+    setLocale('fr');
+    show();
+    await waitFor(() => expect(figure('cycle')).not.toBeNull());
+    expect(within(figure('cycle')).getByText('1 comptée')).toBeTruthy();
+    expect(within(figure('validation_wait')).getByText('0 comptée')).toBeTruthy();
+    expect(document.querySelectorAll<HTMLElement>('[data-day-bar]')[6].title).toContain(' : 1 carte fusionnée');
+    cleanup();
+
+    setLocale('en');
+    show();
+    await waitFor(() => expect(figure('cycle')).not.toBeNull());
+    expect(within(figure('cycle')).getByText('1 counted')).toBeTruthy();
+    expect(document.querySelectorAll<HTMLElement>('[data-day-bar]')[6].title).toContain(': 1 card merged');
   });
 });

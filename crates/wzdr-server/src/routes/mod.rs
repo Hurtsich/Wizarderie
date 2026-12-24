@@ -29,6 +29,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/session"),
     ("POST", "/api/session/codes"),
     ("GET", "/api/events"),
+    ("GET", "/api/events/families"),
     ("GET", "/api/stream"),
     ("GET", "/api/projects"),
     ("POST", "/api/projects"),
@@ -111,6 +112,7 @@ pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
         .routes(routes!(session::exchange))
         .routes(routes!(session::code))
         .routes(routes!(events::list))
+        .routes(routes!(events::families))
         .routes(routes!(events::stream))
         .routes(routes!(projects::list, projects::create))
         .routes(routes!(projects::get, projects::update))

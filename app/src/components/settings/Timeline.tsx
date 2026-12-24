@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
-import { queryKeys, readAgain, useProjects, useTimeline, type TimelineFilter } from '../../api/hooks';
+import { queryKeys, readAgain, useEventFamilies, useProjects, useTimeline, type TimelineFilter } from '../../api/hooks';
 import { follow } from '../../api/stream';
 import type { BoardEvent, Project } from '../../api/types';
 import { actorName, dateLocale, t } from '../../i18n';
@@ -63,6 +63,7 @@ export function Timeline() {
   const filterKey = JSON.stringify(filter);
   const qc = useQueryClient();
   const { events, isLoading, isError, hasOlder, isFetchingOlder, fetchOlder } = useTimeline(filter);
+  const { data: journalFamilies } = useEventFamilies();
   const projects = useProjects().data;
 
   // Events that came on the stream since the page opened, kept with the filter they passed.
@@ -109,11 +110,11 @@ export function Timeline() {
   }, [events, live, filterKey]);
 
   const families = useMemo(() => {
-    const seen = new Set<string>();
+    const seen = new Set<string>(journalFamilies ?? []);
     for (const e of shown) seen.add(familyOf(e.kind));
     if (filter.kind) seen.add(familyOf(filter.kind));
     return [...seen].sort();
-  }, [shown, filter.kind]);
+  }, [journalFamilies, shown, filter.kind]);
 
   const set = (name: string, value: string) => {
     setParams(

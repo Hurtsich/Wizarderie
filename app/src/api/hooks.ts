@@ -104,6 +104,7 @@ export const queryKeys = {
   config: ['config'] as const,
   timelines: ['events', 'timeline'] as const,
   timeline: (filter: TimelineFilter) => ['events', 'timeline', filter] as const,
+  eventFamilies: ['events', 'families'] as const,
 };
 
 export function useWhoami(enabled = true) {
@@ -817,6 +818,13 @@ export interface TimelineFilter {
 }
 
 const TIMELINE_PAGE = 100;
+
+export function useEventFamilies() {
+  return useQuery({
+    queryKey: queryKeys.eventFamilies,
+    queryFn: () => api<string[]>('GET', '/api/events/families'),
+  });
+}
 
 export function useTimeline(filter: TimelineFilter) {
   const query = useInfiniteQuery({

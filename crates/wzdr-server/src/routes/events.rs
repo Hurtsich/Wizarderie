@@ -99,6 +99,21 @@ pub(crate) async fn list(
     Ok(Json(events))
 }
 
+/// Distinct event families present in the entire journal, each written with its dot (`run.`), sorted.
+#[utoipa::path(
+    get,
+    path = "/api/events/families",
+    responses(
+        (status = 200, description = "Distinct event families in the journal, sorted", body = Vec<String>),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn families(
+    State(state): State<ServerState>,
+) -> Result<Json<Vec<String>>, ReplyError> {
+    Ok(Json(state.store(Store::event_families).await?))
+}
+
 /// The page of the journal a filter asks for; an unknown project is a 404.
 fn filtered_page(store: &Store, query: EventsQuery, limit: usize) -> Result<Vec<Event>, Error> {
     let project = match &query.project {

@@ -535,6 +535,15 @@ async fn t04_who_table_of_section_13_2() {
             lead: Ok,
             agent: Ok,
         },
+        Row {
+            route: ("GET", "/api/events/families"),
+            path: "/api/events/families".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Ok,
+        },
         // Stream is tested for auth via raw HTTP / t09 (ureq would wait for EOF on SSE).
         Row {
             route: ("GET", "/api/projects"),

@@ -26,13 +26,22 @@ export interface DayBar {
   current?: boolean;
 }
 
+export type DayBarUnit = string | { one: string; many: string };
+
+function unitFor(unit: DayBarUnit, value: number, locale: string): string {
+  if (typeof unit === 'string') return unit;
+  const singular = locale === 'fr' ? value <= 1 : value === 1;
+  return singular ? unit.one : unit.many;
+}
+
 /**
  * A bar a day. The tallest is the scale; there is no axis to decode: each bar says its own figure to assistive
  * technology and shows it on focus or hover. A day with nothing is a thin mark, never a missing bar.
  */
-export function DayBars({ days, unit }: { days: DayBar[]; unit: string }) {
+export function DayBars({ days, unit }: { days: DayBar[]; unit: DayBarUnit }) {
   const scale = Math.max(0, ...days.map((d) => d.value));
   const locale = dateLocale();
+  const colon = locale === 'fr' ? ' : ' : ': ';
   return (
     <ul
       data-day-bars
@@ -42,7 +51,7 @@ export function DayBars({ days, unit }: { days: DayBar[]; unit: string }) {
       {days.map((d) => {
         const ratio = scale > 0 ? d.value / scale : 0;
         const label = d.current ? `${d.label} (${t('insights.day.inProgress')})` : d.label;
-        const figure = `${label}: ${d.value.toLocaleString(locale)} ${unit}`;
+        const figure = `${label}${colon}${d.value.toLocaleString(locale)} ${unitFor(unit, d.value, locale)}`;
         return (
           <li
             key={d.day}

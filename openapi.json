@@ -1838,6 +1838,37 @@
         }
       }
     },
+    "/api/events/families": {
+      "get": {
+        "summary": "Distinct event families present in the entire journal, each written with its dot (`run.`), sorted.",
+        "operationId": "families",
+        "responses": {
+          "200": {
+            "description": "Distinct event families in the journal, sorted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/harnesses/{id}/resume": {
       "post": {
         "summary": "Lift a harness suspension by hand (user only).",

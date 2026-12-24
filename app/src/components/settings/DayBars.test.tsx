@@ -55,7 +55,7 @@ describe('DayBars', () => {
     render(<DayBars days={[{ day: DAY * 10, value: 421_000, label: '14 nov.', current: true }]} unit="jetons" />);
     const bar = document.querySelector<HTMLElement>('[data-day-bar]')!;
     expect(bar.dataset.current).toBe('true');
-    const expectedFr = `14 nov. (en cours): ${(421_000).toLocaleString('fr')} jetons`;
+    const expectedFr = `14 nov. (en cours) : ${(421_000).toLocaleString('fr')} jetons`;
     expect(bar.querySelector('.sr-only')?.textContent).toBe(expectedFr);
     expect(bar.title).toBe(expectedFr);
     cleanup();
@@ -67,5 +67,31 @@ describe('DayBars', () => {
     const expectedEn = `Nov 14 (in progress): ${(421_000).toLocaleString('en')} tokens`;
     expect(barEn.querySelector('.sr-only')?.textContent).toBe(expectedEn);
     expect(barEn.title).toBe(expectedEn);
+  });
+
+  it('t02_unit_pluralization_follows_count_and_locale', () => {
+    const sample = [0, 1, 2].map((value, i) => ({
+      day: DAY * (10 + i),
+      value,
+      label: `d${i}`,
+    }));
+    setLocale('fr');
+    render(<DayBars days={sample} unit={{ one: 'carte fusionnée', many: 'cartes fusionnées' }} />);
+    const frTitles = [...document.querySelectorAll<HTMLElement>('[data-day-bar]')].map((el) => el.title);
+    expect(frTitles).toEqual([
+      'd0 : 0 carte fusionnée',
+      'd1 : 1 carte fusionnée',
+      'd2 : 2 cartes fusionnées',
+    ]);
+    cleanup();
+
+    setLocale('en');
+    render(<DayBars days={sample} unit={{ one: 'card merged', many: 'cards merged' }} />);
+    const enTitles = [...document.querySelectorAll<HTMLElement>('[data-day-bar]')].map((el) => el.title);
+    expect(enTitles).toEqual([
+      'd0: 0 cards merged',
+      'd1: 1 card merged',
+      'd2: 2 cards merged',
+    ]);
   });
 });
