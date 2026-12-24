@@ -327,7 +327,8 @@ secrets of 32 random bytes, neither of them the token:
 - **the proof**, in the answer's body: the page keeps it in `localStorage` and sends it in the header
   `Wzdr-Proof` of every request, the live stream included. It is never in an address.
 
-**A request that has one without the other is refused, `401`, on every route.** The server keeps the SHA-256
+**A request that has one without the other is refused, `401`, on every route that asks for a credential**
+(`GET /api/health` and the sign-in itself, `POST /api/session`, stay public). The server keeps the SHA-256
 of both; a restart forgets every session and the page asks to sign in again. At most 64 are open at once: past
 that the oldest gives way — those of the same token first — and its streams stop with it.
 
