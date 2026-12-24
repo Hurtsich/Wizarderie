@@ -106,6 +106,9 @@ export function Lead() {
               {t('lead.launchDesktopNote')}
             </p>
           </div>
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--wz-text-muted)' }}>
+            {t('lead.withoutDesktop')}
+          </p>
           {spec ? (
             <div className="flex flex-col gap-1">
               <span className="text-xs font-medium" style={{ color: 'var(--wz-text)' }}>
@@ -119,9 +122,6 @@ export function Lead() {
               ) : null}
             </div>
           ) : null}
-          <p className="text-sm leading-relaxed" style={{ color: 'var(--wz-text-muted)' }}>
-            {t('lead.withoutDesktop')}
-          </p>
           <div>
             <Link
               to="/board"
