@@ -70,6 +70,7 @@ fn close_merge(store: &Store, id: CardId) {
     let ending = RunEnding {
         cause: EndCause::Merged,
         note: None,
+        verify: None,
         reset_at: None,
         head_sha: None,
         usage: Usage::default(),

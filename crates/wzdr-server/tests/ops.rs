@@ -57,7 +57,8 @@ fn launch(srv: &TestServer, card: CardId, kind: RunKind, at: Timestamp) -> wzdr_
 }
 
 fn end(srv: &TestServer, run: i64, cause: EndCause, usage: Usage, at: Timestamp) {
-    let ending = RunEnding { cause, note: None, reset_at: None, head_sha: None, usage };
+    let ending =
+        RunEnding { cause, note: None, verify: None, reset_at: None, head_sha: None, usage };
     srv.store.end_run(run, &ending, at).unwrap();
 }
 

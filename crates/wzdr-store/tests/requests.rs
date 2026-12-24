@@ -199,6 +199,7 @@ fn t23_a_request_outlives_the_run_that_asked_it_whatever_its_end() {
         let ending = RunEnding {
             cause,
             note: None,
+            verify: None,
             reset_at: None,
             head_sha: None,
             usage: Usage::default(),

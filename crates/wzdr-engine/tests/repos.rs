@@ -117,7 +117,14 @@ fn claim(rig: &Rig, card: CardId) -> Claimed {
 }
 
 fn ending(cause: EndCause) -> RunEnding {
-    RunEnding { cause, note: None, reset_at: None, head_sha: None, usage: Usage::default() }
+    RunEnding {
+        cause,
+        note: None,
+        verify: None,
+        reset_at: None,
+        head_sha: None,
+        usage: Usage::default(),
+    }
 }
 
 fn gone(rig: &Rig, path: &Path, card: CardId) {

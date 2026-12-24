@@ -93,6 +93,7 @@ async fn t01_missing_or_revoked_token_is_401() {
             &wzdr_store::RunEnding {
                 cause: EndCause::Delivered,
                 note: None,
+                verify: None,
                 reset_at: None,
                 head_sha: None,
                 usage: Usage::default(),

@@ -180,6 +180,7 @@ fn t23_a_gesture_and_its_freeze_outlive_the_run_that_asked_whatever_its_end() {
         let ending = RunEnding {
             cause,
             note: None,
+            verify: None,
             reset_at: None,
             head_sha: None,
             usage: Usage::default(),

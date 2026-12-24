@@ -1070,6 +1070,7 @@ fn t10_a_message_to_a_run_that_ended_is_kept_as_a_comment() {
     let ending = RunEnding {
         cause: EndCause::Delivered,
         note: None,
+        verify: None,
         reset_at: None,
         head_sha: None,
         usage: Usage::default(),

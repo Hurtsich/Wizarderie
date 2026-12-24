@@ -102,6 +102,7 @@ async fn t08_message_run_writes_comment_when_undelivered() {
             &wzdr_store::RunEnding {
                 cause: wzdr_core::model::EndCause::ByHuman,
                 note: None,
+                verify: None,
                 reset_at: None,
                 head_sha: None,
                 usage: wzdr_core::model::Usage::default(),

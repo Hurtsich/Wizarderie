@@ -70,6 +70,7 @@ async fn t06_review_and_validation_shas() {
             &RunEnding {
                 cause: EndCause::Delivered,
                 note: None,
+                verify: None,
                 reset_at: None,
                 head_sha: None,
                 usage: Usage::default(),

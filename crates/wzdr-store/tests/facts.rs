@@ -70,6 +70,7 @@ fn ending() -> RunEnding {
     RunEnding {
         cause: EndCause::HarnessError,
         note: None,
+        verify: None,
         reset_at: None,
         head_sha: None,
         usage: Usage::default(),
