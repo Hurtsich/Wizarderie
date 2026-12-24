@@ -112,7 +112,7 @@ describe('Changes', () => {
         lines: {
           state: 'lines',
           cut: false,
-          hunks: [{ old_start: 1, new_start: 1, heading: HOSTILE, lines: [`+${HOSTILE}`, '+a\u202eb\r'] }],
+          hunks: [{ old_start: 3, new_start: 3, heading: HOSTILE, lines: [`+${HOSTILE}`, '+a\u202eb\r'] }],
         },
       },
     );
@@ -136,11 +136,13 @@ describe('Changes', () => {
       },
     });
     fireEvent.click(await screen.findByRole('button', { name: /big\.txt/ }));
-    const more = await screen.findByRole('button', { name: `Show ${SLICE} more lines (${5001 - SLICE} left)` });
-    expect(container.querySelectorAll('[data-line]').length).toBe(SLICE - 1);
+    const more = await screen.findByRole('button', { name: `Show ${SLICE} more lines (${5000 - SLICE} left)` });
+    expect(container.querySelectorAll('[data-line]').length).toBe(SLICE);
     expect(container.textContent).toContain('git diff aaaaaaaaaa bbbbbbbbbb');
     fireEvent.click(more);
-    expect(container.querySelectorAll('[data-line]').length).toBe(2 * SLICE - 1);
+    expect(container.querySelectorAll('[data-line]').length).toBe(2 * SLICE);
+    // The file's first line: nothing is left out before it.
+    expect(container.textContent).not.toContain('⋯');
   });
 
   it('t03_many_files_and_many_commits_are_folded_until_asked', async () => {

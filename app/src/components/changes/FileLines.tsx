@@ -16,7 +16,8 @@ export function rowsOf(hunks: LineHunk[]): Row[] {
   const rows: Row[] = [];
   for (const hunk of hunks) {
     let [before, after] = [hunk.old_start, hunk.new_start];
-    rows.push({ kind: 'hunk', text: `⋯ ${visible(hunk.heading)}` });
+    // What is left out before these lines; nothing is when they are the file's first.
+    if (after > 1 || before > 1) rows.push({ kind: 'hunk', text: `⋯ ${visible(hunk.heading)}` });
     for (const line of hunk.lines) {
       const text = line.slice(1);
       if (line.startsWith('+')) rows.push({ kind: 'added', number: after++, text });
@@ -52,7 +53,7 @@ function Line({ row }: { row: Row }) {
       <span aria-hidden="true" className="w-10 shrink-0 select-none text-right">
         {row.number}
       </span>
-      <span aria-hidden="true" className="shrink-0 select-none">
+      <span aria-hidden="true" className="shrink-0 select-none" style={{ whiteSpace: 'pre' }}>
         {SIGN[row.kind]}
       </span>
       {row.kind === 'same' ? null : <span className="sr-only">{t(`changes.line.${row.kind}`)}</span>}

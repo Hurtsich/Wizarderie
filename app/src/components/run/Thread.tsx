@@ -68,7 +68,8 @@ function Action({ entry, active }: { entry: Did; active: boolean }) {
       ) : null}
     </>
   );
-  if (!folded) return <div className="flex min-w-0 items-baseline gap-2 pl-4">{line}</div>;
+  // As far in as a line with its chevron.
+  if (!folded) return <div className="flex min-w-0 items-baseline gap-2 pl-5">{line}</div>;
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <button
@@ -81,7 +82,7 @@ function Action({ entry, active }: { entry: Did; active: boolean }) {
         {line}
       </button>
       {open ? (
-        <div className="flex flex-col gap-1 pl-4">
+        <div className="flex flex-col gap-1 pl-5">
           {command !== null ? <Printed text={`$ ${command}`} /> : null}
           {entry.output !== '' ? (
             <Printed text={entry.output} />
