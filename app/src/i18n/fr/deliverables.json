@@ -3,5 +3,13 @@
   "deliverables.empty": "Rien n'a encore été livré dans ce projet.",
   "deliverables.loading": "Chargement des livrables...",
   "deliverables.loadError": "Impossible de charger les livrables : {message}",
-  "deliverables.replaced": "remplacé le {date}"
+  "deliverables.replaced": "remplacé le {date}",
+  "deliverables.open": "Ouvrir dans un nouvel onglet",
+  "deliverables.download": "Télécharger",
+  "deliverables.copyPath": "Copier le chemin",
+  "deliverables.copyPathOf": "Copier le chemin de {file}",
+  "deliverables.copied": "Chemin copié",
+  "deliverables.gone": "fichier introuvable",
+  "deliverables.old": "version remplacée",
+  "deliverables.blocked": "Le navigateur a bloqué le nouvel onglet : autorisez-le pour cette page."
 }

@@ -57,6 +57,7 @@ export type Verdict = components['schemas']['Verdict'];
 export type Why = components['schemas']['Why'];
 export type WhyResponse = components['schemas']['WhyResponse'];
 export type Deliverable = components['schemas']['Deliverable'];
+export type DeliverableTicket = components['schemas']['DeliverableTicket'];
 export type Home = components['schemas']['Home'];
 export type Logbook = components['schemas']['Logbook'];
 export type Mention = components['schemas']['Mention'];

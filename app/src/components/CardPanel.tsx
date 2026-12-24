@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, useRef } from 'react';
 import { ApiError } from '../api/client';
 import {
   useAnswerRequest,
@@ -32,6 +32,7 @@ import type {
   Role,
   Status,
 } from '../api/types';
+import { CardDeliverables } from './deliverables/CardDeliverables';
 import { actorName, byActor, t } from '../i18n';
 import { formatShortTime, webAddress } from './CardTile';
 import { Changes } from './changes/Changes';
@@ -55,6 +56,25 @@ interface CardPanelProps {
 
 const ALL_STATUSES: Status[] = ['backlog', 'todo', 'in_progress', 'review', 'done'];
 const PRIORITIES: Priority[] = ['low', 'medium', 'high', 'urgent'];
+
+/**
+ * Gives the focus back to the tile of the card the sheet was opened on, when the sheet's window could
+ * not: a browser that does not focus a clicked button, or a tile that was drawn again since (its card
+ * changed column). Declared after `useModalDialog`, so it looks once that one has done its part.
+ */
+function useReturnToTile(cardId: number) {
+  const opened = useRef(cardId);
+  useEffect(
+    () => () => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      document
+        .querySelector<HTMLElement>(`[data-card-id="${opened.current}"] button`)
+        ?.focus({ preventScroll: true });
+    },
+    [],
+  );
+}
 
 export function CardPanel({
   cardId,
@@ -125,6 +145,7 @@ export function CardPanel({
   }, [cardId]);
 
   const dialogRef = useModalDialog(true, onClose);
+  useReturnToTile(cardId);
 
   const runAction = async (fn: () => Promise<unknown>) => {
     try {
@@ -1302,6 +1323,8 @@ export function CardPanel({
         ) : null}
 
         {frozenByRequest ? null : requestsSection}
+
+        {project ? <CardDeliverables project={project.slug} card={card.id} /> : null}
 
         <section className="flex flex-col gap-2">
           <h3 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>

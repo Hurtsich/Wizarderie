@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useDeliverables, useProjects } from '../api/hooks';
 import type { Deliverable } from '../api/types';
+import { DeliveredFile } from '../components/deliverables/DeliveredFile';
 import { actorName, dateLocale, t } from '../i18n';
 
 interface Element {
@@ -45,7 +46,7 @@ function day(ms: number): string {
   });
 }
 
-/** What was delivered, by domain and element. The page lists; it opens no file. */
+/** What was delivered, by domain and element. */
 export function Deliverables() {
   const { data: projects = [] } = useProjects();
   const [slug, setSlug] = useState('');
@@ -153,9 +154,7 @@ function DeliverableList({ project, all }: { project: string; all: boolean }) {
                       className="flex min-w-0 flex-col gap-0.5 text-xs"
                       style={file.replaced_at != null ? { opacity: 0.7 } : undefined}
                     >
-                      <span className="font-mono" style={{ overflowWrap: 'anywhere' }}>
-                        {file.file}
-                      </span>
+                      <DeliveredFile file={file} />
                       {file.what ? (
                         <span style={{ overflowWrap: 'anywhere' }}>{file.what}</span>
                       ) : null}

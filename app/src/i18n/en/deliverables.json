@@ -3,5 +3,13 @@
   "deliverables.empty": "Nothing delivered in this project yet.",
   "deliverables.loading": "Loading deliverables...",
   "deliverables.loadError": "Could not load deliverables: {message}",
-  "deliverables.replaced": "replaced on {date}"
+  "deliverables.replaced": "replaced on {date}",
+  "deliverables.open": "Open in a new tab",
+  "deliverables.download": "Download",
+  "deliverables.copyPath": "Copy path",
+  "deliverables.copyPathOf": "Copy the path of {file}",
+  "deliverables.copied": "Path copied",
+  "deliverables.gone": "file not found",
+  "deliverables.old": "replaced version",
+  "deliverables.blocked": "The browser blocked the new tab: allow it for this page."
 }

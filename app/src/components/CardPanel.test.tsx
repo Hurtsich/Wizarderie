@@ -864,3 +864,26 @@ describe('CardPanel: what the panel says of a card that came back, and of a froz
     expect(screen.getByRole('button', { name: 'Thaw' })).toBeTruthy();
   });
 });
+
+describe('CardPanel, closed', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+  });
+
+  // WebKit, the desktop window's engine, does not focus a button that is clicked.
+  it('gives_the_focus_to_the_tile_of_its_card_when_nothing_had_it', async () => {
+    setStoredToken('test-token');
+    stubApiFetch();
+    const tile = document.createElement('div');
+    tile.dataset.cardId = '10';
+    const open = document.createElement('button');
+    tile.append(open);
+    document.body.append(tile);
+    const view = renderPanel({ type: 'human' });
+    await screen.findByRole('heading', { name: 'Approved card' });
+    view.unmount();
+    expect(document.activeElement).toBe(open);
+  });
+});
