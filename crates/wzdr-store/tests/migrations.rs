@@ -20,6 +20,7 @@ const REPOSITORIES_SHA256: &str =
 const OPS_SHA256: &str = "1bf482c5ebc7aaeb506fc3bc20672f109292fb52238cfa313db9463ce07ce7c5";
 const PULL_REQUESTS_SHA256: &str =
     "f931e2696f19bc700032d1c01b1a2e069ec3adeb59e74906a0f7281aab18311e";
+const RUN_VERIFY_SHA256: &str = "2f935c754ae1e2cf2755ba726fa1d430f2f520e668ade227bfe221e5c8a93017";
 
 fn names(conn: &Connection, kind: &str) -> Vec<String> {
     let mut statement = conn
@@ -141,6 +142,12 @@ fn t2_the_migrations_are_the_ones_released() {
     assert_eq!(
         sha256(text),
         PULL_REQUESTS_SHA256,
+        "a merged migration is never edited: add a new one"
+    );
+    let text = include_str!("../migrations/0010_run_verify.sql");
+    assert_eq!(
+        sha256(text),
+        RUN_VERIFY_SHA256,
         "a merged migration is never edited: add a new one"
     );
 }
@@ -524,4 +531,57 @@ fn t01_migration_9_leaves_every_project_local_and_no_card_with_a_pull_request() 
         assert_eq!(store.card(id).unwrap().pull_request, None, "card {id}");
     }
     assert_eq!(names(&Connection::open(&path).unwrap(), "table"), tables);
+}
+
+/// A board as version 9 left it: the board of `version_seven`, its quota windows and its pull
+/// requests' columns, holding the two runs of `version_seven`.
+fn version_nine(path: &std::path::Path) {
+    version_seven(path);
+    let old = Connection::open(path).unwrap();
+    for (version, name, sql) in [
+        (8, "ops", include_str!("../migrations/0008_ops.sql")),
+        (9, "pull_requests", include_str!("../migrations/0009_pull_requests.sql")),
+    ] {
+        old.execute_batch(sql).unwrap();
+        old.execute(
+            "INSERT INTO schema_migrations VALUES (?1, ?2, ?3, 1)",
+            rusqlite::params![version, name, sha256(sql)],
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn t02_migration_10_adds_the_check_facts_and_keeps_every_run() {
+    let home = tempfile::tempdir().unwrap();
+    let (path, backups) = (home.path().join("wzdr.db"), home.path().join("backups"));
+    version_nine(&path);
+
+    let store = Store::open(&path, &backups, 13).unwrap();
+
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+    let conn = Connection::open(&path).unwrap();
+    let columns: Vec<String> = conn
+        .prepare("SELECT name FROM pragma_table_info('runs')")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert!(columns.contains(&"verify".to_owned()), "{columns:?}");
+    let violations: u32 =
+        conn.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0)).unwrap();
+    assert_eq!(violations, 0);
+    // The two runs of the old board are still there, and no old run carries check facts.
+    let runs = store.runs(None, false).unwrap();
+    assert_eq!(runs.len(), 2, "the board to migrate holds its runs");
+    assert!(runs.iter().all(|run| run.verify.is_none()));
+    let checksum: String = conn
+        .query_row("SELECT checksum FROM schema_migrations WHERE version = 10", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(checksum, RUN_VERIFY_SHA256);
+    let backup = Connection::open(backups.join("wzdr-before-0010-13.db")).unwrap();
+    let version: u32 =
+        backup.query_row("SELECT max(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
+    assert_eq!(version, 9, "the copy is the board before");
 }

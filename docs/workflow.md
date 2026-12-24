@@ -465,9 +465,11 @@ start tries again.
 ### A merge that fails
 
 A cause that is the branch's returns the card to its author: back to `in_progress`, validation and review
-cleared, one more rework round, a comment with the cause (the files of a conflict, the last 40 lines of the
-check's output). A cause that is the machine's leaves the card `done` and the merge is tried again by itself.
-Neither moves the main branch.
+cleared, one more rework round, a comment that says the cause's sentence once then the facts as lines (the
+files of a conflict, the command, its exit code and the last 40 lines of the check's output). The run keeps
+the check's facts as data in its `verify` field, and the page says them in its own language. A cause that
+is the machine's leaves the card `done` and the merge is tried again by itself. Neither moves the main
+branch.
 
 | Cause | Why | The card | The merge |
 |---|---|---|---|

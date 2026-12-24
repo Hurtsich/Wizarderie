@@ -11,7 +11,7 @@ use std::path::Path;
 use tokio::runtime::Handle;
 use wzdr_core::changes::Landed;
 use wzdr_core::error::Error;
-use wzdr_core::model::{Card, CauseClass, EndCause, MergeMode, Project, RunId, Usage};
+use wzdr_core::model::{Card, CauseClass, EndCause, MergeMode, Project, RunId, Usage, VerifyFacts};
 use wzdr_core::transcript::{Action, Doing, Purpose};
 use wzdr_git::{FfOutcome, GitMounts, RebaseOutcome, Repo};
 use wzdr_sandbox::Backend;
@@ -30,19 +30,23 @@ const TAIL_LINES: usize = 40;
 /// A return's note is a comment: its end must not be what the length limit cuts.
 const TAIL_BYTES: u64 = 16_000;
 
-/// A merge that stops short of its end.
+/// A merge that stops short of its end. The note carries the facts alone - what a reader needs
+/// beside the cause - and never the cause's own sentence: the comment on the card says the
+/// sentence once, and a page says it in its own language.
 struct Failure {
     cause: EndCause,
     note: String,
+    /// The project's check that failed, when one did; no other failure has facts to carry.
+    verify: Option<VerifyFacts>,
 }
 
 impl Failure {
     fn new(cause: EndCause) -> Failure {
-        Failure { cause, note: cause.sentence().to_owned() }
+        Failure { cause, note: String::new(), verify: None }
     }
 
     fn with(cause: EndCause, detail: impl std::fmt::Display) -> Failure {
-        Failure { cause, note: format!("{}:\n{detail}", cause.sentence()) }
+        Failure { cause, note: detail.to_string(), verify: None }
     }
 }
 
@@ -76,9 +80,15 @@ pub(super) fn merge(ctx: &Ctx, claimed: &Claimed, handle: &Handle) {
     {
         tracing::warn!(run, "the merge's worktree stays: {error}");
     }
-    let (cause, note) = match result {
-        Ok(cause) => (cause, None),
-        Err(failure) => (failure.cause, Some(failure.note)),
+    let (cause, note, verify) = match result {
+        Ok(cause) => (cause, None, None),
+        Err(failure) => {
+            let note = match failure.note.is_empty() {
+                true => None,
+                false => Some(failure.note),
+            };
+            (failure.cause, note, failure.verify)
+        }
     };
     if cause.class() == CauseClass::Agent {
         let note = note.as_deref().unwrap_or_default();
@@ -90,7 +100,8 @@ pub(super) fn merge(ctx: &Ctx, claimed: &Claimed, handle: &Handle) {
         tracing::warn!(run, "the clean-up: {error}");
     }
     clean_run_dir(&ctx.run_dir(run));
-    let ending = RunEnding { cause, note, reset_at: None, head_sha, usage: Usage::default() };
+    let ending =
+        RunEnding { cause, note, verify, reset_at: None, head_sha, usage: Usage::default() };
     if let Err(error) = ctx.store.end_run(run, &ending, ctx.now()) {
         tracing::error!(run, "the run's end is not recorded: {error}");
     }
@@ -428,7 +439,22 @@ fn check(
         return Err(Failure::new(EndCause::Timeout));
     }
     if finished.exit.code != Some(0) {
-        return Err(Failure::with(EndCause::VerifyFailed, tail(&log, from)));
+        // What the author and the page both need: the command, the code it ended with, and the end
+        // of what it said. The note is the same as lines an agent reads; the facts are the same as
+        // data, for a page that says them in its own language.
+        let output = tail(&log, from);
+        let facts = VerifyFacts {
+            command: command.to_owned(),
+            exit_code: finished.exit.code,
+            output: output.clone(),
+        };
+        let code = finished.exit.code.map(|code| code.to_string()).unwrap_or_else(|| "none".into());
+        let said = if output.trim().is_empty() { "(no output)".to_owned() } else { output };
+        return Err(Failure {
+            cause: EndCause::VerifyFailed,
+            note: format!("command: {command}\nexit: {code}\noutput:\n{said}"),
+            verify: Some(facts),
+        });
     }
     Ok(())
 }

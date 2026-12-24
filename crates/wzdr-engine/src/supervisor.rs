@@ -1207,6 +1207,8 @@ fn finish(ctx: &Ctx, claimed: &Claimed, held: &Mutex<Held>, ending: Ending) {
     let ending = RunEnding {
         cause: ending.cause,
         note: ending.note,
+        // An agent's run ends by its session, never by the project's check.
+        verify: None,
         reset_at: ending.reset_at,
         head_sha,
         usage: held.usage,

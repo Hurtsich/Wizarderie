@@ -2402,6 +2402,7 @@ export interface components {
             started_at: number;
             trial: boolean;
             usage: components["schemas"]["Usage"];
+            verify?: components["schemas"]["VerifyFacts"] | null;
         };
         RunBrief: {
             /** Format: int64 */
@@ -2699,6 +2700,22 @@ export interface components {
         };
         /** @enum {string} */
         Verdict: "approve" | "changes";
+        /**
+         * @description The project's check that failed a merge, as facts: the command the project asked for, the code it
+         *     ended with, and the end of what it said — the whole of it when it said nothing. The run's `note`
+         *     holds the same as lines an agent reads; this is the same as data, for a page that speaks another
+         *     language (GC9).
+         */
+        VerifyFacts: {
+            command: string;
+            /**
+             * Format: int32
+             * @description None when a signal killed the command: there is no code to say then.
+             */
+            exit_code?: number | null;
+            /** @description The end of the command's output, empty when it said nothing. */
+            output: string;
+        };
         /** @description The one reason of a card: why it starts, or why it does not (plan §8.6). */
         Why: {
             /** @enum {string} */

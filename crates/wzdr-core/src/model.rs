@@ -655,6 +655,19 @@ pub struct Usage {
     pub cost_usd: Option<f64>,
 }
 
+/// The project's check that failed a merge, as facts: the command the project asked for, the code it
+/// ended with, and the end of what it said — the whole of it when it said nothing. The run's `note`
+/// holds the same as lines an agent reads; this is the same as data, for a page that speaks another
+/// language (GC9).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct VerifyFacts {
+    pub command: String,
+    /// None when a signal killed the command: there is no code to say then.
+    pub exit_code: Option<i32>,
+    /// The end of the command's output, empty when it said nothing.
+    pub output: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Run {
     #[schema(value_type = i64)]
@@ -678,6 +691,8 @@ pub struct Run {
     pub outcome: Option<Outcome>,
     pub cause: Option<EndCause>,
     pub note: Option<String>,
+    /// The check that failed this run, when one did; `None` for every other end.
+    pub verify: Option<VerifyFacts>,
     #[schema(value_type = Option<i64>)]
     pub reset_at: Option<Timestamp>,
     pub head_sha: Option<String>,

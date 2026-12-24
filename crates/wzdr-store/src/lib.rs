@@ -192,7 +192,8 @@ fn word<T: Serialize>(value: &T) -> Result<String, Error> {
     }
 }
 
-fn json<T: Serialize>(value: &T) -> Result<String, Error> {
+/// The text of a value as JSON, for a column that holds one.
+pub(crate) fn json<T: Serialize>(value: &T) -> Result<String, Error> {
     serde_json::to_string(value).map_err(|e| Error::Internal(format!("not serializable: {e}")))
 }
 
@@ -215,7 +216,10 @@ fn column_required<T: DeserializeOwned>(row: &Row<'_>, name: &str) -> rusqlite::
 }
 
 /// A column holding JSON, or NULL.
-fn column_json<T: DeserializeOwned>(row: &Row<'_>, name: &str) -> rusqlite::Result<Option<T>> {
+pub(crate) fn column_json<T: DeserializeOwned>(
+    row: &Row<'_>,
+    name: &str,
+) -> rusqlite::Result<Option<T>> {
     let index = row.as_ref().column_index(name)?;
     row.get::<_, Option<String>>(index)?
         .map(|text| serde_json::from_str(&text).map_err(|e| unreadable(index, e)))

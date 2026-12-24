@@ -574,7 +574,32 @@ fn s4_the_merge_fails() {
     approved(&rig, card);
     rig.run(&["card", "move", &id(card), "done"]).ok();
     assert_eq!(returned(&rig, card, 2), "verify_failed");
-    assert!(comments(&rig, card).iter().any(|c| c.contains("the check says no")));
+    let check = comments(&rig, card)
+        .into_iter()
+        .find(|c| c.contains("the check says no"))
+        .expect("the comment carries the check's own words");
+    assert!(
+        check.starts_with("The merge failed: the project's check failed.\n\ncommand: echo the check says no; false"),
+        "{check}"
+    );
+    assert!(check.contains("exit: 1"), "{check}");
+    assert!(!check.contains(".:"), "nothing ends a sentence twice over: {check}");
+    // The run keeps the same as facts, for the page: the command, its code, the end of its output.
+    let by_now = runs(&rig, card);
+    let failed = of_kind(&by_now, "merge")
+        .into_iter()
+        .find(|run| run["cause"] == "verify_failed".into())
+        .expect("the failed merge is kept");
+    assert_eq!(failed["verify"]["command"], "echo the check says no; false".into(), "{failed}");
+    assert_eq!(failed["verify"]["exit_code"], 1.into(), "{failed}");
+    assert!(failed["verify"]["output"].as_str().unwrap().contains("the check says no"), "{failed}");
+    assert!(
+        failed["note"]
+            .as_str()
+            .unwrap()
+            .starts_with("command: echo the check says no; false\nexit: 1\noutput:\n"),
+        "{failed}"
+    );
 
     // A third time: the card comes back and nothing starts.
     approved(&rig, card);

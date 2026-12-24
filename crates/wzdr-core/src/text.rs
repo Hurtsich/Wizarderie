@@ -23,6 +23,11 @@ macro_rules! causes {
         }
 
         impl EndCause {
+            /// The cause as the phrase other sentences hold, without the sentence around it.
+            pub fn phrase(&self) -> &'static str {
+                phrase(*self)
+            }
+
             pub fn sentence(&self) -> &'static str {
                 match self {
                     $(EndCause::$cause => concat!("The run ended: ", $phrase, "."),)*

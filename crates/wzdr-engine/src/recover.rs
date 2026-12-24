@@ -29,6 +29,7 @@ pub(crate) fn recover(ctx: &Ctx) -> Result<Vec<RunId>, Error> {
         let ending = RunEnding {
             cause: EndCause::ServerShutdown,
             note: None,
+            verify: None,
             reset_at: None,
             head_sha,
             usage: Usage::default(),

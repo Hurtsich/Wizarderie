@@ -115,7 +115,11 @@ a note carry its id.
 One row per run: `card_id`, `kind` (`work` / `review` / `merge`), `role`, `instance`, `harness` (all three
 NULL for a merge), `entry_seq` (the entry of the card it answers), `session`, `resumed_from`, `sandboxed`,
 `trial`, `started_at`, `ended_at`, `outcome`, `cause`, `note`, `reset_at`, `head_sha`, `input_tokens`,
-`output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`.
+`output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`, and, from migration 10, `verify`
+(JSON, NULL unless the project's check failed this run: `{command, exit_code, output}` — the command as
+the project asked for it, the code it ended with (NULL when a signal killed it), and the end of what it
+said; the note holds the same as lines, for a reader of the command line and the agent that gets the card
+back, and a page says the facts in its own language).
 
 Two unique indexes are the locks of the system: one active run for a card, one for an instance of a role.
 

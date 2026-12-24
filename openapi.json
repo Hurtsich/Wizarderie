@@ -9579,6 +9579,17 @@
           },
           "usage": {
             "$ref": "#/components/schemas/Usage"
+          },
+          "verify": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VerifyFacts",
+                "description": "The check that failed this run, when one did; `None` for every other end."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -10559,6 +10570,31 @@
           "approve",
           "changes"
         ]
+      },
+      "VerifyFacts": {
+        "type": "object",
+        "description": "The project's check that failed a merge, as facts: the command the project asked for, the code it\nended with, and the end of what it said — the whole of it when it said nothing. The run's `note`\nholds the same as lines an agent reads; this is the same as data, for a page that speaks another\nlanguage (GC9).",
+        "required": [
+          "command",
+          "output"
+        ],
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "None when a signal killed the command: there is no code to say then."
+          },
+          "output": {
+            "type": "string",
+            "description": "The end of the command's output, empty when it said nothing."
+          }
+        }
       },
       "Why": {
         "oneOf": [

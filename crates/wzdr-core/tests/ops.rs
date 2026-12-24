@@ -383,6 +383,7 @@ fn run(id: i64, card: i64, kind: RunKind, started_at: i64, ended_at: Option<i64>
         outcome: None,
         cause: ended_at.map(|_| EndCause::Delivered),
         note: None,
+        verify: None,
         reset_at: None,
         head_sha: None,
         usage: Usage::default(),

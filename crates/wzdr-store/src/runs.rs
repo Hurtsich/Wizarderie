@@ -7,13 +7,17 @@ use serde_json::{Value, json};
 use wzdr_core::changes::Landed;
 use wzdr_core::error::Error;
 use wzdr_core::model::{
-    Actor, Card, CardId, EndCause, Role, Run, RunId, RunKind, SandboxMode, Status, Timestamp, Usage,
+    Actor, Card, CardId, EndCause, Role, Run, RunId, RunKind, SandboxMode, Status, Timestamp,
+    Usage, VerifyFacts,
 };
 use wzdr_core::rules::{self, MAX_COMMENT};
 use wzdr_core::snapshot::Launch;
 
 use crate::record::{Tx, record, record_card};
-use crate::{Store, cards, column_required, column_word, comments, db, roles, tokens, word};
+use crate::{
+    Store, cards, column_json, column_required, column_word, comments, db, json, roles, tokens,
+    word,
+};
 
 /// The kinds `note_run` and `note_system` take from their callers (plan §6.3).
 const RUN_NOTES: [&str; 2] = ["run.message", "run.nudged"];
@@ -31,14 +35,16 @@ pub struct Claimed {
 pub struct RunEnding {
     pub cause: EndCause,
     pub note: Option<String>,
+    /// The project's check that failed, when one did; `None` for every other end.
+    pub verify: Option<VerifyFacts>,
     pub reset_at: Option<Timestamp>,
     pub head_sha: Option<String>,
     pub usage: Usage,
 }
 
 pub(crate) const COLUMNS: &str = "id, card_id, kind, role, instance, harness, entry_seq, session,
-    resumed_from, sandboxed, trial, started_at, ended_at, outcome, cause, note, reset_at, head_sha,
-    input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd";
+    resumed_from, sandboxed, trial, started_at, ended_at, outcome, cause, note, verify, reset_at,
+    head_sha, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd";
 
 /// The statement of `Store::runs_between`: `?1` and `?2` are the window, `?3` the limit. Public for the
 /// test that asks SQLite which index serves it.
@@ -71,6 +77,7 @@ pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<Run> {
         outcome: column_word(row, "outcome")?,
         cause: column_word(row, "cause")?,
         note: row.get("note")?,
+        verify: column_json(row, "verify")?,
         reset_at: row.get("reset_at")?,
         head_sha: row.get("head_sha")?,
         usage: Usage {
@@ -132,9 +139,16 @@ fn send_back(
     card.rework_rounds += 1;
     cards::new_entry(card, now);
     cards::save(&tx.db, card, now)?;
+    // The author reads the comment: the cause's phrase, then the note's facts as lines. The note
+    // alone says what happened - a page says the cause's sentence in its own language, and the
+    // run's own line is not said twice.
     let body = match note.trim() {
-        "" => format!("The merge failed: {}.", word(&cause)?),
-        _ => note.chars().take(MAX_COMMENT).collect(),
+        "" => format!("The merge failed: {}.", cause.phrase()),
+        facts => format!(
+            "The merge failed: {}.\n\n{}",
+            cause.phrase(),
+            facts.chars().take(MAX_COMMENT).collect::<String>()
+        ),
     };
     comments::insert(&tx.db, card.id, &Actor::System.label(), Some(run), &body, now)?;
     let data = json!({"cause": cause, "run": run});
@@ -307,8 +321,9 @@ impl Store {
             tx.db
                 .execute(
                     "UPDATE runs SET ended_at = ?2, outcome = ?3, cause = ?4, note = ?5,
-                       reset_at = ?6, head_sha = ?7, input_tokens = ?8, output_tokens = ?9,
-                       cache_read_tokens = ?10, cache_write_tokens = ?11, cost_usd = ?12
+                       verify = ?6, reset_at = ?7, head_sha = ?8, input_tokens = ?9,
+                       output_tokens = ?10, cache_read_tokens = ?11, cache_write_tokens = ?12,
+                       cost_usd = ?13
                      WHERE id = ?1",
                     params![
                         run,
@@ -316,6 +331,7 @@ impl Store {
                         word(&outcome)?,
                         word(&ending.cause)?,
                         ending.note,
+                        ending.verify.as_ref().map(json).transpose()?,
                         ending.reset_at,
                         ending.head_sha,
                         count(usage.input_tokens),
@@ -333,6 +349,7 @@ impl Store {
                 "outcome": outcome,
                 "cause": ending.cause,
                 "note": ending.note,
+                "verify": ending.verify,
                 "reset_at": ending.reset_at,
             });
             let (project, card) = (Some(card.project_id), Some(card.id));
@@ -598,11 +615,10 @@ impl Store {
                 )
                 .map_err(db)?;
             let cause = EndCause::PullRequestClosed;
-            let note = format!("{}\n{url}", cause.sentence());
             let (project, id) = (Some(card.project_id), Some(card.id));
             let kind = "card.pull_request_closed";
             record(tx, &Actor::System, Some(run), kind, project, id, json!({"url": url}), now)?;
-            send_back(tx, &mut card, run, cause, &note, now)?;
+            send_back(tx, &mut card, run, cause, &url, now)?;
             Ok(card)
         })
     }

@@ -319,6 +319,7 @@ mod tests {
             let ending = RunEnding {
                 cause: EndCause::Delivered,
                 note: None,
+                verify: None,
                 reset_at: None,
                 head_sha: None,
                 usage,

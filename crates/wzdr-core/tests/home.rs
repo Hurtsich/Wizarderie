@@ -231,6 +231,7 @@ fn run(id: i64, kind: RunKind, started: i64, ended: Option<i64>) -> Run {
         outcome: ended.map(|_| Outcome::Succeeded),
         cause: ended.map(|_| EndCause::Delivered),
         note: None,
+        verify: None,
         reset_at: None,
         head_sha: None,
         usage: Usage::default(),

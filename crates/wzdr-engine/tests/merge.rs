@@ -156,7 +156,8 @@ fn assert_returned(rig: &Rig, card: CardId, cause: EndCause) {
     assert_eq!((held.returned_cause, held.rework_rounds), (Some(cause), 1));
     assert_eq!((held.validated_sha, held.merged_sha), (None, None));
     let said = rig.store.comments(card).unwrap();
-    assert!(said.iter().any(|c| c.author == "system" && c.body.contains(cause.sentence())));
+    assert!(said.iter().any(|c| c.author == "system"
+        && c.body.contains(&format!("The merge failed: {}.", cause.phrase()))));
 }
 
 /// The card still waits for its merge: nothing was sent back.
@@ -197,7 +198,14 @@ fn claim(rig: &Rig, card: CardId) -> Claimed {
 }
 
 fn ending(cause: EndCause) -> RunEnding {
-    RunEnding { cause, note: None, reset_at: None, head_sha: None, usage: Usage::default() }
+    RunEnding {
+        cause,
+        note: None,
+        verify: None,
+        reset_at: None,
+        head_sha: None,
+        usage: Usage::default(),
+    }
 }
 
 // ---- the numbered tests ------------------------------------------------------------------------
@@ -299,17 +307,53 @@ async fn t5_a_conflict_names_the_file_and_leaves_the_worktree_clean() {
 async fn t6_a_failed_check_returns_the_card_with_the_tail_of_its_output() {
     let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
-    verify(&rig, "seq 1 100; echo the-last-words >&2; false");
+    let command = "seq 1 100; echo the-last-words >&2; false";
+    verify(&rig, command);
     let before = main_sha(&rig);
     let run = merged_once(&rig, card).await;
 
     assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::VerifyFailed)), "{}", note(&run));
     assert_returned(&rig, card, EndCause::VerifyFailed);
-    let said = rig.store.comments(card).unwrap().pop().unwrap().body;
-    assert!(said.contains("the-last-words"), "{said}");
+
+    // The run keeps the check as facts: the command, the code it ended with, the end of its
+    // output. A page says them in its own language; the note says them as lines.
+    let facts = run.verify.as_ref().unwrap();
+    assert_eq!(facts.command, command);
+    assert_eq!(facts.exit_code, Some(1));
+    assert!(facts.output.contains("the-last-words"), "{}", facts.output);
     // Forty lines: 39 numbers and the last words.
-    assert!(said.contains("\n62\n") && !said.contains("\n61\n"), "{said}");
+    assert!(
+        facts.output.contains("\n62\n") && !facts.output.contains("\n61\n"),
+        "{}",
+        facts.output
+    );
+    assert_eq!(note(&run), format!("command: {command}\nexit: 1\noutput:\n{}", facts.output));
+    assert!(!note(&run).contains(".:"), "nothing ends a sentence twice over");
+
+    // The author hears the same: the cause's sentence once, then the facts as lines.
+    let said = rig.store.comments(card).unwrap().pop().unwrap().body;
+    assert!(
+        said.starts_with("The merge failed: the project's check failed.\n\ncommand: seq 1 100"),
+        "{said}"
+    );
+    assert!(said.contains("the-last-words"), "{said}");
     assert_eq!(main_sha(&rig), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t06_a_check_that_says_nothing_still_says_its_command_and_code() {
+    let Some(rig) = bwrap_rig() else { return };
+    let card = validated(&rig, "feature.txt");
+    verify(&rig, "false");
+    let run = merged_once(&rig, card).await;
+
+    assert_eq!(end(&run), (Some(Outcome::Failed), Some(EndCause::VerifyFailed)), "{}", note(&run));
+    let facts = run.verify.as_ref().unwrap();
+    assert_eq!((facts.command.as_str(), facts.exit_code), ("false", Some(1)));
+    assert_eq!(facts.output, "", "the check said nothing");
+    assert_eq!(note(&run), "command: false\nexit: 1\noutput:\n(no output)");
+    let said = rig.store.comments(card).unwrap().pop().unwrap().body;
+    assert!(said.ends_with("output:\n(no output)"), "{said}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

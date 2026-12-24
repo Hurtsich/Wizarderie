@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use wzdr_core::error::Error;
 use wzdr_core::model::{
     Actor, CardId, EndCause, NewCard, NewFreeze, NewProject, Outcome, Role, RunKind, SandboxMode,
-    Status, Usage, Verdict,
+    Status, Usage, Verdict, VerifyFacts,
 };
 use wzdr_core::ports::HarnessInfo;
 use wzdr_core::snapshot::Launch;
@@ -71,6 +71,7 @@ fn ending(cause: EndCause) -> RunEnding {
     RunEnding {
         cause,
         note: Some("one line".into()),
+        verify: None,
         reset_at: None,
         head_sha: Some("abc".into()),
         usage: Usage {
@@ -241,7 +242,12 @@ fn t15_a_returned_card_goes_back_to_its_author_with_the_cause() {
     assert_eq!(card.returned_cause, Some(EndCause::RebaseConflict));
     assert_eq!((card.rework_rounds, card.entry_seq), (1, validated.entry_seq + 1));
     let comment = store.comments(id).unwrap().pop().unwrap();
-    assert_eq!((comment.author.as_str(), comment.body.as_str()), ("system", note));
+    assert_eq!(comment.author, "system");
+    // The note is the facts alone; the comment says the cause's sentence once, then the facts.
+    assert_eq!(
+        comment.body,
+        "The merge failed: the branch conflicts with the main branch.\n\nCONFLICT in a.txt"
+    );
     assert_eq!(comment.run_id, Some(claimed.run.id));
     assert_eq!(kinds_since(&store, before), ["card.returned"]);
 
@@ -268,6 +274,56 @@ fn a_card_handed_over_again_drops_its_returned_label() {
     assert_eq!(handed.status, Status::Review);
     assert_eq!(handed.returned_cause, None, "a new hand-over closes the return");
     assert_eq!(handed.entry_seq, returned.entry_seq + 1);
+}
+
+#[test]
+fn a_failed_check_says_its_command_its_code_and_its_output_to_the_author() {
+    let store = board();
+    let id = card(&store, Status::Review);
+    store.review_card(&USER, id, Verdict::Approve, None, Some("abc"), 3).unwrap();
+    store.move_card(&USER, id, Status::Done, None, Some("abc"), 3).unwrap();
+    let claimed = merge(&store, id);
+    // The note is what the merge wrote: the facts as lines, with the end of the output or the
+    // words that say it said nothing.
+    let note = "command: make check\nexit: 1\noutput:\n(no output)";
+    let returned = store.return_card(claimed.run.id, id, EndCause::VerifyFailed, note, 5).unwrap();
+    assert_eq!(returned.returned_cause, Some(EndCause::VerifyFailed));
+
+    let comment = store.comments(id).unwrap().pop().unwrap();
+    assert_eq!(
+        comment.body,
+        "The merge failed: the project's check failed.\n\ncommand: make check\nexit: 1\noutput:\n(no output)",
+        "the sentence once, then the facts"
+    );
+    assert!(!comment.body.contains(".:"), "nothing ends a sentence twice over");
+}
+
+#[test]
+fn a_run_keeps_the_facts_of_the_check_that_failed_it() {
+    let store = board();
+    let id = card(&store, Status::Todo);
+    let worker = store.claim_run(&work(&store, id, 1), 3).unwrap();
+    let facts = VerifyFacts {
+        command: "make check".into(),
+        exit_code: Some(1),
+        output: "make: *** [check] Error 1".into(),
+    };
+    let note = "command: make check\nexit: 1\noutput:\nmake: *** [check] Error 1".to_owned();
+    let ending = RunEnding {
+        cause: EndCause::VerifyFailed,
+        note: Some(note.clone()),
+        verify: Some(facts.clone()),
+        reset_at: None,
+        head_sha: None,
+        usage: Usage::default(),
+    };
+
+    let ended = store.end_run(worker.run.id, &ending, 4).unwrap();
+    assert_eq!(ended.note.as_deref(), Some(note.as_str()));
+    assert_eq!(ended.verify, Some(facts.clone()), "the page reads the facts as data");
+
+    // The facts stay after the row is read again, out of the column they are kept in.
+    assert_eq!(store.run(worker.run.id).unwrap().verify, Some(facts));
 }
 
 #[test]

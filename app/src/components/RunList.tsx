@@ -117,7 +117,35 @@ export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) 
 
             {active ? <LiveLine run={run.id} kind={run.kind} /> : null}
 
-            {run.note ? (
+            {run.verify ? (
+              <div data-run-verify className="flex flex-col gap-0.5">
+                <span style={{ overflowWrap: 'anywhere' }}>
+                  {t('run.verify.command', { command: run.verify.command })}
+                </span>
+                <span>
+                  {run.verify.exit_code != null
+                    ? t('run.verify.exit', { code: run.verify.exit_code })
+                    : t('run.verify.noExitCode')}
+                </span>
+                <span>{t('run.verify.output')}</span>
+                {run.verify.output ? (
+                  <pre
+                    className="max-h-48 overflow-auto p-2 font-mono"
+                    style={{
+                      backgroundColor: 'var(--wz-bg)',
+                      border: '1px solid var(--wz-border)',
+                      borderRadius: 'var(--wz-radius-sm)',
+                      color: 'var(--wz-text)',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {run.verify.output}
+                  </pre>
+                ) : (
+                  <span style={{ color: 'var(--wz-text-muted)' }}>{t('run.verify.noOutput')}</span>
+                )}
+              </div>
+            ) : run.note ? (
               <p
                 className="whitespace-pre-wrap"
                 style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}

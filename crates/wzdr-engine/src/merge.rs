@@ -36,6 +36,7 @@ pub async fn run(ctx: Arc<Ctx>, claimed: Claimed) {
         let ending = RunEnding {
             cause: EndCause::Internal,
             note: Some(format!("the merge stopped: {error}")),
+            verify: None,
             reset_at: None,
             head_sha: None,
             usage: Usage::default(),
