@@ -372,9 +372,10 @@ sandbox, finds it clean.
 
 `wzdr-app` (`app/src-tauri`) is a thin Tauri 2 shell around the same React page that `wzdr serve` serves
 to a browser (`app/dist`), embedded when it is built with `tauri/custom-protocol` (`make app`). Before any
-page it asks the board who it is (`DesktopGate`): while that fails, the window says why — the server stopped,
-`wzdr` not found, a start that failed, a refusal, or an origin the server does not take — and asks again every
-3 s; it never shows the browser's sign-in form. Three things belong to the shell:
+page it asks the board who it is (`DesktopGate`), then again every 3 s: while that fails, the window says why
+— the server stopped, `wzdr` not found, a start that failed, a refusal, or an origin the server does not take.
+Before the first answer it is the whole screen; after it, a banner above the pages, which stay as they are
+(a refused token takes them away). It never shows the browser's sign-in form, and offers no « Sign out ». Three things belong to the shell:
 
 - **Server discovery (`server_info`)** — reads `<home>/server.json` and checks `GET /api/health`. If no
   server answers, it spawns `wzdr serve --detach` (serialized so concurrent calls start it once) and waits

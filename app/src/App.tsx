@@ -51,7 +51,7 @@ function navStyle({ isActive }: { isActive: boolean }) {
   };
 }
 
-function AppShell({ lost }: { lost?: () => void }) {
+function AppShell() {
   const qc = useQueryClient();
   const [tokenReady, setTokenReady] = useState(false);
   // What the sign-in form was refused for: a code of `wzdr open`, a typed token, or a session
@@ -96,6 +96,7 @@ function AppShell({ lost }: { lost?: () => void }) {
 
   // The session this page shares with the browser's other tabs ended (one of them signed out).
   const sessionRefused = useCallback(() => {
+    if (getShell().desktop) return;
     setSignedOut(true);
     setRefused('session');
   }, []);
@@ -152,12 +153,6 @@ function AppShell({ lost }: { lost?: () => void }) {
 
   const isUnauthorized = whoami.error instanceof ApiError && whoami.error.status === 401;
 
-  // The application's window goes back to the screen that says why: it has no form to offer.
-  const cutOff = Boolean(lost) && (signedOut || Boolean(whoami.error));
-  useEffect(() => {
-    if (cutOff) lost?.();
-  }, [cutOff, lost]);
-
   const handleTokenSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = tokenInput.trim();
@@ -183,7 +178,9 @@ function AppShell({ lost }: { lost?: () => void }) {
     setSignedOut(true);
   };
 
-  if (!tokenReady || cutOff || (!signedOut && whoami.isLoading)) {
+  // The application has no form to sign in with: its gate says a refusal, and asks again.
+  const desktop = getShell().desktop;
+  if (!tokenReady || (desktop && isUnauthorized) || (!signedOut && whoami.isLoading)) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
         <h1 className="text-2xl font-semibold">{t('app.name')}</h1>
@@ -341,7 +338,7 @@ function AppShell({ lost }: { lost?: () => void }) {
           actor={formatActor(whoami.data)}
           isUser={isUser}
           onLanguage={chooseLanguage}
-          onSignOut={hasHome ? null : handleSignOut}
+          onSignOut={hasHome || desktop ? null : handleSignOut}
         />
       </header>
 
@@ -354,8 +351,8 @@ function AppShell({ lost }: { lost?: () => void }) {
         <Route path="/requests/:id" element={<RequestPage actor={whoami.data} />} />
         <Route path="/deliverables" element={<Deliverables />} />
         <Route path="/lead" element={<Lead />} />
-        {hasHome ? <Route path="/settings" element={<Settings actor={whoami.data} onSignOut={() => void handleSignOut()} />} /> : null}
-        {hasHome ? <Route path="/settings/:tab" element={<Settings actor={whoami.data} onSignOut={() => void handleSignOut()} />} /> : null}
+        {hasHome ? <Route path="/settings" element={<Settings actor={whoami.data} onSignOut={desktop ? undefined : () => void handleSignOut()} />} /> : null}
+        {hasHome ? <Route path="/settings/:tab" element={<Settings actor={whoami.data} onSignOut={desktop ? undefined : () => void handleSignOut()} />} /> : null}
         <Route path="/docs" element={<Docs />} />
         <Route path="/docs/*" element={<Docs />} />
         <Route path="*" element={<Home actor={whoami.data} />} />
@@ -380,7 +377,13 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        {getShell().desktop ? <DesktopGate>{(lost) => <AppShell lost={lost} />}</DesktopGate> : <AppShell />}
+        {getShell().desktop ? (
+          <DesktopGate>
+            <AppShell />
+          </DesktopGate>
+        ) : (
+          <AppShell />
+        )}
       </BrowserRouter>
     </QueryClientProvider>
   );

@@ -616,6 +616,16 @@ fn reload(context: &Context, talk: &Talk, why: &str) -> Result<bool, CliError> {
         later();
         return Ok(false);
     }
+    // A port changed in the file is one the restart below would not take: the server would be said
+    // up to date and listen elsewhere than the file and the pages say. Left to the two commands.
+    let moved = config_pending(context).is_some_and(|view| {
+        serve::read_config()
+            .is_ok_and(|read| view["config"]["server"]["port"] != u64::from(read.server.port))
+    });
+    if moved {
+        later();
+        return Ok(false);
+    }
     // On the port it had: a server started on any free port must not come back on the configured one.
     serve::restart(serve::server_info().map(|info| info.port))?;
     Ok(true)

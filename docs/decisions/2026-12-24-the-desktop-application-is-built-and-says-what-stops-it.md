@@ -13,7 +13,9 @@
   the server's program beside itself. No bundle, no new tool.
 - In the application, a gate asks `GET /api/whoami` before any page and says the cause of a failure: the
   shell names its own before a colon (`server_stopped`, `binary_missing`, `start_failed`); a request with no
-  readable answer after the shell reached the server is a refused origin. It asks again every 3 s. This
+  readable answer after the shell reached the server is a refused origin. It asks again every 3 s, pages
+  open or not: once they are, a failure is said above them and they are kept — unmounting them would lose
+  what is typed and the lead's terminal view while the assistant restarts the server. This
   replaces the token form that [a stop with the window open](2026-12-11-stop-with-the-window-open.md)
   describes for a fresh load.
 

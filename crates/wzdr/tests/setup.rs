@@ -1223,3 +1223,23 @@ fn an_unfinished_installation_ends_on_the_restart_too() {
     assert_ne!(pid(&rig), first, "{}", ran.err);
     assert_eq!(rig.get("/api/config")["changed"], false);
 }
+
+/// A restart keeps the port the server had: with another one in the file, it would be said up to date
+/// and listen elsewhere.
+#[test]
+fn a_port_changed_in_the_file_is_left_to_the_two_commands() {
+    if !sandbox() {
+        return;
+    }
+    let rig = new_home();
+    assert_eq!(rig.run(&["setup", "--yes", "--lead", "fake"]).code, 0);
+    let first = pid(&rig);
+    let (mut read, _) = Config::parse(&config(&rig)).unwrap();
+    read.server.port = 39_999;
+    std::fs::write(rig.home.join("config.toml"), read.to_toml()).unwrap();
+    let ran = rig.run(&["setup", "--yes"]);
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert!(ran.err.contains("wzdr serve --detach"), "{}", ran.err);
+    assert_eq!(pid(&rig), first, "{}", ran.err);
+    assert_eq!(rig.get("/api/config")["changed"], true);
+}

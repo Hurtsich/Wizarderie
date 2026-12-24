@@ -13,7 +13,7 @@ import { SettingsTabs, tabFromSegment, type SettingsTabId } from '../components/
 import { Timeline } from '../components/settings/Timeline';
 import { t } from '../i18n';
 
-function renderTab(tab: SettingsTabId, canEdit: boolean, onSignOut: () => void) {
+function renderTab(tab: SettingsTabId, canEdit: boolean, onSignOut?: () => void) {
   switch (tab) {
     case 'general':
       return <General canEdit={canEdit} onSignOut={onSignOut} />;
@@ -36,7 +36,7 @@ function renderTab(tab: SettingsTabId, canEdit: boolean, onSignOut: () => void) 
   }
 }
 
-export function Settings({ actor, onSignOut }: { actor: Actor; onSignOut: () => void }) {
+export function Settings({ actor, onSignOut }: { actor: Actor; onSignOut?: () => void }) {
   const { tab } = useParams<{ tab?: string }>();
   const activeTab = tabFromSegment(tab);
   const canEdit = actor.type === 'human';
