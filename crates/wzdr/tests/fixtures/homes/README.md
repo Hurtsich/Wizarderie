@@ -12,9 +12,9 @@ nothing here.
 
 | Folder | Version | Commit |
 |---|---|---|
-| `v0.1.0` | the first increment, the kernel | `35f447d` |
-| `v0.2.0` | the second, the human in the loop | `9c4331c` |
-| `v0.3.0` | the third, the organisation and the harnesses | `1d184cd` |
+| `v0.1.0` | the first increment, the kernel | `ee0cb7b` |
+| `v0.2.0` | the second, the human in the loop | `f13004b` |
+| `v0.3.0` | the third, the organisation and the harnesses | `2c8f0ce` |
 
 ## The files of a home
 
@@ -63,7 +63,7 @@ dumps.
 
 ## Writing a home
 
-    scripts/upgrade-fixture.sh 35f447d v0.1.0
+    scripts/upgrade-fixture.sh ee0cb7b v0.1.0
 
 It needs a sandbox that runs (`wzdr doctor`): the agents of the script work in one. Run twice, it writes
 the same exports and a dump that differs by its instants alone: every commit of the script gets the
