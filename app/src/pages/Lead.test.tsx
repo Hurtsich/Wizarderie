@@ -184,7 +184,7 @@ describe('Lead in a plain browser', () => {
 
     // The lead runs by its own command, with its copy: the page never reads the launch
     // specification, so no token of the lead's ever reaches a browser.
-    expect(container.textContent).toContain('Or run the lead in this terminal:');
+    expect(container.textContent).toContain('Or run the lead in a terminal:');
     expect(screen.getByText('wzdr lead start')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Copy command: wzdr lead start' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('wzdr lead start'));

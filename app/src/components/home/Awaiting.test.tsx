@@ -104,6 +104,8 @@ describe('Awaiting', () => {
     expect(block).not.toBeNull();
     expect(within(block).getByText('Long task')).toBeTruthy();
     expect(within(block).getByText('To relaunch')).toBeTruthy();
+    // The same words as on the card's tile.
+    expect(block.textContent).toContain('Stopped, relaunch it');
   });
 
   it('t02_clicking_a_mention_marks_that_cards_mentions_read', async () => {

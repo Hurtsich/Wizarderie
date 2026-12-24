@@ -174,7 +174,7 @@ export function Awaiting({
       {stopped.length > 0 ? (
         <Block id="stopped" title={t('home.block.stopped')}>
           {stopped.map((c) => (
-            <CardItem key={c.id} line={c} />
+            <CardItem key={c.id} line={c} note={t('card.stopped')} />
           ))}
         </Block>
       ) : null}

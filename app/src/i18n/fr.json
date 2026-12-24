@@ -191,7 +191,7 @@
   "lead.launchDesktopCommand": "cd app && npm run tauri dev",
   "lead.launchDesktopNote": "Sur Linux, elle demande aussi les bibliothèques système de Tauri (voir CONTRIBUTING).",
   "lead.withoutDesktop": "Ici, vous pouvez faire le reste vous-même : valider les cartes approuvées, répondre aux demandes.",
-  "lead.inTerminal": "Ou lancez le lead dans ce terminal :",
+  "lead.inTerminal": "Ou lancez le lead dans un terminal :",
   "lead.backToBoard": "Retour au tableau",
   "lead.starting": "Démarrage de la session du lead…",
   "lead.resumed": "Session du lead en cours rejointe.",
