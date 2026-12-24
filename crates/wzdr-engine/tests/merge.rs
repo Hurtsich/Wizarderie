@@ -322,11 +322,8 @@ async fn t6_a_failed_check_returns_the_card_with_the_tail_of_its_output() {
     assert_eq!(facts.exit_code, Some(1));
     assert!(facts.output.contains("the-last-words"), "{}", facts.output);
     // Forty lines: 39 numbers and the last words.
-    assert!(
-        facts.output.contains("\n62\n") && !facts.output.contains("\n61\n"),
-        "{}",
-        facts.output
-    );
+    assert_eq!(facts.output.lines().next(), Some("62"), "{}", facts.output);
+    assert_eq!(facts.output.lines().count(), 40, "{}", facts.output);
     assert_eq!(note(&run), format!("command: {command}\nexit: 1\noutput:\n{}", facts.output));
     assert!(!note(&run).contains(".:"), "nothing ends a sentence twice over");
 
