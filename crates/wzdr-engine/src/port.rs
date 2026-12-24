@@ -83,6 +83,7 @@ impl EnginePort for EngineHandle {
             "handover",
             scratch.join("tmp"),
             HANDOVER_STATUS_SECS,
+            Some(scratch.join("git")),
         );
         // Called from a blocking task of the server's runtime.
         let files = tokio::runtime::Handle::current().block_on(asked);

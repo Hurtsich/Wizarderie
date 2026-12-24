@@ -309,13 +309,23 @@ impl Repo {
         vec!["status".to_owned(), "--porcelain".to_owned()]
     }
 
-    /// The environment that makes that `git` read the card's own folders whatever the worktree's
-    /// links say: an agent can rewrite `.git` and `commondir`, and the question is about its files.
-    pub fn status_env(&self, ws: &Workspace) -> Vec<(String, String)> {
-        let common = ws.admin.parent().and_then(Path::parent).unwrap_or(&ws.admin);
-        [("GIT_DIR", ws.admin.as_path()), ("GIT_COMMON_DIR", common), ("GIT_WORK_TREE", &ws.path)]
-            .map(|(name, path)| (name.to_owned(), path.display().to_string()))
-            .to_vec()
+    /// A git folder for that question, made at `at`, where no agent writes: the card's `HEAD` and
+    /// index are copies, the repository is named by the board. The environment returned makes `git`
+    /// read it, whatever the worktree's `.git` and `commondir` links have become — an agent can
+    /// rewrite both, and `git` reads `commondir` even when it is told where the repository is.
+    pub fn status_dir(&self, ws: &Workspace, at: &Path) -> Result<Vec<(String, String)>, GitError> {
+        fs::create_dir_all(at).map_err(io("create", at))?;
+        for name in ["HEAD", "index"] {
+            let from = ws.admin.join(name);
+            // Only a plain file is read: an agent could put a pipe or a link.
+            if !from.symlink_metadata().is_ok_and(|m| m.is_file()) {
+                return Err(io("read", &from)(ErrorKind::InvalidData.into()));
+            }
+            replace(&at.join(name), &fs::read(&from).map_err(io("read", &from))?)?;
+        }
+        replace(&at.join("commondir"), &line_of(&self.git_dir))?;
+        let env = [("GIT_DIR", at), ("GIT_WORK_TREE", &ws.path)];
+        Ok(env.map(|(name, path)| (name.to_owned(), path.display().to_string())).to_vec())
     }
 
     /// Makes a worktree at `at`, on no branch, at the commit `sha`. What was at `at` is deleted.

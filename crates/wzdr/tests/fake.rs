@@ -306,8 +306,10 @@ fn a_handover_looks_at_the_card_s_files_whatever_its_links_say() {
     let Some(rig) = rig() else { return };
     let id = card(
         &rig,
-        "commit a.txt the work\nruns rm .git && git init -q . && echo left > left.txt\nmove review\n\
-         runs rm left.txt\nmove review",
+        "commit a.txt the work\n\
+         runs admin=$(git rev-parse --git-dir) && git init -q $admin/planted && \
+         echo $admin/planted/.git > $admin/commondir && rm .git && git init -q . && echo left > left.txt\n\
+         move review\nruns rm left.txt\nmove review",
     );
     let run = ended(&rig, id);
     assert_eq!(run["cause"], "delivered", "{run}");

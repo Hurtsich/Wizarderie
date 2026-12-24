@@ -367,7 +367,7 @@ pub(super) async fn clean(
     run: RunId,
 ) -> Result<bool, Error> {
     let tmp = ctx.run_dir(run).join("tmp");
-    let files = uncommitted(ctx, repo, project, card, run, "merge", tmp, STATUS_SECS).await?;
+    let files = uncommitted(ctx, repo, project, card, run, "merge", tmp, STATUS_SECS, None).await?;
     Ok(files.is_empty())
 }
 
