@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Actor, CardChanges, ChangedFile, ChangeSet, FileLines } from '../../api/types';
 import { setLocale } from '../../i18n';
@@ -216,8 +216,10 @@ describe('Changes', () => {
     const agent = show(branch([file('cart.py')]), {
       actor: { type: 'agent', run: 1, card: 7, kind: 'review', role: 'qc', instance: 1 } as Actor,
     });
-    expect(agent.container.textContent).toBe('');
+    // Whatever the page asks when it is drawn has left once this returns.
+    await act(async () => {});
     expect(agent.asked).toEqual([]);
+    expect(agent.container.textContent).toBe('');
   });
 
   it('t01_a_branch_at_work_says_so_in_french_too', async () => {
