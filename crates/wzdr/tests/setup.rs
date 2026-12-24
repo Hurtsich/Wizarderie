@@ -966,3 +966,145 @@ fn role_set_or_setting_change_counts_as_answering_the_review_question() {
     assert!(!ran.err.contains("Who reviews"), "role set should count as answered:\n{}", ran.err);
     assert!(ran.err.contains("review: `qc` on `fake`"), "{}", ran.err);
 }
+
+/// Helper: a home with stub `agy` (usable) and stub `claude-code` (installed, NOT logged in yet),
+/// with `WZDR_FAKE_HARNESS` removed so only those two harnesses exist.
+fn single_agy_then_claude_rig() -> Rig {
+    let rig = Rig::bare();
+    let agy_stub = rig.root.join("agy-stub");
+    write_executable(
+        &agy_stub,
+        "#!/bin/sh\n[ \"$1\" = --version ] && { echo '1.5.28'; exit 0; }\n\
+         [ \"$1\" = login ] && [ \"$2\" = --status ] && exit 0\nexit 0\n",
+    );
+    let claude_stub = rig.root.join("claude-stub");
+    write_executable(&claude_stub, "#!/bin/sh\necho '2.0.0 (stub)'\n");
+    fresh(
+        &rig,
+        &format!(
+            "\n[harness.agy]\nprogram = \"{}\"\n\n[harness.claude-code]\nprogram = \"{}\"\n",
+            agy_stub.display(),
+            claude_stub.display()
+        ),
+    );
+    rig
+}
+
+fn run_no_fake(rig: &Rig, args: &[&str]) -> Ran {
+    let mut cmd = rig.command(args);
+    cmd.env_remove("WZDR_FAKE_HARNESS");
+    cmd.output().unwrap().into()
+}
+
+fn feed_no_fake(rig: &Rig, args: &[&str], input: &str) -> Ran {
+    let mut cmd = rig.command(args);
+    cmd.env_remove("WZDR_FAKE_HARNESS");
+    rig.feed(cmd, input)
+}
+
+fn login_claude_stub(rig: &Rig) {
+    let state = rig.home.join("harness/claude-code");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(state.join(".credentials.json"), "{}").unwrap();
+}
+
+#[test]
+fn setup_forced_moves_on_single_non_default_harness_do_not_suppress_review_offer() {
+    if !sandbox() {
+        return;
+    }
+    let rig = single_agy_then_claude_rig();
+    // 1. Only agy is usable: `wzdr setup --yes` moves qc, researcher, worker from claude-code to agy.
+    let first = run_no_fake(&rig, &["setup", "--yes", "--lead", "agy"]);
+    assert_eq!(first.code, 0, "{}\n{}", first.out, first.err);
+    assert_eq!(role_harness(&rig, "worker"), "agy");
+    assert_eq!(role_harness(&rig, "researcher"), "agy");
+    assert_eq!(role_harness(&rig, "qc"), "agy");
+
+    // 2. User later logs in claude-code and restarts the server.
+    login_claude_stub(&rig);
+    run_no_fake(&rig, &["stop"]).ok();
+    run_no_fake(&rig, &["serve", "--detach"]).ok();
+
+    // 3. Interactive `wzdr setup` MUST ask "Who reviews (`qc`)?" once, proposing claude-code.
+    let second = feed_no_fake(&rig, &["setup"], "keep\n");
+    assert_eq!(second.code, 0, "{}\n{}", second.out, second.err);
+    assert!(
+        second.err.contains("Who reviews (`qc`)?") && second.err.contains("claude-code"),
+        "forced move by setup must not suppress the one-time review question:\n{}",
+        second.err
+    );
+    assert_eq!(role_harness(&rig, "qc"), "agy");
+
+    // 4. Subsequent `wzdr setup` does NOT ask again.
+    let third = feed_no_fake(&rig, &["setup"], "");
+    assert_eq!(third.code, 0, "{}\n{}", third.out, third.err);
+    assert!(!third.err.contains("Who reviews"), "must not ask again after keep:\n{}", third.err);
+    assert!(third.err.contains("review: `qc` on `agy`"), "{}", third.err);
+}
+
+#[test]
+fn user_role_set_after_setup_forced_moves_still_counts_as_answering() {
+    if !sandbox() {
+        return;
+    }
+    let rig = single_agy_then_claude_rig();
+    let first = run_no_fake(&rig, &["setup", "--yes", "--lead", "agy"]);
+    assert_eq!(first.code, 0, "{}\n{}", first.out, first.err);
+
+    // User logs in claude-code and explicitly moves qc (and the other roles) to claude-code.
+    login_claude_stub(&rig);
+    run_no_fake(&rig, &["stop"]).ok();
+    run_no_fake(&rig, &["serve", "--detach"]).ok();
+    for role in ["worker", "researcher", "qc"] {
+        run_no_fake(&rig, &["role", "set", role, "--harness", "claude-code"]).ok();
+    }
+
+    let second = feed_no_fake(&rig, &["setup"], "");
+    assert_eq!(second.code, 0, "{}\n{}", second.out, second.err);
+    assert!(
+        !second.err.contains("Who reviews"),
+        "explicit user role set after setup must count as answered:\n{}",
+        second.err
+    );
+    assert!(second.err.contains("review: `qc` on `claude-code`"), "{}", second.err);
+}
+
+#[test]
+fn answering_qc_harness_when_two_harnesses_are_usable_counts_as_a_choice() {
+    if !sandbox() {
+        return;
+    }
+    let mut rig = single_agy_then_claude_rig();
+    login_claude_stub(&rig);
+    // Temporarily add `fake` so we can park `qc` on a harness that will become unusable.
+    rig.serve();
+    rig.run(&["role", "set", "worker", "--harness", "agy"]).ok();
+    rig.run(&["role", "set", "researcher", "--harness", "agy"]).ok();
+    rig.run(&["role", "set", "qc", "--harness", "fake"]).ok();
+    rig.run(&["stop"]).ok();
+
+    // Now start with both agy and claude-code usable (no fake harness): qc is unusable, so
+    // `wzdr setup` asks "Which harness runs `qc`?". The user deliberately picks `agy` (same as
+    // worker) while `claude-code` is also usable.
+    run_no_fake(&rig, &["serve", "--detach"]).ok();
+    let first = feed_no_fake(&rig, &["setup", "--lead", "agy"], "agy\n");
+    assert_eq!(first.code, 0, "{}\n{}", first.out, first.err);
+    assert!(first.err.contains("Which harness runs `qc`?"), "{}", first.err);
+    assert!(
+        !first.err.contains("Who reviews"),
+        "answering qc when two harnesses are usable must not re-ask review:\n{}",
+        first.err
+    );
+    assert_eq!(role_harness(&rig, "qc"), "agy");
+
+    // A second run must not ask "Who reviews" either.
+    let second = feed_no_fake(&rig, &["setup"], "");
+    assert_eq!(second.code, 0, "{}\n{}", second.out, second.err);
+    assert!(
+        !second.err.contains("Who reviews"),
+        "second run must remember choice made when two harnesses were usable:\n{}",
+        second.err
+    );
+    assert!(second.err.contains("review: `qc` on `agy`"), "{}", second.err);
+}

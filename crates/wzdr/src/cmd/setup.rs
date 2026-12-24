@@ -24,6 +24,10 @@ const TRIES: usize = 3;
 /// in `wzdr setup` (including `keep`), so it is never asked again.
 const REVIEW_OFFERED_MARKER: &str = "setup-review-offered";
 
+/// Event id of the last role move `wzdr setup` made when fewer than two harnesses were usable, so
+/// forced moves do not count as a user choice for cross-harness review.
+const REVIEW_MOVED_EVENT_MARKER: &str = "setup-review-moved-event";
+
 mod repair;
 
 #[derive(Args)]
@@ -700,6 +704,9 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
         let mut changed = role.clone();
         changed["harness"] = json!(chosen);
         let saved = client.send("PUT", &format!("/api/roles/{}", encoded(&name)), &changed)?;
+        if usable.len() < 2 {
+            record_setup_role_event(&client);
+        }
         say(&role::line(&saved));
         moved_review |= duty == "review" && chosen != work;
     }
@@ -743,8 +750,33 @@ fn mark_review_offered() {
     let _ = std::fs::write(review_offered_path(), "answered\n");
 }
 
+fn review_moved_event_path() -> PathBuf {
+    serve::home().join(REVIEW_MOVED_EVENT_MARKER)
+}
+
+fn read_review_moved_event() -> i64 {
+    std::fs::read_to_string(review_moved_event_path())
+        .ok()
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .unwrap_or(0)
+}
+
+fn record_setup_role_event(client: &crate::client::Client) {
+    let Ok(events) = client.get("/api/events?tail=1") else {
+        return;
+    };
+    let Some(id) = events.as_array().and_then(|arr| arr.last()).and_then(|e| e["id"].as_i64())
+    else {
+        return;
+    };
+    if id > read_review_moved_event() {
+        let _ = std::fs::write(review_moved_event_path(), format!("{id}\n"));
+    }
+}
+
 /// Whether the user already settled the review-harness question: either in an earlier `wzdr setup`
-/// (marker file, `keep` included), or by setting `review.cross_harness` or a review role's harness.
+/// (marker file, `keep` included), or by setting `review.cross_harness` or a review role's harness
+/// after any forced move `wzdr setup` made when only one harness was usable.
 fn review_choice_settled(
     client: &crate::client::Client,
     settings: &Value,
@@ -762,10 +794,14 @@ fn review_choice_settled(
     {
         return Ok(true);
     }
+    let after_event = read_review_moved_event();
     let role_events = client.get("/api/events?kind=role.saved&actor=user&limit=100")?;
     let role_chosen = role_events.as_array().into_iter().flatten().any(|e| {
+        let id = e["id"].as_i64().unwrap_or(0);
         let name = e["data"]["name"].as_str().unwrap_or("");
-        review_names.iter().any(|r| r == name) && !e["data"]["changes"]["harness"].is_null()
+        id > after_event
+            && review_names.iter().any(|r| r == name)
+            && !e["data"]["changes"]["harness"].is_null()
     });
     Ok(role_chosen)
 }
