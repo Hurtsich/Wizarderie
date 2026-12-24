@@ -6,6 +6,8 @@ import { setLocale } from '../../i18n';
 import { Configuration } from './Configuration';
 
 const CONFIG_VIEW: ConfigView = {
+  changed: false,
+  error: null,
   path: '/var/lib/wzdr/config.toml',
   config: {
     config_version: 1,
@@ -60,6 +62,29 @@ describe('Configuration settings', () => {
     expect(screen.getByText('/usr/local/bin/claude')).toBeTruthy();
     expect(screen.getByText('config_dir')).toBeTruthy();
 
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(container.querySelectorAll('input, select, textarea, button')).toHaveLength(0);
+  });
+
+  it('says the server runs on the older file, and why the new one cannot be read', async () => {
+    for (const [error, sentence] of [
+      [null, /The file changed since the server started: what is shown/],
+      ['bad line 3', /cannot be read: bad line 3/],
+    ] as const) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          new Response(JSON.stringify({ ...CONFIG_VIEW, changed: true, error }), { status: 200 }),
+        ),
+      );
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <Configuration />
+        </QueryClientProvider>,
+      );
+      expect((await screen.findByRole('alert')).textContent).toMatch(sentence);
+      cleanup();
+    }
   });
 });

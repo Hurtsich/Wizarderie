@@ -6,6 +6,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use wzdr_core::config::Config;
 use wzdr_core::changes::{CardChanges, FileLines};
 use wzdr_core::dispatch::suspension;
 use wzdr_core::error::Error;
@@ -265,9 +266,18 @@ impl EnginePort for EngineHandle {
     }
 
     fn config(&self) -> ConfigView {
+        let path = self.ctx.home.join("config.toml");
+        // The content, never the file's date: a start rewrites an older file as it reads it.
+        let on_disk = match std::fs::read_to_string(&path) {
+            Ok(text) => Config::parse(&text).map(|(config, _)| config),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::initial()),
+            Err(e) => Err(Error::Invalid(format!("config.toml cannot be read: {e}"))),
+        };
         ConfigView {
-            path: self.ctx.home.join("config.toml").display().to_string(),
+            path: path.display().to_string(),
             config: self.ctx.config.clone(),
+            changed: on_disk.as_ref().map_or(true, |config| *config != self.ctx.config),
+            error: on_disk.err().map(|e| e.message().to_owned()),
         }
     }
 }

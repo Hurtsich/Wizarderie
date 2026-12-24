@@ -120,6 +120,8 @@
   "settings.config.loadError": "Could not load configuration: {message}",
   "settings.config.file": "Configuration file",
   "settings.config.restartHint": "Edit the file, then run wzdr stop and start the server again.",
+  "settings.config.changed": "The file changed since the server started: what is shown here is what the server still runs on. Run wzdr stop, then wzdr serve --detach.",
+  "settings.config.unreadable": "The file changed since the server started and cannot be read: {message}. Fix it before starting the server again.",
   "settings.config.server": "Server",
   "settings.config.port": "Port",
   "settings.config.lead": "Lead",

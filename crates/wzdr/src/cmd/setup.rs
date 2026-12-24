@@ -90,6 +90,7 @@ fn say(text: &str) {
 
 /// The state printed as a result, and the exit that says whether it is complete.
 fn conclude(context: &Context, state: &Value) -> Result<(), CliError> {
+    say_config_pending(context);
     context.out.show(state, &human);
     if state["complete"] == true {
         return Ok(());
@@ -110,6 +111,7 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
         let body = context.client()?.get_raw("/api/setup")?;
         let state: Value = serde_json::from_str(&body).map_err(not_json)?;
         context.out.body(&body, &human)?;
+        say_config_pending(context);
         return conclude_quietly(&state);
     }
     let talk = Talk { yes: args.yes, echo: !std::io::stdin().is_terminal() };
@@ -129,6 +131,11 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     if first["complete"] == true {
         if converses && !talk.yes {
             offer_cross_harness_review(context, &talk)?;
+        }
+        // What an interrupted run of the assistant wrote and no server has read yet.
+        match converses {
+            true => reload_if_pending(context, &talk)?,
+            false => say_config_pending(context),
         }
         lead_summary();
         roles_summary(context)?;
@@ -157,9 +164,11 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
         "The installation, step by step. An empty answer takes the default in brackets.",
         "L'installation, étape par étape. Une réponse vide prend la valeur entre crochets."
     ));
-    // A server reads `config.toml` at its start: what is written before the loop is read by the one
-    // the lead's step starts again, else by the restart the end of the loop asks for.
-    let mut stale = sandbox["ok"] == true && tools(&talk)?;
+    if sandbox["ok"] == true {
+        tools(&talk)?;
+    }
+    // The lead's step offers a restart itself: what was answered there is not asked again.
+    let mut asked = false;
     for id in wzdr_core::setup::STEPS {
         // Each step reads the board as the one before left it.
         let now = state(context)?;
@@ -173,7 +182,7 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
                     "wzdr setup"
                 ));
             }
-            "lead" if this["done"] != true => stale &= !lead(context, &talk, args)?,
+            "lead" if this["done"] != true => asked = lead(context, &talk, args)?,
             "lead" => lead_summary(),
             "agents" => agents(context, &talk, args, this["done"] == true)?,
             "roles" if this["done"] != true => roles(context, &talk)?,
@@ -187,12 +196,9 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
             _ => {}
         }
     }
-    if stale {
-        let why = tr!(
-            "The tools you chose are read by the server at its start",
-            "Les outils choisis sont lus par le serveur à son démarrage"
-        );
-        reload(context, &talk, &why)?;
+    // The server is asked, not this run's memory: an earlier one may have written and been stopped.
+    if !asked {
+        reload_if_pending(context, &talk)?;
     }
     let last = state(context)?;
     context.out.show(&last, &human);
@@ -529,11 +535,61 @@ fn lead(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<bool, CliErr
     ));
 
     let why = tr!("The server reads it at its start", "Le serveur le lit à son démarrage");
-    let restarted = reload(context, talk, &why)?;
-    if restarted {
+    if reload(context, talk, &why)? {
         say(&step_line(step(&state(context)?, "lead")));
     }
-    Ok(restarted)
+    Ok(true)
+}
+
+/// What the server says of its `config.toml`: `None` when it is the one it read, or when it does not
+/// say (no right to read it). `Some(error)` when the file changed.
+fn config_pending(context: &Context) -> Option<Value> {
+    let view = context.client().ok()?.get("/api/config").ok()?;
+    (view["changed"] == true).then_some(view)
+}
+
+/// Says that the server has not read `config.toml` as it is, and what to do.
+fn say_config_pending(context: &Context) {
+    if let Some(view) = config_pending(context) {
+        say(&pending_line(&view));
+    }
+}
+
+/// The sentence of a changed file, for the assistant and `doctor`.
+pub(super) fn pending_line(view: &Value) -> String {
+    match view["error"].as_str() {
+        Some(error) => tr!(
+            "config.toml changed since the server started, and it cannot be read: {error}. Fix it \
+             before the server is started again.",
+            "config.toml a changé depuis le démarrage du serveur, et il ne se lit pas : {error}. \
+             Corrigez-le avant de redémarrer le serveur."
+        ),
+        None => tr!(
+            "config.toml changed since the server started: it still runs on the old one until \
+             `{}` then `{}`.",
+            "config.toml a changé depuis le démarrage du serveur : il tourne encore sur l'ancien \
+             jusqu'à `{}` puis `{}`.",
+            "wzdr stop",
+            "wzdr serve --detach"
+        ),
+    }
+}
+
+/// Starts the server again when it has not read `config.toml` as it is. A file that cannot be read,
+/// or the server of another home, is only said.
+fn reload_if_pending(context: &Context, talk: &Talk) -> Result<(), CliError> {
+    let Some(view) = config_pending(context) else { return Ok(()) };
+    let ours = serve::home().join("config.toml").display().to_string();
+    if !view["error"].is_null() || view["path"] != ours.as_str() {
+        say(&pending_line(&view));
+        return Ok(());
+    }
+    let why = tr!(
+        "config.toml changed since the server started",
+        "config.toml a changé depuis le démarrage du serveur"
+    );
+    reload(context, talk, &why)?;
+    Ok(())
 }
 
 /// A server reads `config.toml` at its start: start it again, on the port it had, unless a run is
@@ -933,8 +989,8 @@ fn role_phrase(name: &str, duty: &str) -> &'static str {
 }
 
 /// What the tools of the project need in the sandbox: the toolchains found under the user's home,
-/// proposed as read-only mounts and written to `config.toml`. Whether the server must read it again.
-fn tools(talk: &Talk) -> Result<bool, CliError> {
+/// proposed as read-only mounts and written to `config.toml`.
+fn tools(talk: &Talk) -> Result<(), CliError> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let mut config = serve::read_config()?;
     let mounted: Vec<String> = config.sandbox.mount.iter().map(|m| m.path.clone()).collect();
@@ -943,7 +999,7 @@ fn tools(talk: &Talk) -> Result<bool, CliError> {
         .filter(|path| !mounted.contains(path))
         .collect();
     if found.is_empty() {
-        return Ok(false);
+        return Ok(());
     }
     say(&tr!(
         "Tools found on this machine: {}. The agents' sandbox sees none of your home unless a folder \
@@ -962,7 +1018,7 @@ fn tools(talk: &Talk) -> Result<bool, CliError> {
             "Plus tard, avec `{}` : il liste ce qu'il faut ajouter.",
             "wzdr doctor"
         ));
-        return Ok(false);
+        return Ok(());
     }
     for path in found {
         config.sandbox.mount.push(wzdr_core::config::MountConfig { path, access: "ro".to_owned() });
@@ -972,7 +1028,7 @@ fn tools(talk: &Talk) -> Result<bool, CliError> {
         "The mounts are written to config.toml.",
         "Les montages sont écrits dans config.toml."
     ));
-    Ok(true)
+    Ok(())
 }
 
 /// The author a commit of this repository would carry: said when git would guess it, and the two

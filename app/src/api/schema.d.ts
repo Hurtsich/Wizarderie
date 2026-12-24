@@ -1633,7 +1633,11 @@ export interface components {
         };
         /** @description `config.toml` as the server read it at its start. */
         ConfigView: {
+            /** @description The file on disk no longer says what the server read: only a restart takes it. */
+            changed: boolean;
             config: components["schemas"]["Config"];
+            /** @description Why the file on disk cannot be read, when it cannot: a start would fail on it. */
+            error?: string | null;
             path: string;
         };
         Consumption: {

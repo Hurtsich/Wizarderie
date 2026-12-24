@@ -120,6 +120,8 @@
   "settings.config.loadError": "Impossible de charger la configuration : {message}",
   "settings.config.file": "Fichier de configuration",
   "settings.config.restartHint": "Modifiez le fichier, puis lancez wzdr stop et redémarrez le serveur.",
+  "settings.config.changed": "Le fichier a changé depuis le démarrage du serveur : ce qui est affiché ici est ce sur quoi il tourne encore. Lancez wzdr stop, puis wzdr serve --detach.",
+  "settings.config.unreadable": "Le fichier a changé depuis le démarrage du serveur et ne se lit pas : {message}. Corrigez-le avant de redémarrer le serveur.",
   "settings.config.server": "Serveur",
   "settings.config.port": "Port",
   "settings.config.lead": "Lead",

@@ -100,7 +100,17 @@ pub fn doctor(context: &Context) -> Result<(), CliError> {
     let identity = super::project::repository().map(|root| {
         json!({"repository": root.display().to_string(), "set": wzdr_git::identity(&root).is_some()})
     });
+    // Only a server knows what it read; without one, or without the right to ask, nothing is said.
+    let config = match serve::answers() {
+        true => context.client().ok().and_then(|client| client.get("/api/config").ok()),
+        false => None,
+    };
     let document = json!({
+        "config": config.map(|view| json!({
+            "path": view["path"],
+            "changed": view["changed"],
+            "error": view["error"],
+        })),
         "sandbox": {
             "backend": backend_name(&backend),
             "ok": tested.is_ok(),
@@ -171,6 +181,9 @@ fn diagnosis(document: &Value) -> String {
     if sandbox["experimental"] == true {
         let backend = field(sandbox, "backend");
         text.insert(1, experimental(&backend).unwrap_or_default().to_owned());
+    }
+    if document["config"]["changed"] == true {
+        text.push(super::setup::pending_line(&document["config"]));
     }
     let identity = &document["git_identity"];
     if identity["set"] == false {

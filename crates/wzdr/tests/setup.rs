@@ -6,7 +6,7 @@ mod support;
 
 use serde_json::Value;
 use support::{Ran, Rig, sandbox, say, wait, write_executable};
-use wzdr_core::config::CONFIG_VERSION;
+use wzdr_core::config::{CONFIG_VERSION, Config};
 
 /// A new home that names no port — the server reads 0 as « any free one » — and nothing else.
 fn fresh(rig: &Rig, extra: &str) {
@@ -1154,4 +1154,72 @@ fn setup_moving_work_role_on_single_harness_keeps_earlier_qc_choice() {
         second.err
     );
     assert!(second.err.contains("review: `qc` on `agy`"), "{}", second.err);
+}
+
+/// What an assistant stopped half way leaves: mounts in the file, and a server started before them.
+fn written_behind_the_server(rig: &Rig) {
+    let (mut read, _) = Config::parse(&config(rig)).unwrap();
+    read.sandbox.env.insert("WRITTEN_LATE".to_owned(), "1".to_owned());
+    std::fs::write(rig.home.join("config.toml"), read.to_toml()).unwrap();
+}
+
+fn pid(rig: &Rig) -> u64 {
+    rig.server_json().unwrap()["pid"].as_u64().unwrap()
+}
+
+#[test]
+fn a_config_the_server_has_not_read_is_said_and_the_assistant_starts_it_again() {
+    if !sandbox() {
+        return;
+    }
+    let rig = new_home();
+    assert_eq!(rig.run(&["setup", "--yes", "--lead", "fake"]).code, 0);
+    let first = pid(&rig);
+
+    // Comments and layout are no change.
+    std::fs::write(rig.home.join("config.toml"), format!("# mine\n{}", config(&rig))).unwrap();
+    assert_eq!(rig.get("/api/config")["changed"], false);
+
+    written_behind_the_server(&rig);
+    assert_eq!(rig.get("/api/config")["changed"], true);
+    let said = "config.toml changed since the server started";
+    let status = rig.run(&["setup", "--status"]);
+    assert!(status.err.contains(said), "{}", status.err);
+    let doctor = rig.run(&["doctor"]);
+    assert!(doctor.out.contains(said), "{}", doctor.out);
+    // Reading starts nothing.
+    assert_eq!(pid(&rig), first);
+
+    // The installation is complete: the assistant has nothing to ask, and still starts the server.
+    let ran = rig.run(&["setup", "--yes"]);
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_ne!(pid(&rig), first, "{}", ran.err);
+    assert_eq!(rig.get("/api/config")["changed"], false);
+
+    // A file that cannot be read is said, and the server that runs is left alone.
+    let second = pid(&rig);
+    std::fs::write(rig.home.join("config.toml"), "not toml [").unwrap();
+    let ran = rig.run(&["setup", "--yes"]);
+    assert!(ran.err.contains("cannot be read"), "{}", ran.err);
+    assert_eq!(pid(&rig), second, "{}", ran.err);
+}
+
+#[test]
+fn an_unfinished_installation_ends_on_the_restart_too() {
+    if !sandbox() {
+        return;
+    }
+    let rig = new_home();
+    assert!(rig.run(&["setup", "--yes", "--lead", "fake"]).code <= 1);
+    // Without its project the installation is not complete, and the steps are gone through again.
+    assert_eq!(rig.run(&["project", "archive", "repo"]).code, 0);
+    let first = pid(&rig);
+    written_behind_the_server(&rig);
+    let mut command = rig.command(&["setup", "--yes"]);
+    let outside = tempfile::tempdir().unwrap();
+    command.current_dir(outside.path());
+    let ran: Ran = command.output().unwrap().into();
+    assert_eq!(ran.code, 1, "the premise: the project is missing\n{}", ran.err);
+    assert_ne!(pid(&rig), first, "{}", ran.err);
+    assert_eq!(rig.get("/api/config")["changed"], false);
 }

@@ -49,6 +49,14 @@ export function Configuration() {
             </p>
           </div>
 
+          {data.changed ? (
+            <p role="alert" className="p-4 text-sm font-medium" style={{ ...cardStyle, color: 'var(--wz-danger)' }}>
+              {data.error
+                ? t('settings.config.unreadable', { message: data.error })
+                : t('settings.config.changed')}
+            </p>
+          ) : null}
+
           <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             <section className="flex min-w-0 flex-col gap-2 p-4" style={cardStyle}>
               <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>

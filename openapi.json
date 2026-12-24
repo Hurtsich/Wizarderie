@@ -6697,11 +6697,23 @@
         "description": "`config.toml` as the server read it at its start.",
         "required": [
           "path",
-          "config"
+          "config",
+          "changed"
         ],
         "properties": {
+          "changed": {
+            "type": "boolean",
+            "description": "The file on disk no longer says what the server read: only a restart takes it."
+          },
           "config": {
             "$ref": "#/components/schemas/Config"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the file on disk cannot be read, when it cannot: a start would fail on it."
           },
           "path": {
             "type": "string"

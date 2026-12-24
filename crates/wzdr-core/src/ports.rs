@@ -125,6 +125,10 @@ pub enum Delivery {
 pub struct ConfigView {
     pub path: String,
     pub config: Config,
+    /// The file on disk no longer says what the server read: only a restart takes it.
+    pub changed: bool,
+    /// Why the file on disk cannot be read, when it cannot: a start would fail on it.
+    pub error: Option<String>,
 }
 
 pub trait EnginePort: Send + Sync {

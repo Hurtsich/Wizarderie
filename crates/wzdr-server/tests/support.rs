@@ -369,7 +369,12 @@ impl EnginePort for FakeEngine {
 
     fn config(&self) -> ConfigView {
         self.inner.lock().unwrap().config_calls += 1;
-        ConfigView { path: "home/config.toml".into(), config: Config::initial() }
+        ConfigView {
+            path: "home/config.toml".into(),
+            config: Config::initial(),
+            changed: false,
+            error: None,
+        }
     }
 }
 

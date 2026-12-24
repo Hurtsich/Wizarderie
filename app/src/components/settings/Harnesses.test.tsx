@@ -56,6 +56,8 @@ const SHEETS: HarnessSheet[] = [
 ];
 
 const CONFIG_VIEW: ConfigView = {
+  changed: false,
+  error: null,
   path: '/tmp/home/config.toml',
   config: {
     config_version: 1,
