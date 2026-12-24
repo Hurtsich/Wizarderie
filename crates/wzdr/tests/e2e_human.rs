@@ -1140,6 +1140,15 @@ fn s19_a_card_only_the_user_can_validate() {
     approved(&rig, of_lead);
     approved(&rig, by_lead);
 
+    // The lead's session is live: its hook said so, and the home page leaves the lead's card to it.
+    let armed = call(
+        &rig,
+        &rig.lead_token(),
+        "/api/lead/session",
+        Some(json!({"harness": "fake-harness", "session": "s-1"})),
+    );
+    assert_eq!(armed.0, 200);
+
     // What the home page lists: `(card, the lead may validate it)`, and the count.
     let listed = |rig: &Rig| -> (Vec<(i64, bool)>, u64) {
         let page = home(rig);

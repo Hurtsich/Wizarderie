@@ -74,6 +74,9 @@ pub struct Home {
     pub count: u32,
     pub answers: Vec<Request>,
     pub sessions: Vec<Session>,
+    /// Whether a lead session is present. A card the lead may validate waits for the lead while
+    /// one is; without one, nobody else will validate it, and it waits for the user.
+    pub lead_present: bool,
     #[schema(value_type = i64)]
     pub last_event: EventId,
 }
@@ -129,11 +132,13 @@ pub fn awaiting(
     Awaiting { requests: open, validations, reviews, gestures, mentions }
 }
 
-/// The number the page's first line and the navigation show: the requests, the cards to validate that
-/// the lead may not, the cards to review, the gestures, and the cards with an unread mention. A card the
-/// lead may validate is listed and not counted: it waits for the lead.
-pub fn count(awaiting: &Awaiting) -> u32 {
-    let validations = awaiting.validations.iter().filter(|v| !v.lead_validates).count();
+/// The number the page's first line and the navigation show: the requests, the cards to validate
+/// that the lead may not, the cards to review, the gestures, and the cards with an unread mention.
+/// A card the lead may validate is listed and not counted while a lead session is present: it
+/// waits for the lead. Without one, nobody else will validate it: it is the user's, and counts.
+pub fn count(awaiting: &Awaiting, lead_present: bool) -> u32 {
+    let validations =
+        awaiting.validations.iter().filter(|v| !v.lead_validates || !lead_present).count();
     let mentioned: BTreeSet<CardId> = awaiting.mentions.iter().map(|m| m.card_id).collect();
     let total = awaiting.requests.len()
         + validations
@@ -219,7 +224,7 @@ pub fn lines_in(home: &Home, french: bool) -> Vec<String> {
             format!("{fr} : carte {id} {title} (approuvée par {by})"),
         )
     };
-    for v in a.validations.iter().filter(|v| !v.lead_validates) {
+    for v in a.validations.iter().filter(|v| !v.lead_validates || !home.lead_present) {
         out.push(validation(v, "to validate", "à valider"));
     }
     for c in &a.reviews {
@@ -245,7 +250,7 @@ pub fn lines_in(home: &Home, french: bool) -> Vec<String> {
             format!("mention sur la carte {card} par {author} : {excerpt}"),
         ));
     }
-    for v in a.validations.iter().filter(|v| v.lead_validates) {
+    for v in a.validations.iter().filter(|v| v.lead_validates && home.lead_present) {
         out.push(validation(v, "the lead may validate", "le lead peut valider"));
     }
     if out.is_empty() {

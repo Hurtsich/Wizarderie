@@ -18,6 +18,7 @@ export const home: HomeData = {
   last_event: 5,
   answers: [],
   sessions: [],
+  lead_present: true,
   awaiting: {
     requests: [
       {

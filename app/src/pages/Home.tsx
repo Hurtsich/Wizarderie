@@ -1,4 +1,4 @@
-import { useDispatcher, useHome, useSetup } from '../api/hooks';
+import { useDispatcher, useHome, useMoveCard, useSetup } from '../api/hooks';
 import type { Actor } from '../api/types';
 import { Answers } from '../components/home/Answers';
 import { Awaiting } from '../components/home/Awaiting';
@@ -16,6 +16,7 @@ export function Home({ actor }: { actor: Actor }) {
   const home = useHome(allowed);
   const setup = useSetup(isUser);
   const dispatcher = useDispatcher(allowed);
+  const moveCard = useMoveCard();
   const incompleteSetup =
     isUser && setup.data?.complete === false && Array.isArray(setup.data.steps)
       ? setup.data
@@ -38,7 +39,11 @@ export function Home({ actor }: { actor: Actor }) {
           {incompleteSetup ? (
             <SetupBlock state={incompleteSetup} inShell={Boolean(getShell().lead)} />
           ) : null}
-          <Awaiting home={home.data} actor={actor} />
+          <Awaiting
+            home={home.data}
+            actor={actor}
+            onValidate={(id) => moveCard.mutate({ id, body: { to: 'done' } })}
+          />
           <Answers answers={home.data.answers ?? []} actor={actor} />
           <Notes />
           <Sessions sessions={home.data.sessions ?? []} dispatcher={dispatcher.data} />

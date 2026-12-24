@@ -33,10 +33,22 @@ function Block({ id, title, children }: { id: string; title: string; children: R
   );
 }
 
-function CardItem({ line, note }: { line: CardLine; note?: string }) {
+function CardItem({
+  line,
+  note,
+  onValidate,
+}: {
+  line: CardLine;
+  note?: string;
+  onValidate?: () => void;
+}) {
   return (
-    <li>
-      <Link to={`/board?card=${line.id}`} className={LINK} style={{ color: 'var(--wz-text)' }}>
+    <li className="flex flex-wrap items-center gap-2 px-3 py-2">
+      <Link
+        to={`/board?card=${line.id}`}
+        className="min-w-0 flex-1 px-3 py-2 text-base hover:underline"
+        style={{ color: 'var(--wz-text)' }}
+      >
         <span className="font-mono text-xs" style={{ color: 'var(--wz-text-muted)' }}>
           {t('home.num', { id: line.id })}
         </span>{' '}
@@ -47,14 +59,37 @@ function CardItem({ line, note }: { line: CardLine; note?: string }) {
           </span>
         ) : null}
       </Link>
+      {onValidate ? (
+        <button
+          type="button"
+          data-validate-card={line.id}
+          onClick={() => onValidate()}
+          className="shrink-0 cursor-pointer px-3 py-1.5 text-xs font-semibold"
+          style={{
+            backgroundColor: 'var(--wz-success)',
+            color: 'var(--wz-text-inverse)',
+            borderRadius: 'var(--wz-radius)',
+          }}
+        >
+          {t('panel.validate')}
+        </button>
+      ) : null}
     </li>
   );
 }
 
 /** What waits for the user: the first line, then the blocks as the server gave them. Computes nothing. */
-export function Awaiting({ home, actor }: { home: Home; actor: Actor }) {
+export function Awaiting({
+  home,
+  actor,
+  onValidate,
+}: {
+  home: Home;
+  actor: Actor;
+  onValidate?: (cardId: number) => void;
+}) {
   const read = useReadMentions();
-  const { count } = home;
+  const { count, lead_present: leadPresent } = home;
   // The server sends every list; a missing one is an empty block, never a crash.
   const {
     requests = [],
@@ -63,14 +98,24 @@ export function Awaiting({ home, actor }: { home: Home; actor: Actor }) {
     gestures = [],
     mentions = [],
   } = home.awaiting ?? {};
-  const mine = validations.filter((v) => !v.lead_validates);
-  const lead = validations.filter((v) => v.lead_validates);
+  // Without a lead session, nobody will validate the cards the lead may: they are the user's,
+  // as today the others are. With one, the lead keeps its own cards, as today.
+  const mine = leadPresent
+    ? validations.filter((v) => !v.lead_validates)
+    : validations;
+  const lead = leadPresent ? validations.filter((v) => v.lead_validates) : [];
   const first =
     count === 0
       ? t('home.nothing')
       : count === 1
         ? t('home.waitingOne')
         : t('home.waiting', { count });
+  // The validation of a line is offered where the page can carry it, to the one who may: the
+  // user for every card of the merged block, the lead for the cards the rule says it may.
+  const validateOf = (line: CardLine, leadValidates: boolean) => {
+    const may = actor.type === 'human' || (actor.type === 'lead' && leadValidates);
+    return onValidate && !leadPresent && may ? () => onValidate(line.id) : undefined;
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -102,6 +147,7 @@ export function Awaiting({ home, actor }: { home: Home; actor: Actor }) {
               key={v.card.id}
               line={v.card}
               note={t('home.approvedBy', { by: byActor(v.approved_by, actor) })}
+              onValidate={validateOf(v.card, v.lead_validates)}
             />
           ))}
         </Block>

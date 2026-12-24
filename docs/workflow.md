@@ -346,9 +346,11 @@ and `wzdr awaiting` print the same): the open requests on a card that is not arc
 (the reason `awaiting_validation`); the cards the user reviews; the gestures and the cards the user took; the
 unread mentions. A card is in one list at most — to validate before to review before gestures — and a
 frozen card, whose reason is `frozen`, is in none. The number the page and the navigation show counts the
-requests, the cards to validate **that the lead may not** (`delegation` false in the reason), the cards to
-review, the gestures, and the cards with an unread mention: a card the lead may validate is listed apart and
-not counted, it waits for the lead. The sessions are the active runs (work, then reviews, then merges, oldest
+requests, the cards to validate, the cards to review, the gestures, and the cards with an unread mention.
+A card the lead may validate (`delegation` true in the reason) waits for the lead **while a lead session is
+present** — listed apart, not counted; without one, nobody else will validate it: it is the user's, counted,
+and the page offers its validation on the spot. `Home.lead_present` says which it is. The sessions are the
+active runs (work, then reviews, then merges, oldest
 first). The answers given are those not applied yet, then those applied in the last 7 days, 10 at most.
 
 The logbook (`GET /api/logbook?hours=12|24|72`) is the runs that overlap the window and the marks of the five

@@ -66,6 +66,8 @@ pub(crate) async fn home(
     let at = snapshot.now;
     let reasons = plan(&snapshot).why;
     let cards: Vec<_> = snapshot.cards.into_iter().map(|f| f.card).collect();
+    // Without a lead session, nobody validates the cards the lead may: they are the user's.
+    let lead_present = state.app.watch.present(now());
     let reply = state
         .store(move |s| {
             let requests = s.requests(None, false)?;
@@ -73,10 +75,11 @@ pub(crate) async fn home(
             let runs = s.runs(None, true)?;
             let awaiting = home::awaiting(&cards, &reasons, &requests, &mentions);
             Ok(Home {
-                count: home::count(&awaiting),
+                count: home::count(&awaiting, lead_present),
                 awaiting,
                 answers: home::answers(&requests, at),
                 sessions: home::sessions(&runs, &cards),
+                lead_present,
                 last_event: s.last_event_id()?,
             })
         })

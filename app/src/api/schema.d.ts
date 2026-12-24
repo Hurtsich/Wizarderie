@@ -1925,6 +1925,11 @@ export interface components {
             count: number;
             /** Format: int64 */
             last_event: number;
+            /**
+             * @description Whether a lead session is present. A card the lead may validate waits for the lead while
+             *     one is; without one, nobody else will validate it, and it waits for the user.
+             */
+            lead_present: boolean;
             sessions: components["schemas"]["Session"][];
         };
         /** @description Something that is wrong now. */

@@ -143,7 +143,7 @@ fn t2_one_card_of_each_reason() {
         [(4, Some(1))]
     );
     // A request, a card to validate the lead may not, a review, a gesture: the lead's is not counted.
-    assert_eq!(count(&got), 4);
+    assert_eq!(count(&got, true), 4);
     // Answered and withdrawn requests are not open.
     let mut answered = request(3, 1);
     answered.answered_at = Some(NOW);
@@ -160,13 +160,13 @@ fn t3_a_card_is_in_one_list_and_counted_once() {
     let why = reasons(&[(1, validate("qc-1", false))]);
     let got = awaiting(&[both], &why, &[], &[]);
     assert_eq!((got.validations.len(), got.reviews.len(), got.gestures.len()), (1, 0, 0));
-    assert_eq!(count(&got), 1);
+    assert_eq!(count(&got, true), 1);
     // Two unread mentions of one card count once, the mention list holds both, newest first.
     let cards = [card(2, Status::Todo, NOW)];
     let got =
         awaiting(&cards, &BTreeMap::new(), &[], &[mention(1, 2, NOW - 9), mention(2, 2, NOW)]);
     assert_eq!(got.mentions.iter().map(|m| m.id).collect::<Vec<_>>(), [2, 1]);
-    assert_eq!(count(&got), 1);
+    assert_eq!(count(&got, true), 1);
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn t21_a_card_the_lead_cannot_validate_is_counted() {
     let why = reasons(&[(1, validate("lead", false)), (2, validate("qc-1", false))]);
     let got = awaiting(&cards, &why, &[], &[]);
     assert!(got.validations.iter().all(|v| !v.lead_validates));
-    assert_eq!(count(&got), 2);
+    assert_eq!(count(&got, true), 2);
 }
 
 #[test]
@@ -259,12 +259,45 @@ fn t2_the_lines_the_command_line_prints() {
     let cards = [card(1, Status::Review, NOW)];
     let why = reasons(&[(1, validate("qc-1", true))]);
     let a: Awaiting = awaiting(&cards, &why, &[request(1, 1)], &[]);
-    let home =
-        Home { count: count(&a), awaiting: a, answers: vec![], sessions: vec![], last_event: 3 };
+    let home = Home {
+        count: count(&a, true),
+        awaiting: a,
+        answers: vec![],
+        sessions: vec![],
+        lead_present: true,
+        last_event: 3,
+    };
     let got = lines(&home);
     assert!(got[0].starts_with("1 waiting"), "{got:?}");
     assert!(got.iter().any(|l| l.contains("request 1 (card 1)")), "{got:?}");
     assert!(got.iter().any(|l| l.contains("the lead may validate: card 1")), "{got:?}");
     let empty = Home { awaiting: awaiting(&[], &BTreeMap::new(), &[], &[]), count: 0, ..home };
     assert_eq!(lines(&empty), ["nothing waits for you"]);
+}
+
+#[test]
+fn t6_without_a_lead_the_card_it_may_validate_waits_for_the_user() {
+    let cards = [card(1, Status::Review, NOW - 5), card(2, Status::Review, NOW - 4)];
+    let why = reasons(&[(1, validate("qc-1", false)), (2, validate("qc-1", true))]);
+    let a: Awaiting = awaiting(&cards, &why, &[], &[]);
+
+    // A lead session is present: the card it may validate waits for it, out of the user's count.
+    assert_eq!(count(&a, true), 1);
+    // No lead session: nobody else will ever validate it. It is the user's, and the count says so.
+    assert_eq!(count(&a, false), 2);
+
+    let away = Home {
+        count: count(&a, false),
+        awaiting: a.clone(),
+        answers: vec![],
+        sessions: vec![],
+        lead_present: false,
+        last_event: 3,
+    };
+    let got = lines(&away);
+    assert!(got.iter().any(|l| l.contains("to validate: card 2")), "{got:?}");
+    assert!(!got.iter().any(|l| l.contains("the lead may validate")), "{got:?}");
+    let here = Home { count: count(&a, true), awaiting: a, lead_present: true, ..away };
+    let got = lines(&here);
+    assert!(got.iter().any(|l| l.contains("the lead may validate: card 2")), "{got:?}");
 }

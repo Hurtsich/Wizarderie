@@ -157,8 +157,11 @@ async fn t21_a_card_the_lead_cannot_validate_is_counted_and_its_reason_says_so()
         .map(|v| (v["card"]["id"].as_i64().unwrap(), v["lead_validates"].as_bool().unwrap()))
         .collect();
     assert_eq!(flags, [(by_lead, false), (worked, false), (fine, true)]);
-    // Both cards only the user may validate are counted; the one the lead may validate is not.
-    assert_eq!(home["count"], 2);
+    // No lead session is present: the card the lead may validate has nobody left to validate it.
+    // It waits for the user like the others, and the count says so; the payload says the lead is
+    // away, so the page offers the validation on the spot.
+    assert_eq!(home["lead_present"], false);
+    assert_eq!(home["count"], 3);
 
     for (id, expected) in [(by_lead, false), (worked, false), (fine, true)] {
         let why = srv.http("GET", &format!("/api/cards/{id}/why"), Some(&u), None);

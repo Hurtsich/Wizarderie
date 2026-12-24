@@ -7855,6 +7855,7 @@
           "count",
           "answers",
           "sessions",
+          "lead_present",
           "last_event"
         ],
         "properties": {
@@ -7875,6 +7876,10 @@
           "last_event": {
             "type": "integer",
             "format": "int64"
+          },
+          "lead_present": {
+            "type": "boolean",
+            "description": "Whether a lead session is present. A card the lead may validate waits for the lead while\none is; without one, nobody else will validate it, and it waits for the user."
           },
           "sessions": {
             "type": "array",

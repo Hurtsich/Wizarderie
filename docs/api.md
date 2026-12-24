@@ -117,7 +117,7 @@ unless noted), `—` none.
 agent's token is a 403 before the engine is asked anything — no probe, no repository opened, no program started.
 Each answer is computed when it is asked; nothing of an operations page is stored, acknowledged or cached, and
 asking changes nothing.
-| `GET /api/home` | U L | — | `Home`: `{awaiting: {requests, validations, reviews, gestures, mentions}, count, answers, sessions, last_event}` — one projection, the page computes none of it |
+| `GET /api/home` | U L | — | `Home`: `{awaiting: {requests, validations, reviews, gestures, mentions}, count, answers, sessions, lead_present, last_event}` — one projection, the page computes none of it; `lead_present` says whether a lead session is there to validate the cards it may |
 | `GET /api/logbook` | U L | `?hours=12\|24\|72` (24 by default; 400 otherwise) | `Logbook`: `{from, to, spans, marks, truncated}` |
 | `GET /api/notes` | U L | `?open=` | `[Note]`, newest first |
 | `POST /api/notes` | U L | `{text}` | `Note` |
