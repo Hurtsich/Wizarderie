@@ -54,6 +54,7 @@ import type {
   ReadMentionsReply,
   Request,
   RequestAnswer,
+  RequestShown,
   Repository,
   RepositoryPatch,
   ReviewCardBody,
@@ -769,7 +770,7 @@ export function useAnswerRequest() {
 export function useRequest(id: number | null) {
   return useQuery({
     queryKey: queryKeys.request(id ?? -1),
-    queryFn: () => api<Request>('GET', `/api/requests/${id}`),
+    queryFn: () => api<RequestShown>('GET', `/api/requests/${id}`),
     enabled: id !== null,
   });
 }

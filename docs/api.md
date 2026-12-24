@@ -87,7 +87,7 @@ unless noted), `—` none.
 | `POST /api/cards/{id}/requests` | U L A | `NewRequest`: `{kind, text, form?, freeze?}` | `Request` (201); a form with problems is one 400 naming all of them |
 | `POST /api/cards/{id}/gestures` | U L A | `NewGesture`: `{title, description, freeze?}` | `Card` (201; the gesture; `A`: from its own card) |
 | `GET /api/requests` | U L A | `?open=` | `[Request]`, oldest first |
-| `GET /api/requests/{id}` | U L A | — | `Request` |
+| `GET /api/requests/{id}` | U L A | — | `RequestShown`: the `Request` plus `agent_applies`, which says whether an agent's session is the one that will apply its answer |
 | `POST /api/requests/{id}/answer` | U | `RequestAnswer`: `{choice, values?, text?}` | `Request` |
 | `POST /api/requests/{id}/applied` | U L A | `{note?}` | `Request` (`A`: a request of its own card) |
 | `POST /api/requests/{id}/withdraw` | U L A | — | `Request` (`A`: its own run's request) |
@@ -117,7 +117,7 @@ unless noted), `—` none.
 agent's token is a 403 before the engine is asked anything — no probe, no repository opened, no program started.
 Each answer is computed when it is asked; nothing of an operations page is stored, acknowledged or cached, and
 asking changes nothing.
-| `GET /api/home` | U L | — | `Home`: `{awaiting: {requests, validations, reviews, gestures, mentions}, count, answers, sessions, lead_present, last_event}` — one projection, the page computes none of it; `lead_present` says whether a lead session is there to validate the cards it may |
+| `GET /api/home` | U L | — | `Home`: `{awaiting: {requests, validations, reviews, gestures, stopped, mentions}, count, answers, sessions, lead_present, last_event}` — one projection, the page computes none of it; `lead_present` says whether a lead session is there to validate the cards it may, each answer an `AnswerLine` that says whether an agent applies it |
 | `GET /api/logbook` | U L | `?hours=12\|24\|72` (24 by default; 400 otherwise) | `Logbook`: `{from, to, spans, marks, truncated}` |
 | `GET /api/notes` | U L | `?open=` | `[Note]`, newest first |
 | `POST /api/notes` | U L | `{text}` | `Note` |

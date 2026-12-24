@@ -4,23 +4,6 @@
  */
 
 export interface paths {
-    "/api/activity": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** What each active run is doing, and since when (user or lead). */
-        get: operations["activity"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/cards": {
         parameters: {
             query?: never;
@@ -68,43 +51,6 @@ export interface paths {
         put?: never;
         /** Archive a card. */
         post: operations["archive"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/cards/{id}/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The commits and the files of a card: its branch before the merge, what the main branch took
-         *     after (user or lead). What git cannot tell is a state, not an error.
-         */
-        get: operations["list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/cards/{id}/changes/file": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The lines one file of a card changes (user or lead). */
-        get: operations["file"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1109,23 +1055,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/runs/{id}/transcript": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A run's log as a thread, the same for every harness (user or lead). */
-        get: operations["transcript"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/session": {
         parameters: {
             query?: never;
@@ -1268,45 +1197,6 @@ export interface components {
             /** Format: int64 */
             cursor: number;
         };
-        /** @description What a tool is called for. */
-        Action: {
-            /** @description The agent's own words for it, when the harness has it write some. */
-            about?: string | null;
-            /** @enum {string} */
-            action: "runs";
-            command: string;
-            purpose?: components["schemas"]["Purpose"] | null;
-        } | {
-            /** @enum {string} */
-            action: "reads";
-            path: string;
-        } | {
-            /** @enum {string} */
-            action: "edits";
-            path: string;
-        } | {
-            /** @enum {string} */
-            action: "searches";
-            pattern: string;
-        } | {
-            /** @enum {string} */
-            action: "browses";
-            what: string;
-        } | {
-            /** @enum {string} */
-            action: "uses";
-            tool: string;
-        };
-        /** @description What an active run is doing, and since when. */
-        Activity: {
-            /** Format: int64 */
-            card: number;
-            doing: components["schemas"]["Doing"];
-            /** Format: int64 */
-            run: number;
-            /** Format: int64 */
-            since: number;
-        };
         /** @description Who acts. The server derives it from the token (plan §7.1). */
         Actor: {
             /** @enum {string} */
@@ -1330,8 +1220,17 @@ export interface components {
             /** @enum {string} */
             type: "agent";
         };
-        /** @enum {string} */
-        Answered: "not_yet" | "ok" | "failed";
+        /**
+         * @description An answer as the home page shows it: the request it answered, and whether an agent's session is
+         *     the one that will apply it. A page offers "mark as applied" only when it is not.
+         */
+        AnswerLine: components["schemas"]["Request"] & {
+            /**
+             * @description An agent is the one that will apply this answer: the card it was asked on is worked by a
+             *     role, whose next run is told the answer and told to say what it did with it.
+             */
+            agent_applies: boolean;
+        };
         AppliedBody: {
             /** @description What was done with the answer. */
             note?: string | null;
@@ -1401,33 +1300,6 @@ export interface components {
             validated_by?: string | null;
             validated_sha?: string | null;
         };
-        /**
-         * @description What there is to read of a card's work. What git cannot tell is a state with its reason, never a
-         *     refusal: the panel has something to say in every case.
-         */
-        CardChanges: {
-            /** @enum {string} */
-            state: "none";
-        } | (components["schemas"]["ChangeSet"] & {
-            /** @enum {string} */
-            state: "branch";
-        }) | (components["schemas"]["ChangeSet"] & {
-            last_only: boolean;
-        } & {
-            /** @enum {string} */
-            state: "merged";
-        }) | {
-            /** @enum {string} */
-            state: "nothing";
-        } | {
-            branch: string;
-            /** @enum {string} */
-            state: "gone";
-        } | {
-            detail: string;
-            /** @enum {string} */
-            state: "unreadable";
-        };
         CardDetail: components["schemas"]["Card"] & {
             comment_count: number;
             running?: components["schemas"]["Run"] | null;
@@ -1473,47 +1345,6 @@ export interface components {
             /** @description `Some("")` clears it. */
             reviewer?: string | null;
             title?: string | null;
-        };
-        ChangeCommit: {
-            /** Format: int64 */
-            at: number;
-            author: string;
-            sha: string;
-            subject: string;
-        };
-        /** @enum {string} */
-        ChangeKind: "added" | "modified" | "deleted" | "renamed";
-        ChangeSet: {
-            /**
-             * Format: int64
-             * @description Over all the files, told or not.
-             */
-            added: number;
-            base: string;
-            /** Format: int32 */
-            commit_count: number;
-            /** @description Oldest first; the last ones when there are too many to tell. */
-            commits: components["schemas"]["ChangeCommit"][];
-            /** Format: int32 */
-            file_count: number;
-            /** @description By path; the first ones when there are too many to tell. */
-            files: components["schemas"]["ChangedFile"][];
-            head: string;
-            /** Format: int64 */
-            removed: number;
-        };
-        ChangedFile: {
-            /**
-             * Format: int32
-             * @description None for a file git does not compare line by line: an image, an archive, a very large one.
-             */
-            added?: number | null;
-            /** @description The name it had, for a file renamed. */
-            from?: string | null;
-            kind: components["schemas"]["ChangeKind"];
-            path: string;
-            /** Format: int32 */
-            removed?: number | null;
         };
         /** @description One line of the diagnostic. */
         Check: {
@@ -1705,20 +1536,6 @@ export interface components {
             running: number;
             sandbox: components["schemas"]["SandboxStatus"];
         };
-        /** @description What a session is at. */
-        Doing: {
-            /** @enum {string} */
-            kind: "starts";
-        } | {
-            /** @enum {string} */
-            kind: "thinks";
-        } | {
-            /** @enum {string} */
-            kind: "writes";
-        } | (components["schemas"]["Action"] & {
-            /** @enum {string} */
-            kind: "does";
-        });
         /**
          * @description What a role is for.
          * @enum {string}
@@ -1729,37 +1546,6 @@ export interface components {
          * @enum {string}
          */
         EndCause: "delivered" | "asked" | "merged" | "nothing_to_merge" | "pull_request_opened" | "harness_auth" | "harness_limit" | "harness_error" | "sandbox_unavailable" | "workspace" | "launch" | "timeout" | "main_moved" | "internal" | "no_delivery" | "blocked" | "rebase_conflict" | "verify_failed" | "dirty_worktree" | "sha_mismatch" | "pull_request_closed" | "by_human" | "recalled" | "server_shutdown" | "frozen" | "forge_unavailable";
-        /** @description One line of the thread. */
-        Entry: {
-            /** @enum {string} */
-            kind: "said";
-            text: string;
-        } | {
-            action: components["schemas"]["Action"];
-            answered: components["schemas"]["Answered"];
-            /**
-             * Format: int32
-             * @description How many characters were left out.
-             */
-            cut: number;
-            /** @enum {string} */
-            kind: "did";
-            /** @description What the tool gave back; its middle is left out when it is long. */
-            output: string;
-        } | {
-            /** Format: int32 */
-            cut: number;
-            /** @enum {string} */
-            kind: "printed";
-            text: string;
-        } | {
-            /** @enum {string} */
-            kind: "trouble";
-            text: string;
-        } | {
-            /** @enum {string} */
-            kind: "turn";
-        };
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -1813,22 +1599,6 @@ export interface components {
         };
         /** @description The value of a field: a tick, a number or a text — in that order, for serde's sake (measure N3). */
         FieldValue: boolean | number | string;
-        /** @description The lines one file changes. */
-        FileLines: {
-            cut: boolean;
-            hunks: components["schemas"]["LineHunk"][];
-            /** @enum {string} */
-            state: "lines";
-        } | {
-            /** @enum {string} */
-            state: "binary";
-        } | {
-            /** @enum {string} */
-            state: "no_line";
-        } | {
-            /** @enum {string} */
-            state: "absent";
-        };
         /** @description The forge's program, for the projects that merge by pull request. */
         ForgeConfig: {
             /**
@@ -1932,7 +1702,7 @@ export interface components {
             version: string;
         };
         Home: {
-            answers: components["schemas"]["Request"][];
+            answers: components["schemas"]["AnswerLine"][];
             awaiting: components["schemas"]["Awaiting"];
             /** Format: int32 */
             count: number;
@@ -2015,15 +1785,6 @@ export interface components {
             armed: boolean;
             pending: number;
             present: boolean;
-        };
-        /** @description Lines that follow each other. Each opens on ` `, `+`, `-` or `\`. */
-        LineHunk: {
-            heading: string;
-            lines: string[];
-            /** Format: int32 */
-            new_start: number;
-            /** Format: int32 */
-            old_start: number;
         };
         Link: {
             text: string;
@@ -2275,11 +2036,6 @@ export interface components {
             code: "other";
             detail: string;
         };
-        /**
-         * @description What a command is for, told from its words.
-         * @enum {string}
-         */
-        Purpose: "tests" | "commits" | "board";
         /** @enum {string} */
         QuotaSource: "stream" | "status";
         /** @description The last reading kept of a window. */
@@ -2363,6 +2119,15 @@ export interface components {
         };
         /** @enum {string} */
         RequestKind: "decision" | "trial" | "validation";
+        /** @description One request, whatever its card. */
+        RequestShown: components["schemas"]["Request"] & {
+            /**
+             * @description An agent is the one that will apply this answer: the card it was asked on is worked by a
+             *     role, whose next run is told the answer and told to say what it did with it. A page offers
+             *     "mark as applied" only when it is not.
+             */
+            agent_applies: boolean;
+        };
         ReviewCardBody: {
             comment?: string | null;
             verdict: components["schemas"]["Verdict"];
@@ -2654,17 +2419,6 @@ export interface components {
             /** Format: int64 */
             since: number;
         };
-        /** @description What a run did, for a reader who knows no harness. */
-        Transcript: {
-            /**
-             * Format: int32
-             * @description How many entries came before the first one told.
-             */
-            earlier: number;
-            entries: components["schemas"]["Entry"][];
-            /** @description The files its tools wrote, in the order of their first change. */
-            touched: string[];
-        };
         Usage: {
             /** Format: int64 */
             cache_read_tokens: number;
@@ -2893,44 +2647,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    activity: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description One line a run at work */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Activity"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     list: {
         parameters: {
             query?: never;
@@ -3207,119 +2923,6 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Card id */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description What the card changes */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CardChanges"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    file: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Card id */
-                id: number;
-                /** @description The file, as the list of changes names it. */
-                path: string;
-                /** @description The name it had, for a file renamed. */
-                from: string | null;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The lines */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FileLines"];
-                };
-            };
-            /** @description Invalid query */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6289,13 +5892,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The request */
+            /** @description The request, and whether an agent applies its answer */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Request"];
+                    "application/json": components["schemas"]["RequestShown"];
                 };
             };
             /** @description Unauthorized */
@@ -6840,56 +6443,6 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    transcript: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Run id */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description What the run did */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Transcript"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -75,7 +75,7 @@ pub struct Session {
 pub struct Home {
     pub awaiting: Awaiting,
     pub count: u32,
-    pub answers: Vec<Request>,
+    pub answers: Vec<AnswerLine>,
     pub sessions: Vec<Session>,
     /// Whether a lead session is present. A card the lead may validate waits for the lead while
     /// one is; without one, nobody else will validate it, and it waits for the user.
@@ -160,9 +160,35 @@ pub fn count(awaiting: &Awaiting, lead_present: bool) -> u32 {
     u32::try_from(total).unwrap_or(u32::MAX)
 }
 
+/// An answer as the home page shows it: the request it answered, and whether an agent's session is
+/// the one that will apply it. A page offers "mark as applied" only when it is not.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct AnswerLine {
+    #[serde(flatten)]
+    pub request: Request,
+    /// An agent is the one that will apply this answer: the card it was asked on is worked by a
+    /// role, whose next run is told the answer and told to say what it did with it.
+    pub agent_applies: bool,
+}
+
+/// Whether an agent is the one that will apply an answer asked on `card`: the card is live and
+/// worked by a role. A card of the user or the lead, or no card at all, leaves the applying to
+/// whoever reads the answer.
+pub fn agent_applies(card: CardId, cards: &[Card]) -> bool {
+    cards
+        .iter()
+        .find(|c| c.id == card && c.archived_at.is_none())
+        .and_then(|c| c.assignee.as_deref())
+        .is_some_and(|who| who != "user" && who != "lead")
+}
+
 /// The answers not applied yet, then those applied in the last `ANSWERS_DAYS` days, newest first,
 /// `ANSWERS_SHOWN` at most.
-pub fn answers(requests: &[Request], now: Timestamp) -> Vec<Request> {
+pub fn answers(requests: &[Request], cards: &[Card], now: Timestamp) -> Vec<AnswerLine> {
+    let line = |r: &Request| AnswerLine {
+        request: r.clone(),
+        agent_applies: agent_applies(r.card_id, cards),
+    };
     let since = now - ANSWERS_DAYS * DAY_MS;
     let answered =
         || requests.iter().filter(|r| r.answered_at.is_some() && r.withdrawn_at.is_none());
@@ -171,7 +197,7 @@ pub fn answers(requests: &[Request], now: Timestamp) -> Vec<Request> {
     let mut applied: Vec<&Request> =
         answered().filter(|r| r.applied_at.is_some_and(|at| at >= since)).collect();
     applied.sort_by_key(|r| std::cmp::Reverse((r.applied_at, r.id)));
-    waiting.into_iter().chain(applied).take(ANSWERS_SHOWN).cloned().collect()
+    waiting.into_iter().chain(applied).take(ANSWERS_SHOWN).map(line).collect()
 }
 
 /// One line for each active run — work first, then reviews, then merges, oldest first. Read from the

@@ -100,7 +100,10 @@ export function RequestPage({ actor }: { actor: Actor }) {
     }
   };
 
-  const mayMark = actor.type === 'human' || actor.type === 'lead';
+  // An agent of the card applies the answer itself: its next session is told the answer and told
+  // to say what it did with it. The page offers the marking only when nobody else will do it.
+  const mayMark =
+    (actor.type === 'human' || actor.type === 'lead') && !(req.agent_applies ?? false);
 
   return (
     <Frame id={id}>

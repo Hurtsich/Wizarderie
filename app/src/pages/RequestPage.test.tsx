@@ -172,6 +172,23 @@ describe('the request’s page', () => {
     expect(screen.getByRole('button', { name: 'Mark applied' })).toBeTruthy();
   });
 
+  it('t11c_an_answer_an_agent_will_apply_is_not_offered_to_be_marked', async () => {
+    current = {
+      ...decision,
+      answer: { choice: 'wider' },
+      answered_by: 'user',
+      answered_at: 1_700_000_100_000,
+      agent_applies: true,
+    };
+    for (const actor of [user, lead]) {
+      page(actor);
+      await screen.findByText('Choice:');
+      expect(screen.queryByRole('button', { name: 'Mark applied' })).toBeNull();
+      expect(screen.queryByPlaceholderText('What was done (optional)')).toBeNull();
+      cleanup();
+    }
+  });
+
   it('t11b_an_open_request_waits_for_the_user_who_alone_has_the_form', async () => {
     page(lead);
     await screen.findByText('Waiting for the user to answer.');

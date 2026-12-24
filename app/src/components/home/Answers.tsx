@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMarkApplied } from '../../api/hooks';
-import type { Actor, Request } from '../../api/types';
+import type { Actor, AnswerLine } from '../../api/types';
 import { byActor, t } from '../../i18n';
 
-function Answer({ req, actor }: { req: Request; actor: Actor }) {
+function Answer({ req, actor }: { req: AnswerLine; actor: Actor }) {
   const apply = useMarkApplied();
   const [note, setNote] = useState('');
   const applied = req.applied_at != null;
@@ -23,6 +23,14 @@ function Answer({ req, actor }: { req: Request; actor: Actor }) {
             by: byActor(req.applied_by ?? '', actor),
           })}
           {req.applied_note ? `${t('home.dash')}${req.applied_note}` : ''}
+        </span>
+      ) : req.agent_applies ? (
+        // The agent of the card is told the answer and told to say what it did with it: the page
+        // offers nothing the agent will do on its own.
+        <span className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+          {t('home.answers.toApply')}
+          {t('home.dash')}
+          {t('home.answers.agentApplies')}
         </span>
       ) : (
         <form
@@ -68,7 +76,7 @@ function Answer({ req, actor }: { req: Request; actor: Actor }) {
   );
 }
 
-export function Answers({ answers, actor }: { answers: Request[]; actor: Actor }) {
+export function Answers({ answers, actor }: { answers: AnswerLine[]; actor: Actor }) {
   return (
     <section
       data-block="answers"

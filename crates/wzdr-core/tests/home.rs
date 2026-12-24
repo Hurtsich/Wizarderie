@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use wzdr_core::home::{
-    ANSWERS_DAYS, ANSWERS_SHOWN, Awaiting, Home, answers, awaiting, count, lines, sessions,
+    ANSWERS_DAYS, ANSWERS_SHOWN, Awaiting, Home, agent_applies, answers, awaiting, count, lines,
+    sessions,
 };
 use wzdr_core::model::{
     Card, EndCause, Mention, Outcome, Priority, Request, RequestForm, RequestKind, Run, RunKind,
@@ -195,22 +196,54 @@ fn t4_the_answers_given() {
             answered(2, 9 * DAY, Some(8 * DAY)),
             answered(3, 3 * DAY, Some(2 * DAY)),
         ],
+        &[],
         NOW,
     );
-    assert_eq!(got.iter().map(|r| r.id).collect::<Vec<_>>(), [1, 3]);
+    assert_eq!(got.iter().map(|r| r.request.id).collect::<Vec<_>>(), [1, 3]);
     assert_eq!(ANSWERS_DAYS, 7);
     // A withdrawn request, and one never answered, are no answer.
     let mut withdrawn = answered(4, DAY, None);
     withdrawn.withdrawn_at = Some(NOW);
-    assert!(answers(&[withdrawn, request(5, 1)], NOW).is_empty());
+    assert!(answers(&[withdrawn, request(5, 1)], &[], NOW).is_empty());
     // Twelve give ten, unapplied first.
     let twelve: Vec<Request> = (1..=12)
         .map(|i| if i <= 2 { answered(i, DAY, Some(DAY / 2)) } else { answered(i, i * 1000, None) })
         .collect();
-    let got = answers(&twelve, NOW);
+    let got = answers(&twelve, &[], NOW);
     assert_eq!(got.len(), ANSWERS_SHOWN);
-    assert!(got[..8].iter().all(|r| r.applied_at.is_none()), "{got:?}");
-    assert_eq!(got[0].id, 3);
+    assert!(got[..8].iter().all(|r| r.request.applied_at.is_none()), "{got:?}");
+    assert_eq!(got[0].request.id, 3);
+}
+
+#[test]
+fn t41_an_answer_an_agent_will_apply_is_not_offered_to_the_user() {
+    let mut of_agent = card(1, Status::InProgress, NOW - 5);
+    of_agent.assignee = Some("worker".into());
+    let mut of_user = card(2, Status::InProgress, NOW - 4);
+    of_user.assignee = Some("user".into());
+    let mut of_lead = card(3, Status::InProgress, NOW - 3);
+    of_lead.assignee = Some("lead".into());
+    let mut gone = card(4, Status::InProgress, NOW - 2);
+    gone.archived_at = Some(NOW);
+    let cards = [of_agent, of_user, of_lead, gone];
+
+    // A card worked by a role has its answer applied by the role's next session: the user is not
+    // the one to do it. A card of the user's or the lead's, and no card at all, are.
+    assert_eq!(agent_applies(1, &cards), true);
+    for id in [2, 3, 4, 9] {
+        assert_eq!(agent_applies(id, &cards), false, "card {id}");
+    }
+
+    // The answer says it beside its request (newest first, the two answered at the same instant).
+    let mut answered = request(11, 1);
+    answered.answered_at = Some(NOW);
+    let mut mine = request(12, 2);
+    mine.answered_at = Some(NOW);
+    let got = answers(&[answered, mine], &cards, NOW);
+    assert_eq!(
+        got.iter().map(|r| (r.request.id, r.agent_applies)).collect::<Vec<_>>(),
+        [(12, false), (11, true)]
+    );
 }
 
 fn run(id: i64, kind: RunKind, started: i64, ended: Option<i64>) -> Run {

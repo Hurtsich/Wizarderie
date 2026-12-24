@@ -59,8 +59,8 @@ describe('who did it, said to the one who reads', () => {
   });
 
   it('t05_the_home_page', () => {
-    expect(read(<Answers answers={[request]} actor={lead} />)).toContain('applied by you');
-    expect(read(<Answers answers={[request]} actor={user} />)).toContain('applied by the lead');
+    expect(read(<Answers answers={[request as never]} actor={lead} />)).toContain('applied by you');
+    expect(read(<Answers answers={[request as never]} actor={user} />)).toContain('applied by the lead');
     const home = {
       count: 1,
       awaiting: { validations: [{ card: { id: 3, title: 'T' }, approved_by: 'lead', lead_validates: false }] },

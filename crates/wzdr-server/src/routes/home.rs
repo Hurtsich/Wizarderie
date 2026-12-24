@@ -77,7 +77,7 @@ pub(crate) async fn home(
             Ok(Home {
                 count: home::count(&awaiting, lead_present),
                 awaiting,
-                answers: home::answers(&requests, at),
+                answers: home::answers(&requests, &cards, at),
                 sessions: home::sessions(&runs, &cards),
                 lead_present,
                 last_event: s.last_event_id()?,

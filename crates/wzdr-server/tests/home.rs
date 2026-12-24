@@ -134,6 +134,62 @@ async fn t12_home_logbook_notes_mentions_and_the_tail() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t22_an_answer_says_who_applies_it_so_the_page_offers_nothing_to_do() {
+    let srv = TestServer::start().await;
+    create_project(&srv, "demo");
+    let u = srv.user_token.clone();
+
+    // One answer on a card worked by a role, one on a card of the user's.
+    let of_worker = card(&srv, "asked on a worker's card", Status::InProgress, "worker", "qc");
+    let of_user = card(&srv, "asked on the user's card", Status::InProgress, "user", "qc");
+    let question = NewRequest {
+        kind: RequestKind::Trial,
+        text: "try it".into(),
+        form: RequestForm { steps: vec!["press it".into()], ..Default::default() },
+        freeze: false,
+    };
+    let ids: Vec<_> = [&of_worker, &of_user]
+        .iter()
+        .map(|id| srv.store.ask(&Actor::Lead, **id, &question, FIXED_NOW + 2).unwrap().id)
+        .collect();
+    for id in &ids {
+        srv.store
+            .answer(
+                &USER,
+                *id,
+                &wzdr_core::model::RequestAnswer {
+                    choice: Some("passed".into()),
+                    values: Default::default(),
+                    text: Some("do it".into()),
+                },
+                FIXED_NOW + 3,
+            )
+            .unwrap();
+    }
+
+    // The home page's answer says who applies it: the worker's own session for the first, whoever
+    // reads for the second. The request's own page says the same.
+    let home = srv.http("GET", "/api/home", Some(&u), None).json();
+    let seen: Vec<(i64, bool)> = home["answers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| (a["id"].as_i64().unwrap(), a["agent_applies"].as_bool().unwrap()))
+        .collect();
+    let mut sorted = seen.clone();
+    sorted.sort_unstable();
+    assert_eq!(
+        sorted,
+        vec![(ids[0], true), (ids[1], false)],
+        "the answers say who applies them: {home}"
+    );
+    for (id, expected) in [(ids[0], true), (ids[1], false)] {
+        let request = srv.http("GET", &format!("/api/requests/{id}"), Some(&u), None);
+        assert_eq!(request.json()["agent_applies"], expected, "request {id}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn t21_a_card_the_lead_cannot_validate_is_counted_and_its_reason_says_so() {
     let srv = TestServer::start().await;
     create_project(&srv, "demo");

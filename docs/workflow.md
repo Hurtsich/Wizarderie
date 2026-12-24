@@ -317,7 +317,9 @@ need words, a required field needs a value unless the choice is `none`, and an i
 Whoever asked may withdraw it. A card frozen on a request thaws **at the answer** (the user's word of
 12/12/2026), with a new entry: its agent is launched again and told the answer. **Somebody then says what was
 done with it** (`wzdr request applied`): the user, the lead, or an agent of the request's card. Until then
-the answer is « to apply »; the mark is a trace and a reminder, and moves no card.
+the answer is « to apply »; the mark is a trace and a reminder, and moves no card. An answer asked on a card
+worked by a role is the role's own session to apply — the answer carries `agent_applies` true, and a page
+offers the marking only when no agent is the one to do it.
 
 A request an agent asked outlives the run that asked it, whatever that run's end: it stays open and its freeze
 stays, until somebody answers or withdraws it.
@@ -354,7 +356,8 @@ A card the lead may validate (`delegation` true in the reason) waits for the lea
 present** — listed apart, not counted; without one, nobody else will validate it: it is the user's, counted,
 and the page offers its validation on the spot. `Home.lead_present` says which it is. The sessions are the
 active runs (work, then reviews, then merges, oldest
-first). The answers given are those not applied yet, then those applied in the last 7 days, 10 at most.
+first). The answers given are those not applied yet, then those applied in the last 7 days, 10 at most, each
+saying whether an agent is the one that will apply it.
 
 The logbook (`GET /api/logbook?hours=12|24|72`) is the runs that overlap the window and the marks of the five
 events that deserve one (a request asked or answered, a card validated, merged or returned); beyond 2 000 of

@@ -21,6 +21,7 @@
   "home.answers.none": "No answer is waiting to be applied.",
   "home.answers.toApply": "to apply",
   "home.answers.appliedBy": "applied {by}",
+  "home.answers.agentApplies": "the agent of the card will apply it",
   "home.answers.note": "What was done (optional)",
   "home.answers.apply": "Mark applied",
   "home.notes": "Notes",

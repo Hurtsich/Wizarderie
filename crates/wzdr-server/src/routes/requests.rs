@@ -2,9 +2,10 @@
 
 use axum::Json;
 use axum::extract::State;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use wzdr_core::model::{Request, RequestAnswer, RequestId};
+use wzdr_store::CardFilter;
 
 use crate::auth::CurrentActor;
 use crate::clock::now;
@@ -43,12 +44,23 @@ pub(crate) async fn list(
 }
 
 /// One request, whatever its card.
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct RequestShown {
+    #[serde(flatten)]
+    pub request: Request,
+    /// An agent is the one that will apply this answer: the card it was asked on is worked by a
+    /// role, whose next run is told the answer and told to say what it did with it. A page offers
+    /// "mark as applied" only when it is not.
+    pub agent_applies: bool,
+}
+
+/// One request, whatever its card.
 #[utoipa::path(
     get,
     path = "/api/requests/{id}",
     params(("id" = i64, Path, description = "Request id")),
     responses(
-        (status = 200, description = "The request", body = Request),
+        (status = 200, description = "The request, and whether an agent applies its answer", body = RequestShown),
         (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
         (status = 404, description = "Not found", body = crate::reply::ErrorBody),
     )
@@ -56,8 +68,18 @@ pub(crate) async fn list(
 pub(crate) async fn get(
     State(state): State<ServerState>,
     ApiPath(id): ApiPath<RequestId>,
-) -> Result<Json<Request>, ReplyError> {
-    Ok(Json(state.store(move |s| s.request(id)).await?))
+) -> Result<Json<RequestShown>, ReplyError> {
+    let (request, cards) = state
+        .store(move |s| {
+            let request = s.request(id)?;
+            let cards = s.cards(&CardFilter::default())?;
+            Ok((request, cards))
+        })
+        .await?;
+    Ok(Json(RequestShown {
+        agent_applies: wzdr_core::home::agent_applies(request.card_id, &cards),
+        request,
+    }))
 }
 
 /// Say what was done with an answer: the user, the lead, or an agent of the request's card.

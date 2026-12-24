@@ -21,6 +21,7 @@
   "home.answers.none": "Aucune réponse n'attend d'être appliquée.",
   "home.answers.toApply": "à appliquer",
   "home.answers.appliedBy": "appliquée {by}",
+  "home.answers.agentApplies": "l'agent de la carte va l'appliquer",
   "home.answers.note": "Ce qui a été fait (facultatif)",
   "home.answers.apply": "Marquer appliquée",
   "home.notes": "Notes",
