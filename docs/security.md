@@ -174,7 +174,10 @@ The sandbox is [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`),
 it relies on unprivileged user namespaces. The tool looks for `bwrap` in `PATH` — never in the current
 folder — and then proves that it runs by starting `true` in a minimal sandbox: some distributions install
 the program and forbid the namespaces. With no sandbox that runs, a role that asks for one starts nothing,
-and the reason says what is missing; there is no silent fallback.
+and the reason says what is missing; there is no silent fallback. `wzdr setup` stops there and gives the
+repair: the package, or the setting of `/proc/sys` that is in the way (`kernel.unprivileged_userns_clone`,
+`user.max_user_namespaces`, `kernel.apparmor_restrict_unprivileged_userns` — the last one lifted for every
+program, where an AppArmor profile for `bwrap` alone is narrower).
 
 The command, built by `wzdr-sandbox` from a specification:
 

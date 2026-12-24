@@ -51,7 +51,8 @@ repository, three commands:
 `wzdr setup` is a conversation: one question at a time, each with its default in brackets (an empty answer
 takes it), each step ending on the line that proves it. **It starts the server first**, as `wzdr serve
 --detach` does, when none runs on this home (a new home has neither a server nor a token) — it starts none
-when you gave an address, or when it has nobody to ask. Then it asks which of the harnesses on your machine
+when you gave an address, or when it has nobody to ask. If the sandbox does not run here, it says why and
+what repairs it, and stops there: run it again after the repair. Then it asks which of the harnesses on your machine
 is your own, the lead's — a change of `config.toml` that the server reads only at its start, so it offers to
 start it again, on the same port, unless a run is active —, offers the logins of the harnesses that are
 installed and not logged in, says what each role is for and asks which harness runs it (the review on

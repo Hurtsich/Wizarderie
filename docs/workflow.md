@@ -172,6 +172,10 @@ user's in the journal, and no rule of the board changes for it. It reads the sta
   (`--url`, `WZDR_URL`) and none answers, an assistant that will ask — an input that is a terminal, a pipe or
   a file, or `--yes` — starts one by `wzdr serve --detach`'s own function and prints its line. A reading
   (`--status`, or no input and no `--yes`) starts none; nor does an address given.
+- **A sandbox that does not run** stops it at that step, when an active role asks for one: it says the cause
+  and the gesture that repairs it (the package, the kernel setting; `sandbox-exec` on macOS), asks nothing
+  and exits 1 — run again, it takes up there, the server looking for the sandbox anew. It proposes no
+  toolchain mount while the sandbox fails, even when no role asks for one.
 - **The lead's harness** is written to `[lead] harness` of `config.toml` with the private-file writer of
   `serve`. A server reads that file at its start: the assistant stops it and starts it again **on the port it
   had**, and the step's proof is read from the new one — never while a run is active (it prints

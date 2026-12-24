@@ -178,7 +178,9 @@ closed; what they showed of a harness is in that harness's page ([`harnesses/`](
 
 ## Git
 
-`wzdr-git` is the only crate that runs `git`, always through `src/run.rs`: no shell, `LC_ALL=C`, no inherited
+`wzdr-git` is the only crate that runs `git` — `wzdr doctor`, the setup state and the git identity of the
+assistant go through it too; the one other spawn is the fake harness, which plays an agent inside the sandbox,
+and `crates/wzdr-git/tests/only_here.rs` refuses any more —, always through `src/run.rs`: no shell, `LC_ALL=C`, no inherited
 `GIT_*` variable, hooks and the file monitor off, and **no automatic collection** (`gc.auto=0`,
 `maintenance.auto=false`): git's collection drops from the repository every object a card's store also holds, so
 past `gc.autoPackLimit` (50 packs, one a merge) the fast-forward threw away the pack just imported, and the
@@ -263,7 +265,7 @@ claim the store refuses is skipped. **A shutdown** ends the ticks, then every li
 Git is asked about a repository at its first tick, then about the `done` cards that wait for their merge.
 **A harness's state is asked at most once a minute**: a probe — the program, its version, its login's own
 status command — is kept sixty seconds (`Ctx::probe`), for the dispatcher's snapshot and the installation's
-state alike. A login that expires is seen within that minute, and at once by a server that starts. `GET /api/dispatcher?fresh=true` forgets the kept probes first (`EnginePort::reprobe`): the one reader that cannot wait is `wzdr setup`, just after a login.
+state alike. A login that expires is seen within that minute, and at once by a server that starts. `GET /api/dispatcher?fresh=true` forgets the kept probes first (`EnginePort::reprobe`), and, when the sandbox was failing, looks for its program again and tests it again: the one reader that cannot wait is `wzdr setup`, just after a login or a repair.
 
 ## A run from claim to end
 
