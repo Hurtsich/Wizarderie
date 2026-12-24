@@ -229,9 +229,9 @@ fn t41_an_answer_an_agent_will_apply_is_not_offered_to_the_user() {
 
     // A card worked by a role has its answer applied by the role's next session: the user is not
     // the one to do it. A card of the user's or the lead's, and no card at all, are.
-    assert_eq!(agent_applies(1, &cards), true);
+    assert!(agent_applies(1, &cards));
     for id in [2, 3, 4, 9] {
-        assert_eq!(agent_applies(id, &cards), false, "card {id}");
+        assert!(!agent_applies(id, &cards), "card {id}");
     }
 
     // The answer says it beside its request (newest first, the two answered at the same instant).
