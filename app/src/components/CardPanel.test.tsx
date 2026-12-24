@@ -433,8 +433,12 @@ describe('CardPanel: Valider steps forward only for an approved card', () => {
   });
 
   function stubFor(status: CardDetail['status'], reason: WhyResponse) {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const moveBodies: unknown[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.endsWith('/move') && init) {
+        moveBodies.push(JSON.parse(String(init.body)));
+      }
       if (url.endsWith('/api/cards/10')) {
         return new Response(JSON.stringify({ ...approvedDetail, status, review_state: null }), {
           status: 200,
@@ -446,7 +450,7 @@ describe('CardPanel: Valider steps forward only for an approved card', () => {
       return new Response(JSON.stringify([]), { status: 200 });
     });
     vi.stubGlobal('fetch', fetchMock);
-    return fetchMock;
+    return { fetchMock, moveBodies };
   }
 
   const held: WhyResponse = {
@@ -455,12 +459,12 @@ describe('CardPanel: Valider steps forward only for an approved card', () => {
   };
 
   async function drawn(status: CardDetail['status'], reason: WhyResponse) {
-    const fetchMock = stubFor(status, reason);
+    const recorded = stubFor(status, reason);
     renderPanel(user);
     await waitFor(() =>
       expect(document.querySelector(`[data-why-code="${reason.why.code}"]`)).not.toBeNull(),
     );
-    return fetchMock;
+    return recorded;
   }
 
   it('puts the button first and green only once the reason says the card is approved', async () => {
@@ -481,7 +485,7 @@ describe('CardPanel: Valider steps forward only for an approved card', () => {
       ['review', held, /no reviewer has approved/],
     ];
     for (const [status, reason, missing] of said) {
-      const fetchMock = await drawn(status, reason);
+      const { fetchMock } = await drawn(status, reason);
       fireEvent.click(document.querySelector('[data-validate="second"]') as HTMLElement);
       const confirm = document.querySelector('[data-panel-validate="confirm"]');
       expect(confirm, status).not.toBeNull();
@@ -492,25 +496,24 @@ describe('CardPanel: Valider steps forward only for an approved card', () => {
   });
 
   it('moves the card only once the asking is confirmed, and cancel moves nothing', async () => {
-    const fetchMock = await drawn('in_progress', held);
+    const { fetchMock } = await drawn('in_progress', held);
     fireEvent.click(document.querySelector('[data-validate="second"]') as HTMLElement);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/move'))).toBe(false);
     expect(document.querySelector('[data-panel-validate="confirm"]')).toBeNull();
     cleanup();
 
-    const again = await drawn('in_progress', held);
+    const { fetchMock: again, moveBodies } = await drawn('in_progress', held);
     fireEvent.click(document.querySelector('[data-validate="second"]') as HTMLElement);
     fireEvent.click(screen.getByRole('button', { name: 'Validate anyway' }));
     await waitFor(() =>
       expect(again.mock.calls.some(([url]) => String(url).endsWith('/move'))).toBe(true),
     );
-    const move = again.mock.calls.find(([url]) => String(url).endsWith('/move'));
-    expect(JSON.parse((move?.[1] as RequestInit).body as string)).toEqual({ to: 'done' });
+    expect(moveBodies).toEqual([{ to: 'done' }]);
   });
 
   it('validates an approved card in one click, with no asking', async () => {
-    const fetchMock = await drawn('review', whyResponse);
+    const { fetchMock } = await drawn('review', whyResponse);
     fireEvent.click(document.querySelector('[data-validate="first"]') as HTMLElement);
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/move'))).toBe(true),

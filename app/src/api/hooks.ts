@@ -34,6 +34,7 @@ import type {
   HarnessSheet,
   Home,
   Incidents,
+  LeadLaunch,
   Logbook,
   MessageRunBody,
   MessageRunResponse,
@@ -80,6 +81,8 @@ export const queryKeys = {
   specVersions: (slug: string) => ['spec', slug, 'versions'] as const,
   specVersion: (slug: string, version: number) => ['spec', slug, 'versions', version] as const,
   setup: ['setup'] as const,
+  // The lead's launch specification, read by the Lead page when no desktop shell is there.
+  leadSpec: ['lead', 'spec'] as const,
   // Under `cards`: every card event reads it again.
   allCards: ['cards', 'all-projects'] as const,
   roles: ['roles'] as const,
@@ -298,6 +301,15 @@ export function useSetup(enabled = true) {
     queryFn: () => api<SetupState>('GET', '/api/setup'),
     enabled,
     refetchInterval: (query) => (query.state.data?.complete === false ? SETUP_REFRESH_MS : false),
+  });
+}
+
+/** The command that runs the lead in a terminal: the specification the desktop shell runs itself. */
+export function useLeadSpec(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.leadSpec,
+    queryFn: () => api<LeadLaunch>('GET', '/api/lead/spec'),
+    enabled,
   });
 }
 
