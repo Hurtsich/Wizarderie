@@ -198,7 +198,15 @@ fn t06_a_complete_installation_says_so_asks_nothing_and_changes_nothing() {
     assert_eq!(again.code, 0, "{}", again.err);
     assert_eq!(again.out.lines().count(), 1, "{}", again.out);
     assert!(again.out.contains("complete"), "{}", again.out);
-    assert_eq!(again.err, "");
+    assert!(again.err.contains("lead: `fake`"), "{}", again.err);
+    assert!(
+        again.err.contains("review: `qc` on `fake-oneshot` (`review.cross_harness = require`)")
+            && again.err.contains("wzdr role set qc --harness <id>")
+            && again.err.contains("wzdr setting set review.cross_harness prefer"),
+        "{}",
+        again.err
+    );
+    assert!(!again.err.contains("Who reviews"), "{}", again.err);
     assert_eq!(events(&rig).len(), before);
 }
 
@@ -375,12 +383,17 @@ fn t03_a_lead_that_is_not_used_is_said_and_nothing_changes() {
     ] {
         let ran = rig.feed(rig.command(args), "");
         assert_eq!(ran.code, 0, "{}", ran.err);
-        assert_eq!(ran.err, said, "{args:?}");
+        assert!(ran.err.starts_with(&said), "{args:?}:\n{}", ran.err);
+        assert!(ran.err.contains("lead: `fake`"), "{args:?}:\n{}", ran.err);
+        assert!(ran.err.contains("review: `qc` on `fake-oneshot`"), "{args:?}:\n{}", ran.err);
         assert_eq!((events(&rig).len(), config(&rig)), before);
     }
 
     let same = rig.run(&["setup", "--yes", "--lead", "fake"]);
-    assert_eq!((same.code, same.err.as_str()), (0, ""));
+    assert_eq!(same.code, 0, "{}", same.err);
+    assert!(!same.err.contains("was not used"), "{}", same.err);
+    assert!(same.err.contains("lead: `fake`"), "{}", same.err);
+    assert!(same.err.contains("review: `qc` on `fake-oneshot`"), "{}", same.err);
 }
 
 /// A `claude` that is logged in once `auth login` ran: it writes the file the adapter looks for.
@@ -408,8 +421,9 @@ fn t10_a_harness_logged_in_during_the_setup_is_probed_again_and_keeps_its_roles(
     let rig = Rig::bare();
     claude_with_a_login(&rig);
     // The server probes before the login (its answer is kept a minute), the login runs, the roles
-    // are asked about: Enter takes the login, then whatever is left.
-    let ran = rig.feed(rig.command(&["setup", "--lead", "fake-oneshot"]), "\n\n\n\n\n\n\n\n");
+    // are asked about: Enter takes the login, then `keep` keeps `qc` on `claude-code` when the
+    // second harness is offered once, then Enter for the rest.
+    let ran = rig.feed(rig.command(&["setup", "--lead", "fake-oneshot"]), "\nkeep\n\n\n\n\n\n");
     assert!(ran.code <= 1, "{}", ran.err);
     let err = ran.err;
     assert!(err.contains("claude-code · available"), "the line after the login:\n{err}");
@@ -418,6 +432,7 @@ fn t10_a_harness_logged_in_during_the_setup_is_probed_again_and_keeps_its_roles(
     // and the current review choice is printed with how to change it.
     assert_eq!(role_harness(&rig, "worker"), "claude-code", "{err}");
     assert_eq!(role_harness(&rig, "qc"), "claude-code", "{err}");
+    assert!(err.contains("Who reviews (`qc`)?"), "{err}");
     assert!(
         err.contains("review: `qc` on `claude-code`")
             && err.contains("wzdr role set qc --harness <id>")
@@ -829,4 +844,125 @@ fn setup_reports_lead_and_review_without_overwriting_them_when_roles_are_done() 
     );
     assert_eq!(role_harness(&rig, "qc"), "fake");
     assert_eq!(rig.get("/api/settings")["cross_harness"], before);
+}
+
+/// Helper: a complete installation where only `claude-code` is logged in (all default roles sit on
+/// `claude-code`, no `role.saved` / `setting.changed` by the user, project registered).
+fn complete_single_claude_rig() -> Rig {
+    let rig = Rig::bare();
+    let program = rig.root.join("claude-stub");
+    write_executable(&program, "#!/bin/sh\necho '2.0.0 (stub)'\n");
+    fresh(&rig, &format!("\n[harness.claude-code]\nprogram = \"{}\"\n", program.display()));
+    let state = rig.home.join("harness/claude-code");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(state.join(".credentials.json"), "{}").unwrap();
+    let mut serve = rig.command(&["serve", "--detach"]);
+    serve.env_remove("WZDR_FAKE_HARNESS");
+    let started: Ran = serve.output().unwrap().into();
+    started.ok();
+    let mut init = rig.command(&["init"]);
+    init.env_remove("WZDR_FAKE_HARNESS");
+    let inited: Ran = init.output().unwrap().into();
+    inited.ok();
+    rig
+}
+
+#[test]
+fn second_harness_connected_later_is_offered_once_for_review_and_then_remembered() {
+    if !sandbox() {
+        return;
+    }
+    // 1. With only claude-code usable and the installation complete, nothing is asked.
+    let rig = complete_single_claude_rig();
+    let mut first_cmd = rig.command(&["setup"]);
+    first_cmd.env_remove("WZDR_FAKE_HARNESS");
+    let first = rig.feed(first_cmd, "");
+    assert_eq!(first.code, 0, "{}", first.err);
+    assert!(!first.err.contains("Who reviews"), "{}", first.err);
+    assert!(first.err.contains("lead: `claude-code`"), "{}", first.err);
+    assert!(first.err.contains("review: `qc` on `claude-code`"), "{}", first.err);
+
+    // 2. Restart with the fake harness enabled so a second harness is now usable while all roles
+    // still sit on claude-code and the installation is otherwise complete.
+    rig.run(&["stop"]).ok();
+    let started = rig.run(&["serve", "--detach"]);
+    started.ok();
+    let status = rig.run(&["setup", "--status"]);
+    assert_eq!(status.code, 0, "premise: installation is complete:\n{}", status.out);
+
+    // Interactive run offers the other harness once; answering `keep` retains claude-code.
+    let second = rig.feed(rig.command(&["setup"]), "keep\n");
+    assert_eq!(second.code, 0, "{}", second.err);
+    assert!(
+        second.err.contains("Who reviews (`qc`)?") && second.err.contains("fake"),
+        "expected one-time review prompt:\n{}",
+        second.err
+    );
+    assert_eq!(role_harness(&rig, "qc"), "claude-code");
+
+    // 3. Running setup again does NOT ask again, and prints the summary.
+    let third = rig.feed(rig.command(&["setup"]), "");
+    assert_eq!(third.code, 0, "{}", third.err);
+    assert!(!third.err.contains("Who reviews"), "must not ask again after keep:\n{}", third.err);
+    assert!(third.err.contains("review: `qc` on `claude-code`"), "{}", third.err);
+    assert_eq!(role_harness(&rig, "qc"), "claude-code");
+}
+
+#[test]
+fn setup_yes_on_existing_installation_with_second_harness_changes_nothing_and_prints_summary() {
+    if !sandbox() {
+        return;
+    }
+    let rig = complete_single_claude_rig();
+    rig.run(&["stop"]).ok();
+    rig.run(&["serve", "--detach"]).ok();
+    let before = (events(&rig).len(), rig.get("/api/settings")["cross_harness"].clone());
+
+    let ran = rig.run(&["setup", "--yes"]);
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert!(!ran.err.contains("Who reviews"), "{}", ran.err);
+    assert!(ran.err.contains("lead: `claude-code`"), "{}", ran.err);
+    assert!(
+        ran.err.contains("review: `qc` on `claude-code` (`review.cross_harness = prefer`)")
+            && ran.err.contains("wzdr role set qc --harness <id>")
+            && ran.err.contains("wzdr setting set review.cross_harness require"),
+        "{}",
+        ran.err
+    );
+    assert_eq!(role_harness(&rig, "qc"), "claude-code");
+    assert_eq!((events(&rig).len(), rig.get("/api/settings")["cross_harness"].clone()), before);
+}
+
+#[test]
+fn role_set_or_setting_change_counts_as_answering_the_review_question() {
+    if !sandbox() {
+        return;
+    }
+    // Case A: user explicitly set `review.cross_harness` via `wzdr setting set`.
+    let rig = complete_single_claude_rig();
+    rig.run(&["stop"]).ok();
+    rig.run(&["serve", "--detach"]).ok();
+    rig.run(&["setting", "set", "review.cross_harness", "require"]).ok();
+    rig.run(&["setting", "set", "review.cross_harness", "prefer"]).ok();
+    let ran = rig.feed(rig.command(&["setup"]), "");
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert!(
+        !ran.err.contains("Who reviews"),
+        "setting change should count as answered:\n{}",
+        ran.err
+    );
+    assert!(ran.err.contains("review: `qc` on `claude-code`"), "{}", ran.err);
+
+    // Case B: user explicitly set `qc`'s harness via `wzdr role set`.
+    let rig = complete_single_claude_rig();
+    rig.run(&["stop"]).ok();
+    rig.run(&["serve", "--detach"]).ok();
+    rig.run(&["role", "set", "qc", "--harness", "fake"]).ok();
+    for role in ["worker", "researcher"] {
+        rig.run(&["role", "set", role, "--harness", "fake"]).ok();
+    }
+    let ran = rig.feed(rig.command(&["setup"]), "");
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert!(!ran.err.contains("Who reviews"), "role set should count as answered:\n{}", ran.err);
+    assert!(ran.err.contains("review: `qc` on `fake`"), "{}", ran.err);
 }

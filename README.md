@@ -22,9 +22,9 @@ cargo install --path crates/wzdr --locked    # `wzdr` on your PATH
 wzdr setup                                   # the assistant: run it in a repository of yours
 ```
 
-`wzdr setup` starts the server if none is running, checks the sandbox and git, tells you which harness is the lead (and how to change it in `config.toml`), offers to log in installed harnesses, asks which harness runs each role (offering a second harness for review and `review.cross_harness = require` when one is available), proposes read-only mounts for detected toolchains (`~/.cargo/bin`, `~/.rustup`…), and registers your repository as a project (offering to set git `user.name` and `user.email` if missing).
+`wzdr setup` starts the server if none is running, checks the sandbox and git, tells you which harness is the lead (and how to change it in `config.toml`), offers to log in installed harnesses, asks which harness runs any role without a usable one, and **once** — the first time at least two harnesses are usable and every active role shares the same one, including on a later run — asks who reviews, proposing the other harness and `review.cross_harness = require` (your answer, including `keep`, is remembered; a choice made via `wzdr role set` or `wzdr setting set review.cross_harness` counts as answered). It then proposes read-only mounts for detected toolchains (`~/.cargo/bin`, `~/.rustup`…), and registers your repository as a project (offering to set git `user.name` and `user.email` if missing).
 
-`wzdr setup --yes` takes every default without asking (logging in only the harnesses `--agents` names). `wzdr setup --status` only reads and exits `1` when something is still missing. Run `wzdr setup` again whenever a login expires.
+`wzdr setup --yes` takes every default without asking (logging in only the harnesses `--agents` names), and on an existing installation leaves your review choice unchanged while printing the lead, reviewer, `review.cross_harness`, and the commands to change them. `wzdr setup --status` only reads and exits `1` when something is still missing. Run `wzdr setup` again whenever a login expires or after connecting a second harness.
 
 ## By hand, in three commands
 

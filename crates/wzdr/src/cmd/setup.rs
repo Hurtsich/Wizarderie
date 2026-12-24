@@ -20,6 +20,10 @@ use crate::serve;
 /// How many times a question is asked again after an answer it does not know.
 const TRIES: usize = 3;
 
+/// Marker written in `<home>` once the user answered the one-time cross-harness review question
+/// in `wzdr setup` (including `keep`), so it is never asked again.
+const REVIEW_OFFERED_MARKER: &str = "setup-review-offered";
+
 mod repair;
 
 #[derive(Args)]
@@ -119,6 +123,11 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     let first = state(context)?;
     unused_lead(args, &first)?;
     if first["complete"] == true {
+        if converses && !talk.yes {
+            offer_cross_harness_review(context, &talk)?;
+        }
+        lead_summary();
+        roles_summary(context)?;
         context.out.show(&first, &|_| {
             tr!(
                 "The installation is complete: nothing to ask.",
@@ -161,20 +170,15 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
                 ));
             }
             "lead" if this["done"] != true => stale &= !lead(context, &talk, args)?,
-            "lead" => {
-                if let Ok(config) = serve::read_config() {
-                    let current = &config.lead.harness;
-                    say(&tr!(
-                        "lead: `{current}` — to change it, set `harness` under `[lead]` in {}, then `{}`.",
-                        "lead : `{current}` — pour le changer, posez `harness` sous `[lead]` dans {}, puis `{}`.",
-                        serve::home().join("config.toml").display(),
-                        serve::command("wzdr stop")
-                    ));
-                }
-            }
+            "lead" => lead_summary(),
             "agents" => agents(context, &talk, args, this["done"] == true)?,
             "roles" if this["done"] != true => roles(context, &talk)?,
-            "roles" => roles_summary(context)?,
+            "roles" => {
+                if !talk.yes {
+                    offer_cross_harness_review(context, &talk)?;
+                }
+                roles_summary(context)?;
+            }
             "project" if this["done"] != true => project_step(context, &talk, args)?,
             _ => {}
         }
@@ -713,7 +717,140 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
         client.send("PUT", "/api/settings/review.cross_harness", &json!({"value": "require"}))?;
         say("review.cross_harness = require");
     }
+    if !talk.yes {
+        offer_cross_harness_review(context, talk)?;
+    }
     Ok(())
+}
+
+fn lead_summary() {
+    if let Ok(config) = serve::read_config() {
+        let current = &config.lead.harness;
+        say(&tr!(
+            "lead: `{current}` — to change it, set `harness` under `[lead]` in {}, then `{}`.",
+            "lead : `{current}` — pour le changer, posez `harness` sous `[lead]` dans {}, puis `{}`.",
+            serve::home().join("config.toml").display(),
+            serve::command("wzdr stop")
+        ));
+    }
+}
+
+fn review_offered_path() -> PathBuf {
+    serve::home().join(REVIEW_OFFERED_MARKER)
+}
+
+fn mark_review_offered() {
+    let _ = std::fs::write(review_offered_path(), "answered\n");
+}
+
+/// Whether the user already settled the review-harness question: either in an earlier `wzdr setup`
+/// (marker file, `keep` included), or by setting `review.cross_harness` or a review role's harness.
+fn review_choice_settled(
+    client: &crate::client::Client,
+    settings: &Value,
+    review_names: &[String],
+) -> Result<bool, CliError> {
+    if review_offered_path().exists() || settings["cross_harness"] == "require" {
+        return Ok(true);
+    }
+    let setting_events = client.get("/api/events?kind=setting.changed&actor=user&limit=100")?;
+    if setting_events
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|e| e["data"]["key"] == "review.cross_harness")
+    {
+        return Ok(true);
+    }
+    let role_events = client.get("/api/events?kind=role.saved&actor=user&limit=100")?;
+    let role_chosen = role_events.as_array().into_iter().flatten().any(|e| {
+        let name = e["data"]["name"].as_str().unwrap_or("");
+        review_names.iter().any(|r| r == name) && !e["data"]["changes"]["harness"].is_null()
+    });
+    Ok(role_chosen)
+}
+
+/// Ask once "who reviews?" when at least two harnesses are usable and every active role shares the
+/// same one, proposing the other harness. Remembers the answer (including `keep`).
+fn offer_cross_harness_review(context: &Context, talk: &Talk) -> Result<bool, CliError> {
+    if talk.yes {
+        return Ok(false);
+    }
+    let client = context.client()?;
+    let dispatcher = harnesses_fresh(context)?;
+    let usable = ids(&dispatcher, available);
+    if usable.len() < 2 {
+        return Ok(false);
+    }
+    let all = client.get("/api/roles")?;
+    let active: Vec<&Value> =
+        all.as_array().into_iter().flatten().filter(|r| r["active"] == true).collect();
+    if active.is_empty() {
+        return Ok(false);
+    }
+    let shared = field(active[0], "harness");
+    if !usable.contains(&shared) || active.iter().any(|r| field(r, "harness") != shared) {
+        return Ok(false);
+    }
+    let reviews: Vec<&Value> = active.iter().copied().filter(|r| r["duty"] == "review").collect();
+    if reviews.is_empty() {
+        return Ok(false);
+    }
+    let review_names: Vec<String> = reviews.iter().map(|r| field(r, "name")).collect();
+    let settings = client.get("/api/settings")?;
+    if review_choice_settled(&client, &settings, &review_names)? {
+        return Ok(false);
+    }
+    let Some(other) = usable.iter().find(|id| **id != shared).cloned() else {
+        return Ok(false);
+    };
+    let mut options = vec![other.clone()];
+    options.extend(usable.iter().filter(|id| **id != shared && **id != other).cloned());
+    let shown = tr!(
+        "{}, or `keep` it on {shared}",
+        "{}, ou `garder` pour le laisser sur {shared}",
+        options.join(" / ")
+    );
+    say(&tr!(
+        "A second harness is usable (`{other}`), and every active role runs on `{shared}`.",
+        "Un deuxième harnais est utilisable (`{other}`), et tous les rôles actifs tournent sur `{shared}`."
+    ));
+    let mut moved_review = false;
+    for role in reviews {
+        let name = field(role, "name");
+        let question = tr!("Who reviews (`{name}`)?", "Qui relit (`{name}`) ?");
+        let valid = |answer: &str| {
+            let answer = answer.to_lowercase();
+            if keeps(&answer, french()) {
+                return Some("keep".to_owned());
+            }
+            options.iter().find(|id| id.as_str() == answer).cloned()
+        };
+        let chosen = talk.ask(&question, &shown, &other, &valid);
+        if chosen == "keep" {
+            continue;
+        }
+        let mut changed = role.clone();
+        changed["harness"] = json!(chosen);
+        let saved = client.send("PUT", &format!("/api/roles/{}", encoded(&name)), &changed)?;
+        say(&role::line(&saved));
+        moved_review |= chosen != shared;
+    }
+    mark_review_offered();
+    if moved_review
+        && settings["cross_harness"] != "require"
+        && talk.confirm(
+            pick(
+                "Require a review on another harness than the work (`review.cross_harness`)?",
+                "Exiger une relecture sur un autre harnais que celui du travail (`review.cross_harness`) ?",
+            ),
+            true,
+        )
+    {
+        client.send("PUT", "/api/settings/review.cross_harness", &json!({"value": "require"}))?;
+        say("review.cross_harness = require");
+    }
+    Ok(true)
 }
 
 /// When every active role already runs on a usable harness, report the current review choice and
@@ -723,6 +860,7 @@ fn roles_summary(context: &Context) -> Result<(), CliError> {
     let all = client.get("/api/roles")?;
     let settings = client.get("/api/settings")?;
     let cross = field(&settings, "cross_harness");
+    let other_cross = if cross == "require" { "prefer" } else { "require" };
     for role in all.as_array().into_iter().flatten() {
         if role["active"] != true || role["duty"] != "review" {
             continue;
@@ -733,7 +871,7 @@ fn roles_summary(context: &Context) -> Result<(), CliError> {
             "review: `{name}` on `{on}` (`review.cross_harness = {cross}`) — to change it: `{}` and `{}`.",
             "relecture : `{name}` sur `{on}` (`review.cross_harness = {cross}`) — pour la changer : `{}` et `{}`.",
             format!("wzdr role set {name} --harness <id>"),
-            "wzdr setting set review.cross_harness require"
+            format!("wzdr setting set review.cross_harness {other_cross}")
         ));
     }
     Ok(())
