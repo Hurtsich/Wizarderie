@@ -1,6 +1,6 @@
 # GFM rendering in the documentation tab
 
-**Choice.** `remark-gfm` pinned to `~4.0.1` in `app/package.json`, used by `DocMarkdown` only (`MarkdownText` stays unchanged).
+**Choice.** `remark-gfm` pinned to `~4.0.1` in `app/package.json`, used by `DocMarkdown` only (`MarkdownText` stays unchanged). Extended to `MarkdownText` on 2026-12-24, for the tables of a card's text and comments.
 
 **Licence.** MIT.
 
