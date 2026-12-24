@@ -190,12 +190,17 @@ export function CardPanel({
   const awaitingValidation = why?.why.code === 'awaiting_validation';
   const canValidate =
     !isArchived && card.status !== 'done' && (isHuman || (isLead && leadMayValidate));
-  const whatIsMissing = () =>
-    card.status === 'backlog' || card.status === 'todo'
-      ? t('panel.validateNotStarted')
-      : card.status === 'in_progress'
-        ? t('panel.validateAtWork')
-        : t('panel.validateNotApproved');
+  // A card that came back was read: its return, or its reviewer's verdict, is what is said of it.
+  const whatIsMissing = () => {
+    if (card.returned_cause) {
+      return t('panel.validateReturned', { cause: t(`cause.${card.returned_cause}`) });
+    }
+    if (card.review_state === 'changes_requested') return t('panel.validateChanges');
+    if (card.status === 'backlog' || card.status === 'todo') return t('panel.validateNotStarted');
+    return card.status === 'in_progress'
+      ? t('panel.validateAtWork')
+      : t('panel.validateNotApproved');
+  };
 
   const canReopen = isHuman && !isArchived && card.status === 'done';
 
@@ -306,6 +311,168 @@ export function CardPanel({
       setShowRequestForm(false);
     });
   };
+
+  // A freeze that waits for a request has the request, and its answer, right under it.
+  const frozenByRequest = card.frozen?.until_request != null;
+  // The reason is said once: the banner of a freeze is the card's reason, and the request below
+  // says the words of its own.
+  const frozenSaid =
+    card.frozen != null &&
+    requests.some(
+      (r) => r.id === card.frozen?.until_request && r.text.trim() === card.frozen.reason.trim(),
+    );
+
+  const requestsSection = (
+    <section className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <h3
+          className="text-xs font-semibold uppercase"
+          style={{ color: 'var(--wz-text-muted)' }}
+        >
+          {t('panel.requests')}
+        </h3>
+        {canAskRequest ? (
+          <button
+            type="button"
+            onClick={() => setShowRequestForm((v) => !v)}
+            className="cursor-pointer text-xs underline"
+            style={{ color: 'var(--wz-accent)' }}
+          >
+            {t('panel.askRequest')}
+          </button>
+        ) : null}
+      </div>
+
+      {showRequestForm && canAskRequest ? (
+        <form
+          onSubmit={(e) => void handleAskRequest(e)}
+          className="flex flex-col gap-2 p-2.5 text-xs"
+          style={{
+            backgroundColor: 'var(--wz-surface-muted)',
+            borderRadius: 'var(--wz-radius)',
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <span>{t('panel.requestKind')}</span>
+            <select
+              value={requestKind}
+              onChange={(e) => setRequestKind(e.target.value as RequestKind)}
+              className="px-2 py-1"
+              style={{
+                backgroundColor: 'var(--wz-surface)',
+                color: 'var(--wz-text)',
+                border: '1px solid var(--wz-border)',
+                borderRadius: 'var(--wz-radius-sm)',
+              }}
+            >
+              <option value="decision">{t('request.kind.decision')}</option>
+              <option value="trial">{t('request.kind.trial')}</option>
+              <option value="validation">{t('request.kind.validation')}</option>
+            </select>
+          </div>
+          <textarea
+            rows={2}
+            required
+            value={requestText}
+            onChange={(e) => setRequestText(e.target.value)}
+            placeholder={t('panel.requestTextPlaceholder')}
+            className="px-2 py-1"
+            style={{
+              backgroundColor: 'var(--wz-surface)',
+              color: 'var(--wz-text)',
+              border: '1px solid var(--wz-border)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          />
+          {requestKind === 'decision' ? (
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <span style={{ color: 'var(--wz-text-muted)' }}>
+                  {t('panel.requestOptions')}
+                </span>
+                {requestOptions.length < 5 ? (
+                  <button
+                    type="button"
+                    onClick={() => setRequestOptions((prev) => [...prev, ''])}
+                    className="cursor-pointer underline"
+                    style={{ color: 'var(--wz-accent)' }}
+                  >
+                    {t('panel.addRequestOption')}
+                  </button>
+                ) : null}
+              </div>
+              {requestOptions.map((opt, idx) => (
+                <div key={idx} className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    required
+                    value={opt}
+                    onChange={(e) =>
+                      setRequestOptions((prev) =>
+                        prev.map((item, i) => (i === idx ? e.target.value : item)),
+                      )
+                    }
+                    placeholder={t('panel.requestOptionPlaceholder', { index: idx + 1 })}
+                    className="min-w-0 flex-1 px-2 py-1"
+                    style={{
+                      backgroundColor: 'var(--wz-surface)',
+                      color: 'var(--wz-text)',
+                      border: '1px solid var(--wz-border)',
+                      borderRadius: 'var(--wz-radius-sm)',
+                    }}
+                  />
+                  {requestOptions.length > 2 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRequestOptions((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="cursor-pointer underline"
+                      style={{ color: 'var(--wz-text-muted)' }}
+                    >
+                      {t('panel.removeRequestOption')}
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={requestFreeze}
+              onChange={(e) => setRequestFreeze(e.target.checked)}
+            />
+            <span>{t('panel.requestFreeze')}</span>
+          </label>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              className="cursor-pointer px-2.5 py-1 font-medium"
+              style={{
+                backgroundColor: 'var(--wz-accent)',
+                color: 'var(--wz-text-inverse)',
+                borderRadius: 'var(--wz-radius-sm)',
+              }}
+            >
+              {t('panel.submitRequest')}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      <RequestList
+        requests={requests}
+        actor={actor}
+        onAnswer={(requestId, body) =>
+          runAction(() => answerRequest.mutateAsync({ requestId, body }))
+        }
+        onWithdraw={(requestId) =>
+          runAction(() => withdrawRequest.mutateAsync(requestId))
+        }
+      />
+    </section>
+  );
 
   return (
     <div
@@ -431,16 +598,19 @@ export function CardPanel({
           </div>
         </header>
 
-        <section className="flex flex-col gap-1.5">
-          <h3 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>
-            {t('panel.why')}
-          </h3>
-          <WhyLine why={why} loading={whyLoading} viewer={actor} />
-        </section>
+        {card.frozen && why?.why.code === 'frozen' ? null : (
+          <section className="flex flex-col gap-1.5">
+            <h3 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>
+              {t('panel.why')}
+            </h3>
+            <WhyLine why={why} loading={whyLoading} viewer={actor} />
+          </section>
+        )}
 
         {card.frozen ? (
           <section
             data-panel-frozen="true"
+            data-why-code={why?.why.code === 'frozen' ? 'frozen' : undefined}
             className="flex flex-col gap-1 p-3 text-xs"
             style={{
               backgroundColor: 'var(--wz-warning-soft)',
@@ -466,7 +636,11 @@ export function CardPanel({
                 </button>
               ) : null}
             </div>
-            <p style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}>{card.frozen.reason}</p>
+            {frozenSaid ? null : (
+              <p style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}>
+                {card.frozen.reason}
+              </p>
+            )}
             {card.frozen.until_cards.length > 0 ? (
               <span>
                 {t('card.frozenUntilCards', { cards: card.frozen.until_cards.join(', ') })}
@@ -477,6 +651,8 @@ export function CardPanel({
             ) : null}
           </section>
         ) : null}
+
+        {frozenByRequest ? requestsSection : null}
 
         {editing ? (
           <form onSubmit={(e) => void handleSaveEdit(e)} className="flex flex-col gap-3">
@@ -1125,155 +1301,7 @@ export function CardPanel({
           </section>
         ) : null}
 
-        <section className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <h3
-              className="text-xs font-semibold uppercase"
-              style={{ color: 'var(--wz-text-muted)' }}
-            >
-              {t('panel.requests')}
-            </h3>
-            {canAskRequest ? (
-              <button
-                type="button"
-                onClick={() => setShowRequestForm((v) => !v)}
-                className="cursor-pointer text-xs underline"
-                style={{ color: 'var(--wz-accent)' }}
-              >
-                {t('panel.askRequest')}
-              </button>
-            ) : null}
-          </div>
-
-          {showRequestForm && canAskRequest ? (
-            <form
-              onSubmit={(e) => void handleAskRequest(e)}
-              className="flex flex-col gap-2 p-2.5 text-xs"
-              style={{
-                backgroundColor: 'var(--wz-surface-muted)',
-                borderRadius: 'var(--wz-radius)',
-              }}
-            >
-              <div className="flex items-center gap-2">
-                <span>{t('panel.requestKind')}</span>
-                <select
-                  value={requestKind}
-                  onChange={(e) => setRequestKind(e.target.value as RequestKind)}
-                  className="px-2 py-1"
-                  style={{
-                    backgroundColor: 'var(--wz-surface)',
-                    color: 'var(--wz-text)',
-                    border: '1px solid var(--wz-border)',
-                    borderRadius: 'var(--wz-radius-sm)',
-                  }}
-                >
-                  <option value="decision">{t('request.kind.decision')}</option>
-                  <option value="trial">{t('request.kind.trial')}</option>
-                  <option value="validation">{t('request.kind.validation')}</option>
-                </select>
-              </div>
-              <textarea
-                rows={2}
-                required
-                value={requestText}
-                onChange={(e) => setRequestText(e.target.value)}
-                placeholder={t('panel.requestTextPlaceholder')}
-                className="px-2 py-1"
-                style={{
-                  backgroundColor: 'var(--wz-surface)',
-                  color: 'var(--wz-text)',
-                  border: '1px solid var(--wz-border)',
-                  borderRadius: 'var(--wz-radius-sm)',
-                }}
-              />
-              {requestKind === 'decision' ? (
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between">
-                    <span style={{ color: 'var(--wz-text-muted)' }}>
-                      {t('panel.requestOptions')}
-                    </span>
-                    {requestOptions.length < 5 ? (
-                      <button
-                        type="button"
-                        onClick={() => setRequestOptions((prev) => [...prev, ''])}
-                        className="cursor-pointer underline"
-                        style={{ color: 'var(--wz-accent)' }}
-                      >
-                        {t('panel.addRequestOption')}
-                      </button>
-                    ) : null}
-                  </div>
-                  {requestOptions.map((opt, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        required
-                        value={opt}
-                        onChange={(e) =>
-                          setRequestOptions((prev) =>
-                            prev.map((item, i) => (i === idx ? e.target.value : item)),
-                          )
-                        }
-                        placeholder={t('panel.requestOptionPlaceholder', { index: idx + 1 })}
-                        className="min-w-0 flex-1 px-2 py-1"
-                        style={{
-                          backgroundColor: 'var(--wz-surface)',
-                          color: 'var(--wz-text)',
-                          border: '1px solid var(--wz-border)',
-                          borderRadius: 'var(--wz-radius-sm)',
-                        }}
-                      />
-                      {requestOptions.length > 2 ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRequestOptions((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="cursor-pointer underline"
-                          style={{ color: 'var(--wz-text-muted)' }}
-                        >
-                          {t('panel.removeRequestOption')}
-                        </button>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={requestFreeze}
-                  onChange={(e) => setRequestFreeze(e.target.checked)}
-                />
-                <span>{t('panel.requestFreeze')}</span>
-              </label>
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  className="cursor-pointer px-2.5 py-1 font-medium"
-                  style={{
-                    backgroundColor: 'var(--wz-accent)',
-                    color: 'var(--wz-text-inverse)',
-                    borderRadius: 'var(--wz-radius-sm)',
-                  }}
-                >
-                  {t('panel.submitRequest')}
-                </button>
-              </div>
-            </form>
-          ) : null}
-
-          <RequestList
-            requests={requests}
-            actor={actor}
-            onAnswer={(requestId, body) =>
-              runAction(() => answerRequest.mutateAsync({ requestId, body }))
-            }
-            onWithdraw={(requestId) =>
-              runAction(() => withdrawRequest.mutateAsync(requestId))
-            }
-          />
-        </section>
+        {frozenByRequest ? null : requestsSection}
 
         <section className="flex flex-col gap-2">
           <h3 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>

@@ -760,3 +760,107 @@ describe('CardPanel keyboard', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('CardPanel: what the panel says of a card that came back, and of a frozen one', () => {
+  const user: Actor = { type: 'human' };
+
+  beforeEach(() => setStoredToken('test-token'));
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  function stub(card: Partial<CardDetail>, why: WhyResponse, requests: Request[] = []) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/cards/10')) {
+          return new Response(JSON.stringify({ ...approvedDetail, review_state: null, ...card }));
+        }
+        if (url.endsWith('/api/cards/10/why')) return new Response(JSON.stringify(why));
+        if (url.includes('/requests')) return new Response(JSON.stringify(requests));
+        return new Response('[]');
+      }),
+    );
+    renderPanel(user);
+  }
+
+  const held: WhyResponse = {
+    why: { code: 'already_ran', cause: 'by_human', run: 11 },
+    sentence: 'had its run: relaunch it',
+  };
+
+  const askToValidate = async () => {
+    await waitFor(() => expect(document.querySelector('[data-validate="second"]')).not.toBeNull());
+    fireEvent.click(document.querySelector('[data-validate="second"]') as HTMLElement);
+    return document.querySelector('[data-panel-validate="confirm"]')?.textContent ?? '';
+  };
+
+  it('says a returned card was validated, then why it came back', async () => {
+    stub({ status: 'in_progress', returned_cause: 'verify_failed' }, held);
+    const said = await askToValidate();
+    expect(said).toMatch(/was validated, then returned: the project's check failed/);
+    expect(said).not.toContain('nothing has been reviewed');
+  });
+
+  it('says a card sent back by its reviewer was read', async () => {
+    stub({ status: 'in_progress', review_state: 'changes_requested' }, held);
+    const said = await askToValidate();
+    expect(said).toMatch(/was reviewed and changes were asked/);
+    expect(said).not.toContain('nothing has been reviewed');
+  });
+
+  const question = 'What should happen to the card now?';
+  const request = {
+    id: 2,
+    card_id: 10,
+    kind: 'validation',
+    text: question,
+    form: {},
+    asked_by: 'worker-1',
+    asked_at: 1_700_000_000_000,
+    run_id: null,
+    answer: null,
+    answered_at: null,
+    applied_at: null,
+    applied_by: null,
+    withdrawn_at: null,
+  } as unknown as Request;
+
+  it('says the reason of a freeze once, with the request right under it', async () => {
+    const frozen = { by: 'worker-1', since: 1_700_000_000_000, reason: question, until_cards: [], until_request: 2 };
+    stub(
+      { status: 'in_progress', frozen },
+      {
+        why: { code: 'frozen', by: 'worker-1', reason: question, until_cards: [], until_request: 2 },
+        sentence: 'x',
+      },
+      [request],
+    );
+    await screen.findByRole('link', { name: question });
+    const panel = screen.getByRole('dialog');
+    expect(panel.textContent?.split(question)).toHaveLength(2);
+    const banner = panel.querySelector('[data-panel-frozen="true"]') as HTMLElement;
+    expect(banner.getAttribute('data-why-code')).toBe('frozen');
+    expect(banner.textContent).toContain('request #2');
+    expect(banner.nextElementSibling?.querySelector('[data-request-id="2"]')).not.toBeNull();
+  });
+
+  it('keeps the reason of a freeze that no request explains', async () => {
+    const frozen = { by: 'user', since: 1_700_000_000_000, reason: 'Waiting on spec', until_cards: [4], until_request: null };
+    stub(
+      { status: 'in_progress', frozen },
+      {
+        why: { code: 'frozen', by: 'user', reason: 'Waiting on spec', until_cards: [4], until_request: null },
+        sentence: 'x',
+      },
+    );
+    await waitFor(() => expect(document.querySelector('[data-panel-frozen="true"]')).not.toBeNull());
+    await waitFor(() =>
+      expect(document.querySelector('[data-why-code="frozen"]')?.textContent).toContain('Waiting on spec'),
+    );
+    expect(screen.getByRole('dialog').textContent?.split('Waiting on spec')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Thaw' })).toBeTruthy();
+  });
+});
