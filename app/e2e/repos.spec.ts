@@ -44,7 +44,7 @@ test('t09_a_second_repository_is_listed_chosen_on_a_card_and_put_back_without_a_
     await page.getByRole('button', { name: 'New card' }).click();
     await page.getByLabel('Title').fill('Work in the second');
     await page.getByLabel('Repository').selectOption('second');
-    await page.getByRole('button', { name: 'Create' }).click();
+    await page.getByRole('button', { name: 'Keep for later' }).click();
     const tile = page.locator('[data-card-id]', { hasText: 'Work in the second' });
     await expect(tile.locator('[data-badge="repo"]')).toHaveText('second');
 

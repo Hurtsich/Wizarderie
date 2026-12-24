@@ -72,7 +72,7 @@ test('t07: two lanes, fold persists across reload, and new card from second lane
 
     await page.getByRole('button', { name: 'New card in zebra' }).click();
     await page.getByLabel('Title').fill('Created in zebra');
-    await page.getByRole('button', { name: 'Create' }).click();
+    await page.getByRole('button', { name: 'Keep for later' }).click();
 
     await expect(page.locator('[data-lane="zebra"]').getByText('Created in zebra')).toBeVisible();
 

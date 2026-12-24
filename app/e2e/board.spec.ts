@@ -168,7 +168,7 @@ test('t05_a_new_card_dialog_takes_the_focus_escape_closes_it_and_gives_the_focus
 
     // Tab stays inside the window and wraps at its end.
     const first = dialog.getByRole('button', { name: 'Close' });
-    const last = dialog.getByRole('button', { name: 'Create' });
+    const last = dialog.getByRole('button', { name: 'Create and launch' });
     await last.focus();
     await page.keyboard.press('Tab');
     await expect(first).toBeFocused();
