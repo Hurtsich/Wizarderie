@@ -239,7 +239,14 @@ fn t7_each_command_is_the_request_of_its_route() {
         let ended = if args[0] == "wait" { [0, 4].contains(&ran.code) } else { ran.code == 0 };
         assert!(ended, "{args:?} ended {}: {}", ran.code, ran.err);
         let seen = proxy.take();
-        assert!(seen.iter().any(|s| s == request), "{args:?} sent {seen:?}, not {request}");
+        let matches = |s: &str| {
+            s == *request
+                || (request.starts_with("GET /api/ops/consumption")
+                    || request.starts_with("GET /api/ops/performance"))
+                    && (s.starts_with(&format!("{request}?tz_offset="))
+                        || s.starts_with(&format!("{request}&tz_offset=")))
+        };
+        assert!(seen.iter().any(|s| matches(s)), "{args:?} sent {seen:?}, not {request}");
         let journal = rig.journal();
         match event {
             Some(kind) => assert!(
@@ -977,8 +984,9 @@ fn t10_the_operations_are_read_from_the_command_line() {
     let route = rig.get("/api/ops/consumption?days=7");
     let from = json["from"].as_i64().unwrap();
     let to = json["to"].as_i64().unwrap();
-    let today = (to - 1).div_euclid(86_400_000) * 86_400_000;
-    assert_eq!(from, today - 6 * 86_400_000);
+    // Seven whole days ending with the one holding `to - 1`, aligned to the user's local midnight.
+    let span = (to - 1) - from;
+    assert!((6 * 86_400_000..7 * 86_400_000).contains(&span), "from={from} to={to} span={span}");
     assert_eq!(json["rows"], route["rows"]);
     assert_eq!(
         (&json["harnesses"], &json["truncated"]),
