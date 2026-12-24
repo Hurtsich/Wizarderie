@@ -55,11 +55,12 @@ export function PerformanceView() {
   const { data, isError } = usePerformance(days);
 
   const perDay = new Map((data?.merged_per_day ?? []).map((d) => [d.day, d.count]));
+  const tzOffset = -new Date().getTimezoneOffset();
   const bars = data
-    ? localDays(data.from, Math.max(data.from, data.to - 1)).map((day, i, all) => ({
+    ? localDays(data.from, Math.max(data.from, data.to - 1), tzOffset).map((day, i, all) => ({
         day,
         value: perDay.get(day) ?? 0,
-        label: dayLabel(day),
+        label: dayLabel(day, tzOffset),
         current: i === all.length - 1,
       }))
     : [];

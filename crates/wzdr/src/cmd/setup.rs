@@ -173,7 +173,8 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
                 }
             }
             "agents" => agents(context, &talk, args, this["done"] == true)?,
-            "roles" => roles(context, &talk)?,
+            "roles" if this["done"] != true => roles(context, &talk)?,
+            "roles" => roles_summary(context)?,
             "project" if this["done"] != true => project_step(context, &talk, args)?,
             _ => {}
         }
@@ -641,7 +642,6 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
     let review = usable.iter().find(|id| **id != work).unwrap_or(&work).clone();
     let all = client.get("/api/roles")?;
     let mut moved_review = false;
-    let mut asked_roles = std::collections::BTreeSet::new();
     let mut explained = std::collections::BTreeSet::new();
     for role in all.as_array().into_iter().flatten() {
         let on = field(role, "harness");
@@ -649,7 +649,6 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
             continue;
         }
         let name = field(role, "name");
-        asked_roles.insert(name.clone());
         let (duty, target) = match role["duty"].as_str() {
             Some("review") => ("review", &review),
             _ => ("work", &work),
@@ -700,66 +699,6 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
         say(&role::line(&saved));
         moved_review |= duty == "review" && chosen != work;
     }
-    // Even when every role sits on a usable harness, offer a second harness for review if one is
-    // available and the review role shares the work harness.
-    if usable.len() > 1 {
-        let work_harness = all
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|r| {
-                r["active"] == true
-                    && r["duty"] != "review"
-                    && usable.contains(&field(r, "harness"))
-            })
-            .map(|r| field(r, "harness"))
-            .unwrap_or_else(|| work.clone());
-        if let Some(other) = usable.iter().find(|id| **id != work_harness) {
-            for role in all.as_array().into_iter().flatten() {
-                let name = field(role, "name");
-                let on = field(role, "harness");
-                if role["active"] != true
-                    || role["duty"] != "review"
-                    || asked_roles.contains(&name)
-                    || !usable.contains(&on)
-                    || on != work_harness
-                {
-                    continue;
-                }
-                say(&tr!(
-                    "The role `{name}` (review) {}.",
-                    "Le rôle `{name}` (review) {}.",
-                    role_phrase(&name, "review")
-                ));
-                let mut options = vec![other.clone()];
-                options.extend(usable.iter().filter(|id| *id != other).cloned());
-                let shown = tr!(
-                    "{}, or `keep` it on {on}",
-                    "{}, ou `garder` pour le laisser sur {on}",
-                    options.join(" / ")
-                );
-                let question =
-                    tr!("Which harness runs `{name}`?", "Quel harnais fait tourner `{name}` ?");
-                let valid = |answer: &str| {
-                    let answer = answer.to_lowercase();
-                    if keeps(&answer, french()) {
-                        return Some("keep".to_owned());
-                    }
-                    options.iter().find(|id| id.as_str() == answer).cloned()
-                };
-                let chosen = talk.ask(&question, &shown, other, &valid);
-                if chosen == "keep" {
-                    continue;
-                }
-                let mut changed = role.clone();
-                changed["harness"] = json!(chosen);
-                let saved =
-                    client.send("PUT", &format!("/api/roles/{}", encoded(&name)), &changed)?;
-                say(&role::line(&saved));
-                moved_review |= chosen != work_harness;
-            }
-        }
-    }
     let settings = client.get("/api/settings")?;
     if moved_review
         && settings["cross_harness"] != "require"
@@ -773,6 +712,29 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
     {
         client.send("PUT", "/api/settings/review.cross_harness", &json!({"value": "require"}))?;
         say("review.cross_harness = require");
+    }
+    Ok(())
+}
+
+/// When every active role already runs on a usable harness, report the current review choice and
+/// how to change it without asking or modifying anything.
+fn roles_summary(context: &Context) -> Result<(), CliError> {
+    let client = context.client()?;
+    let all = client.get("/api/roles")?;
+    let settings = client.get("/api/settings")?;
+    let cross = field(&settings, "cross_harness");
+    for role in all.as_array().into_iter().flatten() {
+        if role["active"] != true || role["duty"] != "review" {
+            continue;
+        }
+        let name = field(role, "name");
+        let on = field(role, "harness");
+        say(&tr!(
+            "review: `{name}` on `{on}` (`review.cross_harness = {cross}`) — to change it: `{}` and `{}`.",
+            "relecture : `{name}` sur `{on}` (`review.cross_harness = {cross}`) — pour la changer : `{}` et `{}`.",
+            format!("wzdr role set {name} --harness <id>"),
+            "wzdr setting set review.cross_harness require"
+        ));
     }
     Ok(())
 }

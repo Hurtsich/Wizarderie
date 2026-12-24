@@ -12,9 +12,13 @@ export function localDays(from: number, to: number, tzOffsetMinutes = -new Date(
   return days;
 }
 
-/** A day worded in the language and timezone of the user. */
-export function dayLabel(day: number): string {
-  return new Date(day).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' });
+/** A day worded in the language and fixed offset used to align the day bucket. */
+export function dayLabel(day: number, tzOffsetMinutes = -new Date().getTimezoneOffset()): string {
+  return new Date(day + tzOffsetMinutes * 60_000).toLocaleDateString(dateLocale(), {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 export interface DayBar {

@@ -796,7 +796,7 @@ fn setup_status_without_a_server_points_to_wzdr_setup_and_help_describes_the_ass
 }
 
 #[test]
-fn setup_names_the_lead_and_asks_cross_harness_review_when_roles_share_one_usable_harness() {
+fn setup_reports_lead_and_review_without_overwriting_them_when_roles_are_done() {
     if !sandbox() {
         return;
     }
@@ -808,19 +808,23 @@ fn setup_names_the_lead_and_asks_cross_harness_review_when_roles_share_one_usabl
     for role in ["worker", "researcher", "qc"] {
         rig.run(&["role", "set", role, "--harness", "fake"]).ok();
     }
-    let ran = rig.feed(rig.command(&["setup"]), "\n\n\n");
+    let before = rig.get("/api/settings")["cross_harness"].clone();
+    // Running with --yes must leave the review role and cross-harness rule untouched.
+    let ran = rig.run(&["setup", "--yes"]);
     assert_eq!(ran.code, 0, "{}\n{}", ran.out, ran.err);
     assert!(ran.err.contains("lead: `fake`"), "expected lead choice summary:\n{}", ran.err);
     assert!(
-        ran.err.contains("Which harness runs `qc`? [fake-oneshot / fake, or `keep` it on fake]"),
-        "expected cross-harness review prompt:\n{}",
+        ran.err.contains("review: `qc` on `fake`")
+            && ran.err.contains("wzdr role set qc --harness <id>")
+            && ran.err.contains("wzdr setting set review.cross_harness require"),
+        "expected review choice summary and change commands:\n{}",
         ran.err
     );
     assert!(
-        ran.err.contains("review.cross_harness = require"),
-        "expected cross-harness setting:\n{}",
+        !ran.err.contains("Which harness runs `qc`?"),
+        "must not re-ask qc when roles step is already done:\n{}",
         ran.err
     );
-    assert_eq!(role_harness(&rig, "qc"), "fake-oneshot");
-    assert_eq!(rig.get("/api/settings")["cross_harness"], "require");
+    assert_eq!(role_harness(&rig, "qc"), "fake");
+    assert_eq!(rig.get("/api/settings")["cross_harness"], before);
 }

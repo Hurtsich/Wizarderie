@@ -837,7 +837,7 @@ export function useIncidents(enabled = true) {
   });
 }
 
-function localTzOffsetMinutes(): number {
+export function localTzOffsetMinutes(): number {
   return -new Date().getTimezoneOffset();
 }
 

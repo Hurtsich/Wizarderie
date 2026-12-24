@@ -14,8 +14,8 @@ Only `user` and `lead` can open **Settings** (agent tokens receive `403`). The l
 | **Configuration** | `/settings/configuration` | Read-only view of `<home>/config.toml` as loaded at server startup (port, lead harness, sandbox mounts/env, harness programs and auth modes). Edit the file and restart (`wzdr stop` then `wzdr serve --detach`) to apply changes. |
 | **Incidents** | `/settings/incidents` | Open incidents derived from the dispatcher's current state, plus recent failed counted runs from the last 7 days. |
 | **Diagnostic** | `/settings/diagnostic` | Ordered health checks (`server`, `database`, `backup`, `dispatcher`, `sandbox`, `git`, `repo:<project>`, `harness:<id>`, `skills`, `lead`) with `ok`, `warning`, or `failing` status and the fix command when applicable. |
-| **Consumption** | `/settings/consumption` | Token counts (input, output, cache read/write), cost, and quota windows by harness, role, and UTC day over 1, 7, or 30 days. |
-| **Performance** | `/settings/performance` | Count, median, 90th percentile, and maximum (in seconds) for cycle time, review wait, validation wait, merge wait, answer wait, runs, and merged cards per UTC day over 7, 30, or 90 days. |
+| **Consumption** | `/settings/consumption` | Token counts (input, output, cache read/write), cost, and quota windows by harness, role, and local day over 1, 7, or 30 days (grouped with today's fixed UTC offset; across a DST boundary, the cut stays at that offset). |
+| **Performance** | `/settings/performance` | Count, median, 90th percentile, and maximum (in seconds) for cycle time, review wait, validation wait, merge wait, answer wait, runs, and merged cards per local day over 7, 30, or 90 days (grouped with today's fixed UTC offset; across a DST boundary, the cut stays at that offset). |
 | **Time line** | `/settings/timeline` | Live-updating event journal, newest first, 100 events per page, filterable by kind (or family such as `run.`), card, project, or actor. |
 
 The same operations data is available from the CLI via `wzdr ops harnesses`, `wzdr ops incidents`, `wzdr ops consumption`, `wzdr ops performance`, `wzdr ops diagnostic`, and `wzdr events`.

@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../../i18n';
-import { DayBars, localDays } from './DayBars';
+import { DayBars, dayLabel, localDays } from './DayBars';
 
 const DAY = 86_400_000;
 const week = Array.from({ length: 7 }, (_, i) => ({
@@ -50,6 +50,18 @@ describe('DayBars', () => {
     // With Paris winter (+60 min), 23:30 UTC on day 10 is already 00:30 local on day 11.
     const hour = 3_600_000;
     expect(localDays(DAY * 10 + 23 * hour + 1_800_000, DAY * 11 + hour, 60)).toEqual([DAY * 11 - hour]);
+  });
+
+  it('t02_day_labels_match_the_bucket_offset_across_a_dst_boundary', () => {
+    // Viewed in Paris summer (+120 min) on 2027-04-15, buckets before the spring change sit at 22:00Z
+    // the evening before (still CET +60 min in the browser's historical zone).
+    const mar20 = Date.parse('2027-03-19T22:00:00Z');
+    const mar27 = Date.parse('2027-03-26T22:00:00Z');
+    const apr15 = Date.parse('2027-04-14T22:00:00Z');
+    setLocale('en');
+    expect([mar20, mar27, apr15].map((day) => dayLabel(day, 120))).toEqual(['Mar 20', 'Mar 27', 'Apr 15']);
+    setLocale('fr');
+    expect(dayLabel(mar20, 120)).toMatch(/20\s*mars/);
   });
 
   it('t02_values_follow_the_page_locale_not_the_browser_locale', () => {

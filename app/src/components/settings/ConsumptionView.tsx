@@ -94,11 +94,12 @@ export function ConsumptionView() {
   for (const row of data?.rows ?? []) {
     perDay.set(row.day, (perDay.get(row.day) ?? 0) + row.sum.input_tokens + row.sum.output_tokens);
   }
+  const tzOffset = -new Date().getTimezoneOffset();
   const bars = data
-    ? localDays(data.from, Math.max(data.from, data.to - 1)).map((day, i, all) => ({
+    ? localDays(data.from, Math.max(data.from, data.to - 1), tzOffset).map((day, i, all) => ({
         day,
         value: perDay.get(day) ?? 0,
-        label: dayLabel(day),
+        label: dayLabel(day, tzOffset),
         current: i === all.length - 1,
       }))
     : [];
