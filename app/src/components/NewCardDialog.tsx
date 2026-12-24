@@ -59,7 +59,6 @@ export function NewCardDialog({
     setAssignee((current) => current || workRoles[0] || '');
     setReviewer((current) => current || reviewRoles[0] || '');
     // The roles of the board do not change while the dialog is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workRoles.join(','), reviewRoles.join(',')]);
 
   if (!open) return null;

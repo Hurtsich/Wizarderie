@@ -433,7 +433,7 @@ describe('CardPanel: Valider steps forward only for an approved card', () => {
   });
 
   function stubFor(status: CardDetail['status'], reason: WhyResponse) {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith('/api/cards/10')) {
         return new Response(JSON.stringify({ ...approvedDetail, status, review_state: null }), {
