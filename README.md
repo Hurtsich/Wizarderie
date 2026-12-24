@@ -61,7 +61,7 @@ A card put in `todo` starts by itself: an agent takes it, works in `.worktrees/c
 - **Projects:** each project is an app with its own repository (or several repositories for multi-service apps via `wzdr project repo add`), a lane on the board, and a versioned specification (`wzdr project spec`).
 - **Human in the loop:** requests (decisions, trials, validations) and gestures (`wzdr board --mine`) wait at the top of the home page (`wzdr awaiting`). A note typed there can become a card when you say so.
 - **Operations:** « Settings » shows **Incidents**, **Diagnostic**, **Consumption**, **Performance**, **Timeline**, harnesses, roles/models, and **Docs**. From the terminal: `wzdr ops incidents`, `wzdr ops diagnostic`, `wzdr ops consumption`, `wzdr ops performance`, `wzdr events`.
-- **Desktop app:** run from the repository for now with `cd app && npm run tauri dev` (on Linux it needs Tauri's system libraries, see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+- **Desktop app:** no installer yet. From a clone, `make app` builds it and installs `wzdr` and `wzdr-app` side by side; then run `wzdr-app` (on Linux it needs Tauri's system libraries, see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
 ## Current state (v0.4.0)
 

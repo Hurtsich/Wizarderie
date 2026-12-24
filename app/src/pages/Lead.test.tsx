@@ -172,11 +172,11 @@ describe('Lead in a plain browser', () => {
 
     // The desktop application is launched from a clone of the repository; `wzdr open` opens
     // this very page in a browser and must not be offered as the way to the terminal.
-    expect(await screen.findByText('cd app && npm run tauri dev')).toBeTruthy();
-    expect(container.textContent).toContain('runs from a clone of the repository');
+    expect(await screen.findByText('make app && wzdr-app')).toBeTruthy();
+    expect(container.textContent).toContain('build it from a clone of the repository');
     expect(container.textContent).not.toContain('wzdr open');
     expect(
-      screen.getByRole('button', { name: 'Copy command: cd app && npm run tauri dev' }),
+      screen.getByRole('button', { name: 'Copy command: make app && wzdr-app' }),
     ).toBeTruthy();
 
     // What the user does here without the lead.

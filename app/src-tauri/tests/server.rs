@@ -162,3 +162,18 @@ async fn t03_a_stopped_server_is_not_started_again_until_the_marker_is_lifted() 
     mgr.server_info().await.unwrap();
     assert_eq!(fs::read_to_string(home.join("starts.log")).unwrap().lines().count(), 1);
 }
+
+#[tokio::test]
+async fn a_failed_start_says_which_kind_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+
+    let absent = ServerManager::with_home(home.clone(), Some(dir.path().join("no-such-wzdr")));
+    let error = absent.server_info().await.unwrap_err();
+    assert!(error.starts_with("binary_missing: "), "{error}");
+
+    let failing = ServerManager::with_home(home, Some("/bin/false".into()));
+    let error = failing.server_info().await.unwrap_err();
+    assert!(error.starts_with("start_failed: "), "{error}");
+}

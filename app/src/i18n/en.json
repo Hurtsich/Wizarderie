@@ -187,8 +187,8 @@
   "statusBar.leadPending": "{count} pending",
   "lead.title": "Lead terminal",
   "lead.desktopOnly": "The integrated lead terminal runs inside the desktop application.",
-  "lead.launchDesktop": "Launch the desktop application — there is no installer yet, it runs from a clone of the repository:",
-  "lead.launchDesktopCommand": "cd app && npm run tauri dev",
+  "lead.launchDesktop": "Launch the desktop application — there is no installer yet, so build it from a clone of the repository:",
+  "lead.launchDesktopCommand": "make app && wzdr-app",
   "lead.launchDesktopNote": "On Linux it also needs Tauri's system libraries (see CONTRIBUTING).",
   "lead.withoutDesktop": "Here you can do everything else yourself: validate the approved cards, answer the requests.",
   "lead.inTerminal": "Or run the lead in a terminal:",
@@ -298,5 +298,13 @@
   "menu.button": "Display",
   "menu.signedInAs": "Signed in: {actor}",
   "auth.signOut": "Sign out",
-  "auth.sessionEnded": "Your session is closed. Sign in again."
+  "auth.sessionEnded": "Your session is closed. Sign in again.",
+  "connection.title": "The application cannot reach the board",
+  "connection.stopped": "The server was stopped with wzdr stop. Run wzdr serve: the window follows.",
+  "connection.binaryMissing": "The wzdr program was not found, neither beside the application nor on the PATH. From a clone of the repository, run make app.",
+  "connection.startFailed": "The server could not be started. Run wzdr serve in a terminal to see why.",
+  "connection.denied": "The server answers and refuses the application.",
+  "connection.refused": "The server answers, but this window cannot talk to it: an installed server refuses a page served by tauri’s development server. Build the application with make app, then run wzdr-app.",
+  "connection.unknown": "The application could not find the server.",
+  "connection.retry": "Try again"
 }

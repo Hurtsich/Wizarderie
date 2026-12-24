@@ -138,6 +138,7 @@ export function clearStoredToken(): void {
 }
 
 export const browserShell: Shell = {
+  desktop: false,
   async serverInfo() {
     const url = typeof window !== 'undefined' ? window.location.origin : '';
     takeCode();

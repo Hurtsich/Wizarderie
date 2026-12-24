@@ -22,6 +22,8 @@ export interface LeadTerminal {
 }
 
 export interface Shell {
+  /** The application's window: it is signed in by the shell, never by the page's form. */
+  desktop: boolean;
   serverInfo(): Promise<ServerInfo>;
   /** Signs this page in from what was typed: a one-time code of `wzdr open`, or a token. Throws when refused. */
   signIn(typed: string, kind: 'code' | 'token'): Promise<void>;

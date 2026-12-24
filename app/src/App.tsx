@@ -24,6 +24,7 @@ import { Projects } from './pages/Projects';
 import { RequestPage } from './pages/RequestPage';
 import { Settings } from './pages/Settings';
 import { getShell } from './shell';
+import { DesktopGate } from './shell/DesktopGate';
 import { routeExternalLinks } from './shell/externalLinks';
 import { followServerTheme, setThemePlace } from './theme';
 
@@ -50,7 +51,7 @@ function navStyle({ isActive }: { isActive: boolean }) {
   };
 }
 
-function AppShell() {
+function AppShell({ lost }: { lost?: () => void }) {
   const qc = useQueryClient();
   const [tokenReady, setTokenReady] = useState(false);
   // What the sign-in form was refused for: a code of `wzdr open`, a typed token, or a session
@@ -151,6 +152,12 @@ function AppShell() {
 
   const isUnauthorized = whoami.error instanceof ApiError && whoami.error.status === 401;
 
+  // The application's window goes back to the screen that says why: it has no form to offer.
+  const cutOff = Boolean(lost) && (signedOut || Boolean(whoami.error));
+  useEffect(() => {
+    if (cutOff) lost?.();
+  }, [cutOff, lost]);
+
   const handleTokenSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = tokenInput.trim();
@@ -176,7 +183,7 @@ function AppShell() {
     setSignedOut(true);
   };
 
-  if (!tokenReady || (!signedOut && whoami.isLoading)) {
+  if (!tokenReady || cutOff || (!signedOut && whoami.isLoading)) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
         <h1 className="text-2xl font-semibold">{t('app.name')}</h1>
@@ -373,7 +380,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AppShell />
+        {getShell().desktop ? <DesktopGate>{(lost) => <AppShell lost={lost} />}</DesktopGate> : <AppShell />}
       </BrowserRouter>
     </QueryClientProvider>
   );

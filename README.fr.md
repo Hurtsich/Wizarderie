@@ -22,6 +22,8 @@ cargo install --path crates/wzdr --locked    # `wzdr` dans votre PATH
 wzdr setup                                   # l'assistant : lancez-le dans un de vos dépôts
 ```
 
+**L'application de bureau** (la même page, avec le terminal du lead) n'a pas encore d'installeur : depuis le clone, `make app` la construit et installe `wzdr` et `wzdr-app` côte à côte ; lancez ensuite `wzdr-app`. Sous Linux il lui faut les bibliothèques système de Tauri ([`CONTRIBUTING.md`](CONTRIBUTING.md)).
+
 ## Documentation en français
 
 - **Guide complet :** [`docs/guide/fr/index.md`](docs/guide/fr/index.md) (également disponible dans l'onglet « Docs » de l'application).

@@ -146,15 +146,20 @@ fn ensure_server(
     if let Some(path) = path_override {
         cmd.env("PATH", path);
     }
-    let output = cmd
-        .output()
-        .map_err(|e| format!("failed to spawn {} serve --detach: {e}", program.display()))?;
+    // The words before the colon are what the page reads the cause in.
+    let output = cmd.output().map_err(|e| {
+        let cause = match e.kind() {
+            std::io::ErrorKind::NotFound => "binary_missing",
+            _ => "start_failed",
+        };
+        format!("{cause}: cannot run {} serve --detach: {e}", program.display())
+    })?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         let detail =
             if stderr.is_empty() { format!("exit status {}", output.status) } else { stderr };
-        return Err(format!("wzdr serve --detach failed: {detail}"));
+        return Err(format!("start_failed: wzdr serve --detach failed: {detail}"));
     }
 
     let deadline = Instant::now() + START_WAIT;
@@ -165,7 +170,7 @@ fn ensure_server(
         }
         if Instant::now() >= deadline {
             return Err(format!(
-                "server did not answer /api/health within {} s",
+                "start_failed: the server did not answer /api/health within {} s",
                 START_WAIT.as_secs()
             ));
         }

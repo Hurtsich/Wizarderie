@@ -43,10 +43,11 @@ Ouvrez la page dans votre navigateur, déjà connecté (aucun jeton ne passe dan
 wzdr open
 ```
 
-L’application de bureau — la même page, avec le terminal du lead intégré — n’a pas encore d’installeur : elle se lance depuis un clone du dépôt, avec Node et, sur Linux, les bibliothèques système de Tauri (voir le CONTRIBUTING du dépôt) :
+L’application de bureau — la même page, avec le terminal du lead intégré — n’a pas encore d’installeur : construisez-la depuis un clone du dépôt, avec Node et, sur Linux, les bibliothèques système de Tauri (voir le CONTRIBUTING du dépôt). `make app` installe `wzdr` et, à côté, l’application `wzdr-app` ; puis lancez-la :
 
 ```sh
-cd app && npm run tauri dev
+make app       # dans le clone, une fois, et de nouveau après une mise à jour
+wzdr-app
 ```
 
 L’application s’ouvre sur **Accueil**, qui affiche ce qui vous attend (demandes ouvertes, cartes à valider, cartes à relire, gestes et mentions non lues). L’onglet **Tableau** présente la ligne de votre projet et ses cinq colonnes.

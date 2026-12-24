@@ -19,6 +19,7 @@
 | `make check` | `cargo fmt --check`, clippy, Rust tests and the tests of the gates, the desktop shell (`make check-app`, **skipped with a note** when Tauri's system libraries are missing), `npm ci` if needed, generated files, TypeScript, ESLint, Vitest, `scripts/public-check.sh` | `check: OK <sha> in <n> s` or `check: FAILED at <step>` |
 | `make build` | the page into `app/dist`, then `cargo build --release -p wzdr` | `build: OK …` or `build: FAILED at <step>` |
 | `make e2e` | builds, then the suites `core` (Rust, `crates/wzdr/tests/e2e_*.rs`) and `ui` (Playwright, `app/e2e`); `TEST_ONLY=core` or `ui` plays one | `e2e: OK …`, `e2e: FAILED at build` or `e2e: FAILED <suite>…` |
+| `make app` | the page, then `cargo install` of `wzdr` and of the desktop application `wzdr-app` (with `tauri/custom-protocol`: the page is embedded) | |
 | `make check-app` | clippy and tests of `app/src-tauri`; asked for by name it **fails**, naming it, when a system library is missing | |
 
 On Linux, the `core` suite also opens the board in a real WebKitGTK view with no screen, when
@@ -28,6 +29,21 @@ test is skipped and `make e2e` says so in a note.
 Each of the three writes its whole output to `.tmp/<name>.log`. `make types` regenerates `openapi.json` and
 `app/src/api/schema.d.ts`; `make fmt` formats; `make e2e-families` reads changed paths on its input and says
 which suites they call for. The build folder is whatever `CARGO_TARGET_DIR` says.
+
+## The desktop application
+
+`make app` builds it as a user gets it (the page embedded) and installs `wzdr` and `wzdr-app` side by side.
+
+`tauri dev` is for working on the application only: its window is served by Vite on `http://localhost:5173`,
+an origin an installed (release) server refuses ([decision](docs/decisions/2026-12-11-strict-cors.md)). It needs
+a debug build of the server, on a home and a port of its own so that it does not attach to the installed one:
+
+```sh
+export WZDR_HOME=$(mktemp -d)                       # its own board; `[server] port` below keeps it apart
+printf 'config_version = 2\n\n[server]\nport = 0\n' > "$WZDR_HOME/config.toml"
+cargo build -p wzdr                                 # the debug server, beside the debug application
+cd app && npm run tauri dev
+```
 
 ## The rules a change obeys
 

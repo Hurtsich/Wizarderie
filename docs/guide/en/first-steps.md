@@ -43,10 +43,11 @@ Open the page in your browser, already signed in (no token is ever in an address
 wzdr open
 ```
 
-The desktop application — the same page, with the lead's terminal integrated — has no installer yet: it runs from a clone of the repository, with Node and, on Linux, Tauri's system libraries (see the repository's CONTRIBUTING):
+The desktop application — the same page, with the lead's terminal integrated — has no installer yet: build it from a clone of the repository, with Node and, on Linux, Tauri's system libraries (see the repository's CONTRIBUTING). `make app` installs `wzdr` and the application `wzdr-app` beside it; then start it:
 
 ```sh
-cd app && npm run tauri dev
+make app       # in the clone, once, and again after an update
+wzdr-app
 ```
 
 The application opens on **Home**, which shows what waits for you (open requests, cards to validate, cards to review, gestures, and unread mentions). The **Board** tab shows your project's lane and the five columns.

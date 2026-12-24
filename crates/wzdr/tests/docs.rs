@@ -111,3 +111,44 @@ fn t14_the_page_names_every_command_and_flag_and_no_other() {
         }
     }
 }
+
+/// The window of `tauri dev` is served from an origin an installed server refuses
+/// (`docs/decisions/2026-12-11-strict-cors.md`): what a user reads never gives that command. It is in
+/// `CONTRIBUTING.md`, for whoever works on the application, with the server it needs.
+#[test]
+fn no_page_a_user_reads_gives_the_development_command() {
+    fn files(at: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        if at.is_file() {
+            found.push(at.to_owned());
+            return;
+        }
+        for entry in std::fs::read_dir(at).unwrap() {
+            files(&entry.unwrap().path(), found);
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut read = Vec::new();
+    for at in ["README.md", "README.fr.md", "docs/guide", "docs/macos.md", "app/src/i18n", "skills"]
+    {
+        files(&root.join(at), &mut read);
+    }
+    assert!(read.len() > 20, "{read:?}");
+    for path in read {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(!text.contains("tauri dev"), "{} gives `tauri dev`", path.display());
+    }
+    // What the pages give instead exists.
+    let makefile = std::fs::read_to_string(root.join("Makefile")).unwrap();
+    assert!(makefile.contains("\napp: "), "no `make app`");
+    for page in [
+        "README.md",
+        "README.fr.md",
+        "docs/guide/en/first-steps.md",
+        "docs/guide/fr/first-steps.md",
+    ] {
+        let text = std::fs::read_to_string(root.join(page)).unwrap();
+        assert!(text.contains("make app") && text.contains("wzdr-app"), "{page}");
+    }
+    let contributing = std::fs::read_to_string(root.join("CONTRIBUTING.md")).unwrap();
+    assert!(contributing.contains("cargo build -p wzdr") && contributing.contains("tauri dev"));
+}

@@ -153,11 +153,29 @@ t08_check_plays_the_shell() {
   grep -qE '^app=.* check-app-if-possible$' <<<"$out" || fail "no app step in: $out"
 }
 
+# The application is built with the page inside, after the page; without the libraries nothing is built.
+t10_app_installs_both_programs_with_the_page_inside() {
+  [[ $(uname -s) == Linux ]] || return 0
+  local dir out
+  dir=$(stubs 1 0)
+  out=$(PATH=$dir:$PATH make -s --no-print-directory -C "$repo" -o deps app 2>&1) && fail "exit status is 0: $out"
+  [[ $out == *"app: FAILED: missing system library: webkit2gtk-4.1"* ]] || fail "stdout: $out"
+  [[ ! -e $dir/cargo.args ]] || fail "cargo ran: $(cat "$dir/cargo.args")"
+
+  printf '#!/bin/sh\nexit 0\n' >"$dir/pkg-config"
+  printf '#!/bin/sh\necho "npm $*" >>"%s/cargo.args"\n' "$dir" >"$dir/npm"
+  chmod +x "$dir/npm"
+  out=$(PATH=$dir:$PATH make -s --no-print-directory -C "$repo" -o deps app 2>&1) || fail "$out"
+  diff <(printf '%s\n' "npm run build" "install --path crates/wzdr --locked" \
+    "install --path app/src-tauri --locked --features tauri/custom-protocol") "$dir/cargo.args" ||
+    fail "what ran differs"
+}
+
 for current in t01_a_failing_step_stops_the_gate t02_a_green_gate_says_the_commit_and_the_time \
   t03_the_diff_names_its_e2e_suites t04_a_home_path_is_refused \
   t05_without_the_libraries_the_shell_is_skipped_aloud t06_with_the_libraries_a_broken_shell_is_red \
   t07_check_app_asked_for_by_name_never_skips t08_check_plays_the_shell \
-  t09_a_page_that_points_to_the_plans_is_refused; do
+  t09_a_page_that_points_to_the_plans_is_refused t10_app_installs_both_programs_with_the_page_inside; do
   ("$current") || exit 1
   echo "gates: $current ok"
 done

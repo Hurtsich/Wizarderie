@@ -187,8 +187,8 @@
   "statusBar.leadPending": "{count} en attente",
   "lead.title": "Terminal du lead",
   "lead.desktopOnly": "Le terminal intégré du lead fonctionne dans l’application de bureau.",
-  "lead.launchDesktop": "Lancez l’application de bureau — il n’y a pas encore d’installeur, elle se lance depuis un clone du dépôt :",
-  "lead.launchDesktopCommand": "cd app && npm run tauri dev",
+  "lead.launchDesktop": "Lancez l’application de bureau — il n’y a pas encore d’installeur, construisez-la depuis un clone du dépôt :",
+  "lead.launchDesktopCommand": "make app && wzdr-app",
   "lead.launchDesktopNote": "Sur Linux, elle demande aussi les bibliothèques système de Tauri (voir CONTRIBUTING).",
   "lead.withoutDesktop": "Ici, vous pouvez faire le reste vous-même : valider les cartes approuvées, répondre aux demandes.",
   "lead.inTerminal": "Ou lancez le lead dans un terminal :",
@@ -298,5 +298,13 @@
   "menu.button": "Affichage",
   "menu.signedInAs": "Connecté : {actor}",
   "auth.signOut": "Se déconnecter",
-  "auth.sessionEnded": "Votre session est fermée. Reconnectez-vous."
+  "auth.sessionEnded": "Votre session est fermée. Reconnectez-vous.",
+  "connection.title": "L’application n’atteint pas le tableau",
+  "connection.stopped": "Le serveur a été arrêté par wzdr stop. Lancez wzdr serve : la fenêtre suit.",
+  "connection.binaryMissing": "Le programme wzdr est introuvable, ni à côté de l’application ni dans le PATH. Depuis un clone du dépôt, lancez make app.",
+  "connection.startFailed": "Le serveur n’a pas pu être démarré. Lancez wzdr serve dans un terminal pour voir pourquoi.",
+  "connection.denied": "Le serveur répond et refuse l’application.",
+  "connection.refused": "Le serveur répond, mais cette fenêtre ne peut pas lui parler : un serveur installé refuse une page servie par le serveur de développement de Tauri. Construisez l’application avec make app, puis lancez wzdr-app.",
+  "connection.unknown": "L’application n’a pas trouvé le serveur.",
+  "connection.retry": "Réessayer"
 }

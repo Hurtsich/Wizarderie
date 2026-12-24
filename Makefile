@@ -19,7 +19,7 @@ NPM_STAMP := app/node_modules/.package-lock.json
 types_into = cargo run -q -p wzdr-server --example openapi > $(1) && \
 	app/node_modules/.bin/openapi-typescript $(1) -o $(2)
 
-.PHONY: check build e2e e2e-families e2e-suites e2e-core e2e-ui check-app check-app-if-possible deps types types-check web fmt
+.PHONY: check build e2e e2e-families e2e-suites e2e-core e2e-ui check-app check-app-if-possible app deps types types-check web fmt
 
 check: ## fmt, clippy, tests, desktop shell (if its libraries are there), front dependencies, generated types, front, public
 	@scripts/logged.sh check \
@@ -37,6 +37,15 @@ build: ## the page into app/dist, then the release binary
 	  deps='$(MAKE) --no-print-directory deps' \
 	  page='cd app && npm run build' \
 	  binary='cargo build --release -p wzdr'
+
+# The desktop application embeds the page only with `custom-protocol`: without it the binary asks the
+# Vite server of `tauri dev` for it, which an installed board refuses.
+app: deps ## builds the page, then installs `wzdr` and the desktop application `wzdr-app` beside it
+	@$(find_missing); \
+	[[ -z $$missing ]] || { echo "app: FAILED: missing system library:$$missing (see CONTRIBUTING.md)"; exit 1; }
+	cd app && npm run build
+	cargo install --path crates/wzdr --locked
+	cargo install --path app/src-tauri --locked --features tauri/custom-protocol
 
 e2e: ## builds, then the suites TEST_ONLY names (core, ui); all of them when it is empty
 	@scripts/logged.sh e2e \

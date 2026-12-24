@@ -49,6 +49,7 @@ const tauriLead: LeadTerminal = {
 };
 
 export const tauriShell: Shell = {
+  desktop: true,
   async serverInfo() {
     return invoke<ServerInfo>('server_info');
   },
