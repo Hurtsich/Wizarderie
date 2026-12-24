@@ -78,7 +78,11 @@ async fn t14_a_request_over_http() {
     assert_eq!(asked.json()["form"]["options"][1]["id"], "wider");
     let read = srv.http("GET", &format!("/api/requests/{id}"), Some(&a), None);
     assert_eq!(read.status, 200);
-    assert_eq!(read.json(), asked.json());
+    // The reading says one thing more than the asking: whether an agent applies its answer. The
+    // card is the agent's own, so it is.
+    let mut expected = asked.json();
+    expected["agent_applies"] = json!(true);
+    assert_eq!(read.json(), expected);
     // A request of another card is read all the same; an unknown one is 404.
     assert_eq!(srv.http("GET", "/api/requests/999", Some(&a), None).status, 404);
 
