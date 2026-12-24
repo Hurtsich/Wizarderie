@@ -34,6 +34,7 @@ import type {
 } from '../api/types';
 import { actorName, byActor, t } from '../i18n';
 import { formatShortTime, webAddress } from './CardTile';
+import { Changes } from './changes/Changes';
 import { ownRepoName } from './project/Repositories';
 import { GestureDialog } from './GestureDialog';
 import { MarkdownText } from './MarkdownText';
@@ -698,6 +699,8 @@ export function CardPanel({
           </>
         )}
 
+        <Changes card={card.id} actor={actor} working={runs.some((run) => run.ended_at == null)} />
+
         <section className="flex flex-wrap items-center gap-2">
           {canValidate ? (
             <button
@@ -1246,12 +1249,9 @@ export function CardPanel({
                       {formatShortTime(comment.created_at)}
                     </span>
                   </div>
-                  <p
-                    className="whitespace-pre-wrap text-sm"
-                    style={{ color: 'var(--wz-text)', overflowWrap: 'anywhere' }}
-                  >
-                    {comment.body}
-                  </p>
+                  <div className="wz-comment">
+                    <MarkdownText text={comment.body} />
+                  </div>
                 </li>
               ))}
             </ul>

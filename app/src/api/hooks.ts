@@ -10,12 +10,16 @@ import {
 import { api } from './client';
 import { follow } from './stream';
 import type {
+  Activity,
   Actor,
   AppliedBody,
   BoardEvent,
   Card,
+  CardChanges,
   CardDetail,
   CardPatch,
+  ChangedFile,
+  ChangeSet,
   Comment,
   CommentBody,
   ConfigView,
@@ -24,6 +28,7 @@ import type {
   Deliverable,
   Diagnostic,
   DispatcherStatus,
+  FileLines,
   FreezeCardBody,
   HarnessSheet,
   Home,
@@ -58,6 +63,7 @@ import type {
   SetupState,
   Spec,
   SpecVersion,
+  Transcript,
   WhyResponse,
 } from './types';
 
@@ -86,6 +92,13 @@ export const queryKeys = {
   request: (id: number) => ['request', id] as const,
   cardWhy: (id: number) => ['card', id, 'why'] as const,
   runLog: (id: number) => ['run', id, 'log'] as const,
+  runTranscript: (id: number) => ['run', id, 'transcript'] as const,
+  activity: ['activity'] as const,
+  // Under `card`: every event of the card reads them again.
+  cardChanges: (id: number) => ['card', id, 'changes'] as const,
+  // Not under `card`: between two commits, the lines of a file never move.
+  cardFileLines: (id: number, set: ChangeSet, path: string) =>
+    ['card-file', id, set.base, set.head, path] as const,
   requests: (openOnly: boolean) => ['requests', openOnly] as const,
   home: ['home'] as const,
   logbook: (hours: number) => ['logbook', hours] as const,
@@ -502,6 +515,58 @@ export function useRunLog(id: number | null, tail = 200) {
     queryKey: queryKeys.runLog(id ?? -1),
     queryFn: () => api<string[]>('GET', `/api/runs/${id}/log?tail=${tail}`),
     enabled: id !== null,
+  });
+}
+
+/** How often what an agent is at is read again: the line, its run's thread, its commits. */
+const ACTIVITY_REFRESH_MS = 2_000;
+const THREAD_REFRESH_MS = 3_000;
+const CHANGES_REFRESH_MS = 5_000;
+
+/** The run's log as a thread; read again every few seconds while the run is at work. */
+export function useRunTranscript(id: number, active: boolean) {
+  return useQuery({
+    queryKey: queryKeys.runTranscript(id),
+    queryFn: () => api<Transcript>('GET', `/api/runs/${id}/transcript`),
+    refetchInterval: active ? THREAD_REFRESH_MS : false,
+  });
+}
+
+/**
+ * What the run `id` is doing. One reading for every line shown, however many they are, and none once no run at
+ * work is on the page: this moves too often for the journal, so no event says it.
+ */
+export function useActivity(id: number) {
+  const { data: me } = useWhoami();
+  return useQuery({
+    queryKey: queryKeys.activity,
+    queryFn: () => api<Activity[]>('GET', '/api/activity'),
+    // The same rights as the run's log.
+    enabled: me?.type === 'human' || me?.type === 'lead',
+    refetchInterval: ACTIVITY_REFRESH_MS,
+    select: (active: Activity[]) => active.find((one) => one.run === id),
+  });
+}
+
+/** What a card changes: read again at each of its events, and every few seconds while an agent commits. */
+export function useCardChanges(id: number | null, working: boolean) {
+  return useQuery({
+    queryKey: queryKeys.cardChanges(id ?? -1),
+    queryFn: () => api<CardChanges>('GET', `/api/cards/${id}/changes`),
+    enabled: id !== null,
+    refetchInterval: working ? CHANGES_REFRESH_MS : false,
+  });
+}
+
+/** The lines of one file, asked when it is unfolded and kept as long as the two commits are the same. */
+export function useCardFileLines(id: number, set: ChangeSet, file: ChangedFile) {
+  const query = new URLSearchParams({ path: file.path });
+  if (file.from) query.set('from', file.from);
+  return useQuery({
+    queryKey: queryKeys.cardFileLines(id, set, file.path),
+    queryFn: () => api<FileLines>('GET', `/api/cards/${id}/changes/file?${query}`),
+    staleTime: Infinity,
+    placeholderData: (before: FileLines | undefined) => before,
   });
 }
 
@@ -962,12 +1027,17 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
     invalidateOpenCardsAndWhy();
     if (cardId !== null) {
       void qc.invalidateQueries({ queryKey: queryKeys.cardRuns(cardId) });
+      // The last commits of a run come with its end.
+      if (kind === 'run.ended') {
+        void qc.invalidateQueries({ queryKey: queryKeys.cardChanges(cardId) });
+      }
       if (kind === 'run.message') {
         void qc.invalidateQueries({ queryKey: queryKeys.cardComments(cardId) });
       }
     }
     if (event.run_id != null) {
       void qc.invalidateQueries({ queryKey: queryKeys.runLog(event.run_id) });
+      void qc.invalidateQueries({ queryKey: queryKeys.runTranscript(event.run_id) });
     }
     return;
   }

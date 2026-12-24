@@ -127,7 +127,6 @@
   "run.showLog": "Voir le journal",
   "run.hideLog": "Masquer le journal",
   "run.emptyLog": "Journal vide.",
-  "run.usage": "{input} en entrée / {output} en sortie",
   "request.none": "Aucune attente.",
   "request.kind.decision": "Décision",
   "request.kind.trial": "Essai",

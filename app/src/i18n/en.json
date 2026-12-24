@@ -127,7 +127,6 @@
   "run.showLog": "Show log",
   "run.hideLog": "Hide log",
   "run.emptyLog": "No log lines.",
-  "run.usage": "{input} in / {output} out",
   "request.none": "No requests.",
   "request.kind.decision": "Decision",
   "request.kind.trial": "Trial",

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Actor } from '../api/types';
 import en from './en.json';
+import enChanges from './en/changes.json';
 import enDeliverables from './en/deliverables.json';
 import enDocs from './en/docs.json';
 import enHome from './en/home.json';
@@ -13,7 +14,9 @@ import enRequest from './en/request.json';
 import enSettings from './en/settings.json';
 import enSetup from './en/setup.json';
 import enTheme from './en/theme.json';
+import enThread from './en/thread.json';
 import fr from './fr.json';
+import frChanges from './fr/changes.json';
 import frDeliverables from './fr/deliverables.json';
 import frDocs from './fr/docs.json';
 import frHome from './fr/home.json';
@@ -26,6 +29,7 @@ import frRequest from './fr/request.json';
 import frSettings from './fr/settings.json';
 import frSetup from './fr/setup.json';
 import frTheme from './fr/theme.json';
+import frThread from './fr/thread.json';
 
 export type Locale = 'en' | 'fr';
 
@@ -53,6 +57,8 @@ export const CATALOGUE_FILES: Record<Locale, Record<string, Record<string, strin
     settings: enSettings,
     ops: enOps,
     insights: enInsights,
+    changes: enChanges,
+    thread: enThread,
   },
   fr: {
     base: fr,
@@ -68,6 +74,8 @@ export const CATALOGUE_FILES: Record<Locale, Record<string, Record<string, strin
     settings: frSettings,
     ops: frOps,
     insights: frInsights,
+    changes: frChanges,
+    thread: frThread,
   },
 };
 

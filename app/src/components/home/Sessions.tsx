@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import type { DispatcherStatus, Session } from '../../api/types';
 import { t } from '../../i18n';
 import { formatShortTime } from '../CardTile';
+import { LiveLine } from '../run/LiveLine';
 
 export function Sessions({
   sessions,
@@ -50,6 +51,7 @@ export function Sessions({
               <span className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
                 {t('home.sessions.since', { time: formatShortTime(s.since) })}
               </span>
+              <LiveLine run={s.run} kind={s.kind} />
             </Link>
           </li>
         ))}

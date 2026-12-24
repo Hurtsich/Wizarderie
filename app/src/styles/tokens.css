@@ -248,6 +248,15 @@ body {
   margin: 0.5rem 0;
 }
 
+/* A comment is written in lines: an agent's list of facts, one a line, stays one. */
+.wz-comment .wz-markdown p {
+  white-space: pre-line;
+}
+
+.wz-comment .wz-markdown > :last-child {
+  margin-bottom: 0;
+}
+
 .wz-doc-markdown {
   line-height: var(--wz-doc-leading);
 }

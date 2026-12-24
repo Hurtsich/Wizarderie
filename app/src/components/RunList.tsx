@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { useRunLog } from '../api/hooks';
 import type { Actor, Run } from '../api/types';
 import { t } from '../i18n';
 import { formatShortTime } from './CardTile';
+import { LiveLine } from './run/LiveLine';
+import { RunUsage } from './run/RunUsage';
+import { Thread } from './run/Thread';
 import { StateMark } from './StateMark';
 
 interface RunListProps {
@@ -10,38 +12,6 @@ interface RunListProps {
   actor: Actor;
   onStopRun: (runId: number) => Promise<void>;
   onMessageRun: (runId: number, text: string) => Promise<void>;
-}
-
-function RunLogViewer({ runId }: { runId: number }) {
-  const { data: lines, isLoading } = useRunLog(runId);
-
-  if (isLoading) {
-    return (
-      <p className="mt-1 text-xs" style={{ color: 'var(--wz-text-muted)' }}>
-        {t('panel.loading')}
-      </p>
-    );
-  }
-  if (!lines || lines.length === 0) {
-    return (
-      <p className="mt-1 text-xs" style={{ color: 'var(--wz-text-muted)' }}>
-        {t('run.emptyLog')}
-      </p>
-    );
-  }
-  return (
-    <pre
-      className="mt-1.5 max-h-48 overflow-auto p-2 font-mono text-xs"
-      style={{
-        backgroundColor: 'var(--wz-bg)',
-        border: '1px solid var(--wz-border)',
-        borderRadius: 'var(--wz-radius-sm)',
-        color: 'var(--wz-text)',
-      }}
-    >
-      {lines.join('\n')}
-    </pre>
-  );
 }
 
 export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) {
@@ -145,6 +115,8 @@ export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) 
               </div>
             </div>
 
+            {active ? <LiveLine run={run.id} kind={run.kind} /> : null}
+
             {run.note ? (
               <p
                 className="whitespace-pre-wrap"
@@ -155,12 +127,9 @@ export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) 
             ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono" style={{ color: 'var(--wz-text-muted)' }}>
-                {t('run.usage', {
-                  input: run.usage.input_tokens,
-                  output: run.usage.output_tokens,
-                })}
-              </span>
+              <div className="min-w-0" style={{ color: 'var(--wz-text-muted)' }}>
+                <RunUsage run={run} />
+              </div>
 
               {canControl ? (
                 <div className="flex items-center gap-2">
@@ -224,7 +193,7 @@ export function RunList({ runs, actor, onStopRun, onMessageRun }: RunListProps) 
               </form>
             ) : null}
 
-            {logRunId === run.id && canControl ? <RunLogViewer runId={run.id} /> : null}
+            {logRunId === run.id && canControl ? <Thread run={run} /> : null}
           </li>
         );
       })}

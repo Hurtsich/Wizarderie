@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Card, Run, WhyResponse } from '../api/types';
@@ -92,7 +93,9 @@ describe('CardTile and WhyLine', () => {
     });
 
     const { container } = render(
-      <CardTile card={card} runningRun={runningRun} onSelect={() => {}} />,
+      <QueryClientProvider client={new QueryClient()}>
+        <CardTile card={card} runningRun={runningRun} onSelect={() => {}} />
+      </QueryClientProvider>,
     );
 
     expect(container.querySelector('[data-badge="priority"]')?.textContent).toBe('Urgent');

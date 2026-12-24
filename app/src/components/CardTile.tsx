@@ -1,6 +1,7 @@
 import { createContext, useContext, type DragEvent } from 'react';
 import type { Card, Priority, Run } from '../api/types';
 import { actorName, dateLocale, t } from '../i18n';
+import { LiveLine } from './run/LiveLine';
 import { StateMark } from './StateMark';
 
 export interface CardTileProps {
@@ -290,6 +291,8 @@ export function CardTile({
           </span>
         ) : null}
       </div>
+
+      {runningRun ? <LiveLine run={runningRun.id} kind={runningRun.kind} /> : null}
 
       {card.gesture_for != null ? (
         <button

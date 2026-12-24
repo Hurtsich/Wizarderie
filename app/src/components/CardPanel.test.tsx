@@ -559,3 +559,61 @@ describe('CardPanel gestures', () => {
     });
   });
 });
+
+describe('CardPanel, what is read before a decision', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const comment = {
+    id: 1,
+    card_id: 10,
+    author: 'worker-1',
+    body: 'Fixed `cart.py`.\nThe **tests** pass. <script>alert(1)</script>',
+    created_at: 1_700_000_000_000,
+  };
+
+  it('t04_a_comment_is_drawn_as_markdown_and_its_html_is_text', async () => {
+    setStoredToken('test-token');
+    const changes = {
+      state: 'branch',
+      base: 'a',
+      head: 'b',
+      commits: [{ sha: 'c0ffee1', subject: 'Total the cart', author: 'worker-1', at: 1_700_000_000_000 }],
+      commit_count: 1,
+      files: [{ path: 'cart.py', from: null, kind: 'modified', added: 2, removed: 1 }],
+      file_count: 1,
+      added: 2,
+      removed: 1,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/cards/10')) return new Response(JSON.stringify(approvedDetail));
+        if (url.endsWith('/api/cards/10/why')) return new Response(JSON.stringify(whyResponse));
+        if (url.endsWith('/api/cards/10/comments')) return new Response(JSON.stringify([comment]));
+        if (url.endsWith('/api/cards/10/changes')) return new Response(JSON.stringify(changes));
+        return new Response('[]');
+      }),
+    );
+    renderPanel({ type: 'human' });
+
+    expect((await screen.findByText('tests')).tagName).toBe('STRONG');
+    const code = [...document.querySelectorAll('code')].map((el) => el.textContent);
+    expect(code).toEqual(['cart.py']);
+    expect(document.querySelector('script')).toBeNull();
+    expect(document.body.textContent).toContain('<script>alert(1)</script>');
+    expect(document.body.textContent).not.toContain('`');
+
+    // What changes is read above the button that validates it.
+    const section = await waitFor(() => {
+      const found = document.querySelector('[data-block="changes"]');
+      expect(found).not.toBeNull();
+      return found as Element;
+    });
+    const validate = screen.getByRole('button', { name: 'Validate' });
+    expect(section.compareDocumentPosition(validate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
