@@ -175,4 +175,20 @@ describe('DiagnosticList', () => {
     // A value stays as the server said it.
     expect(said('git')).toContain('git version 2.43.0');
   });
+
+  it('t04_says_the_note_in_english_too_with_the_page_s_own_plural', async () => {
+    const { container } = renderDiagnostic(NOTED_CHECKS);
+    await waitFor(() => {
+      expect(container.querySelectorAll('[data-check-id]')).toHaveLength(NOTED_CHECKS.checks.length);
+    });
+    const said = (id: string) =>
+      (container.querySelector(`[data-check-id="${id}"]`) as HTMLElement).textContent ?? '';
+
+    expect(said('server')).toContain('version 0.4.0, schema 8, running for 10 s');
+    // Zero takes the plural in English, one the singular.
+    expect(said('database')).toContain('100 bytes, and 0 bytes in the write-ahead file');
+    expect(said('backup')).toContain('there is no backup');
+    expect(said('skills')).toContain('1 skill installed');
+    expect(said('lead')).toContain("the lead's session is watching");
+  });
 });

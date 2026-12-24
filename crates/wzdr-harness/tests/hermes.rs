@@ -523,6 +523,12 @@ fn t06_standard_error_gives_the_id_as_soon_as_hermes_prints_it() {
         assert!(Hermes.parse_stderr(line, &mut state).is_empty(), "`{line}`");
     }
     assert_eq!(state.session.as_deref(), Some(ID), "the first id is kept");
+    // The id is one word: a line with none, or with two, says nothing.
+    let mut fresh = ParseState::new();
+    for line in ["Session: \n", "Session: two words\n", "Session:"] {
+        assert!(Hermes.parse_stderr(line, &mut fresh).is_empty(), "`{line}`");
+    }
+    assert_eq!(fresh.session, None);
 }
 
 #[test]
