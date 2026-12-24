@@ -226,6 +226,15 @@ pub trait Harness: Send + Sync {
     /// Parse one stdout line into zero or more [`SessionEvent`]s, updating `state`.
     fn parse(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent>;
 
+    /// Parse one standard-error line the same way. Standard output is the story of a turn; standard
+    /// error carries what it does not — Hermes prints the session's id there as the session is made,
+    /// before any line of standard output — and the engine hands the adapter both. A harness that
+    /// says nothing of note there needs no override.
+    fn parse_stderr(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent> {
+        let _ = (line, state);
+        Vec::new()
+    }
+
     /// Classify how the process ended from accumulated [`ParseState`] and [`ExitInfo`].
     fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd;
 

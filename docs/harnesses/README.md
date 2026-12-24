@@ -4,7 +4,7 @@ A harness adapter (`crates/wzdr-harness`) tells the engine **how to start** an A
 
 Every adapter implements `wzdr_harness::Harness` (`Send + Sync`) and is registered in `HarnessSet` (`HarnessSet::standard` holds `claude-code`, `hermes` and `agy`, each with [its own](claude-code.md) [page](hermes.md) [here](agy.md), plus `fake` and `fake-oneshot` when enabled).
 
-## The eleven methods of `Harness`, and three with a default
+## The twelve methods of `Harness`, and four with a default
 
 Below is each method of `Harness` in declaration order, walked through with `FakeHarness` (`crates/wzdr-harness/src/fake.rs`, `id = "fake"`) as the reference example.
 
@@ -70,7 +70,13 @@ Important conventions on `ParseState`:
 
 In `FakeHarness`: reads lines prefixed by `FAKE_EVENT_PREFIX` (`"wzdr-fake "`) followed by a JSON object with `"event"` in `"started"`, `"activity"`, `"turn_ended"`, `"usage"`, `"rate_limit"`, `"quota"` (`name`, optional `label`, `used`, `reset_at`, `status`), `"error"`, or `"blocked"` (`tool`, `reason`: a refused permission, after which the turns end `ok: false`). Lines without the prefix yield `Vec::new()`.
 
-### 9. `fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd`
+### 9. `fn parse_stderr(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent>`
+
+Parses one line of **standard error** the same way. The engine hands the adapter both outputs, each line logged with the run; standard output is the story of a turn, while standard error carries what it does not: Hermes prints the session's id there as the session is made, before any line of standard output, so a first turn that is cut still leaves the board the id to resume. The default returns `Vec::new()`: a harness that says nothing of note on standard error needs no override.
+
+In `Hermes`: a line `Session: <id>` (its first line, `hermes::session_of_error`) → `Started`.
+
+### 10. `fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd`
 
 Classifies the end of the process into `Completed`, `AuthFailed`, `UsageLimit`, `Blocked`, `ApiError`, or `Crashed` from `state` and `exit` (`code`, `signal`). `Blocked { tool, reason }` says a tool the session needed was refused: the agent's or the card's trouble, never retried as the machine's, where `AuthFailed` and `UsageLimit`, the provider's, come first.
 
@@ -81,21 +87,21 @@ In `FakeHarness`:
 3. Else if `exit.signal.is_none() && exit.code == Some(0) && state.turns > 0`, returns `Completed` (or `ApiError` if the last turn ended with `ok: false`).
 4. Otherwise returns `Crashed` with the exit code or signal detail.
 
-### 10. `fn lead(&self, lead: &LeadContext, host: &HostEnv) -> Result<LeadSpec, HarnessError>`
+### 11. `fn lead(&self, lead: &LeadContext, host: &HostEnv) -> Result<LeadSpec, HarnessError>`
 
 Builds the interactive command (`LeadSpec { program, args, env, files, resumed }`) for the lead's terminal on the host, wiring `lead.hook_command` (for example a stop hook that runs `wzdr lead hook stop`) into any generated configuration `files` and forwarding `lead.env` (`WZDR_URL`, `WZDR_TOKEN`).
 
 In `FakeHarness`: returns `sh` echoing `lead.prompt` with `lead.env`, no extra `files`, and `resumed: lead.resume.is_some()`, which is enough to test lead session wiring without a real model CLI.
 
-### 11. `fn login(&self, host: &HostEnv) -> Option<CommandSpec>`
+### 12. `fn login(&self, host: &HostEnv) -> Option<CommandSpec>`
 
 Returns the foreground command run by `wzdr harness login <id>` to authenticate the tool's dedicated harness state directory, or `None` when the harness has no interactive login flow.
 
 In `FakeHarness`: returns `None`.
 
-## Three methods with a default
+## Four methods with a default
 
-All three have a default body, so an adapter that needs none says nothing. The `FakeHarness` leaves all three.
+All four have a default body, so an adapter that needs none says nothing. The `FakeHarness` leaves all four.
 
 ### `fn run_needs(&self, run: &RunContext, host: &HostEnv) -> Result<SandboxNeeds, HarnessError>`
 
@@ -111,7 +117,7 @@ Reads the harness's quota windows using its own status command on the tool's own
 
 ## The line the parser reads, and its clock
 
-`ParseState::now` is the engine's clock at the line being parsed (set before each `parse`; an adapter reads no clock of its own). A harness that says « resets in 38m3s » adds the duration to it.
+`ParseState::now` is the engine's clock at the line being parsed (set before each `parse` and each `parse_stderr`; an adapter reads no clock of its own). A harness that says « resets in 38m3s » adds the duration to it.
 
 ## The inbox of a run
 

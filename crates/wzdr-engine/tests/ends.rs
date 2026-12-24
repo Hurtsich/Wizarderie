@@ -117,6 +117,28 @@ async fn t6_a_run_stopped_by_hand_or_recalled() {
     engine.shutdown().await;
 }
 
+/// Not one of the numbered: Hermes prints the session's id on standard error from the start, before
+/// any line of standard output; the engine reads that output too, so a first turn that is cut leaves
+/// the board the id, and the card's next run resumes the session instead of starting a new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_turn_cut_still_leaves_the_run_its_session() {
+    let rig = Rig::new();
+    let card = rig.card();
+    // As Hermes: the id on standard error, and no line of standard output until the turn ends.
+    rig.harness.then(card, "printf 'Session: s-1\\n' >&2; sleep 600");
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    wait("the session of a live run", || {
+        rig.store.run(run.id).unwrap().session.filter(|id| id.as_str() == "s-1")
+    })
+    .await;
+    engine.stop_run(run.id).unwrap();
+    let run = rig.ended(run.id).await;
+    assert_eq!(run.session.as_deref(), Some("s-1"));
+    assert_eq!((run.outcome, run.cause), (Some(Outcome::Stopped), Some(EndCause::ByHuman)));
+    engine.shutdown().await;
+}
+
 /// Not one of the numbered: a harness that dies while a recalled run is given its grace. The grace is
 /// long, so that only the death can end the run here.
 #[tokio::test(flavor = "multi_thread")]

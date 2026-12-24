@@ -153,10 +153,12 @@ One JSON object a line, each with a `timestamp`.
 | `{"type":"text",…}`, `{"type":"tool_result",…}` | nothing — the board's messages ride on a `tool_result`, which is no event |
 | `{"type":"result","session_id":…,"exit_code":…,"tokens":{…},"error"?:…}` | `Started` when `session_id` is not empty; `Usage`, the four counts and **no cost** (Hermes reports none it can vouch for); `TurnEnded`, `ok` when `exit_code` is 0 and there is no `error` |
 
-**The id of a session is read in the `result` line and nowhere else.** Hermes also writes it on standard error
-(`Session: <id>`, from the start), but the engine hands the adapter standard output alone. A process that ended
-before its first `result` line leaves the board no id, and the card's next run starts a new session at once,
-where the resume of a cut turn would wait.
+**The id of a session is on standard error from the start.** Hermes writes it there — `Session: <id>`,
+its first line, when the session is made — as well as in the `result` line, and the engine hands the
+adapter both outputs, each line kept in the run's log: the id is stored as soon as it appears. A
+process that ends before its first `result` line still leaves the board the id, and the card's next
+run resumes the session — where it once started a new one at once, and the resume of a cut turn
+waited.
 
 **Quota windows:** Hermes has none (`Harness::quota` keeps the default `Vec::new()`), because a provider billed
 by the token has no quota window.

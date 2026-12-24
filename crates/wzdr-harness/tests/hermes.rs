@@ -501,13 +501,28 @@ fn t06_parse_reads_the_tool_the_id_the_counts_and_the_end_of_the_turn() {
     let (events, _) = play("steer.jsonl");
     assert_eq!(events, expected(40, 20, 0));
     assert!(fixture("steer.jsonl").contains(HEADER));
-    // The id on standard error is not read: the engine gives `parse` standard output alone, and a
-    // line that is one of the two is nothing.
+    // Standard error is another parser's: a line of it, come to standard output, is nothing.
     let mut state = ParseState::new();
     for line in [format!("Session: {ID}"), String::new(), format!("session_id: {ID}")] {
         assert!(Hermes.parse(&line, &mut state).is_empty());
     }
     assert_eq!(state.session, None);
+}
+
+#[test]
+fn t06_standard_error_gives_the_id_as_soon_as_hermes_prints_it() {
+    // The recorded standard error of a real launch (docs/plans/i3/hermes.md, X2): the id when the
+    // session is made — before the first tool call —, an empty line, then the id in another shape.
+    // A resumed launch prints the discard's answer there too. No paid run is needed: the lines are
+    // the record's.
+    let mut state = ParseState::new();
+    let events = Hermes.parse_stderr(&format!("Session: {ID}\n"), &mut state);
+    assert_eq!(events, vec![SessionEvent::Started { session: ID.to_owned() }]);
+    assert_eq!(state.session.as_deref(), Some(ID));
+    for line in ["", &format!("session_id: {ID}"), "Discarded 5f1c9e0a7b3d2486"] {
+        assert!(Hermes.parse_stderr(line, &mut state).is_empty(), "`{line}`");
+    }
+    assert_eq!(state.session.as_deref(), Some(ID), "the first id is kept");
 }
 
 #[test]

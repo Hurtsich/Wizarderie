@@ -25,6 +25,7 @@ use wzdr_core::model::{
 use wzdr_core::ports::{Delivery, EnginePort, HarnessInfo};
 use wzdr_engine::{Engine, EngineConfig, EngineHandle};
 use wzdr_harness::fake::FakeHarness;
+use wzdr_harness::hermes::session_of_error;
 use wzdr_harness::{
     Capabilities, CommandSpec, ExitInfo, Harness, HarnessError, HarnessSet, HostEnv, LeadContext,
     LeadSpec, ParseState, Probe, RunContext, SessionEnd, SessionEvent, Steer,
@@ -158,6 +159,15 @@ impl Harness for ScriptHarness {
     fn parse(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent> {
         self.clock.lock().unwrap().push(state.now);
         FakeHarness.parse(line, state)
+    }
+
+    fn parse_stderr(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent> {
+        // As Hermes: a script may print the session's id on standard error, from the start, and the
+        // engine stores it as soon as it is there.
+        session_of_error(line).map_or(Vec::new(), |session| {
+            state.session = Some(session.clone());
+            vec![SessionEvent::Started { session }]
+        })
     }
 
     fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd {

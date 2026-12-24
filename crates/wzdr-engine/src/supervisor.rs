@@ -76,13 +76,17 @@ struct Process {
     pid: i32,
     start: Option<String>,
     output: mpsc::UnboundedReceiver<Vec<u8>>,
+    /// The standard error, when the command's is a pipe: the same log as the output, and what a
+    /// harness prints there that its standard output does not carry.
+    errors: Option<mpsc::UnboundedReceiver<Vec<u8>>>,
     exit: oneshot::Receiver<ExitInfo>,
     stdin: Option<ChildStdin>,
 }
 
 /// Starts `command` from a thread that lives until the child ends: bubblewrap's `--die-with-parent`
 /// follows the thread that started it, not the process. `merged` is the reading end of a pipe the
-/// caller gave to both outputs; without it, the standard output is read.
+/// caller gave to both outputs; without it, the standard output is read, and the standard error
+/// apart when the command's is a pipe.
 fn spawn(mut command: Command, merged: Option<PipeReader>) -> Result<Process, std::io::Error> {
     command.process_group(0);
     let (started, start) = std_mpsc::sync_channel(1);
@@ -99,14 +103,15 @@ fn spawn(mut command: Command, merged: Option<PipeReader>) -> Result<Process, st
             }
         };
         let pid = i32::try_from(child.id()).unwrap_or(0);
-        let _ = started.send(Ok((pid, child.stdin.take(), child.stdout.take())));
+        let _ =
+            started.send(Ok((pid, child.stdin.take(), child.stdout.take(), child.stderr.take())));
         let info = match child.wait() {
             Ok(status) => ExitInfo { code: status.code(), signal: status.signal() },
             Err(_) => ExitInfo { code: None, signal: None },
         };
         let _ = exited.send(info);
     })?;
-    let (pid, stdin, stdout) = start
+    let (pid, stdin, stdout, stderr) = start
         .recv()
         .map_err(|_| std::io::Error::other("the thread that starts the process is gone"))??;
     let (sender, output) = mpsc::unbounded_channel();
@@ -115,7 +120,12 @@ fn spawn(mut command: Command, merged: Option<PipeReader>) -> Result<Process, st
         (None, Some(stdout)) => read_lines(stdout, sender),
         (None, None) => {}
     }
-    Ok(Process { pid, start: crate::recover::start_time(pid), output, exit, stdin })
+    let errors = stderr.map(|pipe| {
+        let (sender, errors) = mpsc::unbounded_channel();
+        read_lines(pipe, sender);
+        errors
+    });
+    Ok(Process { pid, start: crate::recover::start_time(pid), output, errors, exit, stdin })
 }
 
 fn read_lines(from: impl Read + Send + 'static, to: mpsc::UnboundedSender<Vec<u8>>) {
@@ -938,6 +948,56 @@ fn process_of(
     Ok((command, spec.stdin))
 }
 
+/// What the events of one line say, from either output: the session is stored as soon as it is
+/// there, the usage replaces the last count, and the end of a turn is the board's to judge.
+fn took(
+    this: &mut Session<'_>,
+    state: &mut ParseState,
+    usage: &mut Usage,
+    recorded: &mut Option<String>,
+    turns: &mut Turns,
+    events: Vec<SessionEvent>,
+) -> Result<(), Error> {
+    for event in events {
+        match event {
+            SessionEvent::Started { session } => {
+                if recorded.as_ref() != Some(&session) {
+                    this.ctx.store.set_run_session(
+                        this.claimed.run.id,
+                        &session,
+                        this.ctx.now(),
+                    )?;
+                    *recorded = Some(session);
+                }
+            }
+            SessionEvent::Usage(count) => *usage = count,
+            SessionEvent::TurnEnded { ok } => {
+                let failed = state.last_error.is_some();
+                this.turn_ended(ok, failed, turns)?;
+            }
+            SessionEvent::Quota(reading) => {
+                if let Err(error) = this.ctx.store.record_quota(
+                    this.adapter.id(),
+                    &reading,
+                    QuotaSource::Stream,
+                    this.ctx.now(),
+                ) {
+                    tracing::warn!(
+                        run = this.claimed.run.id,
+                        harness = this.adapter.id(),
+                        window = %reading.name,
+                        "quota not recorded: {error}"
+                    );
+                }
+            }
+            SessionEvent::Activity { .. }
+            | SessionEvent::RateLimit { .. }
+            | SessionEvent::Error(_) => {}
+        }
+    }
+    Ok(())
+}
+
 /// One process of a run, from its start to its exit (§10.2, steps 2 to 7).
 async fn session(
     ctx: &Ctx,
@@ -967,8 +1027,9 @@ async fn session(
     let (mut command, first) = process_of(ctx, claimed, prepared, adapter)?;
     let log_path = prepared.context.run_dir.join("log.jsonl");
     let mut log = open_log(&log_path).map_err(internal)?;
-    let errors = log.try_clone().map_err(|e| Ending::because(EndCause::Internal, e))?;
-    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(errors);
+    // The standard error is a stream of its own — Hermes prints the session's id there from the
+    // start — and it goes to the log as it did when the log was its file.
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut process = spawn(command, None).map_err(|e| Ending::because(EndCause::Launch, e))?;
     lock(held).pgid = Some(process.pid);
     // What the next start of the server kills, should this one die without ending the run.
@@ -1012,12 +1073,14 @@ async fn session(
     let mut usage = Usage::default();
     let mut recorded = claimed.run.session.clone();
     let (mut exit, mut open, mut drain_at) = (None, true, None);
+    let mut errors = process.errors.take();
+    let mut errors_open = errors.is_some();
     let mut stop = stop;
     let mut stopping = false;
     // What happened to the card while the run was being prepared.
     this.look().map_err(internal)?;
 
-    while exit.is_none() || (open && drain_at.is_some()) {
+    while exit.is_none() || ((open || errors_open) && drain_at.is_some()) {
         let undecided = this.ending.is_none() && exit.is_none();
         tokio::select! {
             read = process.output.recv(), if open => {
@@ -1028,41 +1091,26 @@ async fn session(
                 log.write_all(&bytes)
                     .map_err(|e| Ending::because(EndCause::Internal, e))?;
                 state.now = ctx.now();
-                for event in adapter.parse(&String::from_utf8_lossy(&bytes), &mut state) {
-                    match event {
-                        SessionEvent::Started { session } => {
-                            if recorded.as_ref() != Some(&session) {
-                                ctx.store
-                                    .set_run_session(run, &session, ctx.now())
-                                    .map_err(internal)?;
-                                recorded = Some(session);
-                            }
-                        }
-                        SessionEvent::Usage(count) => usage = count,
-                        SessionEvent::TurnEnded { ok } => {
-                            let failed = state.last_error.is_some();
-                            this.turn_ended(ok, failed, turns).map_err(internal)?;
-                        }
-                        SessionEvent::Quota(reading) => {
-                            if let Err(error) = ctx.store.record_quota(
-                                harness,
-                                &reading,
-                                QuotaSource::Stream,
-                                ctx.now(),
-                            ) {
-                                tracing::warn!(
-                                    run,
-                                    harness,
-                                    window = %reading.name,
-                                    "quota not recorded: {error}"
-                                );
-                            }
-                        }
-                        SessionEvent::Activity { .. }
-                        | SessionEvent::RateLimit { .. }
-                        | SessionEvent::Error(_) => {}
-                    }
+                let events = adapter.parse(&String::from_utf8_lossy(&bytes), &mut state);
+                took(&mut this, &mut state, &mut usage, &mut recorded, turns, events)
+                    .map_err(internal)?;
+            }
+            read = async {
+                match errors.as_mut() {
+                    Some(errors) => errors.recv().await,
+                    None => std::future::pending().await,
                 }
+            }, if errors_open => {
+                let Some(bytes) = read else {
+                    errors_open = false;
+                    continue;
+                };
+                log.write_all(&bytes)
+                    .map_err(|e| Ending::because(EndCause::Internal, e))?;
+                state.now = ctx.now();
+                let events = adapter.parse_stderr(&String::from_utf8_lossy(&bytes), &mut state);
+                took(&mut this, &mut state, &mut usage, &mut recorded, turns, events)
+                    .map_err(internal)?;
             }
             info = &mut process.exit, if exit.is_none() => {
                 exit = Some(info.unwrap_or(ExitInfo { code: None, signal: None }));

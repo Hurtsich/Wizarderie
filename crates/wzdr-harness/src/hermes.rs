@@ -358,6 +358,14 @@ fn classify(error: &str) -> SessionError {
 /// model).
 const FOLDER_GONE: &str = "⚠️ This chat's working folder no longer exists";
 
+/// The id in a line `Session: <id>` of Hermes's standard error, its first line, written when the
+/// session is made — before the first tool call, before any line of standard output (the record of a
+/// real launch: `docs/plans/i3/hermes.md`, X2). The line after it, `session_id: <id>`, is not one.
+pub fn session_of_error(line: &str) -> Option<String> {
+    let id = line.trim_end().strip_prefix("Session: ")?;
+    (!id.is_empty() && !id.contains(char::is_whitespace)).then(|| id.to_owned())
+}
+
 /// What the `result` line ends a turn with: Hermes's exit for a turn that waits for a human.
 const WAITS: i64 = 3;
 
@@ -550,6 +558,14 @@ impl Harness for Hermes {
             // `init`, `text`, `tool_result`: nothing. The board's messages ride on a `tool_result`.
             _ => Vec::new(),
         }
+    }
+
+    fn parse_stderr(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent> {
+        // The id, from the start, so a first turn that is cut still leaves the board the session.
+        session_of_error(line).map_or(Vec::new(), |session| {
+            state.session = Some(session.clone());
+            vec![SessionEvent::Started { session }]
+        })
     }
 
     fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd {
