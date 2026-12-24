@@ -956,10 +956,16 @@ fn s26_the_assistant_on_a_new_home() {
     let untouched = (files(&rig.home), text(&config));
 
     // `--status`, then the assistant without a terminal: neither starts anything.
-    for reading in [&["setup", "--status"][..], &["setup"]] {
+    for (reading, expected) in [
+        (
+            &["setup", "--status"][..],
+            "wzdr: no server is running: run `wzdr setup` to start one and set up the installation\n",
+        ),
+        (&["setup"], "wzdr: no server is running: start one with `wzdr serve --detach`\n"),
+    ] {
         let read = rig.run(reading);
         assert_eq!((read.code, read.out.as_str()), (3, ""), "{reading:?}: {}", read.err);
-        assert_eq!(read.err, "wzdr: no server is running: start one with `wzdr serve --detach`\n");
+        assert_eq!(read.err, expected, "{reading:?}");
         assert_eq!((files(&rig.home), text(&config)), untouched, "{reading:?}");
     }
 
