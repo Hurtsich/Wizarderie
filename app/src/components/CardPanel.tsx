@@ -96,6 +96,7 @@ export function CardPanel({
   const [editPriority, setEditPriority] = useState<Priority>('medium');
   const [editAssignee, setEditAssignee] = useState('');
   const [editReviewer, setEditReviewer] = useState('');
+  const [confirmValidate, setConfirmValidate] = useState(false);
 
   const [commentBody, setCommentBody] = useState('');
   const [reviewComment, setReviewComment] = useState('');
@@ -120,6 +121,7 @@ export function CardPanel({
     setFreezeReason('');
     setRequestText('');
     setRequestOptions(['', '']);
+    setConfirmValidate(false);
   }, [cardId]);
 
   const dialogRef = useModalDialog(true, onClose);
@@ -183,8 +185,17 @@ export function CardPanel({
   // One rule says whether the lead may validate this card, and the server answers it in the card's
   // reason: nothing here copies its conditions, and nothing is offered while the reason loads.
   const leadMayValidate = why?.why.code === 'awaiting_validation' && why.why.delegation;
+  // The reason says whether the card is approved and waits for its validation: only then is
+  // Valider the panel's first offer. Before that it stays second and asks, saying what is missing.
+  const awaitingValidation = why?.why.code === 'awaiting_validation';
   const canValidate =
     !isArchived && card.status !== 'done' && (isHuman || (isLead && leadMayValidate));
+  const whatIsMissing = () =>
+    card.status === 'backlog' || card.status === 'todo'
+      ? t('panel.validateNotStarted')
+      : card.status === 'in_progress'
+        ? t('panel.validateAtWork')
+        : t('panel.validateNotApproved');
 
   const canReopen = isHuman && !isArchived && card.status === 'done';
 
@@ -699,9 +710,10 @@ export function CardPanel({
         <Changes card={card.id} actor={actor} working={runs.some((run) => run.ended_at == null)} />
 
         <section className="flex flex-wrap items-center gap-2">
-          {canValidate ? (
+          {canValidate && awaitingValidation ? (
             <button
               type="button"
+              data-validate="first"
               onClick={() =>
                 void runAction(() =>
                   moveCard.mutateAsync({ id: card.id, body: { to: 'done' } }),
@@ -812,6 +824,22 @@ export function CardPanel({
             </button>
           ) : null}
 
+          {canValidate && !awaitingValidation ? (
+            <button
+              type="button"
+              data-validate="second"
+              onClick={() => setConfirmValidate(true)}
+              className="cursor-pointer px-2.5 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--wz-surface-muted)',
+                color: 'var(--wz-text-muted)',
+                borderRadius: 'var(--wz-radius)',
+              }}
+            >
+              {t('panel.validate')}
+            </button>
+          ) : null}
+
           {moveTargets.length > 0 ? (
             <label className="ml-auto flex items-center gap-1.5 text-xs">
               <span style={{ color: 'var(--wz-text-muted)' }}>{t('panel.moveTo')}</span>
@@ -844,6 +872,50 @@ export function CardPanel({
             </label>
           ) : null}
         </section>
+
+        {confirmValidate && canValidate && !awaitingValidation ? (
+          <section
+            data-panel-validate="confirm"
+            className="flex flex-col gap-2 p-3 text-xs"
+            style={{
+              backgroundColor: 'var(--wz-surface-muted)',
+              border: '1px solid var(--wz-border)',
+              borderRadius: 'var(--wz-radius)',
+            }}
+          >
+            <p style={{ color: 'var(--wz-text)' }}>{whatIsMissing()}</p>
+            <p style={{ color: 'var(--wz-text-muted)' }}>{t('panel.validateConfirm')}</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmValidate(false);
+                  void runAction(() => moveCard.mutateAsync({ id: card.id, body: { to: 'done' } }));
+                }}
+                className="cursor-pointer px-2.5 py-1 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--wz-warning)',
+                  color: 'var(--wz-text-inverse)',
+                  borderRadius: 'var(--wz-radius-sm)',
+                }}
+              >
+                {t('panel.validateAnyway')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmValidate(false)}
+                className="cursor-pointer px-2.5 py-1 text-xs"
+                style={{
+                  backgroundColor: 'var(--wz-surface)',
+                  color: 'var(--wz-text)',
+                  borderRadius: 'var(--wz-radius-sm)',
+                }}
+              >
+                {t('panel.cancel')}
+              </button>
+            </div>
+          </section>
+        ) : null}
 
         {showFreezeForm && canFreeze ? (
           <form

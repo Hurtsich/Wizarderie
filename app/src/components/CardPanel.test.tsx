@@ -423,6 +423,102 @@ describe('CardPanel: the lead validates what the reason says it may', () => {
   });
 });
 
+describe('CardPanel: Valider steps forward only for an approved card', () => {
+  const user: Actor = { type: 'human' };
+
+  beforeEach(() => setStoredToken('test-token'));
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  function stubFor(status: CardDetail['status'], reason: WhyResponse) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/cards/10')) {
+        return new Response(JSON.stringify({ ...approvedDetail, status, review_state: null }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith('/api/cards/10/why')) {
+        return new Response(JSON.stringify(reason), { status: 200 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  const held: WhyResponse = {
+    why: { code: 'already_ran', cause: 'by_human', run: 11 },
+    sentence: 'had its run: relaunch it',
+  };
+
+  async function drawn(status: CardDetail['status'], reason: WhyResponse) {
+    const fetchMock = stubFor(status, reason);
+    renderPanel(user);
+    await waitFor(() =>
+      expect(document.querySelector(`[data-why-code="${reason.why.code}"]`)).not.toBeNull(),
+    );
+    return fetchMock;
+  }
+
+  it('puts the button first and green only once the reason says the card is approved', async () => {
+    await drawn('in_progress', held);
+    expect(document.querySelector('[data-validate="second"]')).not.toBeNull();
+    expect(document.querySelector('[data-validate="first"]')).toBeNull();
+    cleanup();
+
+    await drawn('review', whyResponse);
+    expect(document.querySelector('[data-validate="first"]')).not.toBeNull();
+    expect(document.querySelector('[data-validate="second"]')).toBeNull();
+  });
+
+  it('asks before validating a card that is not approved, saying what is missing', async () => {
+    const said: [CardDetail['status'], WhyResponse, RegExp][] = [
+      ['backlog', held, /has not started/],
+      ['in_progress', held, /still being worked on/],
+      ['review', held, /no reviewer has approved/],
+    ];
+    for (const [status, reason, missing] of said) {
+      const fetchMock = await drawn(status, reason);
+      fireEvent.click(document.querySelector('[data-validate="second"]') as HTMLElement);
+      const confirm = document.querySelector('[data-panel-validate="confirm"]');
+      expect(confirm, status).not.toBeNull();
+      expect(confirm?.textContent ?? '', status).toMatch(missing);
+      expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/move'))).toBe(false);
+      cleanup();
+    }
+  });
+
+  it('moves the card only once the asking is confirmed, and cancel moves nothing', async () => {
+    const fetchMock = await drawn('in_progress', held);
+    fireEvent.click(document.querySelector('[data-validate="second"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/move'))).toBe(false);
+    expect(document.querySelector('[data-panel-validate="confirm"]')).toBeNull();
+    cleanup();
+
+    const again = await drawn('in_progress', held);
+    fireEvent.click(document.querySelector('[data-validate="second"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Validate anyway' }));
+    await waitFor(() =>
+      expect(again.mock.calls.some(([url]) => String(url).endsWith('/move'))).toBe(true),
+    );
+    const move = again.mock.calls.find(([url]) => String(url).endsWith('/move'));
+    expect(JSON.parse((move?.[1] as RequestInit).body as string)).toEqual({ to: 'done' });
+  });
+
+  it('validates an approved card in one click, with no asking', async () => {
+    const fetchMock = await drawn('review', whyResponse);
+    fireEvent.click(document.querySelector('[data-validate="first"]') as HTMLElement);
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/move'))).toBe(true),
+    );
+    expect(document.querySelector('[data-panel-validate="confirm"]')).toBeNull();
+  });
+});
+
 describe('CardPanel gestures', () => {
   beforeEach(() => {
     setStoredToken('test-token');
