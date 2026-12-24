@@ -704,7 +704,7 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
         let mut changed = role.clone();
         changed["harness"] = json!(chosen);
         let saved = client.send("PUT", &format!("/api/roles/{}", encoded(&name)), &changed)?;
-        if usable.len() < 2 {
+        if usable.len() < 2 && duty == "review" {
             record_setup_role_event(&client);
         }
         say(&role::line(&saved));

@@ -1088,7 +1088,7 @@ fn answering_qc_harness_when_two_harnesses_are_usable_counts_as_a_choice() {
     // `wzdr setup` asks "Which harness runs `qc`?". The user deliberately picks `agy` (same as
     // worker) while `claude-code` is also usable.
     run_no_fake(&rig, &["serve", "--detach"]).ok();
-    let first = feed_no_fake(&rig, &["setup", "--lead", "agy"], "agy\n");
+    let first = feed_no_fake(&rig, &["setup", "--lead", "agy"], "agy\nn\n");
     assert_eq!(first.code, 0, "{}\n{}", first.out, first.err);
     assert!(first.err.contains("Which harness runs `qc`?"), "{}", first.err);
     assert!(
@@ -1104,6 +1104,41 @@ fn answering_qc_harness_when_two_harnesses_are_usable_counts_as_a_choice() {
     assert!(
         !second.err.contains("Who reviews"),
         "second run must remember choice made when two harnesses were usable:\n{}",
+        second.err
+    );
+    assert!(second.err.contains("review: `qc` on `agy`"), "{}", second.err);
+}
+
+#[test]
+fn setup_moving_work_role_on_single_harness_keeps_earlier_qc_choice() {
+    if !sandbox() {
+        return;
+    }
+    let mut rig = single_agy_then_claude_rig();
+    // Temporarily add `fake` so `worker` sits on an unusable harness while the user explicitly
+    // sets `qc` to `agy` before running `setup` with only `agy` usable.
+    rig.serve();
+    rig.run(&["role", "set", "worker", "--harness", "fake"]).ok();
+    rig.run(&["role", "set", "researcher", "--harness", "agy"]).ok();
+    rig.run(&["role", "set", "qc", "--harness", "agy"]).ok();
+    rig.run(&["stop"]).ok();
+
+    // First setup runs with only `agy` usable: it moves `worker` (a work role), not `qc`.
+    run_no_fake(&rig, &["serve", "--detach"]).ok();
+    let first = run_no_fake(&rig, &["setup", "--yes", "--lead", "agy"]);
+    assert_eq!(first.code, 0, "{}\n{}", first.out, first.err);
+    assert_eq!(role_harness(&rig, "worker"), "agy");
+    assert_eq!(role_harness(&rig, "qc"), "agy");
+
+    // When `claude-code` becomes usable later, the user's explicit `qc` choice must still count.
+    login_claude_stub(&rig);
+    run_no_fake(&rig, &["stop"]).ok();
+    run_no_fake(&rig, &["serve", "--detach"]).ok();
+    let second = feed_no_fake(&rig, &["setup"], "");
+    assert_eq!(second.code, 0, "{}\n{}", second.out, second.err);
+    assert!(
+        !second.err.contains("Who reviews"),
+        "moving a work role under one harness must not erase an earlier qc choice:\n{}",
         second.err
     );
     assert!(second.err.contains("review: `qc` on `agy`"), "{}", second.err);
