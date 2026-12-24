@@ -103,7 +103,8 @@ fn t12_the_script_goes_on_at_the_reminder() {
     let log = rig.run(&["run", "log", &run["id"].to_string()]).ok();
     // Told once, and the work done after it.
     let reminder = log.find("message: ").unwrap_or_else(|| panic!("{log}"));
-    assert!(reminder < log.find("Commit").unwrap(), "{log}");
+    let edit = log.find(r#""event":"edits""#).unwrap_or_else(|| panic!("{log}"));
+    assert!(reminder < edit, "{log}");
 }
 
 #[test]

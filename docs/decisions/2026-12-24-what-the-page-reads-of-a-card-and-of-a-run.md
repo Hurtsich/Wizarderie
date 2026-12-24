@@ -10,10 +10,12 @@ merge recorded by an earlier version has no `base`: its last commit alone is sho
 request is merged by its forge, which makes a merge commit, one commit of all, or as many as there were: the first two
 are told by their first parent, the last by the subjects, which it keeps, compared with the branch before it goes.
 
-**A change is read when it is asked, by parts.** The list first, then the lines of one file when it is unfolded,
-between the two commits the list named: an answer cannot mix two states of a branch that moves. Everything is bounded
-at the source (50 commits, 300 files, 10 000 lines, a time and a size on git's output), and the page draws 300 lines
-at a time. A list that scrolls virtually would have been a new dependency for a file few people read to its end.
+**A change is read when it is asked, by parts.** The list first, then the lines of one file when it is unfolded. The
+server finds the two commits again each time and takes none from a request, since they are arguments of git; the page
+keeps a file's lines as long as the list names the same two commits, and asks again when the branch moved. Everything
+is bounded at the source (50 commits, 300 files, 10 000 lines, a time and a size on git's output), and the page draws
+300 lines at a time. A list that scrolls virtually would have been a new dependency for a file few people read to its
+end.
 
 **Adapters give steps, not sentences.** `SessionEvent::Step` replaces `Activity(String)`, a text of 120 characters in
 each harness's words. A step is what the page can put in the user's language; the live line and the thread are drawn
