@@ -42,7 +42,7 @@ wzdr harness login claude-code     # a login of the harness for the tool's agent
                                    # (`hermes` and `agy` the same way: docs/harnesses/)
 ```
 
-`wzdr open` opens the **home page** without putting any token in a URL (the browser exchanges a one-time code good for two minutes). `wzdr init --verify '<command>'` tells the merge queue which check to pass before merging. `wzdr skills` shows what every session of the tool is told to read.
+`wzdr open` opens the **home page** without putting any token in a URL: the browser exchanges a one-time code, good for two minutes, for a session of its own. A new tab opens signed in, and « Sign out » signs them all out. `wzdr init --verify '<command>'` tells the merge queue which check to pass before merging. `wzdr skills` shows what every session of the tool is told to read.
 
 ## Your first card
 
