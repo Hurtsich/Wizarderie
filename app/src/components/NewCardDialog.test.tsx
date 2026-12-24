@@ -195,7 +195,7 @@ describe('NewCardDialog keyboard', () => {
       </QueryClientProvider>,
     );
     const first = screen.getByRole('button', { name: 'Close' });
-    const last = screen.getByRole('button', { name: 'Create' });
+    const last = screen.getByRole('button', { name: 'Create and launch' });
     last.focus();
     fireEvent.keyDown(last, { key: 'Tab' });
     expect(document.activeElement).toBe(first);
