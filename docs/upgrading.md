@@ -8,8 +8,8 @@ it again:
     wzdr serve --detach
 
 `wzdr stop` ends the runs first; the next start launches their cards again, each in the session it was in and
-in the same worktree. **One case starts a new session**: a run of Hermes stopped before the end of its first
-turn, because Hermes gives its session's id at a turn's end
+in the same worktree — a run of Hermes stopped before the end of its first turn among them: Hermes prints its
+session's id on standard error from the start, and the board keeps it as soon as it is there
 ([`harnesses/hermes.md`](harnesses/hermes.md#the-stream)); what it had written is still in the card's worktree.
 And Hermes holds a session cut in the middle of a turn for five minutes: its run is there meanwhile, and prints
 nothing. Three things of

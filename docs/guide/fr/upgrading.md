@@ -12,7 +12,7 @@ wzdr stop
 wzdr serve --detach
 ```
 
-`wzdr stop` termine d’abord proprement les exécutions actives ; au redémarrage, le nouveau serveur relance leurs cartes, chacune dans la session où elle était. Une exécution de Hermes arrêtée pendant son tout premier tour fait exception : elle repart dans une nouvelle session, dans le même worktree. Hermes retient aussi pendant cinq minutes une session coupée au milieu d’un tour : son exécution n’affiche rien pendant ce temps.
+`wzdr stop` termine d’abord proprement les exécutions actives ; au redémarrage, le nouveau serveur relance leurs cartes, chacune dans la session où elle était — une exécution de Hermes arrêtée pendant son tout premier tour aussi : Hermes imprime l’identifiant de sa session dès le départ, et le tableau le garde dès qu’il paraît. Hermes retient aussi pendant cinq minutes une session coupée au milieu d’un tour : son exécution n’affiche rien pendant ce temps.
 
 **Depuis la 0.3.0, si vous utilisez Hermes :** lancez `wzdr harness login hermes` une fois après la mise à niveau. D’ici là, Hermes est affiché comme indisponible et ses cartes attendent. Le fournisseur et la clé que vous aviez choisis sont conservés.
 

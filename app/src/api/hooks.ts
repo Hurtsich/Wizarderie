@@ -758,10 +758,16 @@ export function useHarnessSheets(enabled = true) {
   });
 }
 
+/** Incidents are computed when they are read (nothing of them is stored): the page reads them again
+ * while it is open, so one that opens or closes by itself — a sandbox that breaks, a window that
+ * resets — shows without a reload. */
+const INCIDENT_REFRESH_MS = 5_000;
+
 export function useIncidents(enabled = true) {
   return useQuery({
     queryKey: queryKeys.opsIncidents,
     queryFn: () => api<Incidents>('GET', '/api/ops/incidents'),
+    refetchInterval: INCIDENT_REFRESH_MS,
     enabled,
   });
 }

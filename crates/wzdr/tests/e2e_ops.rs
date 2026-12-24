@@ -688,14 +688,12 @@ fn s32_incidents_open_and_close_by_themselves() {
     let lifts = open["until"].as_i64().unwrap();
     assert_eq!(lifts, run["reset_at"].as_i64().unwrap() + TRIAL_MARGIN_MS, "{open}");
 
-    // The sandbox stops working. A server believes a self-test that passed for as long as it lives:
-    // the one that starts now finds it.
-    stop(&rig);
+    // The sandbox stops working while the server runs. A passed self-test is believed for fifteen
+    // seconds: the page's own read after that finds the break, with no restart of the server.
     std::fs::write(&broken, "").unwrap();
-    serve_with_bin(&rig);
     let open = incident(&rig, "sandbox_unavailable");
     assert!(open["detail"].as_str().unwrap().contains(refusal), "{open}");
-    // Four incidents. They were read again from the runs: nothing of the first server was kept.
+    // Four incidents, each held by its cause.
     let four = ["run_failed", "limit_reached", "harness_suspended", "sandbox_unavailable"];
     assert_eq!(open_kinds(&rig), four);
     let database = read_only(&rig.home.join("wzdr.db"));

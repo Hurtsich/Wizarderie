@@ -12,7 +12,7 @@ wzdr stop
 wzdr serve --detach
 ```
 
-`wzdr stop` ends active runs cleanly first; on startup, the new server launches their cards again, each in the session it was in. A Hermes run stopped during its very first turn is the exception: it starts a new session, in the same worktree. Hermes also holds a session cut in the middle of a turn for five minutes, during which its run prints nothing.
+`wzdr stop` ends active runs cleanly first; on startup, the new server launches their cards again, each in the session it was in — a Hermes run stopped during its very first turn too: Hermes prints its session's id from the start, and the board keeps it as soon as it is there. Hermes also holds a session cut in the middle of a turn for five minutes, during which its run prints nothing.
 
 **From 0.3.0, if you use Hermes:** run `wzdr harness login hermes` once after the upgrade. Until then Hermes is shown as unavailable and its cards wait. The provider and the key you chose are kept.
 

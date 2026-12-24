@@ -1,11 +1,10 @@
 // The scenarios of increment I4 that a person sees in the page (its plan, §18): S32, S33's last clause,
 // S36 and S37. Their other clauses are `crates/wzdr/tests/e2e_ops.rs`, on the same release binary.
 import { expect, type Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { attachPageGuards, gotoWithStream, openSettingsTab, Rig, test, WZDR_BIN } from './support';
+import { attachPageGuards, gotoWithStream, openSettingsTab, Rig, test } from './support';
 
 interface Card {
   id: number;
@@ -17,6 +16,9 @@ interface Run {
 }
 
 const SLOW = { timeout: 20_000 };
+/** The server believes a passed sandbox self-test for fifteen seconds, and a failed one for sixty. */
+const SANDBOX_OPENS = { timeout: 30_000 };
+const SANDBOX_CLOSES = { timeout: 90_000 };
 const SYSTEM_PATH = '/usr/local/bin:/usr/bin:/bin';
 const DOCS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs');
 /** The guide's pages, by their files; and the reference the tab shows (plan of I4, §5). */
@@ -43,42 +45,29 @@ const runsOf = (rig: Rig, card: number): Run[] =>
 const incident = (page: Page, kind: string) => page.locator(`[data-incident-kind="${kind}"]`);
 
 test('s32_incidents_open_and_close_by_themselves_and_the_tab_s_mark_follows', async ({ page }) => {
-  test.setTimeout(120_000);
-  const rig = await Rig.create({ withProject: true, fakeHarness: true });
+  // No restart anywhere: the server believes a passed self-test of the sandbox for fifteen seconds
+  // only, and the page reads the incidents again while it is open — an incident that opens or closes
+  // while the server runs is found by the page's own read, within the waits named below.
+  test.setTimeout(240_000);
+  // The sandbox's program is one that refuses while a file says so, first on the server's PATH —
+  // from its start: the rig is served with that PATH.
+  const tmpParent = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../.tmp');
+  fs.mkdirSync(tmpParent, { recursive: true });
+  const bin = fs.mkdtempSync(path.join(tmpParent, 's32-bin-'));
+  const broken = path.join(bin, 'sandbox-is-broken');
+  const bwrap = SYSTEM_PATH.split(':')
+    .map((folder) => path.join(folder, 'bwrap'))
+    .find((file) => fs.existsSync(file));
+  fs.writeFileSync(
+    path.join(bin, 'bwrap'),
+    `#!/bin/sh\nif [ -e '${broken}' ] && [ "$1" != --version ]; then echo 'bwrap: Permission denied' >&2; exit 1; fi\n` +
+      `exec '${bwrap}' "$@"\n`,
+    { mode: 0o755 },
+  );
+  const rig = await Rig.create({ withProject: true, fakeHarness: true, pathFirst: bin });
   try {
     for (const role of ['qc', 'researcher']) rig.wzdr(['role', 'set', role, '--harness', 'fake']);
     rig.wzdr(['role', 'set', 'second', '--duty', 'work', '--harness', 'fake-oneshot']);
-
-    // The sandbox's program is one that refuses while a file says so, first on the server's PATH. The
-    // page is left while the server starts again: a server that is away is not what is looked at here.
-    const broken = path.join(rig.root, 'sandbox-is-broken');
-    const bin = path.join(rig.root, 'bin');
-    const bwrap = SYSTEM_PATH.split(':')
-      .map((folder) => path.join(folder, 'bwrap'))
-      .find((file) => fs.existsSync(file));
-    fs.mkdirSync(bin);
-    fs.writeFileSync(
-      path.join(bin, 'bwrap'),
-      `#!/bin/sh\nif [ -e '${broken}' ] && [ "$1" != --version ]; then echo 'bwrap: Permission denied' >&2; exit 1; fi\n` +
-        `exec '${bwrap}' "$@"\n`,
-      { mode: 0o755 },
-    );
-    const port = new URL(rig.url()).port;
-    const serveAgain = () => {
-      rig.wzdr(['stop']);
-      execFileSync(WZDR_BIN, ['serve', '--detach', '--port', port], {
-        cwd: rig.repo,
-        env: {
-          PATH: `${bin}:${SYSTEM_PATH}`,
-          HOME: rig.userHome,
-          LANG: 'C.UTF-8',
-          WZDR_HOME: rig.home,
-          WZDR_FAKE_HARNESS: '1',
-        },
-        stdio: 'ignore',
-      });
-    };
-    serveAgain();
 
     const guards = attachPageGuards(page);
     const dot = page.getByTestId('settings-incident-dot');
@@ -110,12 +99,11 @@ test('s32_incidents_open_and_close_by_themselves_and_the_tab_s_mark_follows', as
     agentCard(rig, 'Says it is spent', 'quota five_hour 1 rejected\nmove review', '--reviewer', 'user', '--status', 'todo');
     await expect(incident(page, 'limit_reached')).toContainText('fake', SLOW);
 
-    // The sandbox stops working.
+    // The sandbox stops working while the server runs: the page's own read finds it, no restart.
     await page.goto('about:blank');
     fs.writeFileSync(broken, '');
-    serveAgain();
     await gotoWithStream(page, rig.url('/settings/incidents'));
-    await expect(incident(page, 'sandbox_unavailable')).toContainText('Permission denied');
+    await expect(incident(page, 'sandbox_unavailable')).toContainText('Permission denied', SANDBOX_OPENS);
     await expect(page.locator('[data-incident-kind]')).toHaveCount(4);
     await expect(dot).toBeVisible();
 
@@ -130,10 +118,10 @@ test('s32_incidents_open_and_close_by_themselves_and_the_tab_s_mark_follows', as
 
     await page.goto('about:blank');
     fs.rmSync(broken);
-    serveAgain();
     await gotoWithStream(page, rig.url('/settings/incidents'));
     // The card that was relaunched runs at last, and its stream says that the window is open again.
-    await expect(page.getByTestId('incidents-empty')).toBeVisible(SLOW);
+    // The sandbox's failure is believed for sixty seconds: the page's own read closes it after that.
+    await expect(page.getByTestId('incidents-empty')).toBeVisible(SANDBOX_CLOSES);
     await expect(dot).toHaveCount(0);
 
     // What failed is still listed under the open ones, whatever became of the card since.
@@ -141,6 +129,7 @@ test('s32_incidents_open_and_close_by_themselves_and_the_tab_s_mark_follows', as
     guards.assertClean();
   } finally {
     await rig.stop();
+    fs.rmSync(bin, { recursive: true, force: true });
   }
 });
 

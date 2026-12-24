@@ -18,6 +18,8 @@ export interface RigOptions {
   withProject?: boolean;
   fakeHarness?: boolean;
   verifyCmd?: string;
+  /** A folder put first on the `PATH` of the server and of every `wzdr` call (a stand-in sandbox program). */
+  pathFirst?: string;
 }
 
 export class Rig {
@@ -25,6 +27,7 @@ export class Rig {
   readonly home: string;
   readonly repo: string;
   readonly userHome: string;
+  private pathFirst = '';
   private server: ChildProcess | null = null;
   private port = 0;
   private userToken = '';
@@ -45,6 +48,7 @@ export class Rig {
     fs.mkdirSync(tmpParent, { recursive: true });
     const root = fs.mkdtempSync(path.join(tmpParent, 'e2e-'));
     const rig = new Rig(root);
+    rig.pathFirst = options.pathFirst ?? '';
 
     fs.mkdirSync(rig.home, { recursive: true });
     fs.mkdirSync(rig.repo, { recursive: true });
@@ -79,7 +83,7 @@ export class Rig {
 
   private env(): NodeJS.ProcessEnv {
     return {
-      PATH: CLEAN_PATH,
+      PATH: this.pathFirst ? `${this.pathFirst}:${CLEAN_PATH}` : CLEAN_PATH,
       HOME: this.userHome,
       LANG: 'C.UTF-8',
       WZDR_HOME: this.home,
