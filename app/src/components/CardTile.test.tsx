@@ -226,7 +226,9 @@ describe('CardTile, a stopped card', () => {
       },
     } as Run;
     const { container: withRun } = render(
-      <CardTile card={baseCard()} stopped runningRun={running} onSelect={() => {}} />,
+      <QueryClientProvider client={new QueryClient()}>
+        <CardTile card={baseCard()} stopped runningRun={running} onSelect={() => {}} />
+      </QueryClientProvider>,
     );
     // The tile says what is: a run at work is not a card waiting to be relaunched.
     expect(withRun.querySelector('[data-badge="stopped"]')).toBeNull();

@@ -13,7 +13,7 @@ describe('whyText', () => {
     setLocale('fr');
     const why: Why = { code: 'running', run: 12, kind: 'work', who: 'worker-1', since: 1_700_000_000_000 };
     const text = whyText(why, 'Is worked on by worker-1 since 2023 (run 12).');
-    expect(text).toMatch(/^Est travaillée par worker-1 depuis le .+ \(run 12\)\.$/);
+    expect(text).toMatch(/^Est travaillée par worker-1 depuis le .+ \(exécution 12\)\.$/);
     expect(text).not.toContain('Is worked');
   });
 
