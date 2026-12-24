@@ -139,21 +139,28 @@ fn send_back(
     card.rework_rounds += 1;
     cards::new_entry(card, now);
     cards::save(&tx.db, card, now)?;
-    // The author reads the comment: the cause's phrase, then the note's facts as lines. The note
-    // alone says what happened - a page says the cause's sentence in its own language, and the
+    // The author reads the comment: the cause's phrase, then the note's facts in a code block. The
+    // note alone says what happened - a page says the cause's sentence in its own language, and the
     // run's own line is not said twice.
     let body = match note.trim() {
         "" => format!("The merge failed: {}.", cause.phrase()),
         facts => format!(
             "The merge failed: {}.\n\n{}",
             cause.phrase(),
-            facts.chars().take(MAX_COMMENT).collect::<String>()
+            code_block(&facts.chars().take(MAX_COMMENT).collect::<String>())
         ),
     };
     comments::insert(&tx.db, card.id, &Actor::System.label(), Some(run), &body, now)?;
     let data = json!({"cause": cause, "run": run});
     let (project, id) = (Some(card.project_id), Some(card.id));
     record(tx, &Actor::System, Some(run), "card.returned", project, id, data, now)
+}
+
+/// A text no reader takes for Markdown: fenced with more backticks than any run of them inside.
+fn code_block(text: &str) -> String {
+    let inside = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat((inside + 1).max(3));
+    format!("{fence}\n{text}\n{fence}")
 }
 
 /// What an agent run is made of; a merge has none of it.

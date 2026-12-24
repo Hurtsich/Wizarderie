@@ -246,7 +246,7 @@ fn t15_a_returned_card_goes_back_to_its_author_with_the_cause() {
     // The note is the facts alone; the comment says the cause's sentence once, then the facts.
     assert_eq!(
         comment.body,
-        "The merge failed: the branch conflicts with the main branch.\n\nCONFLICT in a.txt"
+        "The merge failed: the branch conflicts with the main branch.\n\n```\nCONFLICT in a.txt\n```"
     );
     assert_eq!(comment.run_id, Some(claimed.run.id));
     assert_eq!(kinds_since(&store, before), ["card.returned"]);
@@ -292,10 +292,34 @@ fn a_failed_check_says_its_command_its_code_and_its_output_to_the_author() {
     let comment = store.comments(id).unwrap().pop().unwrap();
     assert_eq!(
         comment.body,
-        "The merge failed: the project's check failed.\n\ncommand: make check\nexit: 1\noutput:\n(no output)",
-        "the sentence once, then the facts"
+        "The merge failed: the project's check failed.\n\n```\ncommand: make check\nexit: 1\noutput:\n(no output)\n```",
+        "the sentence once, then the facts as a code block"
     );
     assert!(!comment.body.contains(".:"), "nothing ends a sentence twice over");
+}
+
+/// The output of a check is not Markdown: a line of dashes made a title of the command, and a fence
+/// inside the output must not close the block that holds it.
+#[test]
+fn the_facts_of_a_failed_merge_stay_a_code_block_whatever_they_hold() {
+    for (output, fence) in [
+        (".....\n----------\nRan 5 tests", "```"),
+        ("```\nnot the end\n```", "````"),
+        ("a ```` b", "`````"),
+    ] {
+        let store = board();
+        let id = card(&store, Status::Review);
+        store.move_card(&USER, id, Status::Done, None, Some("abc"), 3).unwrap();
+        let claimed = merge(&store, id);
+        let note = format!("command: make check\nexit: 1\noutput:\n{output}");
+        store.return_card(claimed.run.id, id, EndCause::VerifyFailed, &note, 5).unwrap();
+
+        let body = store.comments(id).unwrap().pop().unwrap().body;
+        assert_eq!(
+            body,
+            format!("The merge failed: the project's check failed.\n\n{fence}\n{note}\n{fence}")
+        );
+    }
 }
 
 #[test]
