@@ -590,7 +590,11 @@ fn s4_the_merge_fails() {
         .into_iter()
         .find(|run| run["cause"] == Value::from("verify_failed"))
         .expect("the failed merge is kept");
-    assert_eq!(failed["verify"]["command"], Value::from("echo the check says no; false"), "{failed}");
+    assert_eq!(
+        failed["verify"]["command"],
+        Value::from("echo the check says no; false"),
+        "{failed}"
+    );
     assert_eq!(failed["verify"]["exit_code"], Value::from(1), "{failed}");
     assert!(failed["verify"]["output"].as_str().unwrap().contains("the check says no"), "{failed}");
     assert!(
