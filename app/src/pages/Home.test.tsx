@@ -277,6 +277,47 @@ describe('Home: what a validation leads to, how a request opens, a first day', (
     );
   });
 
+  it('never reads what the card was before the move was answered', async () => {
+    stub(alone);
+    const base = fetch;
+    let moved = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/api/cards/10/move')) {
+          await new Promise((done) => setTimeout(done, 50));
+          moved = true;
+          return new Response(JSON.stringify({ id: 10, status: 'done' }));
+        }
+        // The reads that follow the answer are slow: until they land, the page holds the old ones.
+        const after = moved;
+        if (after) await new Promise((done) => setTimeout(done, 100));
+        if (url.endsWith('/api/cards/10/runs')) {
+          return new Response(JSON.stringify([{ id: 3, kind: 'merge', outcome: 'failed', cause: 'verify_failed' }]));
+        }
+        if (url.endsWith('/api/cards/10/why')) {
+          const why = after
+            ? { code: 'running', kind: 'merge', who: 'merge', since: 1, run: 4 }
+            : { code: 'awaiting_validation', by: 'qc-1' };
+          return new Response(JSON.stringify({ why, sentence: 'x' }));
+        }
+        if (url.endsWith('/api/cards/10')) {
+          const status = after ? 'done' : 'review';
+          return new Response(JSON.stringify({ id: 10, title: 'Mine to validate', status }));
+        }
+        return base(input, init);
+      }),
+    );
+    const region = await validated();
+    const said: string[] = [];
+    const watch = new MutationObserver(() => said.push(region.textContent ?? ''));
+    watch.observe(region, { childList: true, subtree: true, characterData: true });
+    await waitFor(() => expect(region.textContent).toContain('Merge in progress'));
+    watch.disconnect();
+    expect(said.filter((s) => /No longer validated|Sent back|not merged yet/.test(s))).toEqual([]);
+  });
+
   it('says a refused validation', async () => {
     stubAfter({}, { code: 'paused' }, 'the card has no commit to merge');
     const region = await validated();

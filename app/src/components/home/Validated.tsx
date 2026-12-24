@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { useCard, useCardRuns, useCardWhy, useMoveCard } from '../../api/hooks';
+import { queryKeys, useCard, useCardRuns, useCardWhy, useMoveCard } from '../../api/hooks';
 import type { Actor, CardDetail, Run, WhyResponse } from '../../api/types';
 import { t } from '../../i18n';
 import { whyText } from '../whyText';
@@ -42,6 +42,9 @@ export function useValidations() {
     put({ id, title, pending: true });
     try {
       await move.mutateAsync({ id, body: { to: 'done' } });
+      // The line reads the card, why it waits and its runs: until they are read again they tell
+      // the card as it was before the move, and the line would say that as news.
+      await qc.invalidateQueries({ queryKey: queryKeys.card(id) });
       put({ id, title, pending: false });
     } catch (err) {
       put({ id, title, pending: false, refused: err instanceof Error ? err.message : String(err) });
