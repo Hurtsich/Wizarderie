@@ -94,6 +94,28 @@ t09_a_page_that_points_to_the_plans_is_refused() {
   done
 }
 
+t11_a_file_git_does_not_have_is_refused() {
+  cd "$(new_repo t11)" || fail "no repository"
+  printf 'deliverables/\n__pycache__/\n' >.gitignore
+  git add .gitignore
+  mkdir -p app/src/__pycache__ elsewhere scripts
+  echo x >app/src/__pycache__/a.pyc
+  echo x >elsewhere/notes
+  echo x >scripts/staged.sh
+  git add scripts/staged.sh
+  "$repo/scripts/untracked-check.sh" >out || fail "a clean tree is refused: $(cat out)"
+
+  local file
+  for file in app/src/components/deliverables/ignored.tsx app/public/deliverables/logo.svg \
+    crates/x/src/deep/deliverables/mod.rs crates/x/tests/untracked.rs docs/untracked.md "scripts/été.sh"; do
+    mkdir -p "$(dirname "$file")"
+    echo x >"$file"
+    "$repo/scripts/untracked-check.sh" >out && fail "accepted: $file"
+    [[ $(cat out) == "$file: "* && $(wc -l <out) == 1 ]] || fail "for $file, printed: $(cat out)"
+    rm "$file"
+  done
+}
+
 # A folder of stubs to put first in PATH: `pkg-config` answers $1, `cargo` writes its arguments to the
 # file `cargo.args` beside it and answers $2.
 stubs() {
@@ -175,7 +197,8 @@ for current in t01_a_failing_step_stops_the_gate t02_a_green_gate_says_the_commi
   t03_the_diff_names_its_e2e_suites t04_a_home_path_is_refused \
   t05_without_the_libraries_the_shell_is_skipped_aloud t06_with_the_libraries_a_broken_shell_is_red \
   t07_check_app_asked_for_by_name_never_skips t08_check_plays_the_shell \
-  t09_a_page_that_points_to_the_plans_is_refused t10_app_installs_both_programs_with_the_page_inside; do
+  t09_a_page_that_points_to_the_plans_is_refused t10_app_installs_both_programs_with_the_page_inside \
+  t11_a_file_git_does_not_have_is_refused; do
   ("$current") || exit 1
   echo "gates: $current ok"
 done

@@ -9,10 +9,11 @@ app/dist/*
 app/src-tauri/gen/
 app/test-results/
 app/playwright-report/
-# Data folders a hosting tool may put at the root of a project.
-research/
-deliverables/
-work/
-reference/
-passages/
-ouvrages/
+# Data folders a hosting tool may put at the root of a project. Anchored there: the code has folders of
+# the same names.
+/research/
+/deliverables/
+/work/
+/reference/
+/passages/
+/ouvrages/

@@ -21,8 +21,9 @@ types_into = cargo run -q -p wzdr-server --example openapi > $(1) && \
 
 .PHONY: check build e2e e2e-families e2e-suites e2e-core e2e-ui check-app check-app-if-possible app deps types types-check web fmt
 
-check: ## fmt, clippy, tests, desktop shell (if its libraries are there), front dependencies, generated types, front, public
+check: ## every file in git, fmt, clippy, tests, desktop shell (if its libraries are there), front dependencies, generated types, front, public
 	@scripts/logged.sh check \
+	  files='scripts/untracked-check.sh' \
 	  fmt='cargo fmt --all --check' \
 	  clippy='cargo clippy --workspace --exclude wzdr-app --all-targets -- -D warnings' \
 	  test='cargo test --workspace --exclude wzdr-app && scripts/tests/gates.sh' \
