@@ -58,9 +58,18 @@ const referenceModules = import.meta.glob(
   },
 ) as Record<string, string>;
 
+function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .trim();
+}
+
 function extractTitle(markdown: string, fallback: string): string {
   const match = /^#\s+(.+?)\s*$/m.exec(markdown);
-  return match ? match[1] : fallback;
+  return match ? stripInlineMarkdown(match[1]) : fallback;
 }
 
 function buildGuidePages(language: 'en' | 'fr'): DocPage[] {

@@ -7,14 +7,11 @@
   "docs.searchLabel": "Rechercher dans la documentation",
   "docs.searchPlaceholder": "Rechercher dans la documentation…",
   "docs.noResults": "Aucune page correspondante.",
-  "docs.previous": "Précédent",
-  "docs.next": "Suivant",
   "docs.previousPage": "← Précédent : {title}",
   "docs.nextPage": "Suivant : {title} →",
   "docs.copy": "Copier",
   "docs.copied": "Copié",
   "docs.pages": "Pages",
   "docs.notFound": "Page de documentation introuvable.",
-  "docs.anchorLabel": "Lien vers la section",
   "docs.anchorMark": "#"
 }

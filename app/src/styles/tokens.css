@@ -299,6 +299,7 @@ body {
 .wz-doc-markdown th,
 .wz-doc-markdown td {
   border: 1px solid var(--wz-border);
+  overflow-wrap: normal;
   padding: var(--wz-space-xs) var(--wz-space);
   text-align: left;
   vertical-align: top;

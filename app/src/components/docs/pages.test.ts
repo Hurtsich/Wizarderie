@@ -25,4 +25,16 @@ describe('pages', () => {
     expect(pageOf('reference/harnesses/hermes', 'en')?.id).toBe('reference/harnesses/hermes');
     expect(pageOf('does-not-exist', 'en')).toBeUndefined();
   });
+
+  it('strips_inline_markdown_from_extracted_titles_while_keeping_page_markdown', () => {
+    const agy = pageOf('reference/harnesses/agy', 'en');
+    expect(agy?.title).toBe('The Antigravity (agy) adapter');
+    expect(agy?.text).toContain('# The Antigravity (`agy`) adapter');
+
+    for (const language of ['en', 'fr'] as const) {
+      for (const page of pagesFor(language)) {
+        expect(page.title, page.id).not.toMatch(/[`*]/);
+      }
+    }
+  });
 });

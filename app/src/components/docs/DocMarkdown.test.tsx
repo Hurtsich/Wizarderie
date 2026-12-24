@@ -83,4 +83,20 @@ describe('DocMarkdown', () => {
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByText('diagram').tagName).toBe('SPAN');
   });
+
+  it('keeps_inline_code_inside_the_rendered_page_heading', () => {
+    const md = '# The Antigravity (`agy`) adapter';
+    const { container } = render(
+      <DocMarkdown
+        page={makePage(md, {
+          id: 'reference/harnesses/agy',
+          section: 'reference',
+          title: 'The Antigravity (agy) adapter',
+        })}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const h1 = container.querySelector('h1');
+    expect(h1?.querySelector('code')?.textContent).toBe('agy');
+  });
 });
