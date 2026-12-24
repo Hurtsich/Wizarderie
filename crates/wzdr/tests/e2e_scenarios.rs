@@ -579,7 +579,7 @@ fn s4_the_merge_fails() {
         .find(|c| c.contains("the check says no"))
         .expect("the comment carries the check's own words");
     assert!(
-        check.starts_with("The merge failed: the project's check failed.\n\ncommand: echo the check says no; false"),
+        check.starts_with("The merge failed: the project's check failed.\n\n```\ncommand: echo the check says no; false"),
         "{check}"
     );
     assert!(check.contains("exit: 1"), "{check}");
