@@ -72,3 +72,14 @@ describe('GestureDialog', () => {
     ]);
   });
 });
+
+describe('GestureDialog keyboard', () => {
+  it('t03_the_focus_lands_in_the_title_and_escape_closes', () => {
+    const onClose = vi.fn();
+    draw(onClose);
+    const title = screen.getByLabelText('What the user does');
+    expect(document.activeElement).toBe(title);
+    fireEvent.keyDown(title, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

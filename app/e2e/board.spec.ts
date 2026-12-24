@@ -130,7 +130,7 @@ test('a code of `wzdr open` signs a page in once, and no token is ever in its ad
     await page.goto(`${signed.page}board#code=${signed.code}`);
     await expect(page.locator('[data-column="backlog"]')).toBeVisible();
     expect(page.url()).not.toContain('#');
-    // The tab keeps the token: a reload asks for nothing.
+    // The session is the browser's cookie: a reload asks for nothing.
     await page.reload();
     await expect(page.locator('[data-column="backlog"]')).toBeVisible();
     await assertNoHorizontalOverflow(page);
@@ -148,6 +148,52 @@ test('a code of `wzdr open` signs a page in once, and no token is ever in its ad
     await other.getByRole('button', { name: 'Connect' }).click();
     await expect(other.locator('[data-column="backlog"]')).toBeVisible();
     await context.close();
+  } finally {
+    await rig.stop();
+  }
+});
+
+test('t05_a_new_card_dialog_takes_the_focus_escape_closes_it_and_gives_the_focus_back', async ({
+  page,
+}) => {
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    await gotoWithStream(page, rig.url('/board'));
+    const opener = page.getByRole('button', { name: 'New card', exact: true });
+    await opener.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(page.getByLabel('Title')).toBeFocused();
+
+    // Tab stays inside the window and wraps at its end.
+    const first = dialog.getByRole('button', { name: 'Close' });
+    const last = dialog.getByRole('button', { name: 'Create' });
+    await last.focus();
+    await page.keyboard.press('Tab');
+    await expect(first).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(last).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    // A card's panel is a window too: the focus goes into it, Escape closes it, and the focus
+    // comes back to the card it was opened from.
+    const card = rig.wzdrJson<{ id: number }>(['card', 'create', 'Focus me', '--status', 'backlog']);
+    const tile = page.locator(`[data-column="backlog"] [data-card-id="${card.id}"]`);
+    await expect(tile).toBeVisible();
+    const title = tile.getByRole('button').first();
+    await title.click();
+    const panel = page.getByRole('dialog');
+    await expect(panel).toBeVisible();
+    await expect(panel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(title).toBeFocused();
+
+    guards.assertClean();
   } finally {
     await rig.stop();
   }

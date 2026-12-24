@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type { Card, NewGesture } from '../api/types';
 import { t } from '../i18n';
+import { useModalDialog } from './dialog';
 
 interface GestureDialogProps {
   /** The asking card: the gesture is asked from it, in its project. */
@@ -20,6 +21,7 @@ const FIELD_STYLE = {
 /** Asks the user for something only a human can do: a card assigned to them, which the asking card may wait for. */
 export function GestureDialog({ card, onClose }: GestureDialogProps) {
   const qc = useQueryClient();
+  const { dialogRef, onKeyDown } = useModalDialog(true, onClose);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [freeze, setFreeze] = useState(true);
@@ -55,9 +57,11 @@ export function GestureDialog({ card, onClose }: GestureDialogProps) {
       style={{ backgroundColor: 'var(--wz-overlay)' }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="gesture-dialog-title"
+        onKeyDown={onKeyDown}
         className="max-h-full w-full max-w-lg overflow-y-auto p-5"
         style={{
           backgroundColor: 'var(--wz-surface)',
@@ -86,6 +90,7 @@ export function GestureDialog({ card, onClose }: GestureDialogProps) {
             <span>{t('gesture.titleLabel')}</span>
             <input
               type="text"
+              data-autofocus
               value={title}
               maxLength={300}
               onChange={(e) => setTitle(e.target.value)}

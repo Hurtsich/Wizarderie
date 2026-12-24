@@ -63,7 +63,7 @@ function stubApiFetch() {
   );
 }
 
-function renderPanel(actor: Actor) {
+function renderPanel(actor: Actor, onClose: () => void = () => {}) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -73,7 +73,7 @@ function renderPanel(actor: Actor) {
         cardId={10}
         actor={actor}
         roles={[]}
-        onClose={() => {}}
+        onClose={onClose}
         onSelectCard={() => {}}
         onError={() => {}}
       />
@@ -615,5 +615,47 @@ describe('CardPanel, what is read before a decision', () => {
     });
     const validate = screen.getByRole('button', { name: 'Validate' });
     expect(section.compareDocumentPosition(validate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('CardPanel keyboard', () => {
+  beforeEach(() => {
+    setStoredToken('test-token');
+    stubApiFetch();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('t05_the_focus_lands_in_the_panel_and_escape_closes_it', async () => {
+    const onClose = vi.fn();
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    renderPanel({ type: 'human' }, onClose);
+    await screen.findByRole('heading', { name: 'Approved card' });
+    const panel = screen.getByRole('dialog');
+    expect(document.activeElement).toBe(panel);
+    fireEvent.keyDown(panel, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    opener.remove();
+  });
+
+  it('t05_escape_closes_the_gesture_dialog_alone_and_gives_the_focus_back', async () => {
+    const onClose = vi.fn();
+    renderPanel({ type: 'lead' }, onClose);
+    const ask = await screen.findByRole('button', { name: 'Ask the user a gesture' });
+    ask.focus();
+    fireEvent.click(ask);
+    const title = await screen.findByLabelText('What the user does');
+    expect(document.activeElement).toBe(title);
+    fireEvent.keyDown(title, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('What the user does')).toBeNull();
+    expect(document.activeElement).toBe(ask);
+    fireEvent.keyDown(ask, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

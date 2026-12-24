@@ -3,6 +3,7 @@ import { useRepos } from '../api/hooks';
 import type { Actor, CreateCardBody, Priority, Role, Status } from '../api/types';
 import { t } from '../i18n';
 import { ownRepoName } from './project/Repositories';
+import { useModalDialog } from './dialog';
 
 interface NewCardDialogProps {
   open: boolean;
@@ -30,6 +31,7 @@ export function NewCardDialog({
   onCreate,
 }: NewCardDialogProps) {
   const isAgent = actor.type === 'agent';
+  const { dialogRef, onKeyDown } = useModalDialog(open, onClose);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<Status>('backlog');
@@ -88,9 +90,11 @@ export function NewCardDialog({
       style={{ backgroundColor: 'var(--wz-overlay)' }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-card-title"
+        onKeyDown={onKeyDown}
         className="w-full max-w-lg p-5"
         style={{
           backgroundColor: 'var(--wz-surface)',
@@ -127,6 +131,7 @@ export function NewCardDialog({
             <input
               type="text"
               required
+              data-autofocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t('newCard.titlePlaceholder')}

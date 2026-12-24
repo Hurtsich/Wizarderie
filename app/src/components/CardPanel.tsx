@@ -37,6 +37,7 @@ import { formatShortTime, webAddress } from './CardTile';
 import { Changes } from './changes/Changes';
 import { ownRepoName } from './project/Repositories';
 import { GestureDialog } from './GestureDialog';
+import { useModalDialog } from './dialog';
 import { MarkdownText } from './MarkdownText';
 import { RequestList } from './RequestList';
 import { RunList } from './RunList';
@@ -121,13 +122,7 @@ export function CardPanel({
     setRequestOptions(['', '']);
   }, [cardId]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  const { dialogRef, onKeyDown } = useModalDialog(true, onClose);
 
   const runAction = async (fn: () => Promise<unknown>) => {
     try {
@@ -149,9 +144,11 @@ export function CardPanel({
         onClick={onClose}
       >
         <aside
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={t('panel.loading')}
+          onKeyDown={onKeyDown}
           className="h-full w-full max-w-2xl overflow-y-auto p-5"
           style={{
             backgroundColor: 'var(--wz-surface)',
@@ -307,9 +304,11 @@ export function CardPanel({
       onClick={onClose}
     >
       <aside
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="card-panel-title"
+        onKeyDown={onKeyDown}
         className="flex h-full w-full max-w-2xl min-w-0 flex-col gap-5 overflow-x-hidden overflow-y-auto p-5"
         style={{
           backgroundColor: 'var(--wz-surface)',

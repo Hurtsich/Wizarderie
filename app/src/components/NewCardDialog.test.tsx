@@ -107,3 +107,58 @@ describe('NewCardDialog repository', () => {
     expect(created[0].repo).toBeUndefined();
   });
 });
+
+describe('NewCardDialog keyboard', () => {
+  it('t05_the_focus_lands_in_the_title_escape_closes_and_the_focus_comes_back', () => {
+    const onClose = vi.fn();
+    const opener = document.createElement('button');
+    opener.textContent = 'New card';
+    document.body.append(opener);
+    opener.focus();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={qc}>
+        <NewCardDialog
+          open
+          projectSlug="alpha"
+          actor={{ type: 'human' }}
+          roles={[]}
+          onClose={onClose}
+          onCreate={async () => {}}
+        />
+      </QueryClientProvider>,
+    );
+
+    const title = screen.getByLabelText('Title');
+    expect(document.activeElement).toBe(title);
+    fireEvent.keyDown(title, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('t05_tab_stays_inside_the_dialog_and_wraps_around', () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <NewCardDialog
+          open
+          projectSlug="alpha"
+          actor={{ type: 'human' }}
+          roles={[]}
+          onClose={() => {}}
+          onCreate={async () => {}}
+        />
+      </QueryClientProvider>,
+    );
+    const first = screen.getByRole('button', { name: 'Close' });
+    const last = screen.getByRole('button', { name: 'Create' });
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+    first.focus();
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+  });
+});
