@@ -109,11 +109,11 @@ export function Timeline() {
   }, [events, live, filterKey]);
 
   const families = useMemo(() => {
-    const seen = new Set<string>(KNOWN_FAMILIES);
-    for (const e of events) seen.add(familyOf(e.kind));
+    const seen = new Set<string>();
+    for (const e of shown) seen.add(familyOf(e.kind));
     if (filter.kind) seen.add(familyOf(filter.kind));
-    return [...seen];
-  }, [events, filter.kind]);
+    return [...seen].sort();
+  }, [shown, filter.kind]);
 
   const set = (name: string, value: string) => {
     setParams(

@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setLocale } from '../../i18n';
 import { DayBars, utcDays } from './DayBars';
 
 const DAY = 86_400_000;
@@ -9,7 +10,12 @@ const week = Array.from({ length: 7 }, (_, i) => ({
   label: `day ${i + 1}`,
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setLocale('en');
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('DayBars', () => {
   it('t02_seven_days_one_empty_seven_bars_the_tallest_is_the_scale_and_every_colour_a_token', () => {
@@ -41,5 +47,25 @@ describe('DayBars', () => {
 
   it('t02_the_days_between_two_instants_are_whole_utc_days', () => {
     expect(utcDays(DAY * 10 + 5, DAY * 12 + 9)).toEqual([DAY * 10, DAY * 11, DAY * 12]);
+  });
+
+  it('t02_values_follow_the_page_locale_not_the_browser_locale', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
+    setLocale('fr');
+    render(<DayBars days={[{ day: DAY * 10, value: 421_000, label: '14 nov.', current: true }]} unit="jetons" />);
+    const bar = document.querySelector<HTMLElement>('[data-day-bar]')!;
+    expect(bar.dataset.current).toBe('true');
+    const expectedFr = `14 nov. (en cours): ${(421_000).toLocaleString('fr')} jetons`;
+    expect(bar.querySelector('.sr-only')?.textContent).toBe(expectedFr);
+    expect(bar.title).toBe(expectedFr);
+    cleanup();
+
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('fr-FR');
+    setLocale('en');
+    render(<DayBars days={[{ day: DAY * 10, value: 421_000, label: 'Nov 14', current: true }]} unit="tokens" />);
+    const barEn = document.querySelector<HTMLElement>('[data-day-bar]')!;
+    const expectedEn = `Nov 14 (in progress): ${(421_000).toLocaleString('en')} tokens`;
+    expect(barEn.querySelector('.sr-only')?.textContent).toBe(expectedEn);
+    expect(barEn.title).toBe(expectedEn);
   });
 });

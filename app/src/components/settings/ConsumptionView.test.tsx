@@ -18,10 +18,10 @@ const sum = (over: Partial<UsageSum> = {}): UsageSum => ({
   ...over,
 });
 
-function data(over: Partial<Consumption> = {}): Consumption {
+function data(over: Partial<Consumption> = {}, days = 7): Consumption {
   const day = TO - (TO % DAY);
   return {
-    from: TO - 7 * DAY,
+    from: day - (days - 1) * DAY,
     to: TO,
     truncated: false,
     harnesses: [
@@ -116,9 +116,39 @@ describe('ConsumptionView', () => {
   it('t01_the_days_are_bars_of_tokens_and_the_table_is_by_role', async () => {
     show();
     await waitFor(() => expect(document.querySelector('[data-day-bars]')).not.toBeNull());
-    expect(document.querySelectorAll('[data-day-bar]').length).toBeGreaterThanOrEqual(7);
+    const bars = document.querySelectorAll<HTMLElement>('[data-day-bar]');
+    expect(bars).toHaveLength(7);
+    expect(bars[6].dataset.current).toBe('true');
+    expect(bars[6].title).toContain('in progress');
+    expect(bars[0].dataset.current).toBeUndefined();
+    expect(document.querySelector('[data-day-note]')?.textContent).toMatch(/UTC days · .* in progress/);
     const table = screen.getByRole('table');
     // Two harnesses, one role each: two rows and the header.
     expect(within(table).getAllByRole('row')).toHaveLength(3);
+  });
+
+  it('t01_thirty_days_draws_thirty_bars_and_one_day_draws_one', async () => {
+    body = data({}, 30);
+    show();
+    await waitFor(() => expect(document.querySelector('[data-day-bars]')).not.toBeNull());
+    const bars30 = document.querySelectorAll<HTMLElement>('[data-day-bar]');
+    expect(bars30).toHaveLength(30);
+    expect(bars30[29].dataset.current).toBe('true');
+    cleanup();
+
+    body = data({}, 1);
+    show();
+    await waitFor(() => expect(document.querySelector('[data-day-bars]')).not.toBeNull());
+    const bars1 = document.querySelectorAll<HTMLElement>('[data-day-bar]');
+    expect(bars1).toHaveLength(1);
+    expect(bars1[0].dataset.current).toBe('true');
+  });
+
+  it('t01_a_to_at_midnight_does_not_add_tomorrow', async () => {
+    const today = TO - (TO % DAY);
+    body = data({ from: today - 6 * DAY, to: today + DAY });
+    show();
+    await waitFor(() => expect(document.querySelector('[data-day-bars]')).not.toBeNull());
+    expect(document.querySelectorAll('[data-day-bar]')).toHaveLength(7);
   });
 });

@@ -95,7 +95,12 @@ export function ConsumptionView() {
     perDay.set(row.day, (perDay.get(row.day) ?? 0) + row.sum.input_tokens + row.sum.output_tokens);
   }
   const bars = data
-    ? utcDays(data.from, data.to).map((day) => ({ day, value: perDay.get(day) ?? 0, label: dayLabel(day) }))
+    ? utcDays(data.from, Math.max(data.from, data.to - 1)).map((day, i, all) => ({
+        day,
+        value: perDay.get(day) ?? 0,
+        label: dayLabel(day),
+        current: i === all.length - 1,
+      }))
     : [];
   const roles = byRole(data?.rows ?? []);
 
@@ -167,9 +172,16 @@ export function ConsumptionView() {
       {data && harnesses.length > 0 ? (
         <>
           <div className="flex flex-col gap-2">
-            <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>
-              {t('insights.cons.perDay')}
-            </h4>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>
+                {t('insights.cons.perDay')}
+              </h4>
+              {bars.length > 0 ? (
+                <span data-day-note className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+                  {t('insights.day.utcNote', { day: bars[bars.length - 1].label })}
+                </span>
+              ) : null}
+            </div>
             <DayBars days={bars} unit={t('insights.unit.tokens')} />
           </div>
           <div className="flex flex-col gap-2">

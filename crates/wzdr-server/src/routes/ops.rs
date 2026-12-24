@@ -31,7 +31,7 @@ const DEFAULT_PERF_DAYS: u32 = 30;
 
 #[derive(Debug, Deserialize, IntoParams)]
 pub(crate) struct DaysQuery {
-    /// The period, in days back from now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance.
+    /// The period, in whole UTC days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance.
     days: Option<u32>,
 }
 
@@ -104,6 +104,12 @@ pub(crate) async fn incidents(
     Ok(Json(ops::incidents(&snapshot, &plan, &windows, &ended, &ever_ran)))
 }
 
+/// The `[from, to)` window for `days` whole UTC days ending with the one holding `at`.
+fn day_window(at: Timestamp, days: u32) -> (Timestamp, Timestamp) {
+    let today = at.div_euclid(DAY_MS) * DAY_MS;
+    (today - (i64::from(days) - 1) * DAY_MS, at + 1)
+}
+
 /// What the runs of the period used. The read is cut at `cap` runs, the newest kept.
 fn consumption_of(
     store: &Store,
@@ -111,7 +117,7 @@ fn consumption_of(
     days: u32,
     cap: usize,
 ) -> Result<Consumption, Error> {
-    let (from, to) = (at - i64::from(days) * DAY_MS, at + 1);
+    let (from, to) = day_window(at, days);
     let mut runs = store.runs_started_between(from, to, cap + 1)?;
     // One more than the cap was asked for: having it is knowing that the read was cut.
     let truncated = runs.len() > cap;
@@ -163,7 +169,7 @@ pub(crate) async fn performance(
     judge(&actor)?;
     let days = period(query.days, DEFAULT_PERF_DAYS, &PERF_DAYS)?;
     let at = now();
-    let (from, to) = (at - i64::from(days) * DAY_MS, at + 1);
+    let (from, to) = day_window(at, days);
     let facts = state.store(move |s| s.performance_facts(from, to)).await?;
     Ok(Json(ops::performance(
         &facts.cards,
@@ -230,6 +236,19 @@ mod tests {
         let refused = period(Some(2), 7, &CONSUMPTION_DAYS).unwrap_err();
         assert_eq!(refused.status(), 400);
         assert!(refused.message().ends_with("1, 7, 30"), "{refused}");
+    }
+
+    #[test]
+    fn day_window_starts_at_utc_midnight_and_counts_whole_days_including_today() {
+        let midnight = 1_700_006_400_000_i64; // 2023-11-15T00:00:00Z
+        assert_eq!(midnight.rem_euclid(DAY_MS), 0);
+
+        for at in [midnight, midnight + 12 * 3_600_000, midnight + DAY_MS - 1] {
+            assert_eq!(day_window(at, 1), (midnight, at + 1));
+            assert_eq!(day_window(at, 7), (midnight - 6 * DAY_MS, at + 1));
+            assert_eq!(day_window(at, 30), (midnight - 29 * DAY_MS, at + 1));
+            assert_eq!(day_window(at, 90), (midnight - 89 * DAY_MS, at + 1));
+        }
     }
 
     /// The cap is a constant of `ops`, too large to reach in a test: the read takes it as an argument.

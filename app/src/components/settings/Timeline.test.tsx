@@ -240,4 +240,35 @@ describe('Timeline', () => {
     show('/settings/timeline?card=9');
     expect(await screen.findByText('No event matches.')).toBeTruthy();
   });
+
+  it('t05_the_family_select_lists_only_families_in_the_journal_and_the_current_filter', async () => {
+    const options = () =>
+      [...(screen.getByLabelText('Family') as HTMLSelectElement).options].map((o) => o.value);
+
+    replies = (url) => {
+      if (url.pathname === '/api/projects') return [];
+      return [ev(1, { kind: 'card.created' }), ev(2, { kind: 'run.started' })];
+    };
+    show();
+    await waitFor(() => expect(ids()).toEqual([2, 1]));
+    expect(options()).toEqual(['', 'card.', 'run.']);
+
+    // A live event of a new family adds it to the select.
+    await waitFor(() => expect(push).not.toBeNull());
+    act(() => push?.(ev(3, { kind: 'harness.disabled' })));
+    await waitFor(() => expect(options()).toEqual(['', 'card.', 'harness.', 'run.']));
+    cleanup();
+
+    // Empty journal with no filter: only the "All kinds" option.
+    replies = () => [];
+    show();
+    await waitFor(() => expect(screen.getByText('No event matches.')).toBeTruthy());
+    expect(options()).toEqual(['']);
+    cleanup();
+
+    // Empty journal with a family filter: "All kinds" plus that filter's family.
+    show('/settings/timeline?kind=setting.');
+    await waitFor(() => expect(screen.getByText('No event matches.')).toBeTruthy());
+    expect(options()).toEqual(['', 'setting.']);
+  });
 });

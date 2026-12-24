@@ -5,6 +5,8 @@
   "insights.error": "The figures could not be read.",
   "insights.unit.tokens": "tokens (input + output)",
   "insights.unit.cards": "cards merged",
+  "insights.day.inProgress": "in progress",
+  "insights.day.utcNote": "UTC days · {day} in progress",
   "insights.cons.title": "Consumption",
   "insights.cons.truncated": "The period holds more runs than are read: the figures are computed on the newest runs only.",
   "insights.cons.none": "No run in this period.",

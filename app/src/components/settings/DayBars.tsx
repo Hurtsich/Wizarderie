@@ -1,4 +1,4 @@
-import { dateLocale } from '../../i18n';
+import { dateLocale, t } from '../../i18n';
 
 const DAY_MS = 86_400_000;
 
@@ -22,6 +22,8 @@ export interface DayBar {
   value: number;
   /** The day, worded: said to assistive technology and shown on focus. */
   label: string;
+  /** True for the current UTC day, still in progress. */
+  current?: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ export interface DayBar {
  */
 export function DayBars({ days, unit }: { days: DayBar[]; unit: string }) {
   const scale = Math.max(0, ...days.map((d) => d.value));
+  const locale = dateLocale();
   return (
     <ul
       data-day-bars
@@ -38,11 +41,13 @@ export function DayBars({ days, unit }: { days: DayBar[]; unit: string }) {
     >
       {days.map((d) => {
         const ratio = scale > 0 ? d.value / scale : 0;
-        const figure = `${d.label}: ${d.value.toLocaleString()} ${unit}`;
+        const label = d.current ? `${d.label} (${t('insights.day.inProgress')})` : d.label;
+        const figure = `${label}: ${d.value.toLocaleString(locale)} ${unit}`;
         return (
           <li
             key={d.day}
             data-day-bar={d.day}
+            data-current={d.current ? 'true' : undefined}
             tabIndex={0}
             title={figure}
             className="group relative flex h-full min-w-2 flex-1 flex-col justify-end"
@@ -56,6 +61,7 @@ export function DayBars({ days, unit }: { days: DayBar[]; unit: string }) {
                 height: d.value > 0 ? `${Math.max(ratio * 100, 2)}%` : '2px',
                 backgroundColor: d.value > 0 ? 'var(--wz-accent)' : 'var(--wz-border-strong)',
                 borderRadius: 'var(--wz-radius-sm) var(--wz-radius-sm) 0 0',
+                opacity: d.current ? 0.65 : undefined,
               }}
             />
             <span

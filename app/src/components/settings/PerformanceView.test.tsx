@@ -14,10 +14,11 @@ const stats = (count: number, median: number, p90: number, max: number): Stats =
   max_secs: max,
 });
 
-function perf(truncated: boolean, over: Partial<Performance> = {}): Performance {
+function perf(truncated: boolean, over: Partial<Performance> = {}, days = 30): Performance {
   const to = 1_700_000_000_000;
+  const today = to - (to % DAY);
   return {
-    from: to - 30 * DAY,
+    from: today - (days - 1) * DAY,
     to,
     truncated,
     cycle: stats(4, 3600, 7200, 86_400),
@@ -74,7 +75,22 @@ describe('PerformanceView', () => {
     expect(screen.queryByRole('note')).toBeNull();
     // The runs table and the bars.
     expect(screen.getByRole('cell', { name: 'worker' })).toBeTruthy();
-    expect(document.querySelector('[data-day-bars]')).not.toBeNull();
+    const bars = document.querySelectorAll<HTMLElement>('[data-day-bar]');
+    expect(bars).toHaveLength(30);
+    expect(bars[29].dataset.current).toBe('true');
+    expect(bars[29].title).toContain('in progress');
+    expect(document.querySelector('[data-day-note]')?.textContent).toMatch(/UTC days · .* in progress/);
+  });
+
+  it('t03_seven_days_draws_seven_bars_and_midnight_boundary_does_not_add_tomorrow', async () => {
+    const to = 1_700_000_000_000;
+    const today = to - (to % DAY);
+    body = perf(false, { to: today + DAY }, 7);
+    show();
+    await waitFor(() => expect(document.querySelector('[data-day-bars]')).not.toBeNull());
+    const bars = document.querySelectorAll<HTMLElement>('[data-day-bar]');
+    expect(bars).toHaveLength(7);
+    expect(bars[6].dataset.current).toBe('true');
   });
 
   it('t03_a_cut_read_says_so_at_the_head', async () => {

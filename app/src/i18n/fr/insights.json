@@ -5,6 +5,8 @@
   "insights.error": "Les chiffres n'ont pas pu être lus.",
   "insights.unit.tokens": "jetons (entrée + sortie)",
   "insights.unit.cards": "cartes fusionnées",
+  "insights.day.inProgress": "en cours",
+  "insights.day.utcNote": "Jours UTC · {day} en cours",
   "insights.cons.title": "Consommation",
   "insights.cons.truncated": "La période compte plus d'exécutions que le serveur n'en lit : les chiffres sont calculés sur les plus récentes seulement.",
   "insights.cons.none": "Aucune exécution sur cette période.",

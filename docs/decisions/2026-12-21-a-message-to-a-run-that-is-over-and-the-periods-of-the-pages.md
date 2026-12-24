@@ -7,7 +7,8 @@
   message; the answer says they reached nobody. The plan's tests ask both the engine (`message_run` on a run that
   ended) and the command (« not delivered: kept as a comment ») for that sentence, which a 409 could not give. An
   unknown run stays a 404, and `stop_run` keeps its 409 for a run that is over.
-- **A period of consumption or performance is the last `days` × 24 h up to now**, not whole UTC days. The rows of
+- **A period of consumption or performance is the last `days` × 24 h up to now** *(superseded by
+  `2026-12-24-whole-utc-days-for-consumption-and-performance.md`: whole UTC days ending with today)*, not whole UTC days. The rows of
   consumption are still cut by UTC day, so a day at the edge of the period holds only the part of it that is in.
   A period of whole days would change what « 1 day » shows according to the hour it is asked.
 
