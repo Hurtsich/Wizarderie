@@ -275,7 +275,11 @@ pub fn run(context: &Context, command: ProjectCommand) -> Result<(), CliError> {
                     "created_at",
                     "archived_at",
                 ];
-                let mut text = format!("{}\n{}", line(project), fields(project, &names));
+                let mut shown = project.clone();
+                if !checked(project) {
+                    shown["verify_cmd"] = json!(unchecked());
+                }
+                let mut text = format!("{}\n{}", line(project), fields(&shown, &names));
                 for repo in more.as_array().into_iter().flatten() {
                     text.push_str(&tr!("\nrepository: {}", "\ndépôt : {}", repo_line(repo)));
                 }
@@ -388,6 +392,18 @@ fn repos(context: &Context, command: RepoCommand) -> Result<(), CliError> {
     }
 }
 
+fn checked(project: &Value) -> bool {
+    project["verify_cmd"].as_str().is_some_and(|command| !command.is_empty())
+}
+
+/// What is read where a project or a repository has no check command.
+fn unchecked() -> &'static str {
+    pick(
+        "none: cards are merged with no verification",
+        "aucune : les cartes sont fusionnées sans vérification",
+    )
+}
+
 /// One repository more: its name, its path, its branch and its check command.
 fn repo_line(repo: &Value) -> String {
     let mut line = format!(
@@ -396,9 +412,9 @@ fn repo_line(repo: &Value) -> String {
         field(repo, "path"),
         field(repo, "main_branch")
     );
-    if let Some(command) = repo["verify_cmd"].as_str().filter(|c| !c.is_empty()) {
-        line.push_str(&tr!(" · check: {command}", " · vérification : {command}"));
-    }
+    let command = repo["verify_cmd"].as_str().filter(|c| !c.is_empty());
+    let command = command.map_or_else(|| unchecked().to_owned(), str::to_owned);
+    line.push_str(&tr!(" · check: {command}", " · vérification : {command}"));
     line
 }
 

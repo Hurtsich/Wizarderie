@@ -70,7 +70,7 @@ A run's total of tokens counts those the provider reads again from its cache, of
 Each card gets its own worktree under `.worktrees/card-<id>` and branch `card/<id>`. Once validated into `done`, the merge queue processes one merge at a time per project:
 
 1. Rebases `card/<id>` onto the project's main branch in a dedicated merge worktree.
-2. Runs the project's verify command inside a sandbox.
+2. Runs the project's verify command inside a sandbox. With no verify command, cards are merged with no verification.
 3. Fast-forwards the main branch and cleans up the worktree, private object store, and branch (only if clean and fully merged).
 
 If the branch conflicts, has uncommitted changes, or fails the verify command, the card returns to `in_progress` with the failure details. A file left behind is caught earlier: an agent cannot move its card to `review` while its worktree is not clean.

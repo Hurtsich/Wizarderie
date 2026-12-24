@@ -1138,10 +1138,15 @@ fn project_step(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), 
             PathBuf::from(chosen)
         }
     };
-    match project::register(context, &root, None, None) {
+    let guess = guess_verify(&root);
+    let verify = verify_command(talk, guess);
+    match project::register(context, &root, None, verify.clone()) {
         Ok(body) => {
             let registered: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
             say(&project::line(&registered));
+            if verify.is_none() {
+                unverified(&field(&registered, "slug"), guess);
+            }
             identity(talk, &root);
         }
         Err(error) => say(&tr!(
@@ -1150,6 +1155,67 @@ fn project_step(context: &Context, talk: &Talk, args: &SetupArgs) -> Result<(), 
         )),
     }
     Ok(())
+}
+
+/// The check command the repository at `root` plainly has: a `check` target of its Makefile, which is
+/// the project saying so itself; else `cargo test` or the `test` script of `package.json`, when only
+/// one of the two is there.
+fn guess_verify(root: &Path) -> Option<&'static str> {
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).ok();
+    let checks = |text: String| {
+        text.lines().any(|line| {
+            line.strip_prefix("check")
+                .map(str::trim_start)
+                .and_then(|rest| rest.strip_prefix(':'))
+                .is_some_and(|rest| !rest.starts_with('='))
+        })
+    };
+    if ["GNUmakefile", "makefile", "Makefile"].into_iter().find_map(read).is_some_and(checks) {
+        return Some("make check");
+    }
+    let npm = read("package.json")
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|package| package["scripts"]["test"].as_str().map(str::to_owned))
+        // What `npm init` writes is no test.
+        .is_some_and(|script| !script.contains("no test specified"));
+    match (root.join("Cargo.toml").is_file(), npm) {
+        (true, false) => Some("cargo test"),
+        (false, true) => Some("npm test"),
+        _ => None,
+    }
+}
+
+/// The check command of the project being registered; none with `--yes`, which asks nothing.
+fn verify_command(talk: &Talk, guess: Option<&str>) -> Option<String> {
+    if talk.yes {
+        return None;
+    }
+    let question = pick(
+        "The command that checks the project before a merge",
+        "La commande qui vérifie le projet avant une fusion",
+    );
+    let question = match guess {
+        Some(_) => tr!("{question} (`-`: none)", "{question} (`-` : aucune)"),
+        None => question.to_owned(),
+    };
+    let shown = guess.unwrap_or_else(|| pick("empty: none", "vide : aucune"));
+    let valid = |answer: &str| {
+        let none = matches!(answer, "-" | "none") || french() && answer == "aucune";
+        Some(if none { String::new() } else { answer.to_owned() })
+    };
+    let answer = talk.ask(&question, shown, guess.unwrap_or_default(), &valid);
+    (!answer.is_empty()).then_some(answer)
+}
+
+/// Said of a project registered with no check command, with the command that gives it one.
+fn unverified(slug: &str, guess: Option<&str>) {
+    let command = guess.unwrap_or("<command>");
+    say(&tr!(
+        "No check command: cards are merged with no verification. To set one: \
+         `wzdr project set {slug} --verify \"{command}\"`.",
+        "Aucune commande de vérification : les cartes sont fusionnées sans vérification. Pour en \
+         poser une : `wzdr project set {slug} --verify \"{command}\"`."
+    ));
 }
 
 /// `~/…` as the user's home folder.
@@ -1164,6 +1230,28 @@ fn expand(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_check_command_is_proposed_only_when_the_repository_leaves_no_doubt() {
+        let guessed = |files: &[(&str, &str)]| {
+            let dir = tempfile::tempdir().expect("a folder");
+            for (name, text) in files {
+                std::fs::write(dir.path().join(name), text).expect("written");
+            }
+            guess_verify(dir.path())
+        };
+        let cargo = ("Cargo.toml", "[package]");
+        let npm = ("package.json", r#"{"scripts":{"test":"vitest"}}"#);
+        let make = ("Makefile", "build:\n\tcc\ncheck: build\n\ttrue\n");
+        assert_eq!(guessed(&[]), None);
+        assert_eq!(guessed(&[cargo]), Some("cargo test"));
+        assert_eq!(guessed(&[npm]), Some("npm test"));
+        assert_eq!(guessed(&[cargo, npm]), None);
+        assert_eq!(guessed(&[make, cargo, npm]), Some("make check"));
+        assert_eq!(guessed(&[("Makefile", "checks:\n\ttrue\ncheck := 1\n")]), None);
+        let unwritten = r#"{"scripts":{"test":"echo \"Error: no test specified\" && exit 1"}}"#;
+        assert_eq!(guessed(&[("package.json", unwritten)]), None);
+    }
 
     #[test]
     fn the_french_answers_are_read_in_french_only_and_the_english_ones_always() {

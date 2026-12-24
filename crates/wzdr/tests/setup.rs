@@ -621,7 +621,7 @@ fn t15_a_guessed_git_identity_is_said_by_setup_and_by_doctor_and_set_on_an_answe
     unset(&rig);
     let ran = rig.feed(
         rig.command(&["setup", "--lead", "fake"]),
-        "\n\n\n\n\n\nAda Test\nada@example.org\n\n",
+        "\n\n\n\n\n\n\nAda Test\nada@example.org\n\n",
     );
     assert!(ran.err.contains("are set for"), "{}", ran.err);
     let get = |key: &str| {
@@ -1242,4 +1242,46 @@ fn a_port_changed_in_the_file_is_left_to_the_two_commands() {
     assert!(ran.err.contains("wzdr serve --detach"), "{}", ran.err);
     assert_eq!(pid(&rig), first, "{}", ran.err);
     assert_eq!(rig.get("/api/config")["changed"], true);
+}
+
+#[test]
+fn t23_the_check_command_is_asked_with_the_project_and_its_absence_is_said() {
+    if !sandbox() {
+        return;
+    }
+    let registered = |rig: &Rig| rig.get("/api/projects")[0]["verify_cmd"].clone();
+    let with_a_check = || {
+        let rig = new_home();
+        std::fs::write(rig.repo.join("Makefile"), "check:\n\ttrue\n").unwrap();
+        rig
+    };
+
+    // Every default: the command the repository plainly has.
+    let rig = with_a_check();
+    let ran = rig.feed(rig.command(&["setup", "--lead", "fake"]), "\n\n\n\n\n\n\n\n");
+    assert!(ran.err.contains("before a merge (`-`: none) [make check]"), "{}", ran.err);
+    assert_eq!(registered(&rig), "make check", "{}", ran.err);
+    assert!(!ran.err.contains("no verification"), "{}", ran.err);
+
+    // `--yes` asks nothing and says it, with the command to type.
+    let rig = with_a_check();
+    let ran = rig.feed(rig.command(&["setup", "--yes", "--lead", "fake"]), "");
+    assert_eq!(registered(&rig), Value::Null, "{}", ran.err);
+    let told = "cards are merged with no verification. To set one: \
+                `wzdr project set repo --verify \"make check\"`.";
+    assert!(ran.err.contains(told), "{}", ran.err);
+    assert!(!ran.err.contains("before a merge"), "{}", ran.err);
+    let show = rig.run(&["project", "show", "repo"]);
+    assert!(
+        show.out.contains("verify_cmd: none: cards are merged with no verification"),
+        "{}",
+        show.out
+    );
+
+    // Nothing to guess, and an empty answer: accepted, and said.
+    let rig = new_home();
+    let ran = rig.feed(rig.command(&["setup", "--lead", "fake"]), "\n\n\n\n\n\n\n\n");
+    assert!(ran.err.contains("before a merge [empty: none]"), "{}", ran.err);
+    assert_eq!(registered(&rig), Value::Null, "{}", ran.err);
+    assert!(ran.err.contains("--verify \"<command>\""), "{}", ran.err);
 }

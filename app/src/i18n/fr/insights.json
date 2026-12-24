@@ -151,7 +151,7 @@
   "insights.unfrozen.cards_and_request": "cartes et demande attendues",
   "insights.projectField.name": "nom",
   "insights.projectField.main_branch": "branche de fusion",
-  "insights.projectField.verify_cmd": "commande de contrôle",
+  "insights.projectField.verify_cmd": "commande de vérification",
   "insights.projectField.description": "description",
   "insights.projectField.status": "état",
   "insights.projectField.merge_mode": "mode de fusion",

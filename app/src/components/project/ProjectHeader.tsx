@@ -285,6 +285,9 @@ export function ProjectHeader({ project, actor, projects }: ProjectHeaderProps) 
             mono
             onSave={(main_branch) => patch('branch', { main_branch })}
           />
+          <span className="text-xs" style={muted}>
+            {t('projects.header.branchHelp')}
+          </span>
         </Row>
 
         <div className="md:col-span-2">
@@ -297,6 +300,15 @@ export function ProjectHeader({ project, actor, projects }: ProjectHeaderProps) 
               mono
               onSave={(verify_cmd) => patch('verify', { verify_cmd })}
             />
+            {project.verify_cmd ? (
+              <span className="text-xs" style={muted}>
+                {t('projects.header.verifyHelp')}
+              </span>
+            ) : (
+              <span data-unchecked className="text-xs font-medium" style={{ color: 'var(--wz-warning)' }}>
+                {t('projects.verify.none')}
+              </span>
+            )}
           </Row>
         </div>
 

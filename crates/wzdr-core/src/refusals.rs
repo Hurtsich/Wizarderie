@@ -59,7 +59,7 @@ const PATTERNS: &[(&str, &str)] = &[
     ),
     (
         "only the user changes a project's name, branch or check command",
-        "seul l'utilisateur change le nom, la branche ou la commande de contrôle d'un projet",
+        "seul l'utilisateur change le nom, la branche ou la commande de vérification d'un projet",
     ),
     (
         "only the user changes how a project's cards are merged",

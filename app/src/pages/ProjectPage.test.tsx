@@ -198,7 +198,7 @@ describe('ProjectPage header', () => {
     await waitFor(() => expect(rig.patches).toEqual([{ description: 'A new line' }]));
     // The name, the branch and the check command are the user's: the lead reads them as text.
     expect(screen.queryByLabelText('Name')).toBeNull();
-    expect(screen.queryByLabelText('Check command')).toBeNull();
+    expect(screen.queryByLabelText('Check command', { selector: '[data-field="verify"] input' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Archive the project' })).toBeNull();
   });
 
@@ -235,6 +235,13 @@ describe('ProjectPage header', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('No such project.'));
     expect(fetchedPaths()).not.toContain('/api/projects/alpha');
     expect(fetchedPaths()).not.toContain('/api/projects/alpha/spec');
+  });
+});
+
+describe('ProjectPage, with no check command', () => {
+  it('says_that_cards_are_merged_with_no_verification', async () => {
+    draw();
+    expect(await screen.findByText('None: cards are merged with no verification.', { selector: '[data-unchecked]' })).toBeTruthy();
   });
 });
 
@@ -430,12 +437,12 @@ describe('ProjectPage from one project to the next', () => {
 
   it('c3401_a_draft_of_the_header_does_not_follow_to_the_next_project', async () => {
     const { container } = draw();
-    const branch = (await screen.findByLabelText('Branch the merge queue moves')) as HTMLInputElement;
+    const branch = (await screen.findByLabelText('Merge branch', { selector: '[data-field="branch"] input' })) as HTMLInputElement;
     fireEvent.change(branch, { target: { value: 'typed-on-alpha' } });
-    fireEvent.change(screen.getByLabelText('Check command'), { target: { value: 'make alpha' } });
+    fireEvent.change(screen.getByLabelText('Check command', { selector: '[data-field="verify"] input' }), { target: { value: 'make alpha' } });
     await goToGamma(container);
-    expect((screen.getByLabelText('Branch the merge queue moves') as HTMLInputElement).value).toBe('main');
-    expect((screen.getByLabelText('Check command') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('Merge branch', { selector: '[data-field="branch"] input' }) as HTMLInputElement).value).toBe('main');
+    expect((screen.getByLabelText('Check command', { selector: '[data-field="verify"] input' }) as HTMLInputElement).value).toBe('');
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(writtenToGamma()).toEqual([]);
   });

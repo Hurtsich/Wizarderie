@@ -106,12 +106,16 @@ function Own({ project }: { project: Project }) {
         <span style={{ overflowWrap: 'anywhere', ...mono }}>{project.repo}</span>
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 text-xs">
-        <span style={muted}>{t('projects.repos.branch')}</span>
+        <span style={muted}>{t('projects.header.branch')}</span>
         <span style={{ overflowWrap: 'anywhere', ...mono }}>{project.main_branch}</span>
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 text-xs">
-        <span style={muted}>{t('projects.repos.verify')}</span>
-        <span style={{ overflowWrap: 'anywhere', ...mono }}>{project.verify_cmd ?? NONE}</span>
+        <span style={muted}>{t('projects.header.verify')}</span>
+        {project.verify_cmd ? (
+          <span style={{ overflowWrap: 'anywhere', ...mono }}>{project.verify_cmd}</span>
+        ) : (
+          <span style={{ color: 'var(--wz-warning)' }}>{t('projects.verify.none')}</span>
+        )}
       </div>
     </li>
   );
@@ -152,7 +156,7 @@ function More({
         </div>
         <Field
           key={`b-${repo.main_branch}`}
-          label={t('projects.repos.branch')}
+          label={t('projects.header.branch')}
           value={repo.main_branch}
           editable={canEdit}
           onSave={(main_branch) =>
@@ -161,7 +165,7 @@ function More({
         />
         <Field
           key={`v-${repo.verify_cmd ?? ''}`}
-          label={t('projects.repos.verify')}
+          label={t('projects.header.verify')}
           value={repo.verify_cmd ?? ''}
           editable={canEdit}
           onSave={(verify_cmd) =>
@@ -169,6 +173,11 @@ function More({
           }
         />
       </div>
+      {repo.verify_cmd ? null : (
+        <p className="text-xs" style={{ color: 'var(--wz-warning)' }}>
+          {t('projects.verify.none')}
+        </p>
+      )}
       {canEdit ? (
         <div>
           <button
@@ -259,11 +268,11 @@ function AddForm({ slug }: { slug: string }) {
           {input(`${ids}-name`, name, setName)}
         </div>
         <div className="flex min-w-0 flex-col gap-1">
-          {label(`${ids}-branch`, t('projects.repos.branch'))}
+          {label(`${ids}-branch`, t('projects.header.branch'))}
           {input(`${ids}-branch`, branch, setBranch)}
         </div>
         <div className="flex min-w-0 flex-col gap-1">
-          {label(`${ids}-verify`, t('projects.repos.verify'))}
+          {label(`${ids}-verify`, t('projects.header.verify'))}
           {input(`${ids}-verify`, verify, setVerify)}
         </div>
       </div>

@@ -93,7 +93,7 @@ describe('Repositories', () => {
     expect(rows.map((r) => r.getAttribute('data-repo'))).toEqual(['alpha-web', 'api', 'docs']);
     const api = within(rows[1] as HTMLElement);
     expect((api.getByLabelText('Merge branch') as HTMLInputElement).value).toBe('dev');
-    expect((api.getByLabelText('Verification command') as HTMLInputElement).value).toBe('cargo test');
+    expect((api.getByLabelText('Check command') as HTMLInputElement).value).toBe('cargo test');
     expect(rows[1].textContent).toContain('/repos/api');
   });
 
