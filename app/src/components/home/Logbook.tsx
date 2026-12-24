@@ -147,7 +147,8 @@ export function Logbook() {
           data-logbook-frame
           className="overflow-x-auto"
         >
-          <div className="flex flex-col gap-1" style={{ minWidth: '40rem' }}>
+          {/* On a phone the rows take the width there is: the newest runs, at the right end, stay in sight. */}
+          <div className="flex flex-col gap-1 sm:min-w-[40rem]">
             {logbook.marks.length > 0 ? (
               <div className="flex items-center gap-2">
                 <span className="w-24 shrink-0 text-xs" style={{ color: 'var(--wz-text-muted)' }}>

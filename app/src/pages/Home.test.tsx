@@ -238,6 +238,14 @@ describe('Home: what a validation leads to, how a request opens, a first day', (
     );
   });
 
+  it('says it is validated when something else holds the merge', async () => {
+    stubAfter({ merged_sha: null }, { code: 'paused' });
+    const region = await validated();
+    await waitFor(() =>
+      expect(region.textContent).toContain('Validated, not merged yet. Waits: dispatching is paused.'),
+    );
+  });
+
   it('says a refused validation', async () => {
     stubAfter({}, { code: 'paused' }, 'the card has no commit to merge');
     const region = await validated();

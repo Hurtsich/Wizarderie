@@ -76,7 +76,11 @@ function stateText(
   if ((reason.code === 'running' || reason.code === 'will_launch') && reason.kind === 'merge') {
     return t('home.validated.merging');
   }
-  return whyText(reason, why.sentence, viewer);
+  if (reason.code === 'merged' || reason.code === 'nothing_to_merge') {
+    return whyText(reason, why.sentence, viewer);
+  }
+  // Not merged yet and not merging: what holds it, after the word that the gesture was taken.
+  return t('home.validated.waiting', { why: whyText(reason, why.sentence, viewer) });
 }
 
 function Line({
