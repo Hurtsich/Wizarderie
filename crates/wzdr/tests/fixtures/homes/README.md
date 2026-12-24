@@ -58,8 +58,8 @@ dumps.
 | Home | `schema_migrations` | `projects` | `cards` | `runs` | `comments` | `requests` | `deliverables` | `events` | `mentions` | `notes` | `project_links` | `project_repos` | `project_specs` | `owed` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `v0.1.0` | 2 | 2 | 6 | 7 | 3 | 2 | 1 | 51 | 0 | 0 | 0 | 0 | 0 | 2 |
-| `v0.2.0` | 4 | 2 | 7 | 7 | 3 | 2 | 1 | 53 | 1 | 1 | 0 | 0 | 0 | 3 |
-| `v0.3.0` | 7 | 2 | 8 | 7 | 3 | 2 | 1 | 58 | 1 | 1 | 1 | 1 | 2 | 3 |
+| `v0.2.0` | 4 | 2 | 7 | 7 | 3 | 2 | 1 | 53 | 1 | 1 | 0 | 0 | 0 | 4 |
+| `v0.3.0` | 7 | 2 | 8 | 7 | 3 | 2 | 1 | 58 | 1 | 1 | 1 | 1 | 2 | 4 |
 
 ## Writing a home
 

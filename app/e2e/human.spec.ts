@@ -406,6 +406,14 @@ test('S19: a card only the user can validate — the lead’s panel offers what 
     leadRuns(rig, ['card', 'review', String(byLead), 'approve', '-m', 'read']);
     await approved(rig, ofLead);
 
+    // With a lead session present, the third is the lead's to validate, apart from what the user owes.
+    const session = await fetch(rig.url('/api/lead/session', false), {
+      method: 'POST',
+      headers: { authorization: `Bearer ${leadToken(rig)}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ harness: 'fake', session: 's19' }),
+    });
+    expect(session.ok).toBe(true);
+
     // The user's home page: two cards to validate, counted; the third apart, the lead's.
     await gotoWithStream(page, rig.url('/'));
     const mine = page.locator('[data-block="validations"]');
