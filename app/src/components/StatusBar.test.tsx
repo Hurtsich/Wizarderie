@@ -18,6 +18,7 @@ const sampleStatus: DispatcherStatus = {
       version: '2.1.0',
       detail: 'ready',
       needs_network: true,
+      expected: true,
       suspension: {
         cause: 'harness_limit',
         losses: 1,
@@ -53,5 +54,44 @@ describe('StatusBar', () => {
     cleanup();
     render(<StatusBar status={sampleStatus} actor={{ type: 'lead' }} onResumeHarness={onResume} />);
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+  });
+});
+
+describe('StatusBar, a harness that is not available', () => {
+  const unavailable = (id: string, code: 'not_signed_in' | 'not_installed', expected: boolean) => ({
+    id,
+    available: false,
+    version: null,
+    detail: '',
+    reason: { code },
+    needs_network: true,
+    suspension: null,
+    expected,
+  });
+
+  it('is_an_alarm_only_when_the_board_counts_on_it', () => {
+    render(
+      <StatusBar
+        status={{
+          ...sampleStatus,
+          harnesses: [
+            unavailable('claude-code', 'not_signed_in', true),
+            unavailable('hermes', 'not_signed_in', false),
+            unavailable('agy', 'not_installed', false),
+          ],
+        }}
+      />,
+    );
+    const shown = [...document.querySelectorAll<HTMLElement>('[data-harness]')].map((chip) => [
+      chip.dataset.harness,
+      chip.dataset.state,
+      chip.textContent,
+      chip.style.color,
+    ]);
+    expect(shown).toEqual([
+      ['claude-code', 'failing', 'claude-codeunavailable', 'var(--wz-danger)'],
+      ['hermes', 'unused', 'hermesnot connected', 'var(--wz-text-muted)'],
+      ['agy', 'unused', 'agynot installed', 'var(--wz-text-muted)'],
+    ]);
   });
 });

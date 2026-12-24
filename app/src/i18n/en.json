@@ -177,6 +177,8 @@
   "statusBar.harnesses": "Harnesses",
   "statusBar.available": "ready",
   "statusBar.unavailable": "unavailable",
+  "statusBar.notConnected": "not connected",
+  "statusBar.notInstalled": "not installed",
   "statusBar.suspendedUntil": "suspended until {time}",
   "statusBar.resume": "Resume",
   "statusBar.sandbox": "Sandbox",

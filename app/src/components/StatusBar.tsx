@@ -1,7 +1,39 @@
+import type { CSSProperties } from 'react';
 import type { Actor, DispatcherStatus } from '../api/types';
 import { t } from '../i18n';
 import { formatShortTime } from './CardTile';
-import { StateMark } from './StateMark';
+import { StateMark, type StateShape } from './StateMark';
+
+type Harness = DispatcherStatus['harnesses'][number];
+type HarnessLook = 'suspended' | 'available' | 'failing' | 'unused';
+
+/** Red is kept for a harness the board counts on; one that was never set up is no alarm. */
+function harnessState(h: Harness): HarnessLook {
+  if (h.suspension) return 'suspended';
+  if (h.available) return 'available';
+  return h.expected ? 'failing' : 'unused';
+}
+
+const LOOK: Record<HarnessLook, { shape: StateShape; style: CSSProperties }> = {
+  suspended: { shape: 'bars', style: { backgroundColor: 'var(--wz-warning-soft)', color: 'var(--wz-warning)' } },
+  available: { shape: 'check', style: { backgroundColor: 'var(--wz-surface-muted)', color: 'var(--wz-text)' } },
+  failing: { shape: 'cross', style: { backgroundColor: 'var(--wz-danger-soft)', color: 'var(--wz-danger)' } },
+  unused: { shape: 'square', style: { backgroundColor: 'var(--wz-surface-muted)', color: 'var(--wz-text-muted)' } },
+};
+
+function harnessWord(h: Harness) {
+  if (h.available) return 'statusBar.available';
+  if (h.expected) return 'statusBar.unavailable';
+  switch (h.reason?.code) {
+    case 'not_signed_in':
+    case 'sign_in_unverified':
+      return 'statusBar.notConnected';
+    case 'not_installed':
+      return 'statusBar.notInstalled';
+    default:
+      return 'statusBar.unavailable';
+  }
+}
 
 interface StatusBarProps {
   status?: DispatcherStatus;
@@ -53,32 +85,20 @@ export function StatusBar({ status, actor, onResumeHarness, resumingId }: Status
           <span
             key={h.id}
             title={h.detail}
+            data-harness={h.id}
+            data-state={harnessState(h)}
             className="inline-flex items-center gap-1.5 px-1.5 py-0.5"
-            style={{
-              backgroundColor: h.suspension
-                ? 'var(--wz-warning-soft)'
-                : h.available
-                  ? 'var(--wz-surface-muted)'
-                  : 'var(--wz-danger-soft)',
-              color: h.suspension
-                ? 'var(--wz-warning)'
-                : h.available
-                  ? 'var(--wz-text)'
-                  : 'var(--wz-danger)',
-              borderRadius: 'var(--wz-radius-sm)',
-            }}
+            style={{ ...LOOK[harnessState(h)].style, borderRadius: 'var(--wz-radius-sm)' }}
           >
             <span className="font-mono">{h.id}</span>
             {h.version ? <span>{h.version}</span> : null}
             <span>
-              <StateMark shape={h.suspension ? 'bars' : h.available ? 'check' : 'cross'} />
+              <StateMark shape={LOOK[harnessState(h)].shape} />
               {h.suspension
                 ? t('statusBar.suspendedUntil', {
                     time: formatShortTime(h.suspension.next_trial_at),
                   })
-                : h.available
-                  ? t('statusBar.available')
-                  : t('statusBar.unavailable')}
+                : t(harnessWord(h))}
             </span>
             {h.suspension && isHuman && onResumeHarness ? (
               <button

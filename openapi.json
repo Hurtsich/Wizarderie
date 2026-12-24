@@ -7115,6 +7115,25 @@
           }
         }
       },
+      "DispatcherHarness": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HarnessInfo"
+          },
+          {
+            "type": "object",
+            "required": [
+              "expected"
+            ],
+            "properties": {
+              "expected": {
+                "type": "boolean",
+                "description": "The board counts on it: it has run a card, or an active role names it. One that is not\navailable is then a failure; any other was simply never set up."
+              }
+            }
+          }
+        ]
+      },
       "DispatcherStatus": {
         "type": "object",
         "required": [
@@ -7129,7 +7148,7 @@
           "harnesses": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/HarnessInfo"
+              "$ref": "#/components/schemas/DispatcherHarness"
             }
           },
           "lead": {

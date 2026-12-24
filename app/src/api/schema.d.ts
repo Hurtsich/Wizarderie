@@ -1760,8 +1760,15 @@ export interface components {
         Diagnostic: {
             checks: components["schemas"]["Check"][];
         };
+        DispatcherHarness: components["schemas"]["HarnessInfo"] & {
+            /**
+             * @description The board counts on it: it has run a card, or an active role names it. One that is not
+             *     available is then a failure; any other was simply never set up.
+             */
+            expected: boolean;
+        };
         DispatcherStatus: {
-            harnesses: components["schemas"]["HarnessInfo"][];
+            harnesses: components["schemas"]["DispatcherHarness"][];
             lead: components["schemas"]["LeadStatus"];
             /** Format: int32 */
             max_runs: number;

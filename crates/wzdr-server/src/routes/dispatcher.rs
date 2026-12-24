@@ -29,11 +29,20 @@ pub(crate) struct LeadStatus {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct DispatcherHarness {
+    #[serde(flatten)]
+    pub info: HarnessInfo,
+    /// The board counts on it: it has run a card, or an active role names it. One that is not
+    /// available is then a failure; any other was simply never set up.
+    pub expected: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct DispatcherStatus {
     pub paused: bool,
     pub max_runs: u32,
     pub running: u32,
-    pub harnesses: Vec<HarnessInfo>,
+    pub harnesses: Vec<DispatcherHarness>,
     pub sandbox: SandboxStatus,
     pub lead: LeadStatus,
 }
@@ -70,12 +79,19 @@ pub(crate) async fn status(
         .store(move |s| {
             let settings = s.settings()?;
             let eng = engine.status();
+            let mut expected = s.harnesses_ever_run()?;
+            expected.extend(s.roles()?.into_iter().filter(|r| r.active).map(|r| r.harness));
+            let harnesses = eng
+                .harnesses
+                .into_iter()
+                .map(|info| DispatcherHarness { expected: expected.contains(&info.id), info })
+                .collect();
             let pending = collect_inbox(s, engine.as_ref())?.notices.len();
             Ok(DispatcherStatus {
                 paused: settings.paused,
                 max_runs: settings.max_runs,
                 running: eng.running,
-                harnesses: eng.harnesses,
+                harnesses,
                 sandbox: SandboxStatus {
                     backend: eng.sandbox_backend,
                     ok: eng.sandbox.ok,

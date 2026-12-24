@@ -188,3 +188,30 @@ async fn t08b_a_message_says_what_became_of_it() {
     let (no, yes) = (json!(false), json!(true));
     assert_eq!(notes, [(&queued, &no), (&written, &yes), (&none, &no)]);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_status_says_which_harnesses_the_board_counts_on() {
+    let srv = support::TestServer::start().await;
+    let expected = || {
+        let reply = srv.http("GET", "/api/dispatcher", Some(&srv.user_token), None);
+        reply.json()["harnesses"][0]["expected"].as_bool().unwrap()
+    };
+    // The fake engine's one harness is `claude-code`, the one the default roles name.
+    assert!(expected());
+    let hermes = wzdr_core::ports::HarnessInfo {
+        id: "hermes".into(),
+        available: false,
+        version: None,
+        detail: String::new(),
+        reason: None,
+        needs_network: true,
+        suspension: None,
+    };
+    let known = std::slice::from_ref(&hermes);
+    for mut role in srv.store.roles().unwrap() {
+        role.harness.clone_from(&hermes.id);
+        let user = wzdr_core::model::Actor::Human;
+        srv.store.save_role(&user, &role, known, support::FIXED_NOW).unwrap();
+    }
+    assert!(!expected(), "no role names it and it never ran");
+}

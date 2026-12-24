@@ -177,6 +177,8 @@
   "statusBar.harnesses": "Harnais",
   "statusBar.available": "prêt",
   "statusBar.unavailable": "indisponible",
+  "statusBar.notConnected": "non connecté",
+  "statusBar.notInstalled": "non installé",
   "statusBar.suspendedUntil": "suspendu jusqu’à {time}",
   "statusBar.resume": "Reprendre",
   "statusBar.sandbox": "Bac à sable",
