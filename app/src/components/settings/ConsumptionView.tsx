@@ -3,7 +3,7 @@ import { useConsumption } from '../../api/hooks';
 import type { QuotaWindow, UsageRow, UsageSum } from '../../api/types';
 import { t } from '../../i18n';
 import { DayBars, dayLabel, localDays } from './DayBars';
-import { cost, duration, share, tokens } from './format';
+import { cost, duration, share, tokens, windowTitle } from './format';
 
 export const CONSUMPTION_PERIODS = [1, 7, 30] as const;
 type Period = (typeof CONSUMPTION_PERIODS)[number];
@@ -48,7 +48,7 @@ function byRole(rows: UsageRow[]): { harness: string; role: string | null; sum: 
 }
 
 function windowText(w: QuotaWindow, now: number): string {
-  const name = w.label ?? w.name;
+  const name = windowTitle(w);
   if (w.reset_at === null || w.reset_at === undefined) {
     return t('insights.cons.windowNoReset', { name, share: share(w.used) });
   }

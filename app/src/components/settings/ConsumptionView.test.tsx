@@ -80,7 +80,7 @@ describe('ConsumptionView', () => {
     expect(within(block('alpha')).getByText('Cost: $0.42')).toBeTruthy();
     expect(within(block('beta')).getByText('Cost: unknown')).toBeTruthy();
     expect(within(block('alpha')).getByText('Cache read 2.0 M')).toBeTruthy();
-    expect(within(block('beta')).getByText('five_hour: 42 %, resets in 2 h 59')).toBeTruthy();
+    expect(within(block('beta')).getByText('5 hours: 42 %, resets in 2 h 59')).toBeTruthy();
     expect(block('idle')).toBeNull();
     expect(screen.queryByRole('note')).toBeNull();
   });

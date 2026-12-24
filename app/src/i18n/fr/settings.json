@@ -25,6 +25,8 @@
   "settings.quota.resetsIn": "réinitialisation dans {duration}",
   "settings.quota.resetDue": "réinitialisation attendue",
   "settings.quota.readAgo": "lu il y a {duration}",
+  "settings.quota.window.five_hour": "5 heures",
+  "settings.quota.window.seven_day": "7 jours",
   "settings.quota.status.rejected": "Rejeté",
   "settings.quota.status.rate_limited": "Limite atteinte",
   "settings.quota.status.limit_reached": "Limite atteinte",

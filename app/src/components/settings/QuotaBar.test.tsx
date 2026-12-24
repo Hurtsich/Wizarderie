@@ -53,9 +53,21 @@ describe('QuotaBar', () => {
       />,
     );
 
-    expect(screen.getByText('seven_day')).toBeTruthy();
+    expect(screen.getByText('7 days')).toBeTruthy();
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.getByText('resets in 1 h')).toBeTruthy();
+
+    // A name the page knows is said in the page's own language.
+    setLocale('fr');
+    cleanup();
+    render(
+      <QuotaBar
+        window={makeWindow({ label: null, name: 'five_hour', used: null })}
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText('5 heures')).toBeTruthy();
+    setLocale('en');
   });
 
   it('t04_shows_rejected_status_in_words_and_reading_two_hours_ago', () => {

@@ -1,7 +1,7 @@
 import type { QuotaWindow } from '../../api/types';
 import { t } from '../../i18n';
 import { StateMark } from '../StateMark';
-import { duration, share } from './format';
+import { duration, share, windowTitle } from './format';
 
 const KNOWN_STATUSES = new Set(['rejected', 'rate_limited', 'limit_reached']);
 
@@ -11,7 +11,7 @@ function statusText(status: string): string {
 
 /** `now` and the window's instants are milliseconds, as the API gives them. */
 export function QuotaBar({ window, now }: { window: QuotaWindow; now: number }) {
-  const title = window.label || window.name;
+  const title = windowTitle(window);
   const hasShare = window.used !== null && window.used !== undefined && Number.isFinite(window.used);
   const pct = hasShare ? Math.max(0, Math.min(100, Math.round((window.used as number) * 100))) : 0;
   const isRejected = Boolean(window.status && !window.status.startsWith('allowed'));

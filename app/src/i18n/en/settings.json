@@ -25,6 +25,8 @@
   "settings.quota.resetsIn": "resets in {duration}",
   "settings.quota.resetDue": "reset due",
   "settings.quota.readAgo": "read {duration} ago",
+  "settings.quota.window.five_hour": "5 hours",
+  "settings.quota.window.seven_day": "7 days",
   "settings.quota.status.rejected": "Rejected",
   "settings.quota.status.rate_limited": "Rate limited",
   "settings.quota.status.limit_reached": "Limit reached",

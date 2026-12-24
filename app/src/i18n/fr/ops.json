@@ -39,7 +39,7 @@
   "ops.diagnostic.check.server": "Serveur",
   "ops.diagnostic.check.database": "Base de données",
   "ops.diagnostic.check.backup": "Sauvegarde",
-  "ops.diagnostic.check.dispatcher": "Répartiteur",
+  "ops.diagnostic.check.dispatcher": "Dispatcher",
   "ops.diagnostic.check.sandbox": "Bac à sable",
   "ops.diagnostic.check.git": "Git",
   "ops.diagnostic.check.skills": "Compétences",

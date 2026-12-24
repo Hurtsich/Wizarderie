@@ -65,3 +65,14 @@ export function tokens(count: number): string {
   }
   return String(Math.round(count));
 }
+
+/** The names a harness gives its quota windows that the page says in its own language; an unknown
+ * name is the harness's own word, said as it is. */
+const KNOWN_WINDOWS = new Set(['five_hour', 'seven_day']);
+
+/** A quota window's name for a reader of the page: the harness's label when it gave one, the
+ * window the name stands for when the page knows it, the name itself otherwise. */
+export function windowTitle(window: { name: string; label?: string | null }): string {
+  if (window.label) return window.label;
+  return KNOWN_WINDOWS.has(window.name) ? t(`settings.quota.window.${window.name}`) : window.name;
+}
