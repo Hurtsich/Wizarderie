@@ -470,6 +470,8 @@ describe('CardPanel: Valider steps forward only for an approved card', () => {
   it('puts the button first and green only once the reason says the card is approved', async () => {
     await drawn('in_progress', held);
     expect(document.querySelector('[data-validate="second"]')).not.toBeNull();
+    // Second in rank, and still a button one can press: the muted ink of its neighbour read as disabled.
+    expect(document.querySelector<HTMLElement>('[data-validate="second"]')?.style.color).toBe('var(--wz-text)');
     expect(document.querySelector('[data-validate="first"]')).toBeNull();
     cleanup();
 

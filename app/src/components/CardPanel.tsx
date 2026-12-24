@@ -832,7 +832,7 @@ export function CardPanel({
               className="cursor-pointer px-2.5 py-1.5 text-xs font-medium"
               style={{
                 backgroundColor: 'var(--wz-surface-muted)',
-                color: 'var(--wz-text-muted)',
+                color: 'var(--wz-text)',
                 borderRadius: 'var(--wz-radius)',
               }}
             >
