@@ -120,7 +120,9 @@ export class Rig {
     this.server = child;
 
     const serverJsonPath = path.join(this.home, 'server.json');
-    const deadline = Date.now() + 15_000;
+    // The core suite gives its server the same thirty seconds (crates/wzdr/tests/support.rs): a
+    // loaded disk can take more than fifteen to answer (three red runs on the 24th of December).
+    const deadline = Date.now() + 30_000;
     while (Date.now() < deadline) {
       if (child.exitCode !== null) {
         const log = fs.readFileSync(logPath, 'utf8');
