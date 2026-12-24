@@ -971,7 +971,10 @@ fn t10_the_operations_are_read_from_the_command_line() {
     // (its period is read from the clock: only the instants differ between two asks.)
     let json = rig.run(&["--json", "ops", "consumption", "--days", "7"]).json();
     let route = rig.get("/api/ops/consumption?days=7");
-    assert_eq!(json["to"].as_i64().unwrap() - json["from"].as_i64().unwrap(), 7 * 86_400_000 + 1);
+    let from = json["from"].as_i64().unwrap();
+    let to = json["to"].as_i64().unwrap();
+    let today = (to - 1).div_euclid(86_400_000) * 86_400_000;
+    assert_eq!(from, today - 6 * 86_400_000);
     assert_eq!(json["rows"], route["rows"]);
     assert_eq!(
         (&json["harnesses"], &json["truncated"]),
