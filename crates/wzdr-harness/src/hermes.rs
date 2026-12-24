@@ -359,8 +359,8 @@ fn classify(error: &str) -> SessionError {
 const FOLDER_GONE: &str = "⚠️ This chat's working folder no longer exists";
 
 /// The id in a line `Session: <id>` of Hermes's standard error, its first line, written when the
-/// session is made — before the first tool call, before any line of standard output (the record of a
-/// real launch: `docs/plans/i3/hermes.md`, X2). The line after it, `session_id: <id>`, is not one.
+/// session is made — before the first tool call, before any line of standard output (the plan of
+/// I3's measure of the adapter, X2). The line after it, `session_id: <id>`, is not one.
 pub fn session_of_error(line: &str) -> Option<String> {
     let id = line.trim_end().strip_prefix("Session: ")?;
     (!id.is_empty() && !id.contains(char::is_whitespace)).then(|| id.to_owned())

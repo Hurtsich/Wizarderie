@@ -511,10 +511,10 @@ fn t06_parse_reads_the_tool_the_id_the_counts_and_the_end_of_the_turn() {
 
 #[test]
 fn t06_standard_error_gives_the_id_as_soon_as_hermes_prints_it() {
-    // The recorded standard error of a real launch (docs/plans/i3/hermes.md, X2): the id when the
-    // session is made — before the first tool call —, an empty line, then the id in another shape.
-    // A resumed launch prints the discard's answer there too. No paid run is needed: the lines are
-    // the record's.
+    // The recorded standard error of a real launch (the plan of I3's measure of the adapter, X2):
+    // the id when the session is made — before the first tool call —, an empty line, then the id in
+    // another shape. A resumed launch prints the discard's answer there too. No paid run is needed:
+    // the lines are the record's.
     let mut state = ParseState::new();
     let events = Hermes.parse_stderr(&format!("Session: {ID}\n"), &mut state);
     assert_eq!(events, vec![SessionEvent::Started { session: ID.to_owned() }]);
