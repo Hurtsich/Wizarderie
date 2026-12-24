@@ -37,7 +37,7 @@ function file(id: number, where: string, over: Partial<Deliverable> = {}): Deliv
     element,
     file: `${domain}-${element}-${id}.md`,
     what: `file ${id}`,
-    path: `/home/x/deliverables/${domain}-${element}-${id}.md`,
+    path: `/data/deliverables/${domain}-${element}-${id}.md`,
     download: false,
     replaced_at: null,
     run_id: null,
