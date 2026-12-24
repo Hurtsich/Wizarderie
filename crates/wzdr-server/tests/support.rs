@@ -6,10 +6,11 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::oneshot;
 use ureq::Agent;
+use wzdr_core::changes::{CardChanges, ChangeSet, FileLines, LineHunk};
 use wzdr_core::config::Config;
 use wzdr_core::dispatch::suspension;
 use wzdr_core::error::Error;
-use wzdr_core::model::{Actor, CardId, RunId, Timestamp};
+use wzdr_core::model::{Actor, CardId, Run, RunId, Timestamp};
 use wzdr_core::ops::{DiagFacts, HarnessCaps};
 use wzdr_core::ports::{
     ConfigView, DeliverRequest, Deliverable, Delivery, EnginePort, EngineStatus, HarnessInfo,
@@ -17,6 +18,7 @@ use wzdr_core::ports::{
 };
 use wzdr_core::setup::{self, SetupFacts, SetupState};
 use wzdr_core::snapshot::{HarnessState, SandboxState, Snapshot};
+use wzdr_core::transcript::{Action, Activity, Doing, Entry, Transcript};
 use wzdr_server::{AppState, LeadWatch, bind, now, serve};
 use wzdr_store::Store;
 
@@ -233,6 +235,41 @@ impl EnginePort for FakeEngine {
 
     fn reviewed_sha(&self, run: RunId) -> Result<Option<String>, Error> {
         Ok(self.inner.lock().unwrap().reviewed_shas.get(&run).cloned())
+    }
+
+    fn run_transcript(&self, run: RunId) -> Result<Transcript, Error> {
+        self.store.run(run)?;
+        let said = Entry::Said { text: "<b>hello</b>".into() };
+        Ok(Transcript { entries: vec![said], ..Transcript::default() })
+    }
+
+    fn activity(&self) -> Vec<Activity> {
+        let runs = self.store.runs(None, true).unwrap_or_default();
+        let does = |run: Run| Activity {
+            run: run.id,
+            card: run.card_id,
+            doing: Doing::Does { action: Action::runs("cargo test", None) },
+            since: run.started_at,
+        };
+        runs.into_iter().map(does).collect()
+    }
+
+    fn card_changes(&self, card: CardId) -> Result<CardChanges, Error> {
+        self.store.card(card)?;
+        Ok(CardChanges::Branch(ChangeSet { file_count: 1, ..ChangeSet::default() }))
+    }
+
+    /// Answers with what it was asked, as the only line.
+    fn card_file_lines(
+        &self,
+        card: CardId,
+        path: &str,
+        from: Option<&str>,
+    ) -> Result<FileLines, Error> {
+        self.store.card(card)?;
+        let lines = vec![format!("+{path}|{}", from.unwrap_or("-"))];
+        let hunk = LineHunk { old_start: 0, new_start: 1, heading: String::new(), lines };
+        Ok(FileLines::Lines { hunks: vec![hunk], cut: false })
     }
 
     fn stop_run(&self, run: RunId) -> Result<(), Error> {

@@ -206,6 +206,7 @@ fn ending(cause: EndCause) -> RunEnding {
 async fn t1_a_validated_card_is_merged_and_cleaned() {
     let Some(rig) = bwrap_rig() else { return };
     let card = validated(&rig, "feature.txt");
+    let started = main_sha(&rig);
     let run = merged_once(&rig, card).await;
 
     assert_eq!(end(&run), (Some(Outcome::Succeeded), Some(EndCause::Merged)), "{}", note(&run));
@@ -213,6 +214,7 @@ async fn t1_a_validated_card_is_merged_and_cleaned() {
     assert_eq!(rig.load(card).merged_sha.as_deref(), Some(main_sha(&rig).as_str()));
     let merged = event(&rig, card, "card.merged").unwrap();
     assert_eq!(merged["files"], serde_json::json!(["feature.txt"]));
+    assert_eq!(merged["base"], serde_json::json!(started));
     assert_cleaned(&rig, card);
     fsck(&rig);
 }
@@ -1335,8 +1337,10 @@ async fn t07_a_merged_pull_request_lands_and_a_closed_one_returns_the_card() {
     let engine = forge.engine(&rig);
     waits_for_its_pull_request(&rig, card).await;
 
+    let started = main_sha(&rig);
     let sha = forge.merge(&rig, &forge.branches()[0]);
     wait("the merge to be recorded", || rig.load(card).merged_sha).await;
+    assert_eq!(event(&rig, card, "card.merged").unwrap()["base"], serde_json::json!(started));
     wait("the clean-up", || (!workspace(&rig, card).path.exists()).then_some(())).await;
     // The engine still runs beside the test, and the store goes last: the branch gone is not the end.
     wait("the store to go", || (!workspace(&rig, card).objects.exists()).then_some(())).await;

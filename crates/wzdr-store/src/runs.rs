@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Value, json};
+use wzdr_core::changes::Landed;
 use wzdr_core::error::Error;
 use wzdr_core::model::{
     Actor, Card, CardId, EndCause, Role, Run, RunId, RunKind, SandboxMode, Status, Timestamp, Usage,
@@ -351,21 +352,55 @@ impl Store {
         files: &[String],
         now: Timestamp,
     ) -> Result<Card, Error> {
+        self.mark_landed(run, card, &Landed { base: None, sha: sha.to_owned() }, files, now)
+    }
+
+    /// [`Store::mark_merged`], with where the main branch was before: what the card changed stays
+    /// readable once its branch is gone.
+    pub fn mark_landed(
+        &self,
+        run: RunId,
+        card: CardId,
+        landed: &Landed,
+        files: &[String],
+        now: Timestamp,
+    ) -> Result<Card, Error> {
+        let sha = &landed.sha;
         self.mutate(|tx| {
             let mut card = merging(&tx.db, run, card)?;
             if journaled_since_start(&tx.db, card.id, run, "card.merged")? {
                 return Ok(card);
             }
             if !journaled_since_start(&tx.db, card.id, run, "card.reopened")? {
-                card.merged_sha = Some(sha.to_owned());
+                card.merged_sha = Some(sha.clone());
                 card.merged_at = Some(now);
                 cards::save(&tx.db, &mut card, now)?;
             }
-            let data = json!({"sha": sha, "files": files});
+            let mut data = json!({"sha": sha, "files": files});
+            if let Some(base) = &landed.base {
+                data["base"] = json!(base);
+            }
             let (project, id) = (Some(card.project_id), Some(card.id));
             record(tx, &Actor::System, Some(run), "card.merged", project, id, data, now)?;
             cards::thaw_met(tx, now)?;
             cards::load(&tx.db, card.id)
+        })
+    }
+
+    /// What the last merge of the card recorded, whether the card was reopened since or not.
+    pub fn landed(&self, card: CardId) -> Result<Option<Landed>, Error> {
+        self.read(|conn| {
+            conn.query_row(
+                "SELECT data ->> 'sha', data ->> 'base' FROM events
+                 WHERE card_id = ?1 AND kind = 'card.merged' ORDER BY id DESC LIMIT 1",
+                [card],
+                |row| {
+                    let sha: Option<String> = row.get(0)?;
+                    Ok(Landed { sha: sha.unwrap_or_default(), base: row.get(1)? })
+                },
+            )
+            .optional()
+            .map_err(db)
         })
     }
 

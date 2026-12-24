@@ -1,5 +1,6 @@
 //! The model, the rules and the ports of the board. No I/O (GC2).
 
+pub mod changes;
 pub mod config;
 pub mod dispatch;
 pub mod error;

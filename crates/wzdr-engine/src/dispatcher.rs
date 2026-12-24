@@ -149,7 +149,8 @@ pub(crate) fn launch_all(ctx: &Arc<Ctx>, runtime: &Handle, launches: &[Launch]) 
 
 fn start(ctx: &Arc<Ctx>, runtime: &Handle, claimed: Claimed) {
     let (run, kind) = (claimed.run.id, claimed.run.kind);
-    let live = Live::new(claimed.card.id, kind, claimed.run.harness.clone());
+    let mut live = Live::new(claimed.card.id, kind, claimed.run.harness.clone());
+    live.doing_since = claimed.run.started_at;
     lock(&ctx.live).insert(run, live);
     let ctx = ctx.clone();
     runtime.spawn(async move {

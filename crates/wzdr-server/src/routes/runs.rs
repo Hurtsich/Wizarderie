@@ -9,10 +9,12 @@ use wzdr_core::error::Error;
 use wzdr_core::model::{Actor, Comment, Run, RunId};
 use wzdr_core::ports::Delivery;
 use wzdr_core::rules;
+use wzdr_core::transcript::{Activity, Transcript};
 
 use crate::auth::CurrentActor;
 use crate::clock::now;
 use crate::reply::{ApiJson, ApiPath, ApiQuery, OkResponse, ReplyError, parse_bool_flag};
+use crate::routes::home::user_or_lead;
 use crate::state::ServerState;
 
 const DEFAULT_LOG_TAIL: usize = 200;
@@ -106,6 +108,45 @@ pub(crate) async fn log(
     let tail = query.tail.unwrap_or(DEFAULT_LOG_TAIL);
     let lines = state.engine(move |e| e.run_log(id, tail)).await?;
     Ok(Json(lines))
+}
+
+/// A run's log as a thread, the same for every harness (user or lead).
+#[utoipa::path(
+    get,
+    path = "/api/runs/{id}/transcript",
+    params(("id" = i64, Path, description = "Run id")),
+    responses(
+        (status = 200, description = "What the run did", body = Transcript),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 403, description = "Forbidden", body = crate::reply::ErrorBody),
+        (status = 404, description = "Not found", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn transcript(
+    State(state): State<ServerState>,
+    CurrentActor(actor): CurrentActor,
+    ApiPath(id): ApiPath<RunId>,
+) -> Result<Json<Transcript>, ReplyError> {
+    user_or_lead(&actor)?;
+    Ok(Json(state.engine(move |e| e.run_transcript(id)).await?))
+}
+
+/// What each active run is doing, and since when (user or lead).
+#[utoipa::path(
+    get,
+    path = "/api/activity",
+    responses(
+        (status = 200, description = "One line a run at work", body = Vec<Activity>),
+        (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
+        (status = 403, description = "Forbidden", body = crate::reply::ErrorBody),
+    )
+)]
+pub(crate) async fn activity(
+    State(state): State<ServerState>,
+    CurrentActor(actor): CurrentActor,
+) -> Result<Json<Vec<Activity>>, ReplyError> {
+    user_or_lead(&actor)?;
+    Ok(Json(state.engine(|e| Ok(e.activity())).await?))
 }
 
 /// Stop an active run (user or lead).

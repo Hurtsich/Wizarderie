@@ -39,7 +39,7 @@ pub(crate) struct ReadMentionsReply {
 }
 
 /// What the user and the lead may read here; an agent's token gets nothing.
-fn user_or_lead(actor: &Actor) -> Result<(), ReplyError> {
+pub(crate) fn user_or_lead(actor: &Actor) -> Result<(), ReplyError> {
     if !matches!(actor, Actor::Human | Actor::Lead) {
         return Err(Error::Forbidden("only the user or the lead may read this".into()).into());
     }

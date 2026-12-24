@@ -17,6 +17,7 @@ use tokio::time::{Instant, sleep_until};
 use wzdr_core::error::Error;
 use wzdr_core::model::{Card, EndCause, EventId, Project, Role, RunKind, Status, Timestamp, Usage};
 use wzdr_core::ops::QuotaSource;
+use wzdr_core::transcript::{Places, doing};
 use wzdr_git::{GitMounts, Repo};
 use wzdr_harness::{
     ExitInfo, Harness, ParseState, RoleSpec, RunContext, SessionEnd, SessionEvent, Steer, steer,
@@ -27,6 +28,7 @@ use wzdr_store::{CardFilter, Claimed, RunEnding};
 use crate::ctx::{Ctx, create_dir, lock};
 use crate::prompt::{ContextFile, SkillRef, first_message};
 use crate::spec::{SpecInput, prefix_path, sandbox_spec, upsert};
+use crate::transcript::places;
 use crate::{NUDGES, STOP_GRACE_MS, skills};
 
 /// What a session that ended its turn without handing over is told, once.
@@ -670,6 +672,8 @@ struct Session<'a> {
     claimed: &'a Claimed,
     adapter: &'a dyn Harness,
     prepared: &'a Prepared,
+    /// Where the session works, to name a file as the project does.
+    places: Places,
     stdin: Arc<Mutex<Option<Stdin>>>,
     pgid: i32,
     /// Why it ends, once that is settled.
@@ -994,9 +998,12 @@ fn took(
                     );
                 }
             }
-            SessionEvent::Activity { .. }
-            | SessionEvent::RateLimit { .. }
-            | SessionEvent::Error(_) => {}
+            SessionEvent::Step(step) => {
+                if let Some(live) = lock(&this.ctx.live).get_mut(&this.claimed.run.id) {
+                    live.does(doing(&step, &this.places), this.ctx.now());
+                }
+            }
+            SessionEvent::RateLimit { .. } | SessionEvent::Error(_) => {}
         }
     }
     Ok(())
@@ -1056,6 +1063,7 @@ async fn session(
         claimed,
         adapter,
         prepared,
+        places: places(ctx, &prepared.project, &claimed.card, &claimed.run),
         stdin: stdin_slot,
         pgid: process.pid,
         ending: None,

@@ -23,6 +23,7 @@ use wzdr_core::model::{
     SandboxMode, Status, Timestamp,
 };
 use wzdr_core::ports::{Delivery, EnginePort, HarnessInfo};
+use wzdr_core::snapshot::Launch;
 use wzdr_engine::{Engine, EngineConfig, EngineHandle};
 use wzdr_harness::fake::FakeHarness;
 use wzdr_harness::hermes::session_of_error;
@@ -439,6 +440,24 @@ impl Rig {
         let events = self.store.events_after(0, usize::MAX).unwrap();
         events.into_iter().filter(|e| e.card_id == Some(card)).map(|e| e.kind).collect()
     }
+}
+
+/// A merge run of a card validated at `sha`, which the test ends by hand.
+pub fn merging(rig: &Rig, card: CardId, sha: Option<&str>) -> RunId {
+    rig.store.move_card(&Actor::Human, card, Status::Done, None, sha, 6).unwrap();
+    let launch = Launch {
+        card,
+        kind: RunKind::Merge,
+        role: None,
+        instance: None,
+        harness: None,
+        entry_seq: rig.load(card).entry_seq,
+        resumed_from: None,
+        session: None,
+        sandboxed: true,
+        trial: false,
+    };
+    rig.store.claim_run(&launch, 8).unwrap().run.id
 }
 
 /// Writes `text` on the run's input. A script may act before the engine holds its input: the write

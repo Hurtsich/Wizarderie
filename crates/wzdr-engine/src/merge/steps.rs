@@ -9,8 +9,10 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use tokio::runtime::Handle;
+use wzdr_core::changes::Landed;
 use wzdr_core::error::Error;
 use wzdr_core::model::{Card, CauseClass, EndCause, MergeMode, Project, RunId, Usage};
+use wzdr_core::transcript::{Action, Doing, Purpose};
 use wzdr_git::{FfOutcome, GitMounts, RebaseOutcome, Repo};
 use wzdr_sandbox::Backend;
 use wzdr_store::{Claimed, RunEnding};
@@ -109,7 +111,7 @@ fn attempt(
     };
 
     let mut retries = 0;
-    let (tip, files) = loop {
+    let (landed, files) = loop {
         // 4. The rebase, in a worktree of the engine's own.
         let expected = repo.main_sha().map_err(workspace)?;
         let tree = repo.detach(&merge_at, &validated).map_err(workspace)?;
@@ -133,7 +135,7 @@ fn attempt(
                     tracing::warn!(run, "the merged files are not listed: {error}");
                     Vec::new()
                 });
-                break (sha, files);
+                break (Landed { base: Some(expected), sha }, files);
             }
             FfOutcome::MainDirty { files } => {
                 return Err(Failure::with(EndCause::Workspace, files.join("\n")));
@@ -147,7 +149,7 @@ fn attempt(
     if let Err(error) = repo.discard(&merge_at) {
         tracing::warn!(run, "the merge's worktree stays: {error}");
     }
-    match ctx.store.mark_merged(run, card.id, &tip, &files, ctx.now()) {
+    match ctx.store.mark_landed(run, card.id, &landed, &files, ctx.now()) {
         Ok(marked) => clean_up(ctx, repo, project, &marked, run),
         Err(error) => tracing::error!(run, "the merge is not recorded: {error}"),
     }
@@ -409,6 +411,14 @@ fn check(
     let from = fs::metadata(&log).map(|meta| meta.len()).unwrap_or(0);
     let args = ["-c".to_owned(), command.to_owned()];
     let stop = ctx.stop_signal(run);
+    if let Some(live) = lock(&ctx.live).get_mut(&run) {
+        let action = Action::Runs {
+            command: command.to_owned(),
+            about: None,
+            purpose: Some(Purpose::Tests),
+        };
+        live.does(Doing::Does { action }, ctx.now());
+    }
     let ran = run_sandboxed(ctx, Some(&spec), Path::new("sh"), &args, &log, max, stop);
     let finished = handle.block_on(ran).map_err(internal)?;
     if finished.stopped {

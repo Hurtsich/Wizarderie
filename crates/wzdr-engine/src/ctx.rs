@@ -12,6 +12,7 @@ use wzdr_core::config::Config;
 use wzdr_core::error::Error;
 use wzdr_core::model::{Card, EndCause, Project, ProjectId, Repository, RunId, RunKind, Timestamp};
 use wzdr_core::snapshot::SandboxState;
+use wzdr_core::transcript::Doing;
 use wzdr_git::{GitError, Repo};
 use wzdr_harness::{HarnessSet, HostEnv, Probe};
 use wzdr_sandbox::{Backend, detect, self_test};
@@ -66,6 +67,10 @@ pub(crate) struct Live {
     pub card: i64,
     /// The commit a review run reads.
     pub reviewed: Option<String>,
+    /// What it is doing, and since when. Kept here alone: it changes at each line of the log, and
+    /// nothing of it is worth remembering once the run is over.
+    pub doing: Doing,
+    pub doing_since: Timestamp,
 }
 
 impl Live {
@@ -79,6 +84,16 @@ impl Live {
             stop_cause: Arc::default(),
             card,
             reviewed: None,
+            doing: Doing::Starts,
+            doing_since: 0,
+        }
+    }
+
+    /// The same thing done again is not a new one: only the first of the words of a text counts.
+    pub(crate) fn does(&mut self, doing: Doing, now: Timestamp) {
+        if self.doing != doing {
+            self.doing = doing;
+            self.doing_since = now;
         }
     }
 

@@ -4,14 +4,15 @@
 //! The script is one action a line after a line `fake:`, until a blank line. A line `next` cuts
 //! the script in parts: launch `n` of a card plays part `n`, and the last part again beyond; a
 //! script without `next` is one part. One script serves both duties of a card: a work run skips
-//! `review`, a review run skips `commit` and `move`.
+//! `review`, a review run skips `commit`, `runs` and `move`.
 //!
 //! As with a harness, nothing happens between two turns: `turn` ends one and the script goes on at
 //! the next message. A message received during a turn is heard and starts none.
 
 use std::io::{BufRead as _, Read as _, Write as _};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -56,6 +57,17 @@ enum Action {
     },
     /// Drains the inbox repeatedly until a message containing this text is heard (`--oneshot`).
     UntilHeard(String),
+    /// The agent's words.
+    Says(String),
+    /// A command of the shell, run in the worktree, with its answer.
+    Runs(String),
+}
+
+impl Action {
+    /// Whether the action says itself what it does, in the harness's own events.
+    fn speaks(&self) -> bool {
+        matches!(self, Action::Commit { .. } | Action::Says(_) | Action::Runs(_))
+    }
 }
 
 fn action(line: &str) -> Option<Action> {
@@ -87,6 +99,8 @@ fn action(line: &str) -> Option<Action> {
             Action::Quota { name, used, status }
         }
         "until-heard" => Action::UntilHeard(named(rest)?),
+        "says" => Action::Says(named(rest)?),
+        "runs" => Action::Runs(named(rest)?),
         _ => return None,
     })
 }
@@ -145,6 +159,26 @@ fn git(args: &[&str]) -> Result<(), String> {
     }
 }
 
+/// A call and its answer, around what the tool does.
+fn call(mut event: Value, does: impl FnOnce() -> (String, bool)) {
+    static CALLS: AtomicU32 = AtomicU32::new(1);
+    let id = CALLS.fetch_add(1, Ordering::Relaxed).to_string();
+    event["id"] = json!(id);
+    say(&event);
+    let (output, ok) = does();
+    say(&json!({"event": "answers", "id": id, "output": output, "ok": ok}));
+}
+
+fn shell(command: &str) -> (String, bool) {
+    match Command::new("sh").args(["-c", command]).stdin(Stdio::null()).output() {
+        Ok(out) => {
+            let said = [out.stdout, out.stderr].concat();
+            (String::from_utf8_lossy(&said).into_owned(), out.status.success())
+        }
+        Err(error) => (error.to_string(), false),
+    }
+}
+
 fn commit(file: &str, text: &str) -> Result<(), String> {
     if let Some(folder) = Path::new(file).parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
@@ -174,9 +208,24 @@ fn perform(action: &Action, client: &Client, card: i64, review: bool) -> Result<
         Ok(Next::On)
     };
     match action {
-        Action::Commit { .. } | Action::Move(_) if review => Ok(Next::On),
+        Action::Commit { .. } | Action::Runs(_) | Action::Move(_) if review => Ok(Next::On),
         Action::Review { .. } if !review => Ok(Next::On),
-        Action::Commit { file, text } => commit(file, text).map(|()| Next::On),
+        Action::Commit { file, text } => {
+            let mut done = Ok(());
+            call(json!({"event": "edits", "path": file}), || {
+                done = commit(file, text);
+                (done.clone().err().unwrap_or_default(), done.is_ok())
+            });
+            done.map(|()| Next::On)
+        }
+        Action::Says(text) => {
+            say(&json!({"event": "says", "text": text}));
+            Ok(Next::On)
+        }
+        Action::Runs(command) => {
+            call(json!({"event": "runs", "command": command}), || shell(command));
+            Ok(Next::On)
+        }
         Action::Comment(text) => post("comments", json!({"body": text})),
         Action::Move(column) => post("move", json!({"to": column})),
         Action::Review { verdict, text } => {
@@ -276,7 +325,9 @@ pub fn run(context: &Context, resume: Option<&str>) -> Result<(), CliError> {
     for step in card_script(&client, card)? {
         let outcome = match &step {
             Ok(action) => {
-                activity(&format!("{action:?}"));
+                if !action.speaks() {
+                    activity(&format!("{action:?}"));
+                }
                 if *action == Action::Turn {
                     end_turn(&messages);
                     // The input closed: nobody will start another turn.
@@ -377,7 +428,9 @@ pub fn oneshot(context: &Context, resume: Option<&str>) -> Result<(), CliError> 
                 }
             }
             Ok(action) => {
-                activity(&format!("{action:?}"));
+                if !action.speaks() {
+                    activity(&format!("{action:?}"));
+                }
                 perform(action, &client, card, review)
             }
             Err(line) => Err(format!("`{line}` is no action")),
@@ -424,7 +477,7 @@ mod tests {
     fn the_actions_of_a_form_a_gesture_and_a_mark_are_read() {
         let description = "fake:\n  ask-form {\"kind\": \"validation\", \"text\": \"ok?\"}\n  \
                            gesture Install the library\n  applied 4\n  until-heard note 12\n  \
-                           applied x\n  gesture\n";
+                           says I look\n  runs make check\n  applied x\n  gesture\n";
         assert_eq!(
             script(description),
             [
@@ -432,6 +485,8 @@ mod tests {
                 Ok(Action::Gesture("Install the library".into())),
                 Ok(Action::Applied(4)),
                 Ok(Action::UntilHeard("note 12".into())),
+                Ok(Action::Says("I look".into())),
+                Ok(Action::Runs("make check".into())),
                 Err("applied x".to_owned()),
                 Err("gesture".to_owned()),
             ]

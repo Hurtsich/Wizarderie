@@ -6,6 +6,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use wzdr_core::changes::{CardChanges, FileLines};
 use wzdr_core::dispatch::suspension;
 use wzdr_core::error::Error;
 use wzdr_core::model::{CardId, EndCause, RunId, RunKind};
@@ -16,11 +17,12 @@ use wzdr_core::ports::{
 };
 use wzdr_core::setup::{self, SetupFacts, SetupState};
 use wzdr_core::snapshot::Snapshot;
+use wzdr_core::transcript::{Activity, Transcript};
 use wzdr_harness::{LeadContext, Steer, steer};
 use wzdr_sandbox::backend_name;
 
 use crate::ctx::{Ctx, create_dir, lock};
-use crate::{EngineHandle, deliver, diag, dispatcher, skills};
+use crate::{EngineHandle, changes, deliver, diag, dispatcher, skills, transcript};
 
 /// How long `message_run` waits for the session to take a message.
 const WRITE_WAIT: Duration = Duration::from_secs(5);
@@ -119,6 +121,38 @@ impl EnginePort for EngineHandle {
             String::from_utf8_lossy(&content).lines().map(str::to_owned).collect();
         let skipped = lines.len().saturating_sub(tail);
         Ok(lines.into_iter().skip(skipped).collect())
+    }
+
+    fn run_transcript(&self, run: RunId) -> Result<Transcript, Error> {
+        transcript::transcript(&self.ctx, run)
+    }
+
+    fn activity(&self) -> Vec<Activity> {
+        let live = lock(&self.ctx.live);
+        let mut active: Vec<Activity> = live
+            .iter()
+            .map(|(run, live)| Activity {
+                run: *run,
+                card: live.card,
+                doing: live.doing.clone(),
+                since: live.doing_since,
+            })
+            .collect();
+        active.sort_by_key(|activity| activity.run);
+        active
+    }
+
+    fn card_changes(&self, card: CardId) -> Result<CardChanges, Error> {
+        changes::card_changes(&self.ctx, card)
+    }
+
+    fn card_file_lines(
+        &self,
+        card: CardId,
+        path: &str,
+        from: Option<&str>,
+    ) -> Result<FileLines, Error> {
+        changes::file_lines(&self.ctx, card, path, from)
     }
 
     fn setup(&self) -> Result<SetupState, Error> {

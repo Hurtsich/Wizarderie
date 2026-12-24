@@ -3,12 +3,14 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::changes::{CardChanges, FileLines};
 use crate::config::Config;
 use crate::error::Error;
 use crate::model::{Actor, CardId, ProjectId, RunId, Timestamp};
 use crate::ops::{DiagFacts, HarnessCaps};
 use crate::setup::SetupState;
 use crate::snapshot::{SandboxState, Snapshot, Suspension};
+use crate::transcript::{Activity, Transcript};
 
 /// Why a harness cannot run an agent, as a code a page can put in its own language. A cause with
 /// no code (a failed installation of a plug-in) has the probe's words only.
@@ -139,6 +141,20 @@ pub trait EnginePort: Send + Sync {
     /// What became of the message: written on the session's input, queued in its inbox, or neither.
     fn message_run(&self, run: RunId, text: &str) -> Result<Delivery, Error>;
     fn run_log(&self, run: RunId, tail: usize) -> Result<Vec<String>, Error>;
+    /// The run's log as a thread anybody can read, whatever its harness.
+    fn run_transcript(&self, run: RunId) -> Result<Transcript, Error>;
+    /// What each active run is doing.
+    fn activity(&self) -> Vec<Activity>;
+    /// What the card's branch changes, or what the main branch took of it. Takes no actor: the route
+    /// judges first, here and below.
+    fn card_changes(&self, card: CardId) -> Result<CardChanges, Error>;
+    /// The lines one file of these changes. `from` is the name it had, for a file renamed.
+    fn card_file_lines(
+        &self,
+        card: CardId,
+        path: &str,
+        from: Option<&str>,
+    ) -> Result<FileLines, Error>;
     fn lead_launch(&self) -> Result<LeadLaunch, Error>;
     /// The state of the installation: runs each harness's own status command. Takes no actor, so
     /// the route judges first.

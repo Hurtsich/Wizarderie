@@ -4,6 +4,7 @@
 //! of the dispatcher until [`EngineHandle::shutdown`]. The handle is what the server asks
 //! (`wzdr_core::ports::EnginePort`).
 
+mod changes;
 mod ctx;
 pub mod deliver;
 mod diag;
@@ -16,6 +17,7 @@ mod recover;
 pub mod skills;
 mod spec;
 mod supervisor;
+mod transcript;
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;

@@ -1,6 +1,7 @@
 //! All HTTP routes under `/api`, collected via `utoipa-axum` so the router and OpenAPI cannot drift.
 
 pub mod cards;
+pub mod changes;
 pub mod deliveries;
 pub mod dispatcher;
 pub mod events;
@@ -73,6 +74,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/cards/{id}/comments"),
     ("POST", "/api/cards/{id}/comments"),
     ("GET", "/api/cards/{id}/why"),
+    ("GET", "/api/cards/{id}/changes"),
+    ("GET", "/api/cards/{id}/changes/file"),
     ("GET", "/api/cards/{id}/runs"),
     ("GET", "/api/cards/{id}/requests"),
     ("POST", "/api/cards/{id}/requests"),
@@ -85,6 +88,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/runs"),
     ("GET", "/api/runs/{id}"),
     ("GET", "/api/runs/{id}/log"),
+    ("GET", "/api/runs/{id}/transcript"),
+    ("GET", "/api/activity"),
     ("POST", "/api/runs/{id}/stop"),
     ("POST", "/api/runs/{id}/messages"),
     ("GET", "/api/dispatcher"),
@@ -147,6 +152,8 @@ pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
         .routes(routes!(cards::proposal))
         .routes(routes!(cards::comments, cards::post_comment))
         .routes(routes!(cards::why))
+        .routes(routes!(changes::list))
+        .routes(routes!(changes::file))
         .routes(routes!(cards::runs))
         .routes(routes!(cards::requests, cards::ask))
         .routes(routes!(cards::gesture))
@@ -158,6 +165,8 @@ pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
         .routes(routes!(runs::list))
         .routes(routes!(runs::get))
         .routes(routes!(runs::log))
+        .routes(routes!(runs::transcript))
+        .routes(routes!(runs::activity))
         .routes(routes!(runs::stop))
         .routes(routes!(runs::message))
         .routes(routes!(dispatcher::status))

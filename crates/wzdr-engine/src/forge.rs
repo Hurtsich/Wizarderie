@@ -14,6 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
+use wzdr_core::changes::Landed;
 use wzdr_core::config::Config;
 use wzdr_core::model::{Card, CardId, RunKind};
 use wzdr_core::snapshot::PullRequestReason;
@@ -424,12 +425,22 @@ fn follow(ctx: &Ctx, card: &Card, said: PullState) -> Option<PullRequestReason> 
     if !still {
         return None;
     }
+    // Read while the card's branch is still there: how a forge lands a branch is known from it.
+    let from = repo.tip(card.id).and_then(|tip| match tip {
+        Some(tip) => repo.landed_from(&tip, &sha).map(Some),
+        None => Ok(None),
+    });
+    let from = from.unwrap_or_else(|error| {
+        tracing::warn!(card = card.id, "where the merge started is not recorded: {error}");
+        None
+    });
+    let landed = Landed { base: from, sha };
     let run = ctx
         .store
         .runs(Some(card.id), false)
         .map(|runs| runs.into_iter().find(|run| run.kind == RunKind::Merge));
     let marked = match run {
-        Ok(Some(run)) => ctx.store.mark_merged(run.id, card.id, &sha, &files, ctx.now()),
+        Ok(Some(run)) => ctx.store.mark_landed(run.id, card.id, &landed, &files, ctx.now()),
         Ok(None) => return Some(PullRequestReason::NoMergeRun),
         Err(error) => return Some(PullRequestReason::Other { detail: error.to_string() }),
     };
