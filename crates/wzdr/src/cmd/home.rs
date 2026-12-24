@@ -65,7 +65,7 @@ fn lines(book: &Logbook) -> Vec<String> {
             span.start,
             tr!(
                 "{} {} run {} on card {}, {end}",
-                "{} {} run {} sur la carte {}, {end}",
+                "{} {} exécution {} sur la carte {}, {end}",
                 when(span.start),
                 span.who,
                 kind.unwrap_or_default(),

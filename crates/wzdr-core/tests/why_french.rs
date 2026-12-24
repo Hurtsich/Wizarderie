@@ -74,9 +74,9 @@ fn a_cause_is_elided_before_a_vowel() {
 #[test]
 fn a_running_card_says_by_whom() {
     let running = |kind| Why::Running { run: 7, kind, who: "w-1".into(), since: 0 };
-    says(running(RunKind::Work), &format!("Est travaillée par w-1 depuis le {AT} (run 7)."));
-    says(running(RunKind::Review), &format!("Est relue par w-1 depuis le {AT} (run 7)."));
-    says(running(RunKind::Merge), &format!("Est en cours de fusion depuis le {AT} (run 7)."));
+    says(running(RunKind::Work), &format!("Est travaillée par w-1 depuis le {AT} (exécution 7)."));
+    says(running(RunKind::Review), &format!("Est relue par w-1 depuis le {AT} (exécution 7)."));
+    says(running(RunKind::Merge), &format!("Est en cours de fusion depuis le {AT} (exécution 7)."));
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn every_other_reason() {
         ),
         (
             Why::AlreadyRan { run: 7, cause: EndCause::Blocked },
-            "A déjà eu son run pour cette étape (run 7 : un outil nécessaire lui a été refusé) : \
+            "A déjà eu son exécution pour cette étape (exécution 7 : un outil nécessaire lui a été refusé) : \
              la relancer pour réessayer.",
         ),
         (

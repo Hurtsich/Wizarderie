@@ -45,7 +45,7 @@
   "home.logbook": "Journal de bord",
   "home.logbook.windows": "Fenêtre",
   "home.logbook.hours": "{hours} h",
-  "home.logbook.none": "Aucun run dans cette fenêtre.",
+  "home.logbook.none": "Aucune exécution dans cette fenêtre.",
   "home.logbook.truncated": "La fenêtre contenait plus que ce qu'on peut montrer : les exécutions et repères les plus anciens sont omis.",
   "home.logbook.state.running": "en cours",
   "home.logbook.state.succeeded": "réussi",

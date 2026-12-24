@@ -39,7 +39,7 @@ fn report(status: &Value) -> String {
         ),
         tr!(
             "dispatcher: {} · {} of {} runs",
-            "dispatcher : {} · {} runs sur {}",
+            "dispatcher : {} · {} exécutions sur {}",
             state(
                 board["paused"] == true,
                 pick("paused", "en pause"),

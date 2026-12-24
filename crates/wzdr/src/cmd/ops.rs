@@ -211,9 +211,10 @@ fn incident_text(incident: &Incident) -> String {
     let resume = |harness: &str| format!("`wzdr harness resume {harness}`");
     let (what, lifts) = match incident.kind {
         IncidentKind::RunFailed => (
-            incident
-                .cause
-                .map_or_else(|| tr!("a run failed", "un run a échoué"), |c| why_ended(c).into()),
+            incident.cause.map_or_else(
+                || tr!("a run failed", "une exécution a échoué"),
+                |c| why_ended(c).into(),
+            ),
             tr!(
                 "`wzdr card relaunch {card}`, once what went wrong is mended",
                 "`wzdr card relaunch {card}`, une fois la panne réparée"
@@ -315,12 +316,12 @@ fn usage_text(sum: &UsageSum) -> String {
         (Some(usd), 0) => format!("${usd:.4}"),
         (Some(usd), missing) => tr!(
             "at least ${usd:.4} ({missing} runs gave none)",
-            "au moins ${usd:.4} ({missing} runs sans coût)"
+            "au moins ${usd:.4} ({missing} exécutions sans coût)"
         ),
     };
     tr!(
         "{} runs · in {} · out {} · cache read {} · cache write {} · {cost}",
-        "{} runs · entrée {} · sortie {} · cache lu {} · cache écrit {} · {cost}",
+        "{} exécutions · entrée {} · sortie {} · cache lu {} · cache écrit {} · {cost}",
         sum.runs,
         sum.input_tokens,
         sum.output_tokens,
@@ -332,7 +333,7 @@ fn usage_text(sum: &UsageSum) -> String {
 fn consumption_text(page: &Consumption) -> String {
     let mut lines = vec![period(page.from, page.to)];
     if page.harnesses.is_empty() {
-        lines.push(tr!("no run in this period", "aucun run sur cette période"));
+        lines.push(tr!("no run in this period", "aucune exécution sur cette période"));
     }
     for harness in &page.harnesses {
         lines.push(format!("{}: {}", harness.harness, usage_text(&harness.total)));
@@ -350,7 +351,7 @@ fn consumption_text(page: &Consumption) -> String {
     if page.truncated {
         lines.push(tr!(
             "the read was cut: only the newest runs are counted",
-            "la lecture est coupée : seuls les runs les plus récents sont comptés"
+            "la lecture est coupée : seules les exécutions les plus récentes sont comptées"
         ));
     }
     lines.join("\n")
@@ -384,7 +385,10 @@ fn stats_text(name: &str, stats: &Stats) -> String {
 fn performance_text(page: &Performance) -> String {
     let mut lines = vec![period(page.from, page.to)];
     for (name, stats) in [
-        (pick("cycle (first work run to merge)", "cycle (premier run à la fusion)"), &page.cycle),
+        (
+            pick("cycle (first work run to merge)", "cycle (première exécution à la fusion)"),
+            &page.cycle,
+        ),
         (pick("wait for a review", "attente d'une relecture"), &page.review_wait),
         (
             pick("wait for the user's validation", "attente de la validation de l'utilisateur"),

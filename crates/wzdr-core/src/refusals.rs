@@ -31,11 +31,11 @@ const PATTERNS: &[(&str, &str)] = &[
     ),
     (
         "an agent only moves its own card from `in_progress` to `review`, from a work run",
-        "un agent ne déplace que sa propre carte, de `in_progress` à `review`, depuis un run de travail",
+        "un agent ne déplace que sa propre carte, de `in_progress` à `review`, depuis une exécution de travail",
     ),
     (
         "an agent only gives a verdict from a review run, on that run's card",
-        "un agent ne donne un verdict que depuis un run de relecture, sur la carte de ce run",
+        "un agent ne donne un verdict que depuis une exécution de relecture, sur la carte de cette exécution",
     ),
     (
         "nobody reviews their own work: leave the verdict to somebody else",
@@ -190,7 +190,7 @@ const PATTERNS: &[(&str, &str)] = &[
     ),
     (
         "an agent only withdraws the request its run asked",
-        "un agent ne retire que la demande posée par son run",
+        "un agent ne retire que la demande posée par son exécution",
     ),
     (
         "only the user changes the board's configuration",
@@ -237,11 +237,11 @@ const PATTERNS: &[(&str, &str)] = &[
     ),
     (
         "a run is active on card {id}: wait for its end or stop it",
-        "un run est actif sur la carte {id} : attendez sa fin ou arrêtez-le",
+        "une exécution est active sur la carte {id} : attendez sa fin ou arrêtez-la",
     ),
     (
         "a run is active on card {id}: stop it first",
-        "un run est actif sur la carte {id} : arrêtez-le d'abord",
+        "une exécution est active sur la carte {id} : arrêtez-la d'abord",
     ),
     ("card {id} is `done`: reopen it first", "la carte {id} est `done` : rouvrez-la d'abord"),
     (
@@ -255,7 +255,7 @@ const PATTERNS: &[(&str, &str)] = &[
     ("card {id} is not an open proposal", "la carte {id} n'est pas une proposition ouverte"),
     (
         "card {id} is not in the column of this kind of run",
-        "la carte {id} n'est pas dans la colonne de ce genre de run",
+        "la carte {id} n'est pas dans la colonne de ce genre d'exécution",
     ),
     ("card {id} is already approved", "la carte {id} est déjà approuvée"),
     ("card {id} is already merged", "la carte {id} est déjà fusionnée"),
@@ -374,10 +374,10 @@ const PATTERNS: &[(&str, &str)] = &[
     ("the role `{name}` is inactive: enable it", "le rôle `{name}` est inactif : activez-le"),
     (
         "the role `{name}` does not do this kind of run",
-        "le rôle `{name}` ne fait pas ce genre de run",
+        "le rôle `{name}` ne fait pas ce genre d'exécution",
     ),
     ("a merge has no role, `{name}` given", "une fusion n'a pas de rôle, `{name}` donné"),
-    ("a run on card {id} needs a role", "un run sur la carte {id} demande un rôle"),
+    ("a run on card {id} needs a role", "une exécution sur la carte {id} demande un rôle"),
     // What does not exist.
     ("there is no request {id}", "il n'y a pas de demande {id}"),
     ("there is no run {id}", "il n'y a pas de run {id}"),
@@ -399,11 +399,11 @@ const PATTERNS: &[(&str, &str)] = &[
     ("name the project: `?project=<slug>`", "nommez le projet : `?project=<slug>`"),
     (
         "run {run} is over: nothing reaches it any more",
-        "le run {run} est fini : plus rien ne l'atteint",
+        "l'exécution {run} est finie : plus rien ne l'atteint",
     ),
     (
         "run {run} is not a merge of card {card}",
-        "le run {run} n'est pas une fusion de la carte {card}",
+        "l'exécution {run} n'est pas une fusion de la carte {card}",
     ),
 ];
 
@@ -414,7 +414,7 @@ const WORDS: &[(&str, &str)] = &[
     ("relaunch a card", "relancer une carte"),
     ("archive a card", "archiver une carte"),
     ("accept or dismiss a proposal", "accepter ou écarter une proposition"),
-    ("stop or message a run", "arrêter un run ou lui écrire"),
+    ("stop or message a run", "arrêter une exécution ou lui écrire"),
     ("comment", "commenter"),
     ("use the notepad", "utiliser le bloc-notes"),
     ("a note", "Une note"),

@@ -46,7 +46,7 @@ pub enum RunCommand {
 
 pub fn list(context: &Context, args: &RunsArgs) -> Result<(), CliError> {
     let path = if args.active { "/api/runs?active=true" } else { "/api/runs" };
-    context.get(path, &|runs| each(runs, pick("No run.", "Aucun run."), line))
+    context.get(path, &|runs| each(runs, pick("No run.", "Aucune exécution."), line))
 }
 
 pub fn run(context: &Context, command: RunCommand) -> Result<(), CliError> {
@@ -71,7 +71,7 @@ pub fn run(context: &Context, command: RunCommand) -> Result<(), CliError> {
         }
         RunCommand::Stop { id } => {
             context.send("POST", &format!("/api/runs/{id}/stop"), &json!({}), &|_| {
-                tr!("Run {id} is told to stop.", "Le run {id} reçoit l'ordre de s'arrêter.")
+                tr!("Run {id} is told to stop.", "L'exécution {id} reçoit l'ordre de s'arrêter.")
             })
         }
         RunCommand::Message { id, text } => {

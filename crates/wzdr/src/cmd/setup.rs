@@ -542,7 +542,7 @@ fn reload(context: &Context, talk: &Talk, why: &str) -> Result<bool, CliError> {
     let later = || {
         say(&tr!(
             "To make the server read it, when no run is active:\n    {}\n    {}",
-            "Pour que le serveur le lise, quand aucun run ne tourne :\n    {}\n    {}",
+            "Pour que le serveur le lise, quand aucune exécution ne tourne :\n    {}\n    {}",
             "wzdr stop",
             "wzdr serve --detach"
         ));
@@ -551,7 +551,7 @@ fn reload(context: &Context, talk: &Talk, why: &str) -> Result<bool, CliError> {
     if running > 0 {
         say(&tr!(
             "{running} run(s) are active: the server is not started again now.",
-            "{running} run(s) en cours : le serveur n'est pas redémarré maintenant."
+            "{running} exécution(s) en cours : le serveur n'est pas redémarré maintenant."
         ));
         later();
         return Ok(false);

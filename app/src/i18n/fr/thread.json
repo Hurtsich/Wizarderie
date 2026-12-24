@@ -13,7 +13,7 @@
   "live.browses": "consulte",
   "live.uses": "utilise",
   "live.since": "depuis {time}",
-  "thread.title": "Ce que le run a fait",
+  "thread.title": "Ce que l’exécution a fait",
   "thread.tests": "Lance les tests",
   "thread.commits": "Enregistre son travail",
   "thread.board": "Passe par le tableau",

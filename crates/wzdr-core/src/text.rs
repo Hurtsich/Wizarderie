@@ -37,7 +37,7 @@ macro_rules! causes {
             /// The same sentence, for a reader who asked for French (the command line).
             pub fn french_sentence(&self) -> &'static str {
                 match self {
-                    $(EndCause::$cause => concat!("Le run s'est terminé : ", $french, "."),)*
+                    $(EndCause::$cause => concat!("L'exécution s'est terminée : ", $french, "."),)*
                 }
             }
         }
@@ -351,13 +351,13 @@ impl Why {
                 let since = instant(*since);
                 match kind {
                     RunKind::Work => {
-                        format!("Est travaillée par {who} depuis le {since} (run {run}).")
+                        format!("Est travaillée par {who} depuis le {since} (exécution {run}).")
                     }
                     RunKind::Review => {
-                        format!("Est relue par {who} depuis le {since} (run {run}).")
+                        format!("Est relue par {who} depuis le {since} (exécution {run}).")
                     }
                     RunKind::Merge => {
-                        format!("Est en cours de fusion depuis le {since} (run {run}).")
+                        format!("Est en cours de fusion depuis le {since} (exécution {run}).")
                     }
                 }
             }
@@ -414,7 +414,7 @@ impl Why {
                 format!("Sera retentée le {}, {}.", instant(*at), parce_que(*after))
             }
             Why::AlreadyRan { run, cause } => format!(
-                "A déjà eu son run pour cette étape (run {run} : {}) : la relancer pour réessayer.",
+                "A déjà eu son exécution pour cette étape (exécution {run} : {}) : la relancer pour réessayer.",
                 french_phrase(*cause)
             ),
             Why::ReworkCapReached { rounds } => format!(
