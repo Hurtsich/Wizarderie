@@ -1,4 +1,5 @@
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 /** A link opens outside the page, and only an `http` or `https` address is one (GC19). */
 function isWebAddress(url: string): boolean {
@@ -6,14 +7,16 @@ function isWebAddress(url: string): boolean {
 }
 
 /**
- * A text written in Markdown, drawn without raw HTML. A link opens outside the page and only `http(s)` is one:
- * any other address (`mailto:`, `file:`, a relative path) is drawn as plain text. An image is shown as the same
- * kind of link: nothing is fetched by the page, and `react-markdown` already drops a `javascript:` address.
+ * A text written in Markdown (GFM: tables, strikethrough, task lists, autolinks), drawn without raw HTML.
+ * A link opens outside the page and only `http(s)` is one: any other address (`mailto:`, `file:`, a relative
+ * path) is drawn as plain text. An image is shown as the same kind of link: nothing is fetched by the page,
+ * and `react-markdown` already drops a `javascript:` address.
  */
 export function MarkdownText({ text }: { text: string }) {
   return (
     <div className="wz-markdown">
       <Markdown
+        remarkPlugins={[remarkGfm]}
         components={{
           a: ({ href, children }) =>
             href && isWebAddress(href) ? (
@@ -32,6 +35,12 @@ export function MarkdownText({ text }: { text: string }) {
               </a>
             );
           },
+          input: ({ type, checked, ...rest }) =>
+            type === 'checkbox' ? (
+              <input {...rest} type="checkbox" checked={Boolean(checked)} disabled className="mr-1.5 align-middle" />
+            ) : (
+              <input {...rest} type={type} />
+            ),
         }}
       >
         {text}

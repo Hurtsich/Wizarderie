@@ -248,6 +248,35 @@ body {
   margin: 0.5rem 0;
 }
 
+.wz-markdown ul.contains-task-list {
+  list-style-type: none;
+  padding-left: 0.25rem;
+}
+
+.wz-markdown table {
+  border-collapse: collapse;
+  display: block;
+  font-size: 0.8125rem;
+  margin-bottom: 0.5rem;
+  max-width: 100%;
+  overflow-x: auto;
+  width: 100%;
+}
+
+.wz-markdown th,
+.wz-markdown td {
+  border: 1px solid var(--wz-border);
+  overflow-wrap: normal;
+  padding: var(--wz-space-xs) var(--wz-space);
+  text-align: left;
+  vertical-align: top;
+}
+
+.wz-markdown th {
+  background: var(--wz-surface-muted);
+  font-weight: 600;
+}
+
 /* A comment is written in lines: an agent's list of facts, one a line, stays one. */
 .wz-comment .wz-markdown p {
   white-space: pre-line;
@@ -297,29 +326,6 @@ body {
 .wz-doc-markdown blockquote,
 .wz-doc-markdown table {
   margin-bottom: var(--wz-doc-rhythm);
-}
-
-.wz-doc-markdown table {
-  border-collapse: collapse;
-  display: block;
-  font-size: 0.8125rem;
-  max-width: 100%;
-  overflow-x: auto;
-  width: 100%;
-}
-
-.wz-doc-markdown th,
-.wz-doc-markdown td {
-  border: 1px solid var(--wz-border);
-  overflow-wrap: normal;
-  padding: var(--wz-space-xs) var(--wz-space);
-  text-align: left;
-  vertical-align: top;
-}
-
-.wz-doc-markdown th {
-  background: var(--wz-surface-muted);
-  font-weight: 600;
 }
 
 .wz-doc-markdown hr {

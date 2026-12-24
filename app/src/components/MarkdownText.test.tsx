@@ -37,4 +37,55 @@ describe('MarkdownText', () => {
       expect(screen.getByText(label).closest('a')).toBeNull();
     }
   });
+
+  it('t11_renders_gfm_tables_strikethrough_and_task_lists', () => {
+    const { container } = render(
+      <MarkdownText
+        text={[
+          '| Col A | Col B |',
+          '| --- | --- |',
+          '| one | two |',
+          '',
+          '~~removed~~',
+          '',
+          '- [x] done',
+          '- [ ] todo',
+        ].join('\n')}
+      />,
+    );
+    const table = container.querySelector('table');
+    expect(table).not.toBeNull();
+    expect(container.querySelectorAll('th').length).toBe(2);
+    expect(container.querySelectorAll('td').length).toBe(2);
+    expect(container.querySelector('del')?.textContent).toBe('removed');
+    const boxes = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(boxes.length).toBe(2);
+    expect(boxes[0].checked).toBe(true);
+    expect(boxes[0].disabled).toBe(true);
+    expect(boxes[1].checked).toBe(false);
+    expect(boxes[1].disabled).toBe(true);
+  });
+
+  it('t12_table_cells_keep_script_and_javascript_as_text_and_bare_urls_only_http', () => {
+    const { container } = render(
+      <MarkdownText
+        text={[
+          '| Kind | Value |',
+          '| --- | --- |',
+          '| xss | <script>window.hacked=2</script> |',
+          '| js | [click](javascript:alert(1)) |',
+          '| mail | user@example.org |',
+          '| web | https://example.org/doc |',
+        ].join('\n')}
+      />,
+    );
+    expect(container.querySelector('script')).toBeNull();
+    expect(screen.getByText('click').closest('a')).toBeNull();
+    expect(screen.getByText('user@example.org').closest('a')).toBeNull();
+    const web = screen.getByText('https://example.org/doc') as HTMLAnchorElement;
+    expect(web.tagName.toLowerCase()).toBe('a');
+    expect(web.getAttribute('href')).toBe('https://example.org/doc');
+    expect(web.getAttribute('target')).toBe('_blank');
+    expect(web.getAttribute('rel')).toBe('noreferrer noopener');
+  });
 });
