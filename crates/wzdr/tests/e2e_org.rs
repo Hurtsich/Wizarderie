@@ -1026,15 +1026,34 @@ fn s26_the_assistant_on_a_new_home() {
     let lead = format!("[x] lead — fake {}", env!("CARGO_PKG_VERSION"));
     assert!(ran.err.contains(lines[2]) && lines[2] == lead, "{}", ran.err);
 
-    // Again: it asks nothing and changes nothing.
+    // Again: it asks nothing, prints the lead and review summary, and changes nothing.
     let before = (events(&rig).len(), text(&config), rig.server_json());
     let again = rig.run(&["setup"]);
     assert_eq!(
-        (again.code, again.out.as_str(), again.err.as_str()),
-        (0, "The installation is complete: nothing to ask.\n", "")
+        (again.code, again.out.as_str()),
+        (0, "The installation is complete: nothing to ask.\n")
+    );
+    assert!(
+        again.err.contains("lead: `fake`")
+            && again
+                .err
+                .contains("review: `qc` on `fake-oneshot` (`review.cross_harness = require`)")
+            && again.err.contains("wzdr setting set review.cross_harness prefer")
+            && !again.err.contains("Who reviews"),
+        "{}",
+        again.err
     );
     let again = rig.run(&["setup", "--yes"]);
-    assert_eq!((again.code, again.err.as_str()), (0, ""), "{}", again.out);
+    assert_eq!(again.code, 0, "{}", again.out);
+    assert!(
+        again.err.contains("lead: `fake`")
+            && again
+                .err
+                .contains("review: `qc` on `fake-oneshot` (`review.cross_harness = require`)")
+            && !again.err.contains("Who reviews"),
+        "{}",
+        again.err
+    );
     assert_eq!((events(&rig).len(), text(&config), rig.server_json()), before);
 
     // The launch of the lead's tab, asked on a board that has no project yet: it is the assistant's,
