@@ -1341,6 +1341,11 @@ export interface components {
             mentions: components["schemas"]["Mention"][];
             requests: components["schemas"]["Request"][];
             reviews: components["schemas"]["CardLine"][];
+            /**
+             * @description The cards whose entry had its run and it was stopped: nothing starts on its own again,
+             *     and someone has to relaunch them.
+             */
+            stopped: components["schemas"]["CardLine"][];
             validations: components["schemas"]["Validation"][];
         };
         Card: {
@@ -1444,6 +1449,14 @@ export interface components {
             since: number;
             status: components["schemas"]["Status"];
             title: string;
+        };
+        /** @description A card of a list, with the one fact a tile needs beside the card's own fields. */
+        CardListed: components["schemas"]["Card"] & {
+            /**
+             * @description The card's entry had its run and it was stopped: nothing starts on its own again, and
+             *     someone has to relaunch it.
+             */
+            stopped: boolean;
         };
         CardPatch: {
             /** @description `Some("")` clears it. */
@@ -2933,13 +2946,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Cards */
+            /** @description The cards, each with the fact a tile needs */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Card"][];
+                    "application/json": components["schemas"]["CardListed"][];
                 };
             };
             /** @description Invalid filter */

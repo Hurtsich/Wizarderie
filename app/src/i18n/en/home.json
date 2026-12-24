@@ -10,6 +10,7 @@
   "home.block.validations": "To validate",
   "home.block.reviews": "To review",
   "home.block.gestures": "Gestures",
+  "home.block.stopped": "To relaunch",
   "home.block.mentions": "Mentions",
   "home.block.lead": "The lead may validate these",
   "home.card": "Card {id}",

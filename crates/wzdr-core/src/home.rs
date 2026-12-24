@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::model::{
-    Card, CardId, EventId, Mention, Request, Run, RunId, RunKind, Status, Timestamp,
+    Card, CardId, EndCause, EventId, Mention, Request, Run, RunId, RunKind, Status, Timestamp,
 };
 use crate::snapshot::Why;
 
@@ -49,6 +49,9 @@ pub struct Awaiting {
     pub validations: Vec<Validation>,
     pub reviews: Vec<CardLine>,
     pub gestures: Vec<CardLine>,
+    /// The cards whose entry had its run and it was stopped: nothing starts on its own again,
+    /// and someone has to relaunch them.
+    pub stopped: Vec<CardLine>,
     pub mentions: Vec<Mention>,
 }
 
@@ -91,6 +94,12 @@ fn line(card: &Card) -> CardLine {
     }
 }
 
+/// Whether a card's entry had its run and it was stopped: nothing will start on its own again, and
+/// someone has to relaunch it.
+pub fn stopped_run(why: &Why) -> bool {
+    matches!(why, Why::AlreadyRan { cause: EndCause::ByHuman | EndCause::Recalled, .. })
+}
+
 /// What waits for the user. `cards` is the board's cards (the snapshot holds none archived), `why` their
 /// reasons, `requests` the requests to show, `mentions` the unread mentions.
 pub fn awaiting(
@@ -112,6 +121,7 @@ pub fn awaiting(
     let mut validations = Vec::new();
     let mut reviews = Vec::new();
     let mut gestures = Vec::new();
+    let mut stopped = Vec::new();
     // One list at most for a card: to validate, then to review, then gestures — the reason is one.
     for card in ordered {
         match why.get(&card.id) {
@@ -124,12 +134,13 @@ pub fn awaiting(
             }
             Some(Why::ReviewerActs { who }) if who == "user" => reviews.push(line(card)),
             Some(Why::AssigneeActs { who }) if who == "user" => gestures.push(line(card)),
+            Some(why) if stopped_run(why) => stopped.push(line(card)),
             _ => {}
         }
     }
     let mut mentions = mentions.to_vec();
     mentions.sort_by_key(|m| std::cmp::Reverse((m.created_at, m.id)));
-    Awaiting { requests: open, validations, reviews, gestures, mentions }
+    Awaiting { requests: open, validations, reviews, gestures, stopped, mentions }
 }
 
 /// The number the page's first line and the navigation show: the requests, the cards to validate
@@ -144,6 +155,7 @@ pub fn count(awaiting: &Awaiting, lead_present: bool) -> u32 {
         + validations
         + awaiting.reviews.len()
         + awaiting.gestures.len()
+        + awaiting.stopped.len()
         + mentioned.len();
     u32::try_from(total).unwrap_or(u32::MAX)
 }
@@ -241,6 +253,12 @@ pub fn lines_in(home: &Home, french: bool) -> Vec<String> {
         out.push(say(
             format!("gesture: card {} {}{of}", c.id, c.title),
             format!("geste : carte {} {}{of}", c.id, c.title),
+        ));
+    }
+    for c in &a.stopped {
+        out.push(say(
+            format!("stopped, to relaunch: card {} {}", c.id, c.title),
+            format!("arrêtée, à relancer : carte {} {}", c.id, c.title),
         ));
     }
     for m in &a.mentions {

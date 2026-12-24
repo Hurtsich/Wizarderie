@@ -7,6 +7,8 @@ import { StateMark } from './StateMark';
 export interface CardTileProps {
   card: Card;
   runningRun?: Run | null;
+  /** The card's entry had its run and it was stopped, nothing starts on its own again. */
+  stopped?: boolean;
   pullRequestConflict?: boolean;
   onSelect: (cardId: number) => void;
   onDragStart?: (e: DragEvent<HTMLDivElement>, card: Card) => void;
@@ -52,6 +54,7 @@ function runActorLabel(run: Run): string {
 export function CardTile({
   card,
   runningRun,
+  stopped = false,
   pullRequestConflict = false,
   onSelect,
   onDragStart,
@@ -176,6 +179,19 @@ export function CardTile({
               who: runActorLabel(runningRun),
               since: formatShortTime(runningRun.started_at),
             })}
+          </span>
+        ) : stopped ? (
+          <span
+            data-badge="stopped"
+            className="px-1.5 py-0.5 font-medium"
+            style={{
+              backgroundColor: 'var(--wz-warning-soft)',
+              color: 'var(--wz-warning)',
+              borderRadius: 'var(--wz-radius-sm)',
+            }}
+          >
+            <StateMark shape="square" />
+            {t('card.stopped')}
           </span>
         ) : null}
 

@@ -104,13 +104,13 @@
         ],
         "responses": {
           "200": {
-            "description": "Cards",
+            "description": "The cards, each with the fact a tile needs",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Card"
+                    "$ref": "#/components/schemas/CardListed"
                   }
                 }
               }
@@ -5619,6 +5619,7 @@
           "validations",
           "reviews",
           "gestures",
+          "stopped",
           "mentions"
         ],
         "properties": {
@@ -5645,6 +5646,13 @@
             "items": {
               "$ref": "#/components/schemas/CardLine"
             }
+          },
+          "stopped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardLine"
+            },
+            "description": "The cards whose entry had its run and it was stopped: nothing starts on its own again,\nand someone has to relaunch them."
           },
           "validations": {
             "type": "array",
@@ -6064,6 +6072,26 @@
             "type": "string"
           }
         }
+      },
+      "CardListed": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Card"
+          },
+          {
+            "type": "object",
+            "required": [
+              "stopped"
+            ],
+            "properties": {
+              "stopped": {
+                "type": "boolean",
+                "description": "The card's entry had its run and it was stopped: nothing starts on its own again, and\nsomeone has to relaunch it."
+              }
+            }
+          }
+        ],
+        "description": "A card of a list, with the one fact a tile needs beside the card's own fields."
       },
       "CardPatch": {
         "type": "object",

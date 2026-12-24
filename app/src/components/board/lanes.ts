@@ -1,4 +1,4 @@
-import type { Card, Project } from '../../api/types';
+import type { CardListed, Project } from '../../api/types';
 
 export const FOLDED_LANES_KEY = 'wzdr.lanes.folded';
 
@@ -6,7 +6,7 @@ export const FOLDED_LANES_KEY = 'wzdr.lanes.folded';
  * Projects shown as lanes on the board, ordered by name:
  * every non-archived project except a `done` project with no open card.
  */
-export function lanesOf(projects: Project[], cards: Card[]): Project[] {
+export function lanesOf(projects: Project[], cards: CardListed[]): Project[] {
   const openProjects = new Set<number>();
   for (const card of cards) {
     if (!card.archived_at && card.status !== 'done') {

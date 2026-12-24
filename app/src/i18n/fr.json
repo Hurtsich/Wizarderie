@@ -51,6 +51,7 @@
   "card.unassigned": "Personne",
   "card.assignee": "Assignée à : {name}",
   "card.running": "En cours : {who} depuis {since}",
+  "card.stopped": "Arrêtée, à relancer",
   "card.frozen": "Gelée",
   "card.frozenSince": "Gelée {by} depuis {since}",
   "card.frozenUntilCards": "En attendant les cartes : {cards}",

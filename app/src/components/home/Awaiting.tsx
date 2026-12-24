@@ -96,6 +96,7 @@ export function Awaiting({
     validations = [],
     reviews = [],
     gestures = [],
+    stopped = [],
     mentions = [],
   } = home.awaiting ?? {};
   // Without a lead session, nobody will validate the cards the lead may: they are the user's,
@@ -167,6 +168,13 @@ export function Awaiting({
               line={c}
               note={c.gesture_for != null ? t('home.gestureFor', { id: c.gesture_for }) : undefined}
             />
+          ))}
+        </Block>
+      ) : null}
+      {stopped.length > 0 ? (
+        <Block id="stopped" title={t('home.block.stopped')}>
+          {stopped.map((c) => (
+            <CardItem key={c.id} line={c} />
           ))}
         </Block>
       ) : null}

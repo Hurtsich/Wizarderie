@@ -46,6 +46,7 @@ export const home: HomeData = {
     ],
     reviews: [line(12, 'To read')],
     gestures: [],
+    stopped: [],
     mentions: [],
   },
 };
@@ -132,6 +133,7 @@ describe('Home', () => {
         validations: [],
         reviews: [],
         gestures: [],
+        stopped: [],
         mentions: [],
       },
     });

@@ -344,9 +344,12 @@ all); `@lead` is a notice of the lead's digest, which wakes its watch. The journ
 What waits for the user is one projection of the board as the dispatcher sees it (`home::awaiting`; the page
 and `wzdr awaiting` print the same): the open requests on a card that is not archived; the cards to validate
 (the reason `awaiting_validation`); the cards the user reviews; the gestures and the cards the user took; the
+cards whose entry had its run and it was stopped (`already_ran` with a cause of the operator's, `by_human`
+or `recalled`): nothing starts on its own again, the tile says so, and someone has to relaunch them; the
 unread mentions. A card is in one list at most — to validate before to review before gestures — and a
 frozen card, whose reason is `frozen`, is in none. The number the page and the navigation show counts the
-requests, the cards to validate, the cards to review, the gestures, and the cards with an unread mention.
+requests, the cards to validate, the cards to review, the gestures, the cards waiting to be relaunched, and
+the cards with an unread mention.
 A card the lead may validate (`delegation` true in the reason) waits for the lead **while a lead session is
 present** — listed apart, not counted; without one, nobody else will validate it: it is the user's, counted,
 and the page offers its validation on the spot. `Home.lead_present` says which it is. The sessions are the

@@ -10,6 +10,7 @@
   "home.block.validations": "À valider",
   "home.block.reviews": "À relire",
   "home.block.gestures": "Gestes",
+  "home.block.stopped": "À relancer",
   "home.block.mentions": "Mentions",
   "home.block.lead": "Le lead peut valider celles-ci",
   "home.card": "Carte {id}",

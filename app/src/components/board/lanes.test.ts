@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Card, Project } from '../../api/types';
+import type { CardListed, Project } from '../../api/types';
 import { foldedLanes, lanesOf, setFolded } from './lanes';
 
 function project(id: number, name: string, over: Partial<Project> = {}): Project {
@@ -21,7 +21,7 @@ function project(id: number, name: string, over: Partial<Project> = {}): Project
   };
 }
 
-function card(id: number, projectId: number, over: Partial<Card> = {}): Card {
+function card(id: number, projectId: number, over: Partial<CardListed> = {}): CardListed {
   return {
     id,
     project_id: projectId,
@@ -54,6 +54,7 @@ function card(id: number, projectId: number, over: Partial<Card> = {}): Card {
     updated_at: 1_700_000_000_000,
     archived_at: null,
     ...over,
+    stopped: over.stopped ?? false,
   };
 }
 

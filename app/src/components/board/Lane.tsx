@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { Card, Project, Run, Status } from '../../api/types';
+import type { CardListed, Project, Run, Status } from '../../api/types';
 import { Column } from '../Column';
 import { LaneHeader } from './LaneHeader';
 
@@ -7,7 +7,7 @@ const COLUMNS: Status[] = ['backlog', 'todo', 'in_progress', 'review', 'done'];
 
 interface LaneProps {
   project: Project;
-  cards: Card[];
+  cards: CardListed[];
   activeRunsByCard: Map<number, Run>;
   folded: boolean;
   onToggleFold: () => void;
@@ -32,7 +32,7 @@ export function Lane({
   );
 
   const cardsByColumn = useMemo(() => {
-    const map = new Map<Status, Card[]>();
+    const map = new Map<Status, CardListed[]>();
     for (const status of COLUMNS) {
       map.set(status, []);
     }

@@ -17,6 +17,7 @@ import type {
   Card,
   CardChanges,
   CardDetail,
+  CardListed,
   CardPatch,
   ChangedFile,
   ChangeSet,
@@ -304,7 +305,7 @@ export function useAllCards(enabled = true) {
   const projects = useProjects(enabled);
   const cards = useQuery({
     queryKey: queryKeys.allCards,
-    queryFn: () => api<Card[]>('GET', '/api/cards'),
+    queryFn: () => api<CardListed[]>('GET', '/api/cards'),
     enabled,
   });
   const data = useMemo(() => {
@@ -430,7 +431,7 @@ export function useReadMentions() {
 export function useMyCards() {
   return useQuery({
     queryKey: queryKeys.myCards,
-    queryFn: () => api<Card[]>('GET', '/api/cards?holder=user'),
+    queryFn: () => api<CardListed[]>('GET', '/api/cards?holder=user'),
   });
 }
 

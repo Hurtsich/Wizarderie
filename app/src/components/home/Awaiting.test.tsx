@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStoredToken } from '../../shell/browser';
@@ -74,6 +74,36 @@ describe('Awaiting', () => {
     expect(document.querySelector('[data-block="lead"]')).not.toBeNull();
     expect(document.querySelector('[data-validate-card="7"]')).toBeNull();
     expect(onValidate).not.toHaveBeenCalled();
+  });
+
+  it('t03_a_card_whose_run_was_stopped_waits_in_its_own_block', async () => {
+    const home = {
+      ...approvedAway,
+      count: 1,
+      lead_present: true,
+      awaiting: {
+        requests: [],
+        validations: [],
+        reviews: [],
+        gestures: [],
+        stopped: [{ id: 9, title: 'Long task', status: 'in_progress', since: 1, gesture_for: null }],
+        mentions: [],
+      },
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ read: 1 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <Awaiting home={home as never} actor={{ type: 'human' }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const block = document.querySelector('[data-block="stopped"]') as HTMLElement;
+    expect(block).not.toBeNull();
+    expect(within(block).getByText('Long task')).toBeTruthy();
+    expect(within(block).getByText('To relaunch')).toBeTruthy();
   });
 
   it('t02_clicking_a_mention_marks_that_cards_mentions_read', async () => {

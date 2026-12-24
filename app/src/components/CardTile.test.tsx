@@ -186,3 +186,55 @@ describe('CardTile, a pull request', () => {
     expect(shown({ pull_request: 'javascript:alert(1)' })).toBeNull();
   });
 });
+
+describe('CardTile, a stopped card', () => {
+  it('t05_a_stopped_card_says_so_and_a_running_one_does_not', () => {
+    const { container } = render(
+      <CardTile card={baseCard()} stopped onSelect={() => {}} />,
+    );
+    const badge = container.querySelector('[data-badge="stopped"]');
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toContain('Stopped, relaunch it');
+
+    cleanup();
+    const running: Run = {
+      id: 12,
+      card_id: 7,
+      kind: 'work',
+      role: 'worker',
+      instance: 1,
+      harness: 'claude-code',
+      entry_seq: 1,
+      session: null,
+      resumed_from: null,
+      sandboxed: true,
+      trial: false,
+      started_at: 1_700_000_000_000,
+      ended_at: null,
+      outcome: null,
+      cause: null,
+      note: null,
+      verify: null,
+      reset_at: null,
+      head_sha: null,
+      usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        cost_usd: null,
+      },
+    } as Run;
+    const { container: withRun } = render(
+      <CardTile card={baseCard()} stopped runningRun={running} onSelect={() => {}} />,
+    );
+    // The tile says what is: a run at work is not a card waiting to be relaunched.
+    expect(withRun.querySelector('[data-badge="stopped"]')).toBeNull();
+    expect(withRun.querySelector('[data-badge="running"]')).not.toBeNull();
+  });
+
+  it('t05_a_card_that_is_not_stopped_shows_no_such_badge', () => {
+    const { container } = render(<CardTile card={baseCard()} onSelect={() => {}} />);
+    expect(container.querySelector('[data-badge="stopped"]')).toBeNull();
+  });
+});

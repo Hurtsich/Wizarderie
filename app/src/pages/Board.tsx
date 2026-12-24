@@ -13,7 +13,7 @@ import {
   useResumeHarness,
   useRoles,
 } from '../api/hooks';
-import type { Actor, Card, Run, Status } from '../api/types';
+import type { Actor, Card, CardListed, Run, Status } from '../api/types';
 import { Lane } from '../components/board/Lane';
 import { foldedLanes, lanesOf, setFolded } from '../components/board/lanes';
 import { CardPanel } from '../components/CardPanel';
@@ -32,7 +32,7 @@ interface BoardProps {
 
 /** What a scope gives the board to show: the cards, whether they load, what failed. */
 interface Shown {
-  cards: Card[];
+  cards: CardListed[];
   loading: boolean;
   error: unknown;
 }
@@ -203,7 +203,7 @@ function BoardView({ actor, scope, shown }: BoardViewProps) {
   }, []);
 
   const cardsByColumn = useMemo(() => {
-    const map = new Map<Status, Card[]>();
+    const map = new Map<Status, CardListed[]>();
     for (const status of COLUMNS) {
       map.set(status, []);
     }
@@ -220,7 +220,7 @@ function BoardView({ actor, scope, shown }: BoardViewProps) {
   }, [scope, singleLane, displayedCards]);
 
   const cardsByLane = useMemo(() => {
-    const map = new Map<number, Card[]>();
+    const map = new Map<number, CardListed[]>();
     for (const lane of lanes) {
       map.set(lane.id, []);
     }

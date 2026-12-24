@@ -276,6 +276,31 @@ fn t2_the_lines_the_command_line_prints() {
 }
 
 #[test]
+fn t7_a_card_whose_run_was_stopped_waits_to_be_relaunched() {
+    let cards = [card(1, Status::InProgress, NOW - 5), card(2, Status::InProgress, NOW - 4)];
+    let why = reasons(&[
+        (1, Why::AlreadyRan { run: 11, cause: EndCause::ByHuman }),
+        // A run that failed is not a stop: nothing is to relaunch by hand, the incidents hold it.
+        (2, Why::AlreadyRan { run: 12, cause: EndCause::HarnessError }),
+    ]);
+    let a: Awaiting = awaiting(&cards, &why, &[], &[]);
+
+    assert_eq!(a.stopped.iter().map(|c| c.id).collect::<Vec<_>>(), [1]);
+    assert_eq!(count(&a, true), 1, "the lead away or present, a stop waits the same");
+
+    let home = Home {
+        count: count(&a, false),
+        awaiting: a,
+        answers: vec![],
+        sessions: vec![],
+        lead_present: false,
+        last_event: 3,
+    };
+    let got = lines(&home);
+    assert!(got.iter().any(|l| l.contains("stopped, to relaunch: card 1")), "{got:?}");
+}
+
+#[test]
 fn t6_without_a_lead_the_card_it_may_validate_waits_for_the_user() {
     let cards = [card(1, Status::Review, NOW - 5), card(2, Status::Review, NOW - 4)];
     let why = reasons(&[(1, validate("qc-1", false)), (2, validate("qc-1", true))]);

@@ -51,6 +51,7 @@
   "card.unassigned": "Unassigned",
   "card.assignee": "Assignee: {name}",
   "card.running": "Running: {who} since {since}",
+  "card.stopped": "Stopped, relaunch it",
   "card.frozen": "Frozen",
   "card.frozenSince": "Frozen {by} since {since}",
   "card.frozenUntilCards": "Until cards: {cards}",

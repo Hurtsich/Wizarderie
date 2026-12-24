@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use wzdr_core::dispatch::plan;
 use wzdr_core::error::Error;
+use wzdr_core::home;
 use wzdr_core::model::{
     Actor, Card, CardId, CardPatch, Comment, NewCard, NewFreeze, NewGesture, NewRequest, Priority,
     Request, RequestId, Run, RunKind, Status, Verdict,
@@ -55,6 +56,16 @@ pub(crate) struct CardDetail {
     pub sub_cards: Vec<Card>,
 }
 
+/// A card of a list, with the one fact a tile needs beside the card's own fields.
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct CardListed {
+    #[serde(flatten)]
+    pub card: Card,
+    /// The card's entry had its run and it was stopped: nothing starts on its own again, and
+    /// someone has to relaunch it.
+    pub stopped: bool,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub(crate) struct MoveCardBody {
     pub to: Status,
@@ -100,7 +111,7 @@ pub(crate) struct WhyResponse {
     path = "/api/cards",
     params(CardsQuery),
     responses(
-        (status = 200, description = "Cards", body = Vec<Card>),
+        (status = 200, description = "The cards, each with the fact a tile needs", body = Vec<CardListed>),
         (status = 400, description = "Invalid filter", body = crate::reply::ErrorBody),
         (status = 401, description = "Unauthorized", body = crate::reply::ErrorBody),
         (status = 404, description = "Project not found", body = crate::reply::ErrorBody),
@@ -109,7 +120,7 @@ pub(crate) struct WhyResponse {
 pub(crate) async fn list(
     State(state): State<ServerState>,
     ApiQuery(query): ApiQuery<CardsQuery>,
-) -> Result<Json<Vec<Card>>, ReplyError> {
+) -> Result<Json<Vec<CardListed>>, ReplyError> {
     let project = query.project.filter(|s| !s.is_empty());
     let status = match query.status.as_deref().filter(|s| !s.is_empty()) {
         Some(raw) => Some(
@@ -122,7 +133,14 @@ pub(crate) async fn list(
     let holder = query.holder.filter(|name| !name.is_empty());
     let filter = CardFilter { project, status, archived, holder };
     let cards = state.store(move |s| s.cards(&filter)).await?;
-    Ok(Json(cards))
+    // The reason of each card, as the dispatcher sees it: the one fact a tile shows that the card's
+    // own fields do not hold.
+    let why = plan(&state.engine(|e| e.snapshot()).await?).why;
+    let listed = cards
+        .into_iter()
+        .map(|card| CardListed { stopped: why.get(&card.id).is_some_and(home::stopped_run), card })
+        .collect();
+    Ok(Json(listed))
 }
 
 /// Create a card (or proposal from an agent).

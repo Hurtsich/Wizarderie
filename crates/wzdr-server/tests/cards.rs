@@ -79,6 +79,7 @@ async fn t05_card_life_over_http() {
             &RunEnding {
                 cause: EndCause::Delivered,
                 note: None,
+                verify: None,
                 reset_at: None,
                 head_sha: Some("sha-work".into()),
                 usage: Usage::default(),
@@ -128,6 +129,7 @@ async fn t05_card_life_over_http() {
             &RunEnding {
                 cause: EndCause::Delivered,
                 note: None,
+                verify: None,
                 reset_at: None,
                 head_sha: None,
                 usage: Usage::default(),
@@ -191,4 +193,73 @@ async fn t07_why_returns_plan_reason_and_sentence() {
     let v = reply.json();
     assert_eq!(v["why"], serde_json::to_value(&expected_why).unwrap());
     assert_eq!(v["sentence"], expected_why.sentence());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t08_the_list_says_which_cards_wait_to_be_relaunched() {
+    let srv = TestServer::start().await;
+    create_project(&srv, "demo");
+    let u = srv.user_token.clone();
+
+    let new = |title: &str| NewCard {
+        project: "demo".into(),
+        title: title.into(),
+        description: String::new(),
+        status: Some(Status::Todo),
+        priority: None,
+        assignee: Some("worker".into()),
+        reviewer: None,
+        parent_id: None,
+        proposal: false,
+    };
+    let stopped =
+        srv.store.create_card(&Actor::Human, &new("its run was stopped"), FIXED_NOW).unwrap();
+    let waiting = srv.store.create_card(&Actor::Human, &new("never ran"), FIXED_NOW).unwrap();
+
+    // A work run claimed by hand, stopped on request: nothing starts on its own again.
+    let at = srv.store.card(stopped.id).unwrap().entry_seq;
+    let work = srv
+        .store
+        .claim_run(
+            &Launch {
+                card: stopped.id,
+                kind: RunKind::Work,
+                role: Some("worker".into()),
+                instance: Some(1),
+                harness: Some("claude-code".into()),
+                entry_seq: at,
+                resumed_from: None,
+                session: None,
+                sandboxed: true,
+                trial: false,
+            },
+            FIXED_NOW + 1,
+        )
+        .unwrap();
+    srv.store
+        .end_run(
+            work.run.id,
+            &RunEnding {
+                cause: EndCause::ByHuman,
+                note: None,
+                verify: None,
+                reset_at: None,
+                head_sha: None,
+                usage: Usage::default(),
+            },
+            FIXED_NOW + 2,
+        )
+        .unwrap();
+
+    let reply = srv.http("GET", "/api/cards", Some(&u), None);
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let mut seen: Vec<(i64, bool)> = reply
+        .json()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["id"].as_i64().unwrap(), c["stopped"].as_bool().unwrap()))
+        .collect();
+    seen.sort_unstable();
+    assert_eq!(seen, vec![(stopped.id, true), (waiting.id, false)]);
 }

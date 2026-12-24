@@ -4,6 +4,7 @@ export type Actor = components['schemas']['Actor'];
 export type AppliedBody = components['schemas']['AppliedBody'];
 export type BoardEvent = components['schemas']['Event'];
 export type Card = components['schemas']['Card'];
+export type CardListed = components['schemas']['CardListed'];
 export type CardDetail = components['schemas']['CardDetail'];
 export type Choice = components['schemas']['Choice'];
 export type CardPatch = components['schemas']['CardPatch'];

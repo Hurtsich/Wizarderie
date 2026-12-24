@@ -65,7 +65,7 @@ unless noted), `—` none.
 | `PUT /api/roles/{name}` | U | `SaveRoleBody` | `Role` (`active` is a field) |
 | `GET /api/settings` | U L A | — | `Settings` |
 | `PUT /api/settings/{key}` | U | `{value}` | `Settings` |
-| `GET /api/cards` | U L A | `?project=&status=&archived=&holder=` | `[Card]` (`holder`: assigned to, or reviewed by, that name) |
+| `GET /api/cards` | U L A | `?project=&status=&archived=&holder=` | `[CardListed]` — a `Card` plus `stopped`, which says the card's entry had its run and it was stopped: nothing starts on its own again (`holder`: assigned to, or reviewed by, that name) |
 | `POST /api/cards` | U L A | `CreateCardBody` | `Card` (201; `A`: proposals only). `repo` names a repository more of the project; left out, the parent's, else the project's own (`""`: its own); a name the project does not have is 400 and lists the ones it has |
 | `GET /api/cards/{id}` | U L A | — | `Card` flattened + `{running, comment_count, sub_cards}` |
 | `PATCH /api/cards/{id}` | U L | `CardPatch` | `Card`; `repo` (`""`: the project's own) moves a card that has not run: 409 once it has had a run of any kind, 400 on a name the project does not have |
