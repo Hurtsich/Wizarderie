@@ -8,7 +8,7 @@
   "insights.unit.cards": "cards merged",
   "insights.unit.cardsOne": "card merged",
   "insights.day.inProgress": "in progress",
-  "insights.day.utcNote": "UTC days · {day} in progress",
+  "insights.day.localNote": "Local days · {day} in progress",
   "insights.cons.title": "Consumption",
   "insights.cons.truncated": "The period holds more runs than are read: the figures are computed on the newest runs only.",
   "insights.cons.none": "No run in this period.",

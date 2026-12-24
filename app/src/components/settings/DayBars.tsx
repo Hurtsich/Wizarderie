@@ -2,27 +2,28 @@ import { dateLocale, t } from '../../i18n';
 
 const DAY_MS = 86_400_000;
 
-/** The UTC days from the one holding `from` to the one holding `to`, inclusive, as midnights. */
-export function utcDays(from: number, to: number): number[] {
-  const first = Math.floor(from / DAY_MS) * DAY_MS;
-  const last = Math.floor(to / DAY_MS) * DAY_MS;
+/** The days from the one holding `from` to the one holding `to`, inclusive, aligned to `tzOffsetMinutes` east of UTC. */
+export function localDays(from: number, to: number, tzOffsetMinutes = -new Date().getTimezoneOffset()): number[] {
+  const offsetMs = tzOffsetMinutes * 60_000;
+  const first = Math.floor((from + offsetMs) / DAY_MS) * DAY_MS - offsetMs;
+  const last = Math.floor((to + offsetMs) / DAY_MS) * DAY_MS - offsetMs;
   const days: number[] = [];
   for (let day = first; day <= last; day += DAY_MS) days.push(day);
   return days;
 }
 
-/** A UTC day worded in the language of the page. */
+/** A day worded in the language and timezone of the user. */
 export function dayLabel(day: number): string {
-  return new Date(day).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return new Date(day).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' });
 }
 
 export interface DayBar {
-  /** Midnight UTC of the day, in milliseconds. */
+  /** Midnight of the day in the user's timezone, in milliseconds. */
   day: number;
   value: number;
   /** The day, worded: said to assistive technology and shown on focus. */
   label: string;
-  /** True for the current UTC day, still in progress. */
+  /** True for the current day, still in progress. */
   current?: boolean;
 }
 

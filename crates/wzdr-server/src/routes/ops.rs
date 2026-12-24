@@ -31,8 +31,10 @@ const DEFAULT_PERF_DAYS: u32 = 30;
 
 #[derive(Debug, Deserialize, IntoParams)]
 pub(crate) struct DaysQuery {
-    /// The period, in whole UTC days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance.
+    /// The period, in whole days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance.
     days: Option<u32>,
+    /// Minutes east of UTC (e.g. 60 for Paris winter, 120 for Paris summer, -300 for New York). Defaults to 0 (UTC).
+    tz_offset: Option<i32>,
 }
 
 /// Only the user and the lead read the operations: the actor is judged before anything else is asked.
@@ -104,9 +106,15 @@ pub(crate) async fn incidents(
     Ok(Json(ops::incidents(&snapshot, &plan, &windows, &ended, &ever_ran)))
 }
 
-/// The `[from, to)` window for `days` whole UTC days ending with the one holding `at`.
-fn day_window(at: Timestamp, days: u32) -> (Timestamp, Timestamp) {
-    let today = at.div_euclid(DAY_MS) * DAY_MS;
+/// Clamped to real-world UTC offsets (±14 h).
+fn tz_offset(asked: Option<i32>) -> i32 {
+    asked.unwrap_or(0).clamp(-840, 840)
+}
+
+/// The `[from, to)` window for `days` whole days ending with the one holding `at`, in `tz_offset_minutes` east of UTC.
+fn day_window(at: Timestamp, days: u32, tz_offset_minutes: i32) -> (Timestamp, Timestamp) {
+    let offset_ms = i64::from(tz_offset_minutes) * 60_000;
+    let today = ops::day_of(at, offset_ms);
     (today - (i64::from(days) - 1) * DAY_MS, at + 1)
 }
 
@@ -116,14 +124,15 @@ fn consumption_of(
     at: Timestamp,
     days: u32,
     cap: usize,
+    tz_offset_minutes: i32,
 ) -> Result<Consumption, Error> {
-    let (from, to) = day_window(at, days);
+    let (from, to) = day_window(at, days, tz_offset_minutes);
     let mut runs = store.runs_started_between(from, to, cap + 1)?;
     // One more than the cap was asked for: having it is knowing that the read was cut.
     let truncated = runs.len() > cap;
     runs.truncate(cap);
     let windows: Vec<QuotaWindow> = store.quota_windows()?;
-    Ok(ops::consumption(&runs, &windows, from, to, truncated))
+    Ok(ops::consumption_in_tz(&runs, &windows, from, to, truncated, tz_offset_minutes))
 }
 
 /// Tokens and cost by harness, role and day.
@@ -145,7 +154,8 @@ pub(crate) async fn consumption(
 ) -> Result<Json<Consumption>, ReplyError> {
     judge(&actor)?;
     let days = period(query.days, DEFAULT_CONSUMPTION_DAYS, &CONSUMPTION_DAYS)?;
-    let page = state.store(move |s| consumption_of(s, now(), days, MAX_USAGE_RUNS)).await?;
+    let tz = tz_offset(query.tz_offset);
+    let page = state.store(move |s| consumption_of(s, now(), days, MAX_USAGE_RUNS, tz)).await?;
     Ok(Json(page))
 }
 
@@ -168,16 +178,18 @@ pub(crate) async fn performance(
 ) -> Result<Json<Performance>, ReplyError> {
     judge(&actor)?;
     let days = period(query.days, DEFAULT_PERF_DAYS, &PERF_DAYS)?;
+    let tz = tz_offset(query.tz_offset);
     let at = now();
-    let (from, to) = day_window(at, days);
+    let (from, to) = day_window(at, days, tz);
     let facts = state.store(move |s| s.performance_facts(from, to)).await?;
-    Ok(Json(ops::performance(
+    Ok(Json(ops::performance_in_tz(
         &facts.cards,
         &facts.runs,
         &facts.requests,
         from,
         to,
         facts.truncated,
+        tz,
     )))
 }
 
@@ -244,11 +256,23 @@ mod tests {
         assert_eq!(midnight.rem_euclid(DAY_MS), 0);
 
         for at in [midnight, midnight + 12 * 3_600_000, midnight + DAY_MS - 1] {
-            assert_eq!(day_window(at, 1), (midnight, at + 1));
-            assert_eq!(day_window(at, 7), (midnight - 6 * DAY_MS, at + 1));
-            assert_eq!(day_window(at, 30), (midnight - 29 * DAY_MS, at + 1));
-            assert_eq!(day_window(at, 90), (midnight - 89 * DAY_MS, at + 1));
+            assert_eq!(day_window(at, 1, 0), (midnight, at + 1));
+            assert_eq!(day_window(at, 7, 0), (midnight - 6 * DAY_MS, at + 1));
+            assert_eq!(day_window(at, 30, 0), (midnight - 29 * DAY_MS, at + 1));
+            assert_eq!(day_window(at, 90, 0), (midnight - 89 * DAY_MS, at + 1));
         }
+    }
+
+    #[test]
+    fn day_window_respects_timezone_offset() {
+        let utc_midnight = 1_700_006_400_000_i64; // 2023-11-15T00:00:00Z
+        // At 2023-11-14T23:30:00Z, Paris (+60 min) is already 2023-11-15T00:30:00+01:00.
+        // Its day starts at 2023-11-14T23:00:00Z = utc_midnight - 1h.
+        let at = utc_midnight - 30 * 60_000;
+        let paris_midnight = utc_midnight - 3_600_000;
+        assert_eq!(day_window(at, 1, 60), (paris_midnight, at + 1));
+        // In UTC it is still 2023-11-14.
+        assert_eq!(day_window(at, 1, 0), (utc_midnight - DAY_MS, at + 1));
     }
 
     /// The cap is a constant of `ops`, too large to reach in a test: the read takes it as an argument.
@@ -302,7 +326,7 @@ mod tests {
             store.end_run(run, &ending, at + n).unwrap();
         }
         let sum = |cap| {
-            let page = consumption_of(&store, at + 10, 7, cap).unwrap();
+            let page = consumption_of(&store, at + 10, 7, cap, 0).unwrap();
             (page.truncated, page.harnesses[0].total.input_tokens)
         };
         assert_eq!(sum(2), (true, 110), "the two newest");

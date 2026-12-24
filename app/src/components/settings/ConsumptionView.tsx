@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useConsumption } from '../../api/hooks';
 import type { QuotaWindow, UsageRow, UsageSum } from '../../api/types';
 import { t } from '../../i18n';
-import { DayBars, dayLabel, utcDays } from './DayBars';
+import { DayBars, dayLabel, localDays } from './DayBars';
 import { cost, duration, share, tokens } from './format';
 
 export const CONSUMPTION_PERIODS = [1, 7, 30] as const;
@@ -95,7 +95,7 @@ export function ConsumptionView() {
     perDay.set(row.day, (perDay.get(row.day) ?? 0) + row.sum.input_tokens + row.sum.output_tokens);
   }
   const bars = data
-    ? utcDays(data.from, Math.max(data.from, data.to - 1)).map((day, i, all) => ({
+    ? localDays(data.from, Math.max(data.from, data.to - 1)).map((day, i, all) => ({
         day,
         value: perDay.get(day) ?? 0,
         label: dayLabel(day),
@@ -178,7 +178,7 @@ export function ConsumptionView() {
               </h4>
               {bars.length > 0 ? (
                 <span data-day-note className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
-                  {t('insights.day.utcNote', { day: bars[bars.length - 1].label })}
+                  {t('insights.day.localNote', { day: bars[bars.length - 1].label })}
                 </span>
               ) : null}
             </div>

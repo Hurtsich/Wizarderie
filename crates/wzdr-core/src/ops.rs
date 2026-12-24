@@ -375,7 +375,7 @@ impl UsageSum {
 pub struct UsageRow {
     pub harness: String,
     pub role: Option<String>,
-    /// Midnight UTC of the day.
+    /// Midnight of the day in the requested timezone offset (UTC when none is given).
     #[schema(value_type = i64)]
     pub day: Timestamp,
     pub sum: UsageSum,
@@ -400,11 +400,12 @@ pub struct Consumption {
     pub truncated: bool,
 }
 
-fn day_of(at: Timestamp) -> Timestamp {
-    at.div_euclid(DAY_MS) * DAY_MS
+/// Midnight of the day holding `at` in the timezone offset `offset_ms` east of UTC.
+pub fn day_of(at: Timestamp, offset_ms: i64) -> Timestamp {
+    ((at + offset_ms).div_euclid(DAY_MS) * DAY_MS) - offset_ms
 }
 
-/// Every run with a harness that started in `[from, to)`, ended or not.
+/// Every run with a harness that started in `[from, to)`, ended or not, grouped by UTC day.
 pub fn consumption(
     runs: &[Run],
     windows: &[QuotaWindow],
@@ -412,6 +413,20 @@ pub fn consumption(
     to: Timestamp,
     truncated: bool,
 ) -> Consumption {
+    consumption_in_tz(runs, windows, from, to, truncated, 0)
+}
+
+/// Every run with a harness that started in `[from, to)`, ended or not, grouped by local day
+/// using `tz_offset_minutes` east of UTC.
+pub fn consumption_in_tz(
+    runs: &[Run],
+    windows: &[QuotaWindow],
+    from: Timestamp,
+    to: Timestamp,
+    truncated: bool,
+    tz_offset_minutes: i32,
+) -> Consumption {
+    let offset_ms = i64::from(tz_offset_minutes) * 60_000;
     let mut totals: BTreeMap<&str, UsageSum> = BTreeMap::new();
     let mut rows: BTreeMap<(&str, Option<&str>, Timestamp), UsageSum> = BTreeMap::new();
     for run in runs {
@@ -420,7 +435,9 @@ pub fn consumption(
         }
         let Some(harness) = run.harness.as_deref() else { continue };
         totals.entry(harness).or_default().add(run);
-        rows.entry((harness, run.role.as_deref(), day_of(run.started_at))).or_default().add(run);
+        rows.entry((harness, run.role.as_deref(), day_of(run.started_at, offset_ms)))
+            .or_default()
+            .add(run);
     }
     // A harness that tells a window is shown, though no run of the period was its own.
     for window in windows {
@@ -525,6 +542,20 @@ pub fn performance(
     to: Timestamp,
     truncated: bool,
 ) -> Performance {
+    performance_in_tz(cards, runs, requests, from, to, truncated, 0)
+}
+
+/// The figures of §8.4 for `[from, to)`, grouped by local day using `tz_offset_minutes` east of UTC.
+pub fn performance_in_tz(
+    cards: &[Card],
+    runs: &[Run],
+    requests: &[Request],
+    from: Timestamp,
+    to: Timestamp,
+    truncated: bool,
+    tz_offset_minutes: i32,
+) -> Performance {
+    let offset_ms = i64::from(tz_offset_minutes) * 60_000;
     let within = |at: &Timestamp| *at >= from && *at < to;
     let mut of_card: BTreeMap<CardId, Vec<&Run>> = BTreeMap::new();
     for run in runs {
@@ -536,7 +567,7 @@ pub fn performance(
     let mut merged: BTreeMap<Timestamp, u32> = BTreeMap::new();
     for card in cards {
         if let Some(merged_at) = card.merged_at.filter(within) {
-            *merged.entry(day_of(merged_at)).or_default() += 1;
+            *merged.entry(day_of(merged_at, offset_ms)).or_default() += 1;
             let first_work =
                 runs_of(card.id).filter(|r| r.kind == RunKind::Work).map(|r| r.started_at).min();
             cycle.extend(first_work.map(|at| secs(at, merged_at)));

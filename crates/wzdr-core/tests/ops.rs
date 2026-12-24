@@ -882,3 +882,11 @@ fn a_harness_no_run_was_ever_started_on_is_a_step_of_the_installation_not_an_inc
     let found = incidents(&s, &plan(&s), &[], &[], &ran).open;
     assert_eq!(kinds(&found), [IncidentKind::HarnessUnavailable]);
 }
+
+#[test]
+fn day_of_groups_by_requested_timezone_offset() {
+    let utc_midnight = 1_700_006_400_000_i64; // 2023-11-15T00:00:00Z
+    let at = utc_midnight - 30 * 60_000; // 2023-11-14T23:30:00Z = 2023-11-15T00:30+01:00
+    assert_eq!(day_of(at, 0), utc_midnight - 86_400_000);
+    assert_eq!(day_of(at, 3_600_000), utc_midnight - 3_600_000);
+}

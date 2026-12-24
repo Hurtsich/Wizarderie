@@ -3,7 +3,7 @@ import { usePerformance } from '../../api/hooks';
 import type { Stats } from '../../api/types';
 import { dateLocale, t } from '../../i18n';
 import { PeriodChoice } from './ConsumptionView';
-import { DayBars, dayLabel, utcDays } from './DayBars';
+import { DayBars, dayLabel, localDays } from './DayBars';
 import { duration } from './format';
 
 export const PERFORMANCE_PERIODS = [7, 30, 90] as const;
@@ -56,7 +56,7 @@ export function PerformanceView() {
 
   const perDay = new Map((data?.merged_per_day ?? []).map((d) => [d.day, d.count]));
   const bars = data
-    ? utcDays(data.from, Math.max(data.from, data.to - 1)).map((day, i, all) => ({
+    ? localDays(data.from, Math.max(data.from, data.to - 1)).map((day, i, all) => ({
         day,
         value: perDay.get(day) ?? 0,
         label: dayLabel(day),
@@ -100,7 +100,7 @@ export function PerformanceView() {
               </h4>
               {bars.length > 0 ? (
                 <span data-day-note className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
-                  {t('insights.day.utcNote', { day: bars[bars.length - 1].label })}
+                  {t('insights.day.localNote', { day: bars[bars.length - 1].label })}
                 </span>
               ) : null}
             </div>

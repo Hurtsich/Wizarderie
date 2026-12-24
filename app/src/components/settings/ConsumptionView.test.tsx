@@ -18,8 +18,13 @@ const sum = (over: Partial<UsageSum> = {}): UsageSum => ({
   ...over,
 });
 
+const localMidnight = (ms: number): number => {
+  const offsetMs = -new Date().getTimezoneOffset() * 60_000;
+  return Math.floor((ms + offsetMs) / DAY) * DAY - offsetMs;
+};
+
 function data(over: Partial<Consumption> = {}, days = 7): Consumption {
-  const day = TO - (TO % DAY);
+  const day = localMidnight(TO);
   return {
     from: day - (days - 1) * DAY,
     to: TO,
@@ -121,7 +126,7 @@ describe('ConsumptionView', () => {
     expect(bars[6].dataset.current).toBe('true');
     expect(bars[6].title).toContain('in progress');
     expect(bars[0].dataset.current).toBeUndefined();
-    expect(document.querySelector('[data-day-note]')?.textContent).toMatch(/UTC days · .* in progress/);
+    expect(document.querySelector('[data-day-note]')?.textContent).toMatch(/Local days · .* in progress/);
     const table = screen.getByRole('table');
     // Two harnesses, one role each: two rows and the header.
     expect(within(table).getAllByRole('row')).toHaveLength(3);
@@ -145,7 +150,7 @@ describe('ConsumptionView', () => {
   });
 
   it('t01_a_to_at_midnight_does_not_add_tomorrow', async () => {
-    const today = TO - (TO % DAY);
+    const today = localMidnight(TO);
     body = data({ from: today - 6 * DAY, to: today + DAY });
     show();
     await waitFor(() => expect(document.querySelector('[data-day-bars]')).not.toBeNull());

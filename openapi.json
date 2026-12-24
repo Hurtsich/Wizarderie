@@ -2845,7 +2845,7 @@
           {
             "name": "days",
             "in": "path",
-            "description": "The period, in whole UTC days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance.",
+            "description": "The period, in whole days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance.",
             "required": true,
             "schema": {
               "type": [
@@ -2854,6 +2854,19 @@
               ],
               "format": "int32",
               "minimum": 0
+            }
+          },
+          {
+            "name": "tz_offset",
+            "in": "path",
+            "description": "Minutes east of UTC (e.g. 60 for Paris winter, 120 for Paris summer, -300 for New York). Defaults to 0 (UTC).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
             }
           }
         ],
@@ -3026,7 +3039,7 @@
           {
             "name": "days",
             "in": "path",
-            "description": "The period, in whole UTC days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance.",
+            "description": "The period, in whole days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance.",
             "required": true,
             "schema": {
               "type": [
@@ -3035,6 +3048,19 @@
               ],
               "format": "int32",
               "minimum": 0
+            }
+          },
+          {
+            "name": "tz_offset",
+            "in": "path",
+            "description": "Minutes east of UTC (e.g. 60 for Paris winter, 120 for Paris summer, -300 for New York). Defaults to 0 (UTC).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
             }
           }
         ],
@@ -10401,7 +10427,7 @@
           "day": {
             "type": "integer",
             "format": "int64",
-            "description": "Midnight UTC of the day."
+            "description": "Midnight of the day in the requested timezone offset (UTC when none is given)."
           },
           "harness": {
             "type": "string"

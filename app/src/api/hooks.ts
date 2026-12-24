@@ -837,17 +837,23 @@ export function useIncidents(enabled = true) {
   });
 }
 
+function localTzOffsetMinutes(): number {
+  return -new Date().getTimezoneOffset();
+}
+
 export function useConsumption(days: 1 | 7 | 30) {
+  const tzOffset = localTzOffsetMinutes();
   return useQuery({
-    queryKey: queryKeys.opsConsumption(days),
-    queryFn: () => api<Consumption>('GET', `/api/ops/consumption?days=${days}`),
+    queryKey: [...queryKeys.opsConsumption(days), tzOffset],
+    queryFn: () => api<Consumption>('GET', `/api/ops/consumption?days=${days}&tz_offset=${tzOffset}`),
   });
 }
 
 export function usePerformance(days: 7 | 30 | 90) {
+  const tzOffset = localTzOffsetMinutes();
   return useQuery({
-    queryKey: queryKeys.opsPerformance(days),
-    queryFn: () => api<Performance>('GET', `/api/ops/performance?days=${days}`),
+    queryKey: [...queryKeys.opsPerformance(days), tzOffset],
+    queryFn: () => api<Performance>('GET', `/api/ops/performance?days=${days}&tz_offset=${tzOffset}`),
   });
 }
 

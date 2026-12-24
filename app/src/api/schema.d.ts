@@ -2646,7 +2646,7 @@ export interface components {
         UsageRow: {
             /**
              * Format: int64
-             * @description Midnight UTC of the day.
+             * @description Midnight of the day in the requested timezone offset (UTC when none is given).
              */
             day: number;
             harness: string;
@@ -5105,8 +5105,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The period, in whole UTC days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance. */
+                /** @description The period, in whole days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance. */
                 days: number | null;
+                /** @description Minutes east of UTC (e.g. 60 for Paris winter, 120 for Paris summer, -300 for New York). Defaults to 0 (UTC). */
+                tz_offset: number | null;
             };
             cookie?: never;
         };
@@ -5269,8 +5271,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The period, in whole UTC days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance. */
+                /** @description The period, in whole days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance. */
                 days: number | null;
+                /** @description Minutes east of UTC (e.g. 60 for Paris winter, 120 for Paris summer, -300 for New York). Defaults to 0 (UTC). */
+                tz_offset: number | null;
             };
             cookie?: never;
         };

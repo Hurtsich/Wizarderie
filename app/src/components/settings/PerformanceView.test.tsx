@@ -15,9 +15,14 @@ const stats = (count: number, median: number, p90: number, max: number): Stats =
   max_secs: max,
 });
 
+const localMidnight = (ms: number): number => {
+  const offsetMs = -new Date().getTimezoneOffset() * 60_000;
+  return Math.floor((ms + offsetMs) / DAY) * DAY - offsetMs;
+};
+
 function perf(truncated: boolean, over: Partial<Performance> = {}, days = 30): Performance {
   const to = 1_700_000_000_000;
-  const today = to - (to % DAY);
+  const today = localMidnight(to);
   return {
     from: today - (days - 1) * DAY,
     to,
@@ -27,7 +32,7 @@ function perf(truncated: boolean, over: Partial<Performance> = {}, days = 30): P
     validation_wait: NO_CARD,
     merge_wait: stats(4, 30, 45, 50),
     answer_wait: stats(2, 600, 900, 1000),
-    merged_per_day: [{ day: to - (to % DAY), count: 3 }],
+    merged_per_day: [{ day: today, count: 3 }],
     runs: [{ kind: 'work', harness: 'fake', role: 'worker', stats: stats(5, 60, 120, 300) }],
     ...over,
   };
@@ -81,12 +86,12 @@ describe('PerformanceView', () => {
     expect(bars).toHaveLength(30);
     expect(bars[29].dataset.current).toBe('true');
     expect(bars[29].title).toContain('in progress');
-    expect(document.querySelector('[data-day-note]')?.textContent).toMatch(/UTC days · .* in progress/);
+    expect(document.querySelector('[data-day-note]')?.textContent).toMatch(/Local days · .* in progress/);
   });
 
   it('t03_seven_days_draws_seven_bars_and_midnight_boundary_does_not_add_tomorrow', async () => {
     const to = 1_700_000_000_000;
-    const today = to - (to % DAY);
+    const today = localMidnight(to);
     body = perf(false, { to: today + DAY }, 7);
     show();
     await waitFor(() => expect(document.querySelector('[data-day-bars]')).not.toBeNull());
@@ -118,7 +123,7 @@ describe('PerformanceView', () => {
 
   it('t03_singular_count_and_bar_unit_in_en_and_fr', async () => {
     const to = 1_700_000_000_000;
-    const today = to - (to % DAY);
+    const today = localMidnight(to);
     body = perf(false, {
       cycle: stats(1, 60, 60, 60),
       merged_per_day: [{ day: today, count: 1 }],
