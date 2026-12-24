@@ -298,3 +298,21 @@ fn a_handover_with_a_file_left_behind_is_refused_and_the_next_one_passes() {
         });
     assert_eq!(handed.count(), 1);
 }
+
+/// The links of the worktree are the agent's to rewrite: the handover's question does not go through
+/// them, so a rewritten one neither hides a file nor invents one.
+#[test]
+fn a_handover_looks_at_the_card_s_files_whatever_its_links_say() {
+    let Some(rig) = rig() else { return };
+    let id = card(
+        &rig,
+        "commit a.txt the work\nruns rm .git && git init -q . && echo left > left.txt\nmove review\n\
+         runs rm left.txt\nmove review",
+    );
+    let run = ended(&rig, id);
+    assert_eq!(run["cause"], "delivered", "{run}");
+    let log = rig.run(&["run", "log", &run["id"].to_string(), "--tail", "200"]).ok();
+    assert!(log.contains("?? left.txt"), "{log}");
+    // Only the file: not the whole tree a repository made on the spot would call untracked.
+    assert!(!log.contains("?? a.txt"), "{log}");
+}

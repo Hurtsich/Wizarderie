@@ -309,6 +309,15 @@ impl Repo {
         vec!["status".to_owned(), "--porcelain".to_owned()]
     }
 
+    /// The environment that makes that `git` read the card's own folders whatever the worktree's
+    /// links say: an agent can rewrite `.git` and `commondir`, and the question is about its files.
+    pub fn status_env(&self, ws: &Workspace) -> Vec<(String, String)> {
+        let common = ws.admin.parent().and_then(Path::parent).unwrap_or(&ws.admin);
+        [("GIT_DIR", ws.admin.as_path()), ("GIT_COMMON_DIR", common), ("GIT_WORK_TREE", &ws.path)]
+            .map(|(name, path)| (name.to_owned(), path.display().to_string()))
+            .to_vec()
+    }
+
     /// Makes a worktree at `at`, on no branch, at the commit `sha`. What was at `at` is deleted.
     pub fn detach(&self, at: &Path, sha: &str) -> Result<Detached, GitError> {
         let sha = self.commit_id(sha)?;

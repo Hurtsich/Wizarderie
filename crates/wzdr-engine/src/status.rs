@@ -28,6 +28,7 @@ pub(crate) async fn uncommitted(
     let mut git = repo.work_mounts(&ws, role);
     // `status` refreshes the index: its admin folder is all it writes.
     git.read_write = vec![ws.admin.clone()];
+    let env = repo.status_env(&ws);
     let input = SpecInput {
         project,
         card,
@@ -36,7 +37,7 @@ pub(crate) async fn uncommitted(
         git: &git,
         network: false,
         needs: None,
-        env: &[],
+        env: &env,
     };
     let mut spec = sandbox_spec(ctx, &input)?;
     crate::ctx::create_dir(&tmp)?;

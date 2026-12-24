@@ -12,6 +12,9 @@ worked and reviewed again, with no code changed.
 - The question is asked by the same function as the merge's, `git status --porcelain` in a sandbox: the
   host's git never enters a folder an agent writes. The engine writes nothing in the worktree for it, and
   gives it a `/tmp` of its own beside the running session's.
+- The worktree's links are the agent's to rewrite, and the merge puts them back before it looks. The
+  handover does not write while a run is at work: it names the card's admin folder, the repository and the
+  worktree to `git` by its environment.
 - When it cannot be told, the move passes. Refusing would leave every card of a machine whose sandbox does
   not run stuck in `in_progress`; the merge stops there with the right cause.
 

@@ -253,7 +253,8 @@ An agent's move of its card from `in_progress` to `review` is refused (409) whil
 `git status --porcelain` names: the refusal lists the files (20 of them, then how many more) and the three
 ways out — commit, delete, ignore. The run is still there to take one; left to the merge, the same file costs
 a validation, a new run and a new review with no code changed. `git` is asked in a sandbox, as the merge asks
-it, and given 30 s; when it cannot be asked (no sandbox on the machine, a `git status` that fails) the move
+it — about the card's own folders (`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`), never through the `.git`
+and `commondir` links an agent can rewrite —, and given 30 s; when it cannot be asked (no sandbox on the machine, a `git status` that fails) the move
 passes and the server logs why, for the merge asks again (`dirty_worktree`). The user's and the lead's moves
 are not held to it. A review run has a worktree of its own, thrown away at its end, and sees the author's
 read-only: what a reviewer leaves cannot make a card dirty.
