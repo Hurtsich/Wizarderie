@@ -311,5 +311,6 @@
   "connection.retry": "Réessayer",
   "notFound.title": "Page introuvable",
   "notFound.text": "Il n’y a rien à l’adresse {path}.",
-  "notFound.back": "Retour à l’accueil"
+  "notFound.back": "Retour à l’accueil",
+  "nav.menu": "Menu"
 }

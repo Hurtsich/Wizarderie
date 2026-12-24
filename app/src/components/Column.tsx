@@ -80,7 +80,8 @@ export function Column({ status, cards, activeRunsByCard, onSelectCard, onMoveCa
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDropOnColumn}
-      className="flex min-h-48 min-w-0 flex-col gap-2 p-2.5 transition-colors"
+      // Stacked, an empty column takes its title's room and a line; side by side, all keep one height.
+      className={`flex min-w-0 flex-col gap-2 p-2.5 transition-colors ${ordered.length === 0 ? 'lg:min-h-48' : 'min-h-48'}`}
       style={{
         backgroundColor: dragOver ? 'var(--wz-accent-soft)' : 'var(--wz-surface-muted)',
         border: `1px solid ${dragOver ? 'var(--wz-accent)' : 'var(--wz-border)'}`,
@@ -106,7 +107,7 @@ export function Column({ status, cards, activeRunsByCard, onSelectCard, onMoveCa
       <div className="flex flex-1 flex-col gap-2">
         {ordered.length === 0 ? (
           <p
-            className="py-6 text-center text-xs"
+            className="py-1 text-center text-xs lg:py-6"
             style={{ color: 'var(--wz-text-muted)' }}
           >
             {dragOver ? t('board.dropHere') : t('board.emptyColumn')}

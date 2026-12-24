@@ -311,5 +311,6 @@
   "connection.retry": "Try again",
   "notFound.title": "Page not found",
   "notFound.text": "Nothing is at {path}.",
-  "notFound.back": "Back to the home page"
+  "notFound.back": "Back to the home page",
+  "nav.menu": "Menu"
 }

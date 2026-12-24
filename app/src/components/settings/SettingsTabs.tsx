@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { t } from '../../i18n';
 
@@ -46,6 +46,12 @@ export function SettingsTabs({ activeTab, incidentCount }: SettingsTabsProps) {
   const navigate = useNavigate();
   const tabRefs = useRef<Array<HTMLAnchorElement | null>>([]);
 
+  // On a narrow window the tabs are one row that scrolls: the current one is brought into it.
+  useEffect(() => {
+    const index = SETTINGS_TABS.findIndex((tab) => tab.id === activeTab);
+    tabRefs.current[index]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeTab]);
+
   const moveTo = (index: number) => {
     const target = SETTINGS_TABS[index];
     if (!target) return;
@@ -73,7 +79,7 @@ export function SettingsTabs({ activeTab, incidentCount }: SettingsTabsProps) {
     <div
       role="tablist"
       aria-label={t('settings.tabs.label')}
-      className="flex flex-wrap items-center gap-1 border-b pb-2 text-sm"
+      className="flex items-center gap-1 overflow-x-auto border-b pb-2 text-sm lg:flex-wrap"
       style={{ borderColor: 'var(--wz-border)' }}
     >
       {SETTINGS_TABS.map((tab, index) => {
@@ -91,7 +97,7 @@ export function SettingsTabs({ activeTab, incidentCount }: SettingsTabsProps) {
             aria-controls="settings-tabpanel"
             tabIndex={isActive ? 0 : -1}
             onKeyDown={(e) => handleKeyDown(index, e)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 font-medium"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-2.5 font-medium lg:py-1"
             style={{
               backgroundColor: isActive ? 'var(--wz-accent-soft)' : 'transparent',
               color: isActive ? 'var(--wz-accent)' : 'var(--wz-text-muted)',

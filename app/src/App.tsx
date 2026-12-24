@@ -13,6 +13,7 @@ import {
 import type { Actor } from './api/types';
 import { followServer, setLocale, t, useLocale, type Locale } from './i18n';
 import { DisplayMenu } from './components/header/DisplayMenu';
+import { NavMenu } from './components/header/NavMenu';
 import { Board } from './pages/Board';
 import { Deliverables } from './pages/Deliverables';
 import { Docs } from './pages/Docs';
@@ -53,7 +54,7 @@ function formatActor(actor: Actor): string {
   }
 }
 
-const NAV_CLASS = 'inline-flex items-center gap-1.5 px-2.5 py-1 font-medium';
+const NAV_CLASS = 'inline-flex items-center gap-1.5 px-2.5 py-2.5 font-medium lg:py-1';
 
 function navStyle({ isActive }: { isActive: boolean }) {
   return {
@@ -274,17 +275,54 @@ function AppShell() {
   return (
     <div className="flex min-h-screen flex-col">
       <header
-        className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+        className="relative flex items-center justify-between gap-3 px-4 py-2 lg:flex-wrap lg:py-2.5"
         style={{
           backgroundColor: 'var(--wz-surface)',
           borderBottom: '1px solid var(--wz-border)',
         }}
       >
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="flex min-w-0 items-center gap-x-4">
           <h1 className="text-lg font-semibold" style={{ color: 'var(--wz-text)' }}>
             {t('app.name')}
           </h1>
-          <nav aria-label={t('app.name')} className="flex flex-wrap items-center gap-1 text-sm">
+          <NavMenu
+            said={[
+              ...(waiting > 0
+                ? [waiting === 1 ? t('nav.waitingOne') : t('nav.waiting', { count: waiting })]
+                : []),
+              ...(openIncidents > 0
+                ? [
+                    openIncidents === 1
+                      ? t('nav.incidentsOpenOne')
+                      : t('nav.incidentsOpen', { count: openIncidents }),
+                  ]
+                : []),
+            ]}
+            marks={
+              <>
+                {waiting > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className="px-1.5 text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--wz-accent)',
+                      color: 'var(--wz-text-inverse)',
+                      borderRadius: 'var(--wz-radius-sm)',
+                    }}
+                  >
+                    {waiting}
+                  </span>
+                ) : null}
+                {openIncidents > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2 w-2 rounded-full"
+                    style={{ backgroundColor: 'var(--wz-danger)' }}
+                  />
+                ) : null}
+              </>
+            }
+          >
             {hasHome ? null : boardLink}
             <NavLink to="/" end className={NAV_CLASS} style={navStyle}>
               {t('nav.home')}
@@ -343,7 +381,7 @@ function AppShell() {
             <NavLink to="/docs" className={NAV_CLASS} style={navStyle}>
               {t('nav.docs')}
             </NavLink>
-          </nav>
+          </NavMenu>
         </div>
 
         <DisplayMenu

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { attachPageGuards, gotoWithStream, Rig, test } from './support';
+import { assertNoHorizontalOverflow, attachPageGuards, gotoWithStream, Rig, test } from './support';
 
 interface Created {
   id: number;
@@ -91,6 +91,50 @@ test('t06c_an_address_that_is_no_card_shows_the_board_and_a_sentence', async ({ 
     await expect(page.getByRole('status')).toContainText('9999');
     await expect(page.locator('[data-column="backlog"]')).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  } finally {
+    await rig.stop();
+  }
+});
+
+test('a_phone_has_a_header_of_one_row_and_reaches_every_page_by_finger_and_keyboard', async ({ page }) => {
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(rig.url('/'));
+    const header = page.locator('header').first();
+    await expect(header).toBeVisible();
+    expect((await header.boundingBox())!.height).toBeLessThanOrEqual(64);
+
+    const menu = page.getByRole('button', { name: /^Menu/ });
+    const links = page.getByRole('navigation', { name: 'wzdr' });
+    await expect(links).toBeHidden();
+    // The keyboard: the button opens, Tab goes to the links, Escape folds and comes back.
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    await expect(links).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(links.getByRole('link').first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(links).toBeHidden();
+    await expect(menu).toBeFocused();
+
+    for (const [name, marker] of [
+      ['Board', '[data-page="board"]'],
+      ['Settings', '[data-page="settings"]'],
+      ['Docs', '[data-page="docs"]'],
+    ] as const) {
+      await menu.click();
+      await links.getByRole('link', { name: new RegExp(`^${name}`) }).click();
+      await expect(page.locator(marker)).toBeVisible();
+      await expect(links).toBeHidden();
+    }
+
+    // The chapters are folded away: the page's text is what a phone opens on.
+    const chapters = page.getByRole('button', { name: 'Pages', exact: false }).first();
+    await expect(chapters).toHaveAttribute('aria-expanded', 'false');
+    await assertNoHorizontalOverflow(page, [390, 820, 1440]);
+    guards.assertClean();
   } finally {
     await rig.stop();
   }

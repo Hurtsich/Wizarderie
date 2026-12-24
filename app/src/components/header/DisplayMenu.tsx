@@ -50,7 +50,7 @@ export function DisplayMenu({
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => setOpen(!open)}
-        className="cursor-pointer px-2.5 py-1 font-medium"
+        className="min-h-11 cursor-pointer px-2.5 py-1 font-medium lg:min-h-0"
         style={{
           backgroundColor: open ? 'var(--wz-accent-soft)' : 'var(--wz-surface-muted)',
           color: open ? 'var(--wz-accent)' : 'var(--wz-text)',

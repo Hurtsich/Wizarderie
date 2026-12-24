@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Contents, extractHeadings } from '../components/docs/Contents';
+import { PhoneFold } from '../components/PhoneFold';
 import { DocMarkdown } from '../components/docs/DocMarkdown';
 import { pageOf, pagesFor, type DocPage } from '../components/docs/pages';
 import { search } from '../components/docs/search';
@@ -114,69 +115,71 @@ export function Docs() {
           )}
         </div>
       ) : (
-        <nav aria-label={t('docs.pages')} className="flex flex-col gap-4">
-          <div>
-            <h2
-              className="mb-1.5 text-xs font-semibold uppercase tracking-wide"
-              style={{ color: 'var(--wz-text-muted)' }}
-            >
-              {t('docs.guide')}
-            </h2>
-            <ul className="flex flex-col gap-0.5">
-              {guidePages.map((item) => {
-                const active = page?.id === item.id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => openPage(item.id)}
-                      aria-current={active ? 'page' : undefined}
-                      className="w-full cursor-pointer px-2 py-1 text-left text-xs font-medium"
-                      style={{
-                        backgroundColor: active ? 'var(--wz-accent-soft)' : 'transparent',
-                        color: active ? 'var(--wz-accent)' : 'var(--wz-text)',
-                        borderRadius: 'var(--wz-radius-sm)',
-                      }}
-                    >
-                      {item.title}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+        <PhoneFold label={t('docs.pages')} closeOn={location.pathname}>
+          <nav aria-label={t('docs.pages')} className="flex flex-col gap-4">
+            <div>
+              <h2
+                className="mb-1.5 text-xs font-semibold uppercase tracking-wide"
+                style={{ color: 'var(--wz-text-muted)' }}
+              >
+                {t('docs.guide')}
+              </h2>
+              <ul className="flex flex-col gap-0.5">
+                {guidePages.map((item) => {
+                  const active = page?.id === item.id;
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => openPage(item.id)}
+                        aria-current={active ? 'page' : undefined}
+                        className="w-full cursor-pointer px-2 py-1 text-left text-xs font-medium"
+                        style={{
+                          backgroundColor: active ? 'var(--wz-accent-soft)' : 'transparent',
+                          color: active ? 'var(--wz-accent)' : 'var(--wz-text)',
+                          borderRadius: 'var(--wz-radius-sm)',
+                        }}
+                      >
+                        {item.title}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
 
-          <div>
-            <h2
-              className="mb-1.5 text-xs font-semibold uppercase tracking-wide"
-              style={{ color: 'var(--wz-text-muted)' }}
-            >
-              {t('docs.reference')}
-            </h2>
-            <ul className="flex flex-col gap-0.5">
-              {referencePages.map((item) => {
-                const active = page?.id === item.id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => openPage(item.id)}
-                      aria-current={active ? 'page' : undefined}
-                      className="w-full cursor-pointer px-2 py-1 text-left text-xs font-medium"
-                      style={{
-                        backgroundColor: active ? 'var(--wz-accent-soft)' : 'transparent',
-                        color: active ? 'var(--wz-accent)' : 'var(--wz-text)',
-                        borderRadius: 'var(--wz-radius-sm)',
-                      }}
-                    >
-                      {item.title}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </nav>
+            <div>
+              <h2
+                className="mb-1.5 text-xs font-semibold uppercase tracking-wide"
+                style={{ color: 'var(--wz-text-muted)' }}
+              >
+                {t('docs.reference')}
+              </h2>
+              <ul className="flex flex-col gap-0.5">
+                {referencePages.map((item) => {
+                  const active = page?.id === item.id;
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => openPage(item.id)}
+                        aria-current={active ? 'page' : undefined}
+                        className="w-full cursor-pointer px-2 py-1 text-left text-xs font-medium"
+                        style={{
+                          backgroundColor: active ? 'var(--wz-accent-soft)' : 'transparent',
+                          color: active ? 'var(--wz-accent)' : 'var(--wz-text)',
+                          borderRadius: 'var(--wz-radius-sm)',
+                        }}
+                      >
+                        {item.title}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </nav>
+        </PhoneFold>
       )}
     </div>
   );
@@ -204,7 +207,9 @@ export function Docs() {
               borderRadius: 'var(--wz-radius-lg)',
             }}
           >
-            <Contents headings={headings} onSelect={selectAnchor} />
+            <PhoneFold label={t('docs.contents')} closeOn={location.pathname + location.hash}>
+              <Contents headings={headings} onSelect={selectAnchor} />
+            </PhoneFold>
           </div>
         ) : null}
 
