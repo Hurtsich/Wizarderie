@@ -42,16 +42,14 @@ function Action({ entry, active }: { entry: Did; active: boolean }) {
   const { label, about } = actionText('thread', entry.action);
   // A command is shown whole once unfolded: its line holds the agent's words for it, or its first line.
   const command = entry.action.action === 'runs' ? entry.action.command : null;
+  const inWords = entry.action.action === 'runs' && entry.action.about != null;
   const folded = command !== null || entry.output !== '';
   const line = (
     <>
       <span className="shrink-0 font-medium" style={{ color: 'var(--wz-text)' }}>
         {label}
       </span>
-      <span
-        className={`min-w-0 flex-1 truncate ${command !== null && entry.action.action === 'runs' && entry.action.about ? '' : 'font-mono'}`}
-        style={MUTED}
-      >
+      <span className={`min-w-0 flex-1 truncate ${inWords ? '' : 'font-mono'}`} style={MUTED}>
         {about}
       </span>
       {entry.answered === 'failed' ? (
