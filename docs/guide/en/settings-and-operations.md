@@ -30,7 +30,7 @@ An incident is **not stored or dismissed** — it is open for as long as its und
 - **Rework cap reached** (`rework_cap`) — a card was sent back from review too many times (`rework_cap_reached`).
 - **Project not ready** (`project_not_ready`) — a project's repository cannot be opened or lacks its main branch.
 - **Harness unavailable or suspended** (`harness_unavailable`, `limit_reached`, `harness_suspended`) — a harness used by an active role failed its probe, hit a usage limit, or is suspended after consecutive errors. A harness no run was ever started on is not an incident: it is a step of the installation, on **Home**.
-- **Sandbox unavailable** (`sandbox_unavailable`) — the sandbox self-test failed while an active role requires sandboxing.
+- **Sandbox unavailable** (`sandbox_unavailable`) — the sandbox self-test failed while an active role requires sandboxing. It closes by itself once the sandbox runs again: the engine looks for its program again at each launch attempt, with no restart.
 
 Runs stopped by a person, by a freeze, or by server shutdown, and cards in `backlog` or waiting on a scheduled retry, are not incidents. When an incident is open, **Settings** displays a dot and **Incidents** shows the count.
 

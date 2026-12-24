@@ -909,6 +909,10 @@ fn process_of(
         upsert(&mut env, name, value);
     }
     let command = if claimed.run.sandboxed {
+        // A sandbox that was broken when the server started may be mended by now — the user installs
+        // the package, or fixes the machine's setting: the launch that needs it looks for the
+        // program again, so the next attempt finds the mended one at the latest.
+        ctx.forget_failed_sandbox();
         let unavailable = |e: Error| Ending::because(EndCause::SandboxUnavailable, e);
         let sandbox = sandbox_spec(
             ctx,

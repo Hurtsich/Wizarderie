@@ -239,20 +239,26 @@ impl Ctx {
         lock(&self.backend).clone()
     }
 
+    /// The sandbox's program, looked for again: what was not installed or not allowed when the
+    /// server started may be by now. The one place the engine re-reads the machine for it.
+    fn look_for_sandbox_again(&self) {
+        *lock(&self.backend) = detect();
+    }
+
     /// While the sandbox does not run: looks for its program again, and the next `sandbox_state`
     /// tries it again. What was not installed or not allowed when the server started may be by now.
     pub(crate) fn forget_failed_sandbox(&self) {
         let mut held = lock(&self.sandbox);
         if held.as_ref().is_some_and(|(_, state)| !state.ok) {
-            *lock(&self.backend) = detect();
+            self.look_for_sandbox_again();
             *held = None;
         }
     }
 
     /// Whether the sandbox runs here. A success is believed for its while too — a sandbox that
     /// breaks under a running server is found by the next read after it, without a restart — and a
-    /// failure for `PROBE_FOR`: a broken sandbox is not tried again at every read. When it mends,
-    /// the read after that closes the incident by itself.
+    /// failure for `PROBE_FOR`: a broken sandbox is not tried again at every read, but its retry
+    /// looks for the program again, and when it mends the incident closes by itself.
     pub(crate) fn sandbox_state(&self) -> SandboxState {
         let mut held = lock(&self.sandbox);
         if let Some((at, state)) = held.as_ref() {
@@ -264,6 +270,11 @@ impl Ctx {
             if at.elapsed() < believed_for {
                 return state.clone();
             }
+        }
+        // The retry of a failure looks for the program again: what was not installed or not
+        // allowed when the server started may be mended by now.
+        if held.as_ref().is_some_and(|(_, state)| !state.ok) {
+            self.look_for_sandbox_again();
         }
         let state = match self_test(&self.backend()) {
             Ok(()) => SandboxState { ok: true, detail: String::new() },

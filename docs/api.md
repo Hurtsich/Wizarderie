@@ -89,7 +89,7 @@ unless noted), `—` none.
 | `GET /api/runs/{id}/log` | U L | `?tail=<n>` | `[String]` (harness stream lines) |
 | `POST /api/runs/{id}/stop` | U L | — | `{ok}` |
 | `POST /api/runs/{id}/messages` | U L | `{text}` | `{comment, delivered, delivery}`: `delivery` is what became of the line — `written` (the session reads its input and the line was acknowledged), `queued` (the harness is told through a file and the line is in the run's inbox), `none` (no live session, a merge, a harness with no transport, a write that failed, **a run that is over**) —; `delivered` is true for `written` alone. The words are on the card whatever the answer; `run.message` holds the same two fields |
-| `GET /api/dispatcher` | U L A | — | `{paused, max_runs, running, harnesses, sandbox, lead}`. `?fresh=true` forgets the probes kept (a minute) and asks each harness again, and looks for a failing sandbox anew: `wzdr setup` reads it at its start and after a login |
+| `GET /api/dispatcher` | U L A | — | `{paused, max_runs, running, harnesses, sandbox, lead}`. `?fresh=true` forgets the probes kept (a minute) and asks each harness again, and looks for a failing sandbox anew: `wzdr setup` reads it at its start and after a login. The engine looks on its own too — at each launch attempt, and at a failing self-test's retry — so a sandbox mended under a running server is found without a restart |
 | `POST /api/harnesses/{id}/resume` | U | — | `{ok}` |
 | `GET /api/lead/inbox` | U L | — | `{notices, digest, cursor, unapplied}` — `unapplied`: the answers still to apply, `[Request]`; acknowledging does not remove them, applying does |
 | `POST /api/lead/inbox/ack` | L | `{cursor}` | `{cursor}` (never backwards) |
