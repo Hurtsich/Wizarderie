@@ -308,5 +308,8 @@
   "connection.denied": "Le serveur répond et refuse l’application.",
   "connection.refused": "Le serveur répond, mais cette fenêtre ne peut pas lui parler : un serveur installé refuse une page servie par le serveur de développement de Tauri. Construisez l’application avec make app, puis lancez wzdr-app.",
   "connection.unknown": "L’application n’a pas trouvé le serveur.",
-  "connection.retry": "Réessayer"
+  "connection.retry": "Réessayer",
+  "notFound.title": "Page introuvable",
+  "notFound.text": "Il n’y a rien à l’adresse {path}.",
+  "notFound.back": "Retour à l’accueil"
 }

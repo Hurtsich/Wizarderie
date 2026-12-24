@@ -252,7 +252,7 @@ describe('the pages', () => {
     ['/', 'home', 'nav.home'],
     ['/mine', 'mine', 'nav.mine'],
     ['/deliverables', 'deliverables', 'nav.deliverables'],
-    ['/nowhere', 'home', 'nav.home'],
+    ['/nowhere', 'not-found', 'notFound.title'],
   ];
 
   for (const language of ['en', 'fr'] as const) {
@@ -461,5 +461,24 @@ describe('the sign-in screen', () => {
     );
     // …and nothing was unmounted: the very same element is still there.
     expect(link.isConnected).toBe(true);
+  });
+});
+
+describe('an address that leads nowhere', () => {
+  it('says so, and offers the way back, instead of showing the home page', async () => {
+    for (const path of ['/nimporte', '/settings/nimporte']) {
+      open({ type: 'human' }, path);
+      expect(await screen.findByRole('heading', { name: en['notFound.title'] }), path).toBeTruthy();
+      expect(screen.getByRole('link', { name: en['notFound.back'] }).getAttribute('href')).toBe('/');
+      expect(document.querySelector('main[data-page="home"]'), path).toBeNull();
+      expect(document.querySelector('main[data-page="settings"]'), path).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('still opens the home page for the application’s own index file', async () => {
+    open({ type: 'human' }, '/index.html');
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(screen.queryByRole('heading', { name: en['notFound.title'] })).toBeNull();
   });
 });

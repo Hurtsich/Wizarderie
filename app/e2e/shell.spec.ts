@@ -36,6 +36,8 @@ test('t06_each_link_leads_to_its_page_and_the_stream_is_the_shells', async ({ pa
     await page.goto(rig.url('/projects/nothing'));
     await expect(page.locator('[data-page="project"]')).toContainText('No such project');
     await page.goto(rig.url('/nowhere'));
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to the home page' }).click();
     await expect(page.locator('[data-page="home"]')).toBeVisible();
 
     // The board is visited first, so that its cards are cached; then the home page is open while a card

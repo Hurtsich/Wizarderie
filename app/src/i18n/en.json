@@ -308,5 +308,8 @@
   "connection.denied": "The server answers and refuses the application.",
   "connection.refused": "The server answers, but this window cannot talk to it: an installed server refuses a page served by tauri’s development server. Build the application with make app, then run wzdr-app.",
   "connection.unknown": "The application could not find the server.",
-  "connection.retry": "Try again"
+  "connection.retry": "Try again",
+  "notFound.title": "Page not found",
+  "notFound.text": "Nothing is at {path}.",
+  "notFound.back": "Back to the home page"
 }

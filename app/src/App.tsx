@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { BrowserRouter, NavLink, Route, Routes } from 'react-router';
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useParams } from 'react-router';
 import { ApiError } from './api/client';
 import {
   useBoardStream,
@@ -19,14 +19,26 @@ import { Docs } from './pages/Docs';
 import { Home } from './pages/Home';
 import { Lead } from './pages/Lead';
 import { Mine } from './pages/Mine';
+import { NotFound } from './pages/NotFound';
 import { ProjectPage } from './pages/ProjectPage';
 import { Projects } from './pages/Projects';
 import { RequestPage } from './pages/RequestPage';
 import { Settings } from './pages/Settings';
+import { SETTINGS_TABS } from './components/settings/SettingsTabs';
 import { getShell } from './shell';
 import { DesktopGate } from './shell/DesktopGate';
 import { routeExternalLinks } from './shell/externalLinks';
 import { followServerTheme, setThemePlace } from './theme';
+
+/** `/settings/<tab>` for a tab that exists, the not-found page for any other word. */
+function SettingsTabRoute({ actor, onSignOut }: { actor: Actor; onSignOut?: () => void }) {
+  const { tab } = useParams();
+  return SETTINGS_TABS.some((known) => known.id === tab) ? (
+    <Settings actor={actor} onSignOut={onSignOut} />
+  ) : (
+    <NotFound back="/" />
+  );
+}
 
 function formatActor(actor: Actor): string {
   switch (actor.type) {
@@ -352,10 +364,12 @@ function AppShell() {
         <Route path="/deliverables" element={<Deliverables />} />
         <Route path="/lead" element={<Lead />} />
         {hasHome ? <Route path="/settings" element={<Settings actor={whoami.data} onSignOut={desktop ? undefined : () => void handleSignOut()} />} /> : null}
-        {hasHome ? <Route path="/settings/:tab" element={<Settings actor={whoami.data} onSignOut={desktop ? undefined : () => void handleSignOut()} />} /> : null}
+        {hasHome ? <Route path="/settings/:tab" element={<SettingsTabRoute actor={whoami.data} onSignOut={desktop ? undefined : () => void handleSignOut()} />} /> : null}
+        {hasHome ? null : <Route path="/settings/*" element={<Home actor={whoami.data} />} />}
         <Route path="/docs" element={<Docs />} />
         <Route path="/docs/*" element={<Docs />} />
-        <Route path="*" element={<Home actor={whoami.data} />} />
+        <Route path="/index.html" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound back="/" />} />
       </Routes>
     </div>
   );
