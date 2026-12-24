@@ -10,6 +10,47 @@
     "version": "0.4.0"
   },
   "paths": {
+    "/api/activity": {
+      "get": {
+        "summary": "What each active run is doing, and since when (user or lead).",
+        "operationId": "activity",
+        "responses": {
+          "200": {
+            "description": "One line a run at work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Activity"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cards": {
       "get": {
         "summary": "List cards filtered by project, status, and archived state.",
@@ -371,6 +412,157 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cards/{id}/changes": {
+      "get": {
+        "summary": "The commits and the files of a card: its branch before the merge, what the main branch took\nafter (user or lead). What git cannot tell is a state, not an error.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Card id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the card changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardChanges"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cards/{id}/changes/file": {
+      "get": {
+        "summary": "The lines one file of a card changes (user or lead).",
+        "operationId": "file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Card id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "description": "The file, as the list of changes names it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "path",
+            "description": "The name it had, for a file renamed.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileLines"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -4758,6 +4950,66 @@
         }
       }
     },
+    "/api/runs/{id}/transcript": {
+      "get": {
+        "summary": "A run's log as a thread, the same for every harness (user or lead).",
+        "operationId": "transcript",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Run id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the run did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcript"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/session": {
       "post": {
         "summary": "Signs a page in: a code of `wzdr open` (spent, it stands for the user's token) or a token typed\nby hand; the answer is a session cookie and the proof that goes with it, never a token. The\nsession the browser had is closed: it has one at a time, and leaving it leaves nothing behind.",
@@ -5091,6 +5343,166 @@
           }
         }
       },
+      "Action": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "command",
+              "action"
+            ],
+            "properties": {
+              "about": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The agent's own words for it, when the harness has it write some."
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "runs"
+                ]
+              },
+              "command": {
+                "type": "string"
+              },
+              "purpose": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Purpose",
+                    "description": "What the command is for, when it is known."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "path",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "reads"
+                ]
+              },
+              "path": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "path",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "edits"
+                ]
+              },
+              "path": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "pattern",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "searches"
+                ]
+              },
+              "pattern": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An address, or what is looked for.",
+            "required": [
+              "what",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "browses"
+                ]
+              },
+              "what": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Any other tool, by its name.",
+            "required": [
+              "tool",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "uses"
+                ]
+              },
+              "tool": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "What a tool is called for."
+      },
+      "Activity": {
+        "type": "object",
+        "description": "What an active run is doing, and since when.",
+        "required": [
+          "run",
+          "card",
+          "doing",
+          "since"
+        ],
+        "properties": {
+          "card": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "doing": {
+            "$ref": "#/components/schemas/Doing"
+          },
+          "run": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "since": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Actor": {
         "oneOf": [
           {
@@ -5199,6 +5611,14 @@
           }
         ],
         "description": "An answer as the home page shows it: the request it answered, and whether an agent's session is\nthe one that will apply it. A page offers \"mark as applied\" only when it is not."
+      },
+      "Answered": {
+        "type": "string",
+        "enum": [
+          "not_yet",
+          "ok",
+          "failed"
+        ]
       },
       "AppliedBody": {
         "type": "object",
@@ -5472,6 +5892,136 @@
           }
         }
       },
+      "CardChanges": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "No run worked on the card yet.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "none"
+                ]
+              }
+            }
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChangeSet",
+                "description": "The card's branch, against where it left the main one."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "branch"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The card's branch, against where it left the main one."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChangeSet"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "last_only"
+                ],
+                "properties": {
+                  "last_only": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "What the main branch took. `last_only`: the merge was recorded by a version that did not say\nwhere the main branch was, so only its last commit is told.",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "merged"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "What the main branch took. `last_only`: the merge was recorded by a version that did not say\nwhere the main branch was, so only its last commit is told."
+          },
+          {
+            "type": "object",
+            "description": "The card was closed with nothing of its own for the main branch.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "nothing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The card worked on a branch the repository no longer has.",
+            "required": [
+              "branch",
+              "state"
+            ],
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "gone"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "git could not say: the repository moved, a commit is lost, or there is too much to list.",
+            "required": [
+              "detail",
+              "state"
+            ],
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "unreadable"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What there is to read of a card's work. What git cannot tell is a state with its reason, never a\nrefusal: the panel has something to say in every case."
+      },
       "CardDetail": {
         "allOf": [
           {
@@ -5616,6 +6166,134 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ChangeCommit": {
+        "type": "object",
+        "required": [
+          "sha",
+          "subject",
+          "author",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "author": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
+      "ChangeKind": {
+        "type": "string",
+        "enum": [
+          "added",
+          "modified",
+          "deleted",
+          "renamed"
+        ]
+      },
+      "ChangeSet": {
+        "type": "object",
+        "required": [
+          "base",
+          "head",
+          "commits",
+          "commit_count",
+          "files",
+          "file_count",
+          "added",
+          "removed"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Over all the files, told or not.",
+            "minimum": 0
+          },
+          "base": {
+            "type": "string"
+          },
+          "commit_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeCommit"
+            },
+            "description": "Oldest first; the last ones when there are too many to tell."
+          },
+          "file_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedFile"
+            },
+            "description": "By path; the first ones when there are too many to tell."
+          },
+          "head": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ChangedFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "kind"
+        ],
+        "properties": {
+          "added": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "None for a file git does not compare line by line: an image, an archive, a very large one.",
+            "minimum": 0
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name it had, for a file renamed."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChangeKind"
+          },
+          "path": {
+            "type": "string"
+          },
+          "removed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -6308,6 +6986,77 @@
           }
         }
       },
+      "Doing": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "It started and has said nothing yet.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "starts"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A tool answered, or a turn began: the model works.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "thinks"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The agent is writing.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "writes"
+                ]
+              }
+            }
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Action"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "does"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "What a session is at."
+      },
       "Duty": {
         "type": "string",
         "description": "What a role is for.",
@@ -6347,6 +7096,123 @@
           "frozen",
           "forge_unavailable"
         ]
+      },
+      "Entry": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The agent's words, in Markdown.",
+            "required": [
+              "text",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "said"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "action",
+              "answered",
+              "output",
+              "cut",
+              "kind"
+            ],
+            "properties": {
+              "action": {
+                "$ref": "#/components/schemas/Action"
+              },
+              "answered": {
+                "$ref": "#/components/schemas/Answered"
+              },
+              "cut": {
+                "type": "integer",
+                "format": "int32",
+                "description": "How many characters were left out.",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "did"
+                ]
+              },
+              "output": {
+                "type": "string",
+                "description": "What the tool gave back; its middle is left out when it is long."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "What a program printed that is no word of the agent: a check, a crash.",
+            "required": [
+              "text",
+              "cut",
+              "kind"
+            ],
+            "properties": {
+              "cut": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "printed"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The harness could not go on.",
+            "required": [
+              "text",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "trouble"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A turn ended, and the session went on with another one.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "turn"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One line of the thread."
       },
       "ErrorBody": {
         "type": "object",
@@ -6556,6 +7422,82 @@
           }
         ],
         "description": "The value of a field: a tick, a number or a text — in that order, for serde's sake (measure N3)."
+      },
+      "FileLines": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "`cut`: the file changes more lines than are told.",
+            "required": [
+              "hunks",
+              "cut",
+              "state"
+            ],
+            "properties": {
+              "cut": {
+                "type": "boolean"
+              },
+              "hunks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LineHunk"
+                }
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "lines"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A file git does not compare line by line.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "binary"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Its name, its permissions or an empty file: no line changed.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "no_line"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nothing to tell of it any more, or its name cannot be written here.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "absent"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The lines one file changes."
       },
       "ForgeConfig": {
         "type": "object",
@@ -7247,6 +8189,37 @@
           },
           "present": {
             "type": "boolean"
+          }
+        }
+      },
+      "LineHunk": {
+        "type": "object",
+        "description": "Lines that follow each other. Each opens on ` `, `+`, `-` or `\\`.",
+        "required": [
+          "old_start",
+          "new_start",
+          "heading",
+          "lines"
+        ],
+        "properties": {
+          "heading": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "new_start": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "old_start": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -8126,6 +9099,15 @@
           }
         ],
         "description": "What is in the way of a card waiting for its pull request, as a code a page can put in its own\nlanguage. A newer engine's unknown code falls back to `detail`."
+      },
+      "Purpose": {
+        "type": "string",
+        "description": "What a command is for, told from its words.",
+        "enum": [
+          "tests",
+          "commits",
+          "board"
+        ]
       },
       "QuotaSource": {
         "type": "string",
@@ -9485,6 +10467,36 @@
           "since": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "Transcript": {
+        "type": "object",
+        "description": "What a run did, for a reader who knows no harness.",
+        "required": [
+          "entries",
+          "earlier",
+          "touched"
+        ],
+        "properties": {
+          "earlier": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many entries came before the first one told.",
+            "minimum": 0
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          },
+          "touched": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The files its tools wrote, in the order of their first change."
           }
         }
       },
