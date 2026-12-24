@@ -43,7 +43,7 @@ Open the page in your browser, already signed in (no token is ever in an address
 wzdr open
 ```
 
-The desktop application — the same page, with the lead's terminal integrated — has no installer yet: it runs from a clone of the repository, with Node and, on Linux, Tauri's system libraries ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)):
+The desktop application — the same page, with the lead's terminal integrated — has no installer yet: it runs from a clone of the repository, with Node and, on Linux, Tauri's system libraries (see the repository's CONTRIBUTING):
 
 ```sh
 cd app && npm run tauri dev

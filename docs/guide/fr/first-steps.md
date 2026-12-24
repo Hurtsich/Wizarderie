@@ -43,7 +43,7 @@ Ouvrez la page dans votre navigateur, déjà connecté (aucun jeton ne passe dan
 wzdr open
 ```
 
-L’application de bureau — la même page, avec le terminal du lead intégré — n’a pas encore d’installeur : elle se lance depuis un clone du dépôt, avec Node et, sur Linux, les bibliothèques système de Tauri ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)) :
+L’application de bureau — la même page, avec le terminal du lead intégré — n’a pas encore d’installeur : elle se lance depuis un clone du dépôt, avec Node et, sur Linux, les bibliothèques système de Tauri (voir le CONTRIBUTING du dépôt) :
 
 ```sh
 cd app && npm run tauri dev
