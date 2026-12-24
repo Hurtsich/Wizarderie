@@ -53,10 +53,13 @@ export function NewCardDialog({
   const reviewRoles = roles.filter((r) => r.active && r.duty === 'review').map((r) => r.name);
 
   // The roles the board runs with are proposed: a card born with none has nobody to work it and
-  // nobody to read it, and it never leaves the backlog. The first active role of each duty is the
-  // usual choice, offered once unless the user has already picked.
+  // nobody to read it, and it never leaves the backlog. The usual worker is the board's own
+  // `worker` role — another work role, researching say, is not what an ordinary card asks for —,
+  // else the first active role of the duty; offered once unless the user has already picked.
   useEffect(() => {
-    setAssignee((current) => current || workRoles[0] || '');
+    setAssignee(
+      (current) => current || (workRoles.includes('worker') ? 'worker' : workRoles[0]) || '',
+    );
     setReviewer((current) => current || reviewRoles[0] || '');
     // The roles of the board do not change while the dialog is open.
   }, [workRoles.join(','), reviewRoles.join(',')]);

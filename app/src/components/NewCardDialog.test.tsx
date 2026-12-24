@@ -79,6 +79,12 @@ describe('NewCardDialog roles', () => {
     expect(created[0]).toMatchObject({ status: 'todo', assignee: 'worker', reviewer: 'qc' });
   });
 
+  it('t05_the_worker_is_proposed_over_another_work_role_listed_first', async () => {
+    draw([role('researcher', 'work'), role('worker', 'work')] as never[]);
+    await vi.waitFor(() => expect(screen.getByLabelText('Assignee')).toBeTruthy());
+    expect((screen.getByLabelText('Assignee') as HTMLSelectElement).value).toBe('worker');
+  });
+
   it('t05_keeps_the_card_for_later_in_the_backlog', async () => {
     const created = draw([role('worker', 'work')] as never[]);
     await vi.waitFor(() => expect(screen.getByLabelText('Assignee')).toBeTruthy());
