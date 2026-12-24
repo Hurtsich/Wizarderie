@@ -3,6 +3,7 @@ import { useDiagnostic } from '../../api/hooks';
 import type { Check } from '../../api/types';
 import { t } from '../../i18n';
 import { StateMark, type StateShape } from '../StateMark';
+import { checkText } from './checkText';
 
 type CheckState = Check['state'];
 
@@ -148,7 +149,7 @@ export function DiagnosticList() {
                 </div>
                 {check.detail ? (
                   <p className="break-words text-sm" style={{ color: 'var(--wz-text-muted)' }}>
-                    {check.detail}
+                    {checkText(check)}
                   </p>
                 ) : null}
                 {check.fix ? (

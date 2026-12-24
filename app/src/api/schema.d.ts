@@ -1320,7 +1320,66 @@ export interface components {
             /** @description The command that mends it. */
             fix?: string | null;
             id: string;
+            note?: components["schemas"]["CheckNote"] | null;
             state: components["schemas"]["CheckState"];
+        };
+        /**
+         * @description The detail of a check as data, for a page that puts it in its own language; the prose stays in
+         *     [`Check::detail`], said by the CLI and by a page that has no words for the note.
+         */
+        CheckNote: {
+            /** @enum {string} */
+            code: "server";
+            /** Format: int64 */
+            running_secs: number;
+            /** Format: int32 */
+            schema: number;
+            version: string;
+        } | {
+            /** @enum {string} */
+            code: "database";
+            /** Format: int64 */
+            db_bytes: number;
+            /** Format: int64 */
+            wal_bytes: number;
+        } | {
+            /** @enum {string} */
+            code: "backup";
+            /** Format: int64 */
+            hours?: number | null;
+        } | {
+            /** @enum {string} */
+            code: "no_tick";
+            /** Format: int64 */
+            secs: number;
+        } | {
+            /** @enum {string} */
+            code: "dispatcher_paused";
+        } | {
+            /** @enum {string} */
+            code: "dispatcher_running";
+        } | {
+            /** @enum {string} */
+            code: "git_silent";
+        } | {
+            /** @enum {string} */
+            code: "skills";
+            /** Format: int32 */
+            installed: number;
+            /** @description The skills to look at, by name. */
+            look_at: string[];
+        } | {
+            /** @enum {string} */
+            code: "lead";
+            present: boolean;
+            watching: boolean;
+        } | {
+            /** @enum {string} */
+            code: "sandbox_failure";
+        } | {
+            /** @enum {string} */
+            code: "harness";
+            reason: components["schemas"]["HarnessReason"];
         };
         /** @enum {string} */
         CheckState: "ok" | "warning" | "failing";

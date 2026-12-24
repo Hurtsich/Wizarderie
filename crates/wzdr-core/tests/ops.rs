@@ -10,7 +10,7 @@ use wzdr_core::model::{
     Settings, Status, Usage,
 };
 use wzdr_core::ops::*;
-use wzdr_core::ports::HarnessInfo;
+use wzdr_core::ports::{HarnessInfo, HarnessReason};
 use wzdr_core::snapshot::{CardFacts, HarnessState, RunBrief, SandboxState, Snapshot, Why};
 
 const NOW: i64 = 1_800_000_000_000;
@@ -643,6 +643,110 @@ fn t08_a_healthy_board_is_ok_in_the_table_s_order() {
     );
     assert!(checks.iter().all(|c| c.state == CheckState::Ok && c.fix.is_none()), "{checks:?}");
     assert_eq!(checks[0].detail, "version 9.9.9, schema 8, running for 3600 s");
+}
+
+/// The checks after `change` on a healthy board, as the page reads them.
+fn said(change: impl FnOnce(&mut DiagFacts)) -> serde_json::Value {
+    let mut facts = healthy();
+    change(&mut facts);
+    serde_json::to_value(diagnostic(&facts).checks).unwrap()
+}
+
+/// The note of the check `id` in `said`: the detail as data, none when the detail is a value or the
+/// machine's own words.
+fn note_of(said: &serde_json::Value, id: &str) -> serde_json::Value {
+    use serde_json::json;
+    said.as_array().unwrap().iter().find(|check| check["id"] == json!(id)).unwrap()["note"].clone()
+}
+
+#[test]
+fn t08_every_fixed_sentence_of_the_detail_is_also_data_for_a_page() {
+    // A page that speaks another language says the note, not the server's English sentence; what is
+    // a value or the machine's own words has no note, and the sentence stays for the CLI.
+    let said = said(|_| {});
+    assert_eq!(
+        note_of(&said, "server"),
+        serde_json::json!({"code": "server", "version": "9.9.9", "schema": 8, "running_secs": 3600})
+    );
+    assert_eq!(
+        note_of(&said, "database"),
+        serde_json::json!({"code": "database", "db_bytes": 100, "wal_bytes": 100})
+    );
+    assert_eq!(
+        note_of(&said, "backup"),
+        serde_json::json!({"code": "backup", "hours": BACKUP_STALE_SECS / 3600})
+    );
+    assert_eq!(note_of(&said, "dispatcher"), serde_json::json!({"code": "dispatcher_running"}));
+    assert_eq!(
+        note_of(&said, "skills"),
+        serde_json::json!({"code": "skills", "installed": 1, "look_at": []})
+    );
+    assert_eq!(
+        note_of(&said, "lead"),
+        serde_json::json!({"code": "lead", "present": true, "watching": true})
+    );
+    for id in ["sandbox", "git", "repo:demo", "repo:demo/api", "harness:claude"] {
+        assert_eq!(note_of(&said, id), serde_json::Value::Null, "{id}");
+    }
+}
+
+#[test]
+fn t08_a_sick_board_says_its_sentences_as_data_too() {
+    use serde_json::json;
+    assert_eq!(
+        note_of(&said(|f| f.last_backup_at = None), "backup"),
+        json!({"code": "backup", "hours": null})
+    );
+    assert_eq!(
+        note_of(&said(|f| f.paused = true), "dispatcher"),
+        json!({"code": "dispatcher_paused"})
+    );
+    assert_eq!(
+        note_of(&said(|f| f.last_tick_at = Some(NOW - 61 * SEC)), "dispatcher"),
+        json!({"code": "no_tick", "secs": 61})
+    );
+    assert_eq!(note_of(&said(|f| f.git = None), "git"), json!({"code": "git_silent"}));
+    assert_eq!(
+        note_of(&said(|f| f.lead_armed = false), "lead"),
+        json!({"code": "lead", "present": true, "watching": false})
+    );
+    assert_eq!(
+        note_of(&said(|f| f.lead_present = false), "lead"),
+        json!({"code": "lead", "present": false, "watching": true})
+    );
+    assert_eq!(
+        note_of(
+            &said(|f| {
+                f.skills.push(SkillFact {
+                    name: "b".into(),
+                    edited: true,
+                    newer: true,
+                    oversize: false,
+                });
+            }),
+            "skills"
+        ),
+        json!({"code": "skills", "installed": 2, "look_at": ["b"]})
+    );
+    // A harness the probe names a reason for carries it, as the incidents page reads it; one whose
+    // sentence is its own does not.
+    let with_reason = said(|f| {
+        f.harnesses[0].available = false;
+        f.harnesses[0].reason = Some(HarnessReason::TooOld { needs: "1.0".into() });
+    });
+    assert_eq!(
+        note_of(&with_reason, "harness:claude"),
+        json!({"code": "harness", "reason": {"code": "too_old", "needs": "1.0"}})
+    );
+    assert_eq!(
+        note_of(&said(|f| f.harnesses[0].available = false), "harness:claude"),
+        serde_json::Value::Null
+    );
+    // The sandbox's own message is wrapped by the page, as the setup page wraps it.
+    assert_eq!(
+        note_of(&said(|f| f.sandbox.ok = false), "sandbox"),
+        json!({"code": "sandbox_failure"})
+    );
 }
 
 #[test]

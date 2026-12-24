@@ -45,5 +45,22 @@
   "ops.diagnostic.check.skills": "Skills",
   "ops.diagnostic.check.lead": "Lead",
   "ops.diagnostic.check.repo": "Repository: {name}",
-  "ops.diagnostic.check.harness": "Harness: {name}"
+  "ops.diagnostic.check.harness": "Harness: {name}",
+  "ops.diagnostic.note.server": "version {version}, schema {schema}, running for {secs} s",
+  "ops.diagnostic.note.database": "{db}, and {wal} in the write-ahead file",
+  "ops.diagnostic.note.byteOne": "{value} byte",
+  "ops.diagnostic.note.byteMany": "{value} bytes",
+  "ops.diagnostic.note.backup": "the last backup is {hours} h old",
+  "ops.diagnostic.note.noBackup": "there is no backup",
+  "ops.diagnostic.note.noTick": "no tick for {secs} s",
+  "ops.diagnostic.note.dispatcherPaused": "the dispatcher is paused",
+  "ops.diagnostic.note.dispatcherRunning": "the dispatcher is running",
+  "ops.diagnostic.note.gitSilent": "`git --version` answers nothing",
+  "ops.diagnostic.note.skillsOne": "{count} skill installed",
+  "ops.diagnostic.note.skillsMany": "{count} skills installed",
+  "ops.diagnostic.note.skillsToLook": "to look at: {list}",
+  "ops.diagnostic.note.leadAbsent": "no session of the lead is present",
+  "ops.diagnostic.note.leadNotWatching": "the lead's session is not watching",
+  "ops.diagnostic.note.leadWatching": "the lead's session is watching",
+  "ops.diagnostic.note.sandboxFailure": "The sandbox does not work: {detail}"
 }

@@ -619,8 +619,54 @@ pub struct Check {
     pub id: String,
     pub state: CheckState,
     pub detail: String,
+    /// The detail as data, for a page that speaks another language; none when the detail is a value
+    /// or the machine's own words. A page that knows no note shows `detail`.
+    pub note: Option<CheckNote>,
     /// The command that mends it.
     pub fix: Option<String>,
+}
+
+/// The detail of a check as data, for a page that puts it in its own language; the prose stays in
+/// [`Check::detail`], said by the CLI and by a page that has no words for the note.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "code", rename_all = "snake_case")]
+pub enum CheckNote {
+    Server {
+        version: String,
+        schema: u32,
+        running_secs: u64,
+    },
+    Database {
+        db_bytes: u64,
+        wal_bytes: u64,
+    },
+    /// The age of the last backup in hours; none when there is no backup.
+    Backup {
+        hours: Option<u64>,
+    },
+    NoTick {
+        secs: u64,
+    },
+    DispatcherPaused,
+    DispatcherRunning,
+    /// Git answers nothing.
+    GitSilent,
+    Skills {
+        installed: u32,
+        /// The skills to look at, by name.
+        look_at: Vec<String>,
+    },
+    Lead {
+        present: bool,
+        watching: bool,
+    },
+    /// The sandbox's own message, the machine's words: the page wraps it as the setup page does.
+    SandboxFailure,
+    /// A harness the probe names a reason for: the page says the reason as the incidents page does,
+    /// and the probe's own words stay the detail.
+    Harness {
+        reason: HarnessReason,
+    },
 }
 
 /// A repository of a project, as the engine opened it.
@@ -680,7 +726,18 @@ pub struct Diagnostic {
 }
 
 fn check(id: impl Into<String>, state: CheckState, detail: impl Into<String>) -> Check {
-    Check { id: id.into(), state, detail: detail.into(), fix: None }
+    Check { id: id.into(), state, detail: detail.into(), note: None, fix: None }
+}
+
+/// A check whose detail is a fixed sentence of the server: the sentence stays, and its data goes
+/// beside it, for a page that speaks another language.
+fn noted(
+    id: impl Into<String>,
+    state: CheckState,
+    detail: impl Into<String>,
+    note: CheckNote,
+) -> Check {
+    Check { id: id.into(), state, detail: detail.into(), note: Some(note), fix: None }
 }
 
 fn mended_by(check: Check, fix: &str) -> Check {
@@ -689,27 +746,42 @@ fn mended_by(check: Check, fix: &str) -> Check {
 
 /// The checks of §8.5, in the order of its table.
 pub fn diagnostic(facts: &DiagFacts) -> Diagnostic {
+    let running = secs(facts.started_at, facts.now);
+    let server = CheckNote::Server {
+        version: facts.version.clone(),
+        schema: facts.schema,
+        running_secs: running,
+    };
     let mut checks = vec![
-        check(
+        noted(
             "server",
             CheckState::Ok,
             format!(
                 "version {}, schema {}, running for {} s",
-                facts.version,
-                facts.schema,
-                secs(facts.started_at, facts.now)
+                facts.version, facts.schema, running
             ),
+            server,
         ),
         database(facts),
         backup(facts),
         dispatcher(facts),
         match facts.sandbox.ok {
             true => check("sandbox", CheckState::Ok, &facts.sandbox_backend),
-            false => check("sandbox", CheckState::Failing, &facts.sandbox.detail),
+            false => noted(
+                "sandbox",
+                CheckState::Failing,
+                &facts.sandbox.detail,
+                CheckNote::SandboxFailure,
+            ),
         },
         match &facts.git {
             Some(version) => check("git", CheckState::Ok, version),
-            None => check("git", CheckState::Failing, "`git --version` answers nothing"),
+            None => noted(
+                "git",
+                CheckState::Failing,
+                "`git --version` answers nothing",
+                CheckNote::GitSilent,
+            ),
         },
     ];
     checks.extend(facts.repos.iter().map(|repo| {
@@ -729,13 +801,34 @@ pub fn diagnostic(facts: &DiagFacts) -> Diagnostic {
             (false, true) => CheckState::Failing,
             (false, false) => CheckState::Warning,
         };
-        check(format!("harness:{}", harness.id), state, &harness.detail)
+        Check {
+            id: format!("harness:{}", harness.id),
+            state,
+            detail: harness.detail.clone(),
+            note: harness.reason.clone().map(|reason| CheckNote::Harness { reason }),
+            fix: None,
+        }
     }));
     checks.push(skills(&facts.skills));
-    checks.push(match (facts.lead_present, facts.lead_armed) {
-        (false, _) => check("lead", CheckState::Warning, "no session of the lead is present"),
-        (true, false) => check("lead", CheckState::Warning, "the lead's session is not watching"),
-        (true, true) => check("lead", CheckState::Ok, "the lead's session is watching"),
+    checks.push(match facts.lead_present {
+        false => noted(
+            "lead",
+            CheckState::Warning,
+            "no session of the lead is present",
+            CheckNote::Lead { present: false, watching: facts.lead_armed },
+        ),
+        true if !facts.lead_armed => noted(
+            "lead",
+            CheckState::Warning,
+            "the lead's session is not watching",
+            CheckNote::Lead { present: true, watching: false },
+        ),
+        true => noted(
+            "lead",
+            CheckState::Ok,
+            "the lead's session is watching",
+            CheckNote::Lead { present: true, watching: true },
+        ),
     });
     Diagnostic { checks }
 }
@@ -747,21 +840,24 @@ fn database(facts: &DiagFacts) -> Check {
     };
     let detail =
         format!("{} bytes, and {} bytes in the write-ahead file", facts.db_bytes, facts.wal_bytes);
-    check("database", state, detail)
+    let note = CheckNote::Database { db_bytes: facts.db_bytes, wal_bytes: facts.wal_bytes };
+    noted("database", state, detail, note)
 }
 
 fn backup(facts: &DiagFacts) -> Check {
     let older = |at: Timestamp, limit_ms: i64| facts.now.saturating_sub(at) > limit_ms;
-    let detail = match facts.last_backup_at {
-        Some(at) => format!("the last backup is {} h old", secs(at, facts.now) / 3600),
+    let hours = facts.last_backup_at.map(|at| secs(at, facts.now) / 3600);
+    let detail = match hours {
+        Some(hours) => format!("the last backup is {hours} h old"),
         None => "there is no backup".into(),
     };
+    let note = CheckNote::Backup { hours };
     let stale = facts.last_backup_at.is_none_or(|at| older(at, BACKUP_STALE_SECS * 1000));
     // A board younger than a day has not had its daily copy yet.
     if stale && facts.first_event_at.is_some_and(|at| older(at, DAY_MS)) {
-        mended_by(check("backup", CheckState::Warning, detail), "wzdr backup")
+        mended_by(noted("backup", CheckState::Warning, detail, note), "wzdr backup")
     } else {
-        check("backup", CheckState::Ok, detail)
+        noted("backup", CheckState::Ok, detail, note)
     }
 }
 
@@ -770,13 +866,28 @@ fn dispatcher(facts: &DiagFacts) -> Check {
     let last = facts.last_tick_at.unwrap_or(facts.started_at);
     let silent = u64::try_from(facts.now.saturating_sub(last)).unwrap_or(0);
     if silent > facts.tick_ms.saturating_mul(2) {
-        let detail = format!("no tick for {} s", silent / 1000);
-        check("dispatcher", CheckState::Failing, detail)
+        let secs = silent / 1000;
+        noted(
+            "dispatcher",
+            CheckState::Failing,
+            format!("no tick for {secs} s"),
+            CheckNote::NoTick { secs },
+        )
     } else if facts.paused {
-        let paused = check("dispatcher", CheckState::Warning, "the dispatcher is paused");
+        let paused = noted(
+            "dispatcher",
+            CheckState::Warning,
+            "the dispatcher is paused",
+            CheckNote::DispatcherPaused,
+        );
         mended_by(paused, "wzdr setting set dispatcher.paused off")
     } else {
-        check("dispatcher", CheckState::Ok, "the dispatcher is running")
+        noted(
+            "dispatcher",
+            CheckState::Ok,
+            "the dispatcher is running",
+            CheckNote::DispatcherRunning,
+        )
     }
 }
 
@@ -786,9 +897,14 @@ fn skills(skills: &[SkillFact]) -> Check {
         .filter(|s| (s.edited && s.newer) || s.oversize)
         .map(|s| s.name.as_str())
         .collect();
+    let installed = u32::try_from(skills.len()).unwrap_or(u32::MAX);
+    let note = CheckNote::Skills {
+        installed,
+        look_at: found.iter().map(|name| (*name).to_owned()).collect(),
+    };
     if found.is_empty() {
-        return check("skills", CheckState::Ok, format!("{} skills installed", skills.len()));
+        return noted("skills", CheckState::Ok, format!("{} skills installed", skills.len()), note);
     }
     let detail = format!("to look at: {}", found.join(", "));
-    mended_by(check("skills", CheckState::Warning, detail), "wzdr skills")
+    mended_by(noted("skills", CheckState::Warning, detail, note), "wzdr skills")
 }

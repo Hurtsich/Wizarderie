@@ -30,6 +30,63 @@ const TEN_CHECKS: Diagnostic = {
   ],
 };
 
+/** The same board with the notes the server sends beside its sentences, as a French page reads it. */
+const NOTED_CHECKS: Diagnostic = {
+  checks: [
+    {
+      id: 'server',
+      state: 'ok',
+      detail: 'version 0.4.0, schema 8, running for 10 s',
+      note: { code: 'server', version: '0.4.0', schema: 8, running_secs: 10 },
+    },
+    {
+      id: 'database',
+      state: 'ok',
+      detail: '100 bytes, and 0 bytes in the write-ahead file',
+      note: { code: 'database', db_bytes: 100, wal_bytes: 0 },
+    },
+    {
+      id: 'backup',
+      state: 'warning',
+      detail: 'there is no backup',
+      fix: 'wzdr backup',
+      note: { code: 'backup', hours: null },
+    },
+    {
+      id: 'dispatcher',
+      state: 'warning',
+      detail: 'the dispatcher is paused',
+      fix: 'wzdr setting set dispatcher.paused off',
+      note: { code: 'dispatcher_paused' },
+    },
+    {
+      id: 'sandbox',
+      state: 'failing',
+      detail: 'bwrap missing',
+      note: { code: 'sandbox_failure' },
+    },
+    { id: 'git', state: 'ok', detail: 'git version 2.43.0' },
+    {
+      id: 'harness:hermes',
+      state: 'failing',
+      detail: 'unavailable: needs 0.23.6',
+      note: { code: 'harness', reason: { code: 'too_old', needs: '0.23.6' } },
+    },
+    {
+      id: 'skills',
+      state: 'ok',
+      detail: '1 skills installed',
+      note: { code: 'skills', installed: 1, look_at: [] },
+    },
+    {
+      id: 'lead',
+      state: 'ok',
+      detail: 'the lead session is watching',
+      note: { code: 'lead', present: true, watching: true },
+    },
+  ],
+};
+
 function renderDiagnostic(data: Diagnostic) {
   vi.stubGlobal(
     'fetch',
@@ -93,5 +150,29 @@ describe('DiagnosticList', () => {
     expect(summary.textContent).toContain('2 warnings');
     expect(summary.querySelector('[data-shape="bars"]')).not.toBeNull();
     expect(summary.style.color).toBe('var(--wz-warning)');
+  });
+
+  it('t04_says_the_note_in_the_page_s_language_the_detail_when_there_is_none', async () => {
+    setLocale('fr');
+    const { container } = renderDiagnostic(NOTED_CHECKS);
+    await waitFor(() => {
+      expect(container.querySelectorAll('[data-check-id]')).toHaveLength(NOTED_CHECKS.checks.length);
+    });
+    const said = (id: string) =>
+      (container.querySelector(`[data-check-id="${id}"]`) as HTMLElement).textContent ?? '';
+
+    expect(said('server')).toContain('version 0.4.0, schéma 8, en marche depuis 10 s');
+    expect(said('database')).toContain('100 octets, et 0 octet dans le fichier write-ahead');
+    expect(said('backup')).toContain('aucune sauvegarde');
+    expect(said('dispatcher')).toContain('le répartiteur est en pause');
+    // A harness's reason, as the incidents page says it.
+    expect(said('harness:hermes')).toContain('il faut la version 0.23.6 au moins');
+    // The unit is said at 1 as French says it.
+    expect(said('skills')).toContain('1 compétence installée');
+    expect(said('lead')).toContain('la session du lead veille');
+    // The sandbox's own message is wrapped, as the setup page wraps it.
+    expect(said('sandbox')).toContain('Le bac à sable ne fonctionne pas : bwrap missing');
+    // A value stays as the server said it.
+    expect(said('git')).toContain('git version 2.43.0');
   });
 });
