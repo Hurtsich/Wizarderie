@@ -34,6 +34,13 @@ kitchen apart for its drafts.
 `--what` as given for that version. « Validated » is the state of the card that delivered the file; the
 read-me is rewritten when that card is validated, reopened, or sent back by the merge queue.
 
+## Opening
+
+The « Deliverables » page, and the sheet of the card that delivered, list each file: its name opens it in a new
+tab, and a button copies its full path. An HTML page, a PDF, a raster image, text or Markdown is shown;
+any other kind, SVG included, is downloaded. A file is shown as a document that runs no script and loads
+nothing beside itself ([security](security.md#a-delivered-file)): put styles and pictures inside the file.
+
 ## An example
 
 A card of the project `demo` delivers its guide, then a second version of it, from its worktree:

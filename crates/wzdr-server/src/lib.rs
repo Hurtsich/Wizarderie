@@ -41,7 +41,8 @@ fn router_with_shutdown(state: AppState, shutdown: watch::Sender<bool>) -> axum:
     let broadcast = stream::spawn_pump(Arc::clone(&state.store));
     let codes = Arc::default();
     let sessions = Arc::default();
-    let server_state = ServerState { app: state, broadcast, shutdown, codes, sessions };
+    let tickets = Arc::default();
+    let server_state = ServerState { app: state, broadcast, shutdown, codes, sessions, tickets };
     let (api, _) = routes::api_router().split_for_parts();
 
     api.route("/api", any(api_not_found))

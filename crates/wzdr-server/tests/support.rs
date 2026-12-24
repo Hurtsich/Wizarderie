@@ -13,8 +13,8 @@ use wzdr_core::error::Error;
 use wzdr_core::model::{Actor, CardId, Run, RunId, Timestamp};
 use wzdr_core::ops::{DiagFacts, HarnessCaps};
 use wzdr_core::ports::{
-    ConfigView, DeliverRequest, Deliverable, Delivery, EnginePort, EngineStatus, HarnessInfo,
-    LeadLaunch,
+    ConfigView, DeliverRequest, Deliverable, DeliverableFile, Delivery, EnginePort, EngineStatus,
+    HarnessInfo, LeadLaunch,
 };
 use wzdr_core::setup::{self, SetupFacts, SetupState};
 use wzdr_core::snapshot::{HarnessState, SandboxState, Snapshot};
@@ -61,11 +61,13 @@ pub struct OpsCalls {
 pub struct FakeEngine {
     store: Arc<Store>,
     inner: Mutex<FakeInner>,
+    /// Where this fake reads delivered files, by their name.
+    pub deliverable_dir: Mutex<Option<std::path::PathBuf>>,
 }
 
 impl FakeEngine {
     pub fn new(store: Arc<Store>) -> Self {
-        Self { store, inner: Mutex::new(FakeInner::default()) }
+        Self { store, inner: Mutex::new(FakeInner::default()), deliverable_dir: Mutex::default() }
     }
 
     pub fn set_branch_tip(&self, card: CardId, sha: impl Into<String>) {
@@ -331,6 +333,31 @@ impl EnginePort for FakeEngine {
         Err(Error::Internal("not built".into()))
     }
 
+    fn locate_deliverables(&self, rows: Vec<Deliverable>) -> Result<Vec<Deliverable>, Error> {
+        Ok(rows
+            .into_iter()
+            .map(|row| Deliverable {
+                download: wzdr_core::deliverable::shown_as(&row.file).is_none(),
+                path: self
+                    .deliverable_dir
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .map(|dir| dir.join(&row.file).to_string_lossy().into_owned()),
+                ..row
+            })
+            .collect())
+    }
+
+    fn deliverable_file(&self, id: i64) -> Result<DeliverableFile, Error> {
+        let gone = || Error::NotFound(format!("there is no deliverable {id} to open"));
+        let row = self.store.deliverable(id)?.ok_or_else(gone)?;
+        let dir = self.deliverable_dir.lock().unwrap().clone().ok_or_else(gone)?;
+        let file = std::fs::File::open(dir.join(&row.file)).map_err(|_| gone())?;
+        let size = file.metadata().map_err(|_| gone())?.len();
+        Ok(DeliverableFile { name: row.file, file, size })
+    }
+
     fn harness_caps(&self) -> Vec<HarnessCaps> {
         self.inner.lock().unwrap().caps_calls += 1;
         vec![HarnessCaps {
@@ -534,8 +561,9 @@ fn send_raw(
 ) -> HttpReply {
     let agent = agent();
     let response = match method {
-        "GET" | "DELETE" | "OPTIONS" => {
+        "GET" | "HEAD" | "DELETE" | "OPTIONS" => {
             let mut b = match method {
+                "HEAD" => agent.head(url),
                 "GET" => agent.get(url),
                 "DELETE" => agent.delete(url),
                 "OPTIONS" => agent.options(url),

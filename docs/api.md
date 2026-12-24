@@ -125,7 +125,9 @@ asking changes nothing.
 | `POST /api/notes/{id}/discard` | U L | — | `Note` (409 when it is closed) |
 | `POST /api/mentions/read` | U | `{card?}` | `{count}`: the unread mentions of the card, or all of them, now read |
 | `POST /api/cards/{id}/deliveries` | U L A | `{file, element, what?}` | `Deliverable` (201) — `file`: a full path in the card's `work/` folder or its worktree; `element`: `<domain>/<element>` (`A`: for its own card). See [Deliverables](deliverables.md) |
-| `GET /api/deliverables` | U L A | `?project=&all=` | `[Deliverable]` of the project (`project` required): the current files; `all=1` adds the replaced ones |
+| `GET /api/deliverables` | U L A | `?project=&all=` | `[Deliverable]` of the project (`project` required): the current files; `all=1` adds the replaced ones. Each with `path`, where the file is on this machine (null when it cannot be opened), and `download`, true when opening it downloads it |
+| `POST /api/deliverables/{id}/ticket` | U L | — | `{url, expires_in_secs}`: an address that opens the file once, within 60 s, without a credential (404 when there is no file to open) |
+| `GET /api/deliverables/{id}/file` | U L | `?ticket=` | The file itself: HTML, PDF, raster images and text shown (`Content-Disposition: inline`), every other kind downloaded. A credential, or a ticket of this file in its place (`GET` only). [A delivered file](security.md#a-delivered-file) |
 
 ## Embedded web UI
 

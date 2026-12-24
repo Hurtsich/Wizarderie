@@ -92,7 +92,7 @@ impl Sessions {
     }
 }
 
-fn secret() -> Result<String, Error> {
+pub(crate) fn secret() -> Result<String, Error> {
     let mut bytes = [0u8; SECRET_BYTES];
     getrandom::fill(&mut bytes)
         .map_err(|e| Error::Internal(format!("the system gives no random bytes: {e}")))?;

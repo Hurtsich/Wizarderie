@@ -9,9 +9,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use time::OffsetDateTime;
+use wzdr_core::deliverable::shown_as;
 use wzdr_core::error::Error;
 use wzdr_core::model::{Card, CardId, Event, Project, Timestamp};
-use wzdr_core::ports::{DeliverRequest, Deliverable};
+use wzdr_core::ports::{DeliverRequest, Deliverable, DeliverableFile};
 use wzdr_core::rules::check_deliver;
 
 use crate::ctx::{Ctx, create_dir, lock};
@@ -248,6 +249,101 @@ fn opened_path(file: &File, asked: &Path) -> Option<PathBuf> {
     let (there, here) = (fs::symlink_metadata(asked).ok()?, file.metadata().ok()?);
     let same = (there.dev(), there.ino()) == (here.dev(), here.ino());
     (same && fs::canonicalize(asked).ok()? == asked).then(|| asked.to_owned())
+}
+
+/// The rows, with where each file is and how it opens.
+pub fn locate(ctx: &Ctx, mut rows: Vec<Deliverable>) -> Result<Vec<Deliverable>, Error> {
+    for row in &mut rows {
+        row.download = shown_as(&row.file).is_none();
+        row.path = resolve(ctx, row)?.map(|(path, ..)| path.to_string_lossy().into_owned());
+    }
+    Ok(rows)
+}
+
+/// The file of one row, open.
+pub fn open(ctx: &Ctx, id: i64) -> Result<DeliverableFile, Error> {
+    let gone = || Error::NotFound(format!("there is no deliverable {id} to open"));
+    let row = ctx.store.deliverable(id)?.ok_or_else(gone)?;
+    let (_, file, size) = resolve(ctx, &row)?.ok_or_else(gone)?;
+    Ok(DeliverableFile { name: row.file, file, size })
+}
+
+/// Where the file of a row is, opened: a current one in its element's folder, a replaced one in the
+/// `versions/` folder it was moved to. `None` when it is not a regular file inside the project's
+/// `deliverables/`, links followed.
+fn resolve(ctx: &Ctx, row: &Deliverable) -> Result<Option<(PathBuf, File, u64)>, Error> {
+    // The record was written through `deliver`, which checks these: a path is built from them.
+    let one_name = Path::new(&row.file).file_name().and_then(|n| n.to_str()) == Some(&*row.file);
+    if check_part("domain", &row.domain).is_err()
+        || check_part("element", &row.element).is_err()
+        || !one_name
+    {
+        return Ok(None);
+    }
+    let project = ctx.project_of(&ctx.store.card(row.card_id)?)?;
+    let root = ctx.project_dir(&project.slug).join("deliverables");
+    let element = root.join(&row.domain).join(&row.element);
+    let path = match row.replaced_at {
+        None => element.join(&row.file),
+        Some(at) => {
+            let rows = ctx.store.element(&project.slug, &row.domain, &row.element)?;
+            match version_of(&element, &rows, row, at) {
+                Some(path) => path,
+                None => return Ok(None),
+            }
+        }
+    };
+    Ok(open_inside(&root, &path).map(|(file, size)| (path, file, size)))
+}
+
+/// The record does not say where a replaced file went. `keep_version` filled the day's folders in
+/// order, so the n-th file of a name replaced that day is in the n-th folder that holds one. When
+/// the folders and the record disagree, no version is guessed.
+fn version_of(
+    element: &Path,
+    rows: &[Deliverable],
+    row: &Deliverable,
+    at: Timestamp,
+) -> Option<PathBuf> {
+    let day = date(at);
+    let mut peers: Vec<(Timestamp, i64)> = rows
+        .iter()
+        .filter(|other| other.file == row.file)
+        .filter_map(|other| Some((other.replaced_at?, other.id)))
+        .filter(|(replaced, _)| date(*replaced) == day)
+        .collect();
+    peers.sort_unstable();
+    let versions = element.join(VERSIONS);
+    let kept: Vec<PathBuf> = (1..)
+        .map(|n| match n {
+            1 => versions.join(&day).join(&row.file),
+            _ => versions.join(format!("{day}-{n}")).join(&row.file),
+        })
+        .take_while(|path| fs::symlink_metadata(path).is_ok())
+        .collect();
+    if kept.len() != peers.len() {
+        return None;
+    }
+    let rank = peers.iter().position(|(_, id)| *id == row.id)?;
+    kept.into_iter().nth(rank)
+}
+
+/// Opens a regular file that is inside `root`, links followed: what is checked is the file that was
+/// opened.
+fn open_inside(root: &Path, path: &Path) -> Option<(File, u64)> {
+    let root = fs::canonicalize(root).ok()?;
+    let real = fs::canonicalize(path).ok()?;
+    if !real.starts_with(&root) {
+        return None;
+    }
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(&real)
+        .ok()?;
+    let metadata = file.metadata().ok()?;
+    let inside = opened_path(&file, &real).is_some_and(|opened| opened.starts_with(&root));
+    (metadata.is_file() && inside).then_some((file, metadata.len()))
 }
 
 /// Rewrites an element's read-me from its rows and their cards.

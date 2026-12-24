@@ -1,6 +1,8 @@
 //! Authentication by bearer token or by the two halves of a page's session, and the Origin / Host
 //! guard (plan §13.1).
 
+use std::time::Instant;
+
 use axum::extract::{FromRequestParts, Request, State};
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
@@ -14,6 +16,7 @@ use wzdr_core::error::Error;
 use wzdr_core::model::Actor;
 
 use crate::reply::ReplyError;
+use crate::routes::deliveries::{file_route, protect};
 use crate::sessions::Resolved;
 use crate::state::ServerState;
 
@@ -107,12 +110,14 @@ pub(crate) async fn require_auth_and_origin(
             Some(token) => (Some(token), None),
             None => match page_session(&state, req.headers()) {
                 Some(session) => (Some(session.token.clone()), Some(session)),
-                None => (None, None),
+                // A tab opened on a delivered file has neither: its address holds a ticket.
+                None => (ticket_of(&state, &req), None),
             },
         };
         let Some(token) = token else {
-            return attach_cors_origin(
+            return finish(
                 ReplyError::unauthorized("missing bearer token").into_response(),
+                &path,
                 origin,
             );
         };
@@ -124,12 +129,13 @@ pub(crate) async fn require_auth_and_origin(
                 }
             }
             Ok(None) => {
-                return attach_cors_origin(
+                return finish(
                     ReplyError::unauthorized("invalid or revoked token").into_response(),
+                    &path,
                     origin,
                 );
             }
-            Err(err) => return attach_cors_origin(err.into_response(), origin),
+            Err(err) => return finish(err.into_response(), &path, origin),
         }
     }
 
@@ -139,6 +145,23 @@ pub(crate) async fn require_auth_and_origin(
         && !response.headers().contains_key(CONTENT_TYPE)
     {
         response = ReplyError::method_not_allowed("method not allowed").into_response();
+    }
+    finish(response, &path, origin)
+}
+
+/// The token a ticket stands for, on the one route that takes one. `GET` alone: a `HEAD` would spend
+/// it and show nothing.
+fn ticket_of(state: &ServerState, req: &Request) -> Option<String> {
+    let named = file_route(req.uri().path()).filter(|_| req.method() == Method::GET)?;
+    let id = named.parse().ok()?;
+    let ticket = req.uri().query()?.split('&').find_map(|pair| pair.strip_prefix("ticket="))?;
+    state.tickets.take(ticket, id, Instant::now())
+}
+
+/// Whatever is answered about a delivered file, a refusal included, carries its protections.
+fn finish(mut response: Response, path: &str, origin: Option<HeaderValue>) -> Response {
+    if file_route(path).is_some() {
+        protect(response.headers_mut());
     }
     attach_cors_origin(response, origin)
 }

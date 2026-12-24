@@ -1257,7 +1257,10 @@ async fn t04_who_table_of_section_13_2() {
         .filter(|&(m, p)| {
             !((m == "POST" && p == "/api/session")
                 || (m == "POST" && p == "/api/cards/{id}/deliveries")
-                || (m == "GET" && p == "/api/deliverables"))
+                // The deliverables' own tests say who opens a file (`tests/deliveries.rs`).
+                || (m == "GET" && p == "/api/deliverables")
+                || p == "/api/deliverables/{id}/ticket"
+                || p == "/api/deliverables/{id}/file")
         })
         .collect();
     assert_eq!(covered, expected_routes, "who-table must cover every non-delivery route");

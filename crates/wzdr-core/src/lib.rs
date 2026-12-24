@@ -2,6 +2,7 @@
 
 pub mod changes;
 pub mod config;
+pub mod deliverable;
 pub mod dispatch;
 pub mod error;
 pub mod home;

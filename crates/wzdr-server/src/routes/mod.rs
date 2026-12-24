@@ -102,6 +102,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/lead/spec"),
     ("POST", "/api/cards/{id}/deliveries"),
     ("GET", "/api/deliverables"),
+    ("POST", "/api/deliverables/{id}/ticket"),
+    ("GET", "/api/deliverables/{id}/file"),
     ("GET", "/api/home"),
     ("GET", "/api/logbook"),
     ("GET", "/api/notes"),
@@ -179,6 +181,8 @@ pub(crate) fn api_router() -> OpenApiRouter<ServerState> {
         .routes(routes!(lead::spec))
         .routes(routes!(deliveries::deliver))
         .routes(routes!(deliveries::list))
+        .routes(routes!(deliveries::ticket))
+        .routes(routes!(deliveries::file))
         .routes(routes!(home::home))
         .routes(routes!(home::logbook))
         .routes(routes!(notes::list, notes::add))

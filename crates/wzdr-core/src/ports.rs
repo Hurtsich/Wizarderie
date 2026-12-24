@@ -106,6 +106,19 @@ pub struct Deliverable {
     pub delivered_at: Timestamp,
     #[schema(value_type = Option<i64>)]
     pub replaced_at: Option<Timestamp>,
+    /// Where the file is on this machine; absent when it cannot be opened (gone, or a link that
+    /// leads out of the project's deliverables). Filled by the listing.
+    pub path: Option<String>,
+    /// Opening it downloads it: its kind is not one a tab shows.
+    pub download: bool,
+}
+
+/// A delivered file, open.
+#[derive(Debug)]
+pub struct DeliverableFile {
+    pub name: String,
+    pub file: std::fs::File,
+    pub size: u64,
 }
 
 /// What became of a message sent to a run (plan I4 §9.2).
@@ -167,6 +180,11 @@ pub trait EnginePort: Send + Sync {
     /// the route judges first.
     fn setup(&self) -> Result<SetupState, Error>;
     fn deliver(&self, request: &DeliverRequest) -> Result<Deliverable, Error>;
+    /// The same rows, with where each file is and how it opens.
+    fn locate_deliverables(&self, rows: Vec<Deliverable>) -> Result<Vec<Deliverable>, Error>;
+    /// The file of one row of the record, open. `NotFound` when the record has no such row, or its
+    /// file is not a regular file inside the project's deliverables.
+    fn deliverable_file(&self, id: i64) -> Result<DeliverableFile, Error>;
     /// What each adapter declares. Runs nothing.
     fn harness_caps(&self) -> Vec<HarnessCaps>;
     /// What the diagnostic looks at: opens each repository, asks git its version. Takes no actor:

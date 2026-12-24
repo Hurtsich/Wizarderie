@@ -48,6 +48,45 @@ impl Codes {
     }
 }
 
+/// How long a ticket may open its file: the time for a tab to ask for it.
+pub(crate) const TICKET_TTL: Duration = Duration::from_secs(60);
+/// How many tickets wait at once: the oldest gives way.
+const TICKETS: usize = 32;
+
+struct Ticket {
+    token: String,
+    deliverable: i64,
+    expires: Instant,
+}
+
+/// The one-use tickets that open a delivered file in a tab of its own. A navigation sends no header,
+/// and the session's cookie alone opens nothing: the address carries a ticket, good once, for one
+/// file, which stands for the token of whoever asked for it (`docs/security.md`).
+#[derive(Default)]
+pub(crate) struct Tickets {
+    pending: Mutex<HashMap<String, Ticket>>,
+}
+
+impl Tickets {
+    pub fn add(&self, ticket: String, token: String, deliverable: i64, now: Instant) {
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        pending.retain(|_, t| t.expires > now);
+        while pending.len() >= TICKETS {
+            let oldest = pending.iter().min_by_key(|(_, t)| t.expires).map(|(k, _)| k.clone());
+            let Some(oldest) = oldest else { break };
+            pending.remove(&oldest);
+        }
+        pending.insert(ticket, Ticket { token, deliverable, expires: now + TICKET_TTL });
+    }
+
+    /// The token behind a ticket for this file, once. Shown for another file, it is spent too.
+    pub fn take(&self, ticket: &str, deliverable: i64, now: Instant) -> Option<String> {
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = pending.remove(ticket)?;
+        (found.deliverable == deliverable && found.expires > now).then_some(found.token)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +111,21 @@ mod tests {
             codes.take("B", now + TTL - Duration::from_millis(1)).as_deref(),
             Some("secret")
         );
+    }
+
+    #[test]
+    fn a_ticket_opens_its_own_file_once_and_in_time() {
+        let tickets = Tickets::default();
+        let now = Instant::now();
+        let add = |name: &str| tickets.add(name.into(), "secret".into(), 3, now);
+        add("a");
+        assert_eq!(tickets.take("a", 3, now).as_deref(), Some("secret"));
+        assert_eq!(tickets.take("a", 3, now), None, "good once");
+        add("b");
+        assert_eq!(tickets.take("b", 4, now), None, "another file");
+        assert_eq!(tickets.take("b", 3, now), None, "and spent");
+        add("c");
+        assert_eq!(tickets.take("c", 3, now + TICKET_TTL), None, "too late");
     }
 
     #[test]

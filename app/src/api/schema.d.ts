@@ -368,6 +368,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/deliverables/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A delivered file: shown when its kind is one a tab can show without running anything, downloaded
+         *     otherwise. Asked with a credential like every route, or with a ticket in place of one.
+         */
+        get: operations["file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deliverables/{id}/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A one-use address for a delivered file, for a tab of its own: a navigation sends no header. */
+        post: operations["ticket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dispatcher": {
         parameters: {
             query?: never;
@@ -1682,10 +1719,17 @@ export interface components {
             delivered_at: number;
             delivered_by: string;
             domain: string;
+            /** @description Opening it downloads it: its kind is not one a tab shows. */
+            download: boolean;
             element: string;
             file: string;
             /** Format: int64 */
             id: number;
+            /**
+             * @description Where the file is on this machine; absent when it cannot be opened (gone, or a link that
+             *     leads out of the project's deliverables). Filled by the listing.
+             */
+            path?: string | null;
             /** Format: int64 */
             project_id: number;
             /** Format: int64 */
@@ -1693,6 +1737,12 @@ export interface components {
             /** Format: int64 */
             run_id?: number | null;
             what?: string | null;
+        };
+        DeliverableTicket: {
+            /** Format: int64 */
+            expires_in_secs: number;
+            /** @description The address that opens the file, once: a path of this server. */
+            url: string;
         };
         /**
          * @description What became of a message sent to a run (plan I4 §9.2).
@@ -4359,6 +4409,109 @@ export interface operations {
                 };
             };
             /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    file: {
+        parameters: {
+            query?: {
+                /** @description A ticket of this file, in place of a credential */
+                ticket?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Deliverable id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    ticket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deliverable id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A ticket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverableTicket"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such file */
             404: {
                 headers: {
                     [name: string]: unknown;

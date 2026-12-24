@@ -28,6 +28,8 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Deliverable> {
         delivered_by: row.get("delivered_by")?,
         delivered_at: row.get("delivered_at")?,
         replaced_at: row.get("replaced_at")?,
+        path: None,
+        download: false,
     })
 }
 
@@ -106,6 +108,8 @@ impl Store {
                 delivered_by,
                 delivered_at: now,
                 replaced_at: None,
+                path: None,
+                download: false,
             };
             let data = json!({"id": new.id, "domain": domain, "element": element, "file": file,
                               "replaced": replaced.as_ref().map(|old| old.id)});
@@ -130,6 +134,19 @@ impl Store {
                 .map_err(db)?;
             let rows = statement.query_map([project.id], from_row).map_err(db)?;
             rows.collect::<Result<_, _>>().map_err(db)
+        })
+    }
+
+    /// One row of the record.
+    pub fn deliverable(&self, id: i64) -> Result<Option<Deliverable>, Error> {
+        self.read(|conn| {
+            conn.query_row(
+                &format!("SELECT {COLUMNS} FROM deliverables WHERE id = ?1"),
+                [id],
+                from_row,
+            )
+            .optional()
+            .map_err(db)
         })
     }
 

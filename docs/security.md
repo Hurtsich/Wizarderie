@@ -357,8 +357,39 @@ Four rules keep the two halves apart, and yours:
   'none'` and `X-Frame-Options: DENY`. In a frame of another port the board would be signed in, under a page
   that chooses what you believe you click on.
 - **Nothing opens by the cookie alone, a file included.** The page fetches all it shows, header and all; it
-  opens no image, no download and no deliverable by a bare address. A route that would need one takes a
-  ticket good once, not the cookie.
+  opens no image, no download and no deliverable by a bare address. The one route that needs it, a
+  delivered file's, takes a ticket good once (below), not the cookie.
+
+## A delivered file
+
+A deliverable was written by an agent and is served by the origin of the page and of the API: opened as an
+ordinary page, an HTML one would read the session's proof and act as you. `GET /api/deliverables/{id}/file`
+answers, refusals included, with
+
+```text
+Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Cache-Control: no-store
+```
+
+`sandbox` with no allowance makes the document one of an opaque origin: no script, no form, no window of its
+own, nothing of the board's storage. `default-src 'none'` lets it load nothing: it shows its own styles and the
+pictures and fonts written inside it, so a page that links a picture beside it shows without that picture.
+HTML, PDF, raster images, and text and Markdown (as `text/plain`) are shown; everything else, SVG included,
+is downloaded (`Content-Disposition: attachment`).
+
+- **What may be opened.** The route takes the number of a row of the record, never a path. The file must be a
+  regular file inside the project's `deliverables/`, links followed: otherwise `404`. A replaced version is
+  looked for in the `versions/` folder it was moved to; when the folders there do not match the record (a file
+  removed by hand), it is `404` rather than another version.
+- **Who.** You and the lead. An agent reads its project's deliverables where its sandbox shows them.
+- **A tab of its own.** A navigation sends no header, so the page first asks `POST /api/deliverables/{id}/ticket`
+  with its credential and opens the address it is given: a ticket of 32 random bytes, for that one file, good
+  once and for 60 seconds, kept in memory. No token is ever in an address. The desktop application hands that
+  address to your browser; as for a code of `wzdr open`, another user of a shared machine who reads the
+  browser's command line first could spend it, and see that one file.
+- **What is left open.** A link you click inside a delivered page goes where it says.
 
 **Signing out** (`DELETE /api/session`) closes the session in the server's memory, clears the cookie and the
 proof, and stops the streams at once: every tab of that browser lands on the sign-in screen. A browser has one

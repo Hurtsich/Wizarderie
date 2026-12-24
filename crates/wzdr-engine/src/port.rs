@@ -13,8 +13,8 @@ use wzdr_core::error::Error;
 use wzdr_core::model::{CardId, EndCause, RunId, RunKind};
 use wzdr_core::ops::{DiagFacts, HarnessCaps};
 use wzdr_core::ports::{
-    ConfigView, DeliverRequest, Deliverable, Delivery, EnginePort, EngineStatus, HarnessInfo,
-    LeadLaunch,
+    ConfigView, DeliverRequest, Deliverable, DeliverableFile, Delivery, EnginePort, EngineStatus,
+    HarnessInfo, LeadLaunch,
 };
 use wzdr_core::setup::{self, SetupFacts, SetupState};
 use wzdr_core::snapshot::Snapshot;
@@ -262,6 +262,14 @@ impl EnginePort for EngineHandle {
 
     fn deliver(&self, request: &DeliverRequest) -> Result<Deliverable, Error> {
         deliver::deliver(&self.ctx, request)
+    }
+
+    fn locate_deliverables(&self, rows: Vec<Deliverable>) -> Result<Vec<Deliverable>, Error> {
+        deliver::locate(&self.ctx, rows)
+    }
+
+    fn deliverable_file(&self, id: i64) -> Result<DeliverableFile, Error> {
+        deliver::open(&self.ctx, id)
     }
 
     fn harness_caps(&self) -> Vec<HarnessCaps> {

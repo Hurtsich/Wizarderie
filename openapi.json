@@ -1828,6 +1828,131 @@
         }
       }
     },
+    "/api/deliverables/{id}/file": {
+      "get": {
+        "summary": "A delivered file: shown when its kind is one a tab can show without running anything, downloaded\notherwise. Asked with a credential like every route, or with a ticket in place of one.",
+        "operationId": "file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deliverable id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "ticket",
+            "in": "query",
+            "description": "A ticket of this file, in place of a credential",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deliverables/{id}/ticket": {
+      "post": {
+        "summary": "A one-use address for a delivered file, for a tab of its own: a navigation sends no header.",
+        "operationId": "ticket",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deliverable id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliverableTicket"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dispatcher": {
       "get": {
         "summary": "Dispatcher status: settings, harnesses, sandbox, and lead watch.",
@@ -6860,7 +6985,8 @@
           "file",
           "card_id",
           "delivered_by",
-          "delivered_at"
+          "delivered_at",
+          "download"
         ],
         "properties": {
           "card_id": {
@@ -6877,6 +7003,10 @@
           "domain": {
             "type": "string"
           },
+          "download": {
+            "type": "boolean",
+            "description": "Opening it downloads it: its kind is not one a tab shows."
+          },
           "element": {
             "type": "string"
           },
@@ -6886,6 +7016,13 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the file is on this machine; absent when it cannot be opened (gone, or a link that\nleads out of the project's deliverables). Filled by the listing."
           },
           "project_id": {
             "type": "integer",
@@ -6910,6 +7047,24 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "DeliverableTicket": {
+        "type": "object",
+        "required": [
+          "url",
+          "expires_in_secs"
+        ],
+        "properties": {
+          "expires_in_secs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "The address that opens the file, once: a path of this server."
           }
         }
       },

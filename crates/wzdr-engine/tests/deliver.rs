@@ -362,3 +362,88 @@ fn t13_an_element_keeps_its_other_files_current() {
     assert_eq!(bench.read("a.txt"), "a3");
     assert_eq!(bench.sets(), [both.clone(), both.clone(), both]);
 }
+
+/// Where the listing says each row's file is, from the element, by row id.
+fn located(bench: &Bench) -> Vec<Option<String>> {
+    let rows = bench.rig.store.deliverables("demo", false).unwrap();
+    let element = format!("{}/", bench.element().display());
+    deliver::locate(&bench.ctx, rows)
+        .unwrap()
+        .into_iter()
+        .map(|row| row.path.map(|path| path.strip_prefix(&element).unwrap().to_owned()))
+        .collect()
+}
+
+fn opened(bench: &Bench, id: i64) -> Result<String, Error> {
+    let mut text = String::new();
+    let mut file = deliver::open(&bench.ctx, id)?.file;
+    std::io::Read::read_to_string(&mut file, &mut text).unwrap();
+    Ok(text)
+}
+
+#[test]
+fn each_row_opens_its_own_version_the_replaced_ones_of_one_day_too() {
+    let bench = Bench::new();
+    let ids: Vec<i64> = ["first", "second", "third"]
+        .iter()
+        .map(|text| bench.deliver("guide.md", text).unwrap().id)
+        .collect();
+    for (id, text) in ids.iter().zip(["first", "second", "third"]) {
+        assert_eq!(opened(&bench, *id).unwrap(), text);
+    }
+    let day = day(&bench, "first");
+    assert_eq!(
+        located(&bench),
+        [
+            Some(format!("versions/{day}/guide.md")),
+            Some(format!("versions/{day}-2/guide.md")),
+            Some("guide.md".to_owned()),
+        ]
+    );
+
+    // A version gone by hand: which of the two is left is not guessed, and never the current one.
+    fs::remove_file(bench.element().join(format!("versions/{day}/guide.md"))).unwrap();
+    for id in &ids[..2] {
+        assert!(matches!(opened(&bench, *id), Err(Error::NotFound(_))), "{id}");
+    }
+    assert_eq!(opened(&bench, ids[2]).unwrap(), "third");
+}
+
+#[test]
+fn a_file_that_leaves_the_deliverables_is_not_there() {
+    let bench = Bench::new();
+    let id = bench.deliver("guide.md", "text").unwrap().id;
+    let secret = bench.rig.home.join("secret");
+    fs::write(&secret, "secret").unwrap();
+    let current = bench.element().join("guide.md");
+    let gone = |id: i64, what: &str| {
+        assert!(matches!(deliver::open(&bench.ctx, id), Err(Error::NotFound(_))), "{what}");
+    };
+
+    fs::remove_file(&current).unwrap();
+    gone(id, "no file");
+    symlink(&secret, &current).unwrap();
+    gone(id, "a link out");
+    assert_eq!(located(&bench), [None]);
+    fs::remove_file(&current).unwrap();
+    fs::create_dir(&current).unwrap();
+    gone(id, "a folder");
+    fs::remove_dir(&current).unwrap();
+    assert!(Command::new("mkfifo").arg(&current).status().unwrap().success());
+    gone(id, "a pipe");
+
+    // A folder on the way that is a link out.
+    let outside = bench.rig.home.join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("guide.md"), "secret").unwrap();
+    fs::remove_dir_all(bench.element()).unwrap();
+    symlink(&outside, bench.element()).unwrap();
+    gone(id, "a linked folder");
+
+    // A row the engine never writes: its name is a way out.
+    let request = bench.request(&secret);
+    let (forged, _) =
+        bench.rig.store.record_delivery(&request, "../../../../../secret", 1).unwrap();
+    gone(forged.id, "dots");
+    gone(999, "no row");
+}
