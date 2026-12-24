@@ -352,7 +352,7 @@ async fn t06_a_check_that_says_nothing_still_says_its_command_and_code() {
     assert_eq!(facts.output, "", "the check said nothing");
     assert_eq!(note(&run), "command: false\nexit: 1\noutput:\n(no output)");
     let said = rig.store.comments(card).unwrap().pop().unwrap().body;
-    assert!(said.ends_with("output:\n(no output)"), "{said}");
+    assert!(said.ends_with("output:\n(no output)\n```"), "{said}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -976,7 +976,7 @@ async fn a_long_output_keeps_its_end_in_the_card_s_comment() {
     merged_once(&rig, card).await;
 
     let said = rig.store.comments(card).unwrap().pop().unwrap().body;
-    assert!(said.ends_with("the-last-words"), "{} characters", said.len());
+    assert!(said.ends_with("the-last-words\n```"), "{} characters", said.len());
 }
 
 #[tokio::test(flavor = "multi_thread")]
