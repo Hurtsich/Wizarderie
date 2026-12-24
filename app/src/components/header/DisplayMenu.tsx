@@ -80,7 +80,7 @@ export function DisplayMenu({
                 lang={option}
                 aria-pressed={option === locale}
                 onClick={() => onLanguage(option)}
-                className="cursor-pointer px-2 py-0.5 font-medium"
+                className="min-h-11 lg:min-h-0 cursor-pointer px-2 py-0.5 font-medium"
                 style={{
                   backgroundColor: option === locale ? 'var(--wz-accent-soft)' : 'transparent',
                   color: option === locale ? 'var(--wz-accent)' : 'var(--wz-text-muted)',
@@ -96,7 +96,7 @@ export function DisplayMenu({
             <button
               type="button"
               onClick={onSignOut}
-              className="cursor-pointer self-start underline"
+              className="min-h-11 lg:min-h-0 cursor-pointer self-start underline"
               style={{ color: 'var(--wz-text-muted)' }}
             >
               {t('auth.signOut')}

@@ -123,12 +123,12 @@ export function PerformanceView() {
                 <table className="w-full text-left text-sm" style={{ color: 'var(--wz-text)' }}>
                   <thead style={{ color: 'var(--wz-text-muted)' }}>
                     <tr>
-                      <th scope="col" className="py-1 pr-3">{t('insights.col.kind')}</th>
-                      <th scope="col" className="py-1 pr-3">{t('insights.col.harness')}</th>
-                      <th scope="col" className="py-1 pr-3">{t('insights.col.role')}</th>
-                      <th scope="col" className="py-1 pr-3">{t('insights.col.runs')}</th>
-                      <th scope="col" className="py-1 pr-3">{t('insights.col.median')}</th>
-                      <th scope="col" className="py-1 pr-3">{t('insights.col.p90')}</th>
+                      <th scope="col" className="whitespace-nowrap py-1 pr-3">{t('insights.col.kind')}</th>
+                      <th scope="col" className="whitespace-nowrap py-1 pr-3">{t('insights.col.harness')}</th>
+                      <th scope="col" className="whitespace-nowrap py-1 pr-3">{t('insights.col.role')}</th>
+                      <th scope="col" className="whitespace-nowrap py-1 pr-3">{t('insights.col.runs')}</th>
+                      <th scope="col" className="whitespace-nowrap py-1 pr-3">{t('insights.col.median')}</th>
+                      <th scope="col" className="whitespace-nowrap py-1 pr-3">{t('insights.col.p90')}</th>
                       <th scope="col" className="py-1">{t('insights.col.max')}</th>
                     </tr>
                   </thead>

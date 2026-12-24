@@ -71,6 +71,7 @@
   "home.validated.sending": "Validating…",
   "home.validated.merging": "Merge in progress.",
   "home.validated.waiting": "Validated, not merged yet. {why}",
+  "home.validated.left": "No longer validated. {why}",
   "home.validated.merged": "Merged.",
   "home.validated.returned": "Sent back: {cause}.",
   "home.validated.refused": "Not validated: {message}",

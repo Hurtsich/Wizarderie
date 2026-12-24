@@ -1,8 +1,8 @@
 import { useCallback, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { useCard, useCardWhy, useMoveCard } from '../../api/hooks';
-import type { Actor, CardDetail, WhyResponse } from '../../api/types';
+import { useCard, useCardRuns, useCardWhy, useMoveCard } from '../../api/hooks';
+import type { Actor, CardDetail, Run, WhyResponse } from '../../api/types';
 import { t } from '../../i18n';
 import { whyText } from '../whyText';
 
@@ -58,20 +58,32 @@ export function useValidations() {
   return { list, validate, takeFocus };
 }
 
+/** The last merge of the card, when it failed. */
+function failedMerge(runs: Run[] | undefined): Run | undefined {
+  const merges = (runs ?? []).filter((r) => r.kind === 'merge').sort((a, b) => a.id - b.id);
+  const last = merges.at(-1);
+  return last?.outcome === 'failed' ? last : undefined;
+}
+
 /** Where the validation is, as the server says it: never what the page supposes. */
 function stateText(
   line: Validation,
   card: CardDetail | undefined,
   why: WhyResponse | undefined,
+  runs: Run[] | undefined,
   viewer: Actor,
 ): string {
   if (line.refused) return t('home.validated.refused', { message: line.refused });
   if (line.pending || !card) return t('home.validated.sending');
-  if (card.status !== 'done' && card.returned_cause) {
-    return t('home.validated.returned', { cause: t(`cause.${card.returned_cause}`) });
-  }
   if (card.merged_sha) return t('home.validated.merged');
-  if (card.status !== 'done' || !why) return t('home.validated.sending');
+  if (card.status !== 'done') {
+    // The card drops its cause once its author hands it over again: the failed merge keeps it.
+    const cause = card.returned_cause ?? failedMerge(runs)?.cause;
+    if (cause) return t('home.validated.returned', { cause: t(`cause.${cause}`) });
+    if (!why) return t('home.validated.sending');
+    return t('home.validated.left', { why: whyText(why.why, why.sentence, viewer) });
+  }
+  if (!why) return t('home.validated.sending');
   const reason = why.why;
   if ((reason.code === 'running' || reason.code === 'will_launch') && reason.kind === 'merge') {
     return t('home.validated.merging');
@@ -94,6 +106,7 @@ function Line({
 }) {
   const card = useCard(line.id);
   const why = useCardWhy(line.id);
+  const runs = useCardRuns(line.id);
   return (
     <p className="flex flex-wrap items-baseline gap-x-2 px-3 py-2 text-sm">
       <Link
@@ -107,7 +120,7 @@ function Line({
       <span
         style={{ color: line.refused ? 'var(--wz-danger)' : 'var(--wz-text)', overflowWrap: 'anywhere' }}
       >
-        {stateText(line, card.data, why.data, viewer)}
+        {stateText(line, card.data, why.data, runs.data, viewer)}
       </span>
     </p>
   );

@@ -183,7 +183,12 @@ describe('Home: what a validation leads to, how a request opens, a first day', (
   const alone: HomeData = { ...home, lead_present: false };
 
   /** The home page, and card 10 as the server has it after the move: `after` of the card, `why` of it. */
-  function stubAfter(after: Record<string, unknown>, why: Record<string, unknown>, refusal?: string) {
+  function stubAfter(
+    after: Record<string, unknown>,
+    why: Record<string, unknown>,
+    refusal?: string,
+    runs: unknown[] = [],
+  ) {
     stub(alone);
     const base = fetch;
     vi.stubGlobal(
@@ -195,6 +200,7 @@ describe('Home: what a validation leads to, how a request opens, a first day', (
             ? new Response(JSON.stringify({ error: { status: 409, code: 'conflict', message: refusal } }), { status: 409 })
             : new Response(JSON.stringify({ id: 10, status: 'done' }));
         }
+        if (url.endsWith('/api/cards/10/runs')) return new Response(JSON.stringify(runs));
         if (url.endsWith('/api/cards/10/why')) return new Response(JSON.stringify({ why, sentence: 'x' }));
         if (url.endsWith('/api/cards/10')) {
           return new Response(JSON.stringify({ id: 10, title: 'Mine to validate', status: 'done', ...after }));
@@ -243,6 +249,31 @@ describe('Home: what a validation leads to, how a request opens, a first day', (
     const region = await validated();
     await waitFor(() =>
       expect(region.textContent).toContain('Validated, not merged yet. Waits: dispatching is paused.'),
+    );
+  });
+
+  it('still says why it came back once its author has handed it over again', async () => {
+    // The server drops the card's cause when it goes back to review: the failed merge run keeps it.
+    stubAfter(
+      { status: 'review', merged_sha: null },
+      { code: 'awaiting_validation', by: 'qc-1' },
+      undefined,
+      [
+        { id: 3, kind: 'merge', outcome: 'failed', cause: 'verify_failed' },
+        { id: 4, kind: 'work', outcome: 'succeeded', cause: 'delivered' },
+      ],
+    );
+    const region = await validated();
+    await waitFor(() =>
+      expect(region.textContent).toContain('Sent back: the project\'s check failed.'),
+    );
+  });
+
+  it('never says it is still validating a card that left the validation', async () => {
+    stubAfter({ status: 'todo', merged_sha: null }, { code: 'paused' });
+    const region = await validated();
+    await waitFor(() =>
+      expect(region.textContent).toContain('No longer validated. Waits: dispatching is paused.'),
     );
   });
 

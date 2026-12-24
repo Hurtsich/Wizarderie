@@ -71,6 +71,7 @@
   "home.validated.sending": "Validation en cours…",
   "home.validated.merging": "Fusion en cours.",
   "home.validated.waiting": "Validée, pas encore fusionnée. {why}",
+  "home.validated.left": "Plus validée. {why}",
   "home.validated.merged": "Fusionnée.",
   "home.validated.returned": "Renvoyée : {cause}.",
   "home.validated.refused": "Non validée : {message}",

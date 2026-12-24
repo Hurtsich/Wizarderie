@@ -68,7 +68,7 @@ export function ThemeSwitch({ isUser }: { isUser: boolean }) {
             type="button"
             aria-pressed={option === mode}
             onClick={() => choose(option)}
-            className="cursor-pointer px-2 py-0.5 font-medium"
+            className="min-h-11 lg:min-h-0 cursor-pointer px-2 py-0.5 font-medium"
             style={{
               backgroundColor: option === mode ? 'var(--wz-accent-soft)' : 'transparent',
               color: option === mode ? 'var(--wz-accent)' : 'var(--wz-text-muted)',
@@ -85,7 +85,7 @@ export function ThemeSwitch({ isUser }: { isUser: boolean }) {
             type="button"
             aria-expanded={open}
             onClick={toggle}
-            className="cursor-pointer self-stretch pt-2 text-left underline"
+            className="min-h-11 lg:min-h-0 cursor-pointer self-stretch pt-2 text-left underline"
             style={{
               borderTop: '1px solid var(--wz-border)',
               color: place ? 'var(--wz-accent)' : 'var(--wz-text-muted)',
@@ -132,7 +132,7 @@ export function ThemeSwitch({ isUser }: { isUser: boolean }) {
               <button
                 type="submit"
                 disabled={save.isPending}
-                className="cursor-pointer self-end px-3 py-1 font-medium"
+                className="min-h-11 lg:min-h-0 cursor-pointer self-end px-3 py-1 font-medium"
                 style={{
                   backgroundColor: 'var(--wz-accent)',
                   color: 'var(--wz-text-inverse)',

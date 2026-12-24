@@ -130,6 +130,15 @@ test('a_phone_has_a_header_of_one_row_and_reaches_every_page_by_finger_and_keybo
       await expect(links).toBeHidden();
     }
 
+    // What the header opens is as reachable by finger as the header itself.
+    await page.getByRole('button', { name: 'Display' }).click();
+    const choices = page.locator('header button:visible');
+    for (let i = 0; i < (await choices.count()); i += 1) {
+      expect((await choices.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Display' })).toBeFocused();
+
     // The chapters are folded away: the page's text is what a phone opens on.
     const chapters = page.getByRole('button', { name: 'Pages', exact: false }).first();
     await expect(chapters).toHaveAttribute('aria-expanded', 'false');
