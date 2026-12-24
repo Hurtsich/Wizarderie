@@ -161,6 +161,7 @@ const HELP: &[(&str, &str)] = &[
     ("Register the repository of the current folder as a project", "Enregistrer le dépôt du dossier courant comme projet"),
     ("Remove a repository, while no card names it (the user)", "Retirer un dépôt, tant qu'aucune carte ne le nomme (l'utilisateur)"),
     ("Run at the start of each turn of the lead: hands over what the board has to say", "Lancé au début de chaque tour du lead : lui remet ce que le tableau a à dire"),
+    ("Run the lead's session in this terminal: the harness the server names, in the project's folder", "Lancer la session du lead dans ce terminal : le harnais que le serveur nomme, dans le dossier du projet"),
     ("Run the server of the board", "Lancer le serveur du tableau"),
     ("Run when the lead is about to end its turn: reads the hook's JSON on standard input", "Lancé quand le lead va finir son tour : lit le JSON du hook sur l'entrée standard"),
     ("Save the text of this file (`-`: standard input) as a new version", "Enregistrer le texte de ce fichier (`-` : l'entrée standard) comme nouvelle version"),

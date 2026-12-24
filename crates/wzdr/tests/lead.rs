@@ -285,3 +285,32 @@ fn t14_with_a_project_and_a_harness_the_lead_has_its_own_launch() {
     assert_eq!(env_of(&spec, "WZDR_TOKEN"), Some(rig.lead_token()), "the lead's own token");
     assert_eq!(env_of(&spec, "WZDR_URL"), Some(rig.url()));
 }
+
+#[test]
+fn t15_lead_start_runs_the_session_the_server_names_without_a_token_on_screen() {
+    let mut rig = Rig::bare();
+    std::fs::create_dir_all(&rig.home).unwrap();
+    std::fs::write(
+        rig.home.join("config.toml"),
+        format!("config_version = {CONFIG_VERSION}\n\n[lead]\nharness = \"fake\"\n"),
+    )
+    .unwrap();
+    rig.serve();
+    rig.run(&["init"]).ok();
+    // Run from a folder of nowhere: the command stands where the server says, then becomes the
+    // harness the specification names — the fake one, which prints the lead's prompt.
+    let elsewhere = rig.root.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let mut command = rig.command(&["lead", "start"]);
+    command.current_dir(&elsewhere);
+    let ran: Ran = command.output().unwrap().into();
+    assert_eq!(ran.code, 0, "{}\n{}", ran.out, ran.err);
+    assert!(ran.out.contains("interactive lead session"), "{}", ran.out);
+    // The lead's token reached the session; neither the screen nor an error says it.
+    assert!(!ran.out.contains(&rig.lead_token()), "{}", ran.out);
+    assert!(!ran.err.contains(&rig.lead_token()), "{}", ran.err);
+    // A refused caller hears the refusal, and no token of theirs in it.
+    let refused = rig.run_as("a-token-that-is-not", &["lead", "start"]);
+    assert_eq!(refused.code, 1, "{}", refused.err);
+    assert!(!refused.err.contains("a-token-that-is-not"), "{}", refused.err);
+}

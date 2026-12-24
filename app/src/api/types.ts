@@ -24,7 +24,6 @@ export type FreezeCardBody = components['schemas']['FreezeCardBody'];
 export type HarnessInfo = components['schemas']['HarnessInfo'];
 export type HarnessReason = components['schemas']['HarnessReason'];
 export type HealthResponse = components['schemas']['HealthResponse'];
-export type LeadLaunch = components['schemas']['LeadLaunch'];
 export type LeadStatus = components['schemas']['LeadStatus'];
 export type MessageRunBody = components['schemas']['MessageRunBody'];
 export type MessageRunResponse = components['schemas']['MessageRunResponse'];

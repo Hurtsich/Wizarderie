@@ -1,13 +1,15 @@
 //! The lead's watch (plan §11.3): `wzdr wait`, `wzdr inbox` and the stop hook.
 
-use crate::text::pick;
+use crate::text::{pick, tr};
 use std::io::Read as _;
+use std::os::unix::process::CommandExt as _;
 use std::time::Duration;
 
 use clap::{Args, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use wzdr_core::lead::reminders;
 use wzdr_core::model::Request;
+use wzdr_core::ports::LeadLaunch;
 
 use super::{Context, field};
 use crate::client::{CliError, Client, not_json};
@@ -39,6 +41,8 @@ pub enum LeadCommand {
     /// The hooks of the lead's harness
     #[command(subcommand)]
     Hook(HookCommand),
+    /// Run the lead's session in this terminal: the harness the server names, in the project's folder
+    Start,
 }
 
 #[derive(Subcommand)]
@@ -119,24 +123,60 @@ pub fn inbox(context: &Context, args: &InboxArgs) -> Result<(), CliError> {
     Ok(())
 }
 
+/// The lead's session as the desktop shell runs it: the launch specification the server holds,
+/// applied here — the project's folder, the launch's environment, then the harness itself, or the
+/// installation's assistant while the installation is not complete. The environment is set, never
+/// printed: it holds the lead's token.
+pub fn start(context: &Context) -> Result<(), CliError> {
+    let client = context.client()?;
+    let spec: LeadLaunch =
+        serde_json::from_value(client.get("/api/lead/spec")?).map_err(not_json)?;
+    std::env::set_current_dir(&spec.cwd).map_err(|e| {
+        CliError::refused(tr!(
+            "cannot stand in the project's folder: {e}",
+            "impossible de se placer dans le dossier du projet : {e}"
+        ))
+    })?;
+    let mut command = std::process::Command::new(&spec.program);
+    command
+        .args(&spec.args)
+        // The launch's environment wins, and its token is the only one: a token of the caller's
+        // own shell never reaches the session. The lead is an agent: its command line stays English.
+        .env_remove("WZDR_TOKEN")
+        .env_remove("WZDR_LANG")
+        .envs(spec.env.iter().map(|(name, value)| (name.as_str(), value.as_str())));
+    // Replaces this process: what the harness says, the terminal that ran the command sees.
+    let failure = command.exec();
+    Err(CliError::refused(tr!(
+        "cannot run the session the server named: {failure}",
+        "impossible de lancer la session que le serveur a nommée : {failure}"
+    )))
+}
+
 /// A hook never fails: whatever goes wrong, the session goes on and the dialect says « nothing » —
 /// no output, except `{}` for `agy`.
-pub fn run(context: &Context, command: LeadCommand) {
-    let LeadCommand::Hook(hook) = command;
-    let printed = match hook {
-        HookCommand::Stop { format } => {
-            let field = match format {
-                StopFormat::Claude => "session_id",
-                StopFormat::Agy => "conversationId",
+pub fn run(context: &Context, command: LeadCommand) -> Result<(), CliError> {
+    match command {
+        LeadCommand::Start => start(context),
+        LeadCommand::Hook(hook) => {
+            let printed = match hook {
+                HookCommand::Stop { format } => {
+                    let field = match format {
+                        StopFormat::Claude => "session_id",
+                        StopFormat::Agy => "conversationId",
+                    };
+                    stop_output(format, stop_hook(context, field, true).as_deref())
+                }
+                HookCommand::Turn { format: TurnFormat::Hermes } => turn_output(
+                    TurnFormat::Hermes,
+                    stop_hook(context, "session_id", false).as_deref(),
+                ),
             };
-            stop_output(format, stop_hook(context, field, true).as_deref())
+            if let Some(line) = printed {
+                context.out.line(&line);
+            }
+            Ok(())
         }
-        HookCommand::Turn { format: TurnFormat::Hermes } => {
-            turn_output(TurnFormat::Hermes, stop_hook(context, "session_id", false).as_deref())
-        }
-    };
-    if let Some(line) = printed {
-        context.out.line(&line);
     }
 }
 

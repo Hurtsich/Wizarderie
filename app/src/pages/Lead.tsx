@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { useLeadSpec, useSetup } from '../api/hooks';
-import type { LeadLaunch } from '../api/types';
+import { useSetup } from '../api/hooks';
 import { SetupStepList } from '../components/setup/SetupBlock';
 import { Terminal } from '../components/Terminal';
 import { t } from '../i18n';
@@ -13,18 +12,6 @@ const codeStyle = {
   border: '1px solid var(--wz-border)',
   borderRadius: 'var(--wz-radius-sm)',
 };
-
-/** A word of a shell line: bare when it holds only plain characters, single-quoted otherwise. */
-function shellWord(value: string): string {
-  return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
-}
-
-/** The one line that runs the lead — or the installation's assistant — in a terminal. */
-export function terminalLine(spec: LeadLaunch): string {
-  const assignments = spec.env.map(([name, value]) => `${name}=${shellWord(value)}`).join(' ');
-  const command = [spec.program, ...spec.args].map(shellWord).join(' ');
-  return `cd ${shellWord(spec.cwd)} && ${[assignments, command].filter(Boolean).join(' ')}`;
-}
 
 /** A command shown as a command, with its copy. */
 function CommandWithCopy({ command }: { command: string }) {
@@ -61,7 +48,6 @@ function CommandWithCopy({ command }: { command: string }) {
 export function Lead() {
   const shell = getShell();
   const setup = useSetup(Boolean(shell.lead));
-  const leadSpec = useLeadSpec(!shell.lead);
   const [sessionKey, setSessionKey] = useState(0);
   const [sawAssistant, setSawAssistant] = useState(false);
   const [startedLead, setStartedLead] = useState(false);
@@ -79,7 +65,6 @@ export function Lead() {
   }, [assistantPending]);
 
   if (!shell.lead) {
-    const spec = leadSpec.data;
     return (
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-6">
         <div
@@ -109,19 +94,12 @@ export function Lead() {
           <p className="text-sm leading-relaxed" style={{ color: 'var(--wz-text-muted)' }}>
             {t('lead.withoutDesktop')}
           </p>
-          {spec ? (
-            <div className="flex flex-col gap-1">
-              <span className="text-xs font-medium" style={{ color: 'var(--wz-text)' }}>
-                {spec.assistant ? t('lead.inTerminalAssistant') : t('lead.inTerminalLead')}
-              </span>
-              <CommandWithCopy command={terminalLine(spec)} />
-              {spec.assistant ? (
-                <p className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
-                  {t('lead.inTerminalAssistantNote')}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-medium" style={{ color: 'var(--wz-text)' }}>
+              {t('lead.inTerminal')}
+            </span>
+            <CommandWithCopy command="wzdr lead start" />
+          </div>
           <div>
             <Link
               to="/board"

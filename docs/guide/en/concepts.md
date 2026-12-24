@@ -4,7 +4,7 @@ This page explains the building blocks of wzdr: the lead, cards, roles, cross-ha
 
 ## The lead
 
-The **lead** is a single interactive session on your own harness, hosted in the desktop application's terminal. It runs on the host (not in a sandbox) with the `lead` token.
+The **lead** is a single interactive session on your own harness, hosted in the desktop application's terminal. Without the application, `wzdr lead start` runs the same session in a terminal of yours. It runs on the host (not in a sandbox) with the `lead` token.
 
 - It scopes work, maintains project specifications, creates cards, triages agent proposals, and handles notices from `wzdr wait` or its stop/turn hook.
 - When `delegation` is on, it validates approved cards in your place unless it authored or approved the card, or the branch moved after approval ([delegation rules](../../workflow.md#validation-by-delegation)).

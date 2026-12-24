@@ -104,6 +104,7 @@ Being told:
 
 | Command | |
 |---|---|
+| `wzdr lead start` | run the lead's session in this terminal: the command asks the server what to launch — the lead's harness, or the installation's assistant while the installation is not complete —, stands in the project's folder, sets the launch's environment (its token is the only one, and nothing of the environment is printed) and replaces itself with the harness; exit 1 when it cannot (the user) |
 | `wzdr wait [--timeout <s>]` | the lead: return with what there is to know, and acknowledge it; exit 4 after 1800 s (at most 3600) |
 | `wzdr inbox [--ack]` | what has not been told yet; `--ack` (the lead) marks it told. After a digest, `inbox`, `wait` and the stop hook print a line for each answer still to apply (`wzdr request applied`): they are not notices, acknowledging does not silence them |
 | `wzdr lead hook stop [--format claude\|agy]` | the lead's stop hook: reads its JSON, prints at most one answer, never fails; the digest it hands over ends with the answers still to apply. `claude` (the default, what every command line written before meant) prints `{"decision":"block","reason":…}` or nothing, and reports the payload's `session_id`; `agy` prints `{"decision":"continue","reason":…}` or `{}`, and reports the payload's `conversationId` |

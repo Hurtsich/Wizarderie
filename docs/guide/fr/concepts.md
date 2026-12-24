@@ -4,7 +4,7 @@ Cette page présente les briques de base de wzdr : le lead, les cartes, les rôl
 
 ## Le lead
 
-Le **lead** est une session interactive unique sur votre propre harnais, hébergée dans le terminal de l’application de bureau. Il s’exécute sur l’hôte (hors bac à sable) avec le jeton `lead`.
+Le **lead** est une session interactive unique sur votre propre harnais, hébergée dans le terminal de l’application de bureau. Sans l’application, `wzdr lead start` lance la même session dans un terminal. Il s’exécute sur l’hôte (hors bac à sable) avec le jeton `lead`.
 
 - Il cadre le travail, tient à jour la spécification des projets, crée des cartes, trie les propositions d’agents et traite les avis reçus via `wzdr wait` ou son hook d’arrêt/de tour.
 - Lorsque `delegation` est actif, il valide les cartes approuvées à votre place sauf s’il en est l’auteur ou l’approbateur, ou si la branche a bougé depuis l’approbation ([règles de délégation](../../workflow.md#validation-by-delegation)).

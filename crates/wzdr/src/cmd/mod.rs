@@ -182,10 +182,7 @@ pub fn run(context: &Context, command: Command) -> Result<(), CliError> {
         Command::Skills(args) => skills::run(context, &args),
         Command::Wait(args) => lead::wait(context, &args),
         Command::Inbox(args) => lead::inbox(context, &args),
-        Command::Lead(command) => {
-            lead::run(context, command);
-            Ok(())
-        }
+        Command::Lead(command) => lead::run(context, command),
         Command::Gesture(args) => gesture::gesture(context, &args),
         Command::Awaiting => home::awaiting(context),
         Command::Note(command) => note::run(context, command),

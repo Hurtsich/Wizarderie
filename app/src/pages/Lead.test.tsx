@@ -126,21 +126,6 @@ describe('Lead', () => {
   });
 });
 
-const LEAD_SPEC = {
-  program: 'harness-run',
-  args: ['--prompt', 'You are the lead.'],
-  env: [
-    ['WZDR_URL', 'http://127.0.0.1:7717'],
-    ['WZDR_TOKEN', 'lead-token'],
-  ],
-  cwd: '/repos/demo',
-  resumed: false,
-  assistant: false,
-};
-
-const TERMINAL_LINE =
-  "cd /repos/demo && WZDR_URL=http://127.0.0.1:7717 WZDR_TOKEN=lead-token harness-run --prompt 'You are the lead.'";
-
 describe('Lead in a plain browser', () => {
   afterEach(() => {
     cleanup();
@@ -148,20 +133,11 @@ describe('Lead in a plain browser', () => {
     mockState.lead = null;
   });
 
-  function stubSpec(spec: unknown) {
+  function renderPage() {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.includes('/api/lead/spec')) {
-          return new Response(JSON.stringify(spec), { status: 200 });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
+      vi.fn(async () => new Response(JSON.stringify({}), { status: 200 })),
     );
-  }
-
-  function renderPage() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
       <QueryClientProvider client={qc}>
@@ -172,13 +148,12 @@ describe('Lead in a plain browser', () => {
     );
   }
 
-  it('t09_launches_the_desktop_app_from_the_repository_and_runs_the_lead_in_a_terminal', async () => {
+  it('t09_launches_the_desktop_app_runs_the_lead_by_command_and_never_shows_a_token', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
       configurable: true,
     });
-    stubSpec(LEAD_SPEC);
     const { container } = renderPage();
 
     // The desktop application is launched from a clone of the repository; `wzdr open` opens
@@ -190,38 +165,20 @@ describe('Lead in a plain browser', () => {
       screen.getByRole('button', { name: 'Copy command: cd app && npm run tauri dev' }),
     ).toBeTruthy();
 
-    // The exact command that runs the lead in a terminal, with its copy button.
-    await waitFor(() => expect(container.textContent).toContain(TERMINAL_LINE));
-    fireEvent.click(screen.getByRole('button', { name: `Copy command: ${TERMINAL_LINE}` }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(TERMINAL_LINE));
-
     // What the user does here without the lead.
     expect(container.textContent).toContain('validate the approved cards');
+
+    // The lead runs by its own command, with its copy: the page never reads the launch
+    // specification, so no token of the lead's ever reaches a browser.
+    expect(container.textContent).toContain('Or run the lead in this terminal:');
+    expect(screen.getByText('wzdr lead start')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy command: wzdr lead start' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('wzdr lead start'));
+
+    // A plain browser receives no launch environment: no token on the page, ever.
+    expect(container.textContent).not.toContain('WZDR_TOKEN');
+    expect(container.textContent).not.toContain('WZDR_URL');
     expect(screen.getByRole('link', { name: 'Back to board' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start the lead' })).toBeNull();
-  });
-
-  it('t10_while_installation_is_incomplete_the_terminal_command_is_the_assistant_without_token', async () => {
-    stubSpec({
-      program: '/usr/local/bin/wzdr',
-      args: ['setup'],
-      env: [
-        ['WZDR_URL', 'http://127.0.0.1:7717'],
-        ['WZDR_HOME', '/demo/.local/share/wzdr'],
-      ],
-      cwd: '/demo',
-      resumed: false,
-      assistant: true,
-    });
-    const { container } = renderPage();
-
-    expect(await screen.findByText(/setup/)).toBeTruthy();
-    expect(container.textContent).toContain('Finish the installation first');
-    expect(container.textContent).toContain('The lead starts once the installation is complete');
-    expect(container.textContent).toContain(
-      'cd /demo && WZDR_URL=http://127.0.0.1:7717 WZDR_HOME=/demo/.local/share/wzdr /usr/local/bin/wzdr setup',
-    );
-    // The assistant's launch carries no token.
-    expect(container.textContent).not.toContain('WZDR_TOKEN');
   });
 });
