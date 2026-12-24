@@ -3,6 +3,7 @@
 
 mod support;
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::process::Command;
 use wzdr_core::config::CONFIG_VERSION;
 
@@ -297,18 +298,57 @@ fn t15_lead_start_runs_the_session_the_server_names_without_a_token_on_screen() 
     .unwrap();
     rig.serve();
     rig.run(&["init"]).ok();
-    // Run from a folder of nowhere: the command stands where the server says, then becomes the
-    // harness the specification names — the fake one, which prints the lead's prompt.
+    // The fake harness runs `sh`: ours, first in the path, writes down what it was given.
+    let shim = rig.root.join("shim");
+    std::fs::create_dir_all(&shim).unwrap();
+    let seen = rig.root.join("seen");
+    let script = format!(
+        "#!/bin/sh\n{{ echo \"pid=$$\"; echo \"cwd=$(pwd -P)\"; env; echo \"args=$*\"; }} > '{}'\n\
+         echo harness-ran\n",
+        seen.display()
+    );
+    std::fs::write(shim.join("sh"), script).unwrap();
+    std::fs::set_permissions(shim.join("sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let elsewhere = rig.root.join("elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();
+    // Run from a folder of nowhere, with a shell that already holds the user's token and a language.
     let mut command = rig.command(&["lead", "start"]);
-    command.current_dir(&elsewhere);
-    let ran: Ran = command.output().unwrap().into();
+    command
+        .current_dir(&elsewhere)
+        .env("PATH", format!("{}:{}", shim.display(), support::PATH))
+        .env("WZDR_TOKEN", rig.token())
+        .env("WZDR_LANG", "fr");
+    let child = command.spawn().unwrap();
+    let pid = child.id();
+    let ran: Ran = child.wait_with_output().unwrap().into();
     assert_eq!(ran.code, 0, "{}\n{}", ran.out, ran.err);
-    assert!(ran.out.contains("interactive lead session"), "{}", ran.out);
-    // The lead's token reached the session; neither the screen nor an error says it.
+    assert_eq!(ran.out.trim(), "harness-ran", "{}", ran.out);
+
+    let seen = std::fs::read_to_string(&seen).unwrap();
+    let line = |text: String| assert!(seen.lines().any(|l| l == text), "{text} not in {seen}");
+    // The command became the harness: same process.
+    line(format!("pid={pid}"));
+    // The project's folder, the board's address, the lead's token and not the caller's.
+    line(format!("cwd={}", rig.repo.canonicalize().unwrap().display()));
+    line(format!("WZDR_URL={}", rig.url()));
+    line(format!("WZDR_TOKEN={}", rig.lead_token()));
+    assert!(!seen.contains("WZDR_LANG="), "{seen}");
+    // The token is not on the argument list, where `ps` would read it.
+    let args = &seen[seen.find("\nargs=").unwrap()..];
+    assert!(args.contains("interactive lead session"), "{args}");
+    assert!(!args.contains(&rig.lead_token()), "{args}");
+    // Neither the screen nor an error says a token.
     assert!(!ran.out.contains(&rig.lead_token()), "{}", ran.out);
     assert!(!ran.err.contains(&rig.lead_token()), "{}", ran.err);
+
+    // A harness that cannot be run is said without the environment it was to get.
+    let mut command = rig.command(&["lead", "start"]);
+    command.env("PATH", rig.root.join("nothing"));
+    let missing: Ran = command.output().unwrap().into();
+    assert_eq!(missing.code, 1, "{}", missing.err);
+    assert!(!missing.err.contains(&rig.lead_token()), "{}", missing.err);
+    assert!(!missing.err.contains(&rig.token()), "{}", missing.err);
+
     // A refused caller hears the refusal, and no token of theirs in it.
     let refused = rig.run_as("a-token-that-is-not", &["lead", "start"]);
     assert_eq!(refused.code, 1, "{}", refused.err);

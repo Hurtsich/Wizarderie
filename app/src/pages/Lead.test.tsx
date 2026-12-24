@@ -133,11 +133,25 @@ describe('Lead in a plain browser', () => {
     mockState.lead = null;
   });
 
+  // A launch specification with a token, for a page that would read it: this one must not.
+  const fetched = vi.fn(async (input: RequestInfo | URL) =>
+    String(input).includes('/api/lead/spec')
+      ? new Response(
+          JSON.stringify({
+            program: 'harness-run',
+            args: [],
+            env: [['WZDR_TOKEN', 'lead-token']],
+            cwd: '/repos/demo',
+            resumed: false,
+            assistant: false,
+          }),
+          { status: 200 },
+        )
+      : new Response(JSON.stringify({}), { status: 200 }),
+  );
+
   function renderPage() {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({}), { status: 200 })),
-    );
+    vi.stubGlobal('fetch', fetched);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
       <QueryClientProvider client={qc}>
@@ -178,6 +192,8 @@ describe('Lead in a plain browser', () => {
     // A plain browser receives no launch environment: no token on the page, ever.
     expect(container.textContent).not.toContain('WZDR_TOKEN');
     expect(container.textContent).not.toContain('WZDR_URL');
+    expect(container.textContent).not.toContain('lead-token');
+    expect(fetched.mock.calls.filter(([url]) => String(url).includes('/api/lead/spec'))).toEqual([]);
     expect(screen.getByRole('link', { name: 'Back to board' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start the lead' })).toBeNull();
   });

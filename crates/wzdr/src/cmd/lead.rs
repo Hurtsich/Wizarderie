@@ -137,20 +137,27 @@ pub fn start(context: &Context) -> Result<(), CliError> {
             "impossible de se placer dans le dossier du projet : {e}"
         ))
     })?;
-    let mut command = std::process::Command::new(&spec.program);
-    command
-        .args(&spec.args)
-        // The launch's environment wins, and its token is the only one: a token of the caller's
-        // own shell never reaches the session. The lead is an agent: its command line stays English.
-        .env_remove("WZDR_TOKEN")
-        .env_remove("WZDR_LANG")
-        .envs(spec.env.iter().map(|(name, value)| (name.as_str(), value.as_str())));
+    let mut command = session_command(&spec);
     // Replaces this process: what the harness says, the terminal that ran the command sees.
     let failure = command.exec();
     Err(CliError::refused(tr!(
         "cannot run the session the server named: {failure}",
         "impossible de lancer la session que le serveur a nommée : {failure}"
     )))
+}
+
+/// The process the specification describes, with this process's environment under the launch's own.
+/// The launch's token is the only one: a token of the caller's own shell never reaches the session,
+/// which matters for the assistant, whose launch carries none. Nothing goes on the argument list,
+/// where `ps` would show it. The lead is an agent: its command line stays English.
+fn session_command(spec: &LeadLaunch) -> std::process::Command {
+    let mut command = std::process::Command::new(&spec.program);
+    command
+        .args(&spec.args)
+        .env_remove("WZDR_TOKEN")
+        .env_remove("WZDR_LANG")
+        .envs(spec.env.iter().map(|(name, value)| (name.as_str(), value.as_str())));
+    command
 }
 
 /// A hook never fails: whatever goes wrong, the session goes on and the dialect says « nothing » —
@@ -232,4 +239,32 @@ fn stop_hook(context: &Context, session_field: &str, arm: bool) -> Option<String
     }
     let status = call("/api/dispatcher", None)?;
     (status["lead"]["armed"] == false).then(|| START_WATCH.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LeadLaunch, session_command};
+
+    fn set_by(spec: &LeadLaunch, name: &str) -> Option<Option<String>> {
+        session_command(spec)
+            .get_envs()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()))
+    }
+
+    #[test]
+    fn the_assistant_gets_no_token_of_the_caller_s_shell() {
+        let assistant = LeadLaunch {
+            program: "wzdr".into(),
+            args: vec!["setup".into()],
+            env: vec![("WZDR_URL".into(), "http://127.0.0.1:1".into())],
+            cwd: "/".into(),
+            resumed: false,
+            assistant: true,
+        };
+        // `Some(None)` is a variable the child does not get.
+        assert_eq!(set_by(&assistant, "WZDR_TOKEN"), Some(None));
+        assert_eq!(set_by(&assistant, "WZDR_LANG"), Some(None));
+        assert_eq!(set_by(&assistant, "WZDR_URL"), Some(Some("http://127.0.0.1:1".into())));
+    }
 }

@@ -16,7 +16,7 @@ use serde_json::Value;
 pub const WZDR: &str = env!("CARGO_BIN_EXE_wzdr");
 const WAIT: Duration = Duration::from_secs(30);
 /// No harness of the machine's user is on it.
-const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
+pub const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 /// The homes the binaries of the earlier versions wrote, as text (`scripts/upgrade-fixture.sh`).
 pub const HOMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/homes");
 /// What stands for a repository's path in a home's dump: the project's own, then the second
