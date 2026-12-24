@@ -46,7 +46,7 @@ wzdr open
 L’application de bureau — la même page, avec le terminal du lead intégré — n’a pas encore d’installeur : construisez-la depuis un clone du dépôt, avec Node et, sur Linux, les bibliothèques système de Tauri (voir le CONTRIBUTING du dépôt). `make app` installe `wzdr` et, à côté, l’application `wzdr-app` ; puis lancez-la :
 
 ```sh
-make app       # dans le clone, une fois, et de nouveau après une mise à jour
+make app
 wzdr-app
 ```
 

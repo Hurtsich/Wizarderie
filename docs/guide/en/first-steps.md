@@ -46,7 +46,7 @@ wzdr open
 The desktop application — the same page, with the lead's terminal integrated — has no installer yet: build it from a clone of the repository, with Node and, on Linux, Tauri's system libraries (see the repository's CONTRIBUTING). `make app` installs `wzdr` and the application `wzdr-app` beside it; then start it:
 
 ```sh
-make app       # in the clone, once, and again after an update
+make app
 wzdr-app
 ```
 
