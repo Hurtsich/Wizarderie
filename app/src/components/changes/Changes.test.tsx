@@ -40,20 +40,27 @@ function show(
   { lines, actor, working }: { lines?: FileLines; actor?: Actor; working?: boolean } = {},
 ) {
   const asked: string[] = [];
+  const now = { changes, lines };
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       asked.push(url);
-      return new Response(JSON.stringify(url.includes('/changes/file') ? lines : changes));
+      return new Response(JSON.stringify(url.includes('/changes/file') ? now.lines : now.changes));
     }),
   );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const { container } = render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <Changes card={7} actor={actor ?? { type: 'human' }} working={working ?? false} />
     </QueryClientProvider>,
   );
-  return { asked, container };
+  /** The server's next answers, read as an event of the card makes the page do it. */
+  const next = (answers: Partial<typeof now>) => {
+    Object.assign(now, answers);
+    return client.invalidateQueries({ queryKey: ['card', 7, 'changes'] });
+  };
+  return { asked, container, next };
 }
 
 afterEach(() => {
@@ -143,6 +150,24 @@ describe('Changes', () => {
     expect(container.querySelectorAll('[data-line]').length).toBe(2 * SLICE);
     // The file's first line: nothing is left out before it.
     expect(container.textContent).not.toContain('⋯');
+  });
+
+  it('t01_an_open_file_is_read_again_when_the_branch_moves_and_only_then', async () => {
+    const lines = (text: string): FileLines => ({
+      state: 'lines',
+      cut: false,
+      hunks: [{ old_start: 0, new_start: 1, heading: '', lines: [`+${text}`] }],
+    });
+    const { asked, container, next } = show(branch([file('cart.py')]), { lines: lines('first') });
+    const readings = () => asked.filter((url) => url.includes('/file')).length;
+    fireEvent.click(await screen.findByRole('button', { name: /cart\.py/ }));
+    await screen.findByText('first');
+    await next({});
+    expect(readings()).toBe(1);
+    await next({ changes: branch([file('cart.py')], { head: 'd'.repeat(40) }), lines: lines('second') });
+    await screen.findByText('second');
+    expect(readings()).toBe(2);
+    expect(container.textContent).not.toContain('first');
   });
 
   it('t03_many_files_and_many_commits_are_folded_until_asked', async () => {

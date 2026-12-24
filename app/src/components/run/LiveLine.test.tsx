@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Activity, Doing } from '../../api/types';
 import { setLocale } from '../../i18n';
@@ -14,15 +14,16 @@ function show(active: Activity[], who = 'human') {
       return new Response(JSON.stringify(String(input).endsWith('/whoami') ? { type: who } : active));
     }),
   );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const { container } = render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <LiveLine run={12} kind="work" />
       <LiveLine run={12} kind="work" />
       <LiveLine run={13} kind="merge" />
     </QueryClientProvider>,
   );
   const line = () => container.querySelector('[data-live-line="12"]');
-  return { asked, container, line };
+  return { asked, client, container, line };
 }
 
 const at = (doing: Doing, since = Date.now()): Activity[] => [
@@ -73,9 +74,9 @@ describe('LiveLine', () => {
     expect(none.container.textContent).toBe('');
     cleanup();
     const agent = show(at({ kind: 'thinks' }), 'agent');
-    await waitFor(() => expect(agent.asked.length).toBeGreaterThan(0));
-    // Left the time to ask, had it wanted to.
-    await new Promise((later) => setTimeout(later, 50));
+    await waitFor(() => expect(agent.client.getQueryState(['whoami'])?.status).toBe('success'));
+    // The page is drawn again with who reads it known.
+    await act(async () => {});
     expect(agent.asked.filter((url) => url.endsWith('/api/activity'))).toEqual([]);
   });
 });
