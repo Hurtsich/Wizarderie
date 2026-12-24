@@ -1338,7 +1338,8 @@ async fn t07_a_merged_pull_request_lands_and_a_closed_one_returns_the_card() {
     let sha = forge.merge(&rig, &forge.branches()[0]);
     wait("the merge to be recorded", || rig.load(card).merged_sha).await;
     wait("the clean-up", || (!workspace(&rig, card).path.exists()).then_some(())).await;
-    wait("the branch to go", || repo(&rig).tip(card).unwrap().is_none().then_some(())).await;
+    // The engine still runs beside the test, and the store goes last: the branch gone is not the end.
+    wait("the store to go", || (!workspace(&rig, card).objects.exists()).then_some(())).await;
     assert_eq!(rig.load(card).merged_sha.as_deref(), Some(sha.as_str()));
     assert_eq!(main_sha(&rig), sha);
     assert_cleaned(&rig, card);
