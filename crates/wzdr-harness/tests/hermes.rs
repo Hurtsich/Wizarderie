@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
 use wzdr_core::model::{RunKind, Usage};
+use wzdr_core::transcript::{Action, Step};
 use wzdr_harness::hermes::{Hermes, MIN_VERSION, STATE_DIR, asks_provider_key, card_home};
 use wzdr_harness::steer::{HEADER, INBOX_VAR};
 use wzdr_harness::{
@@ -479,9 +480,18 @@ fn t05_the_prompts_file_holds_the_roles_prompt_and_the_message() {
 
 #[test]
 fn t06_parse_reads_the_tool_the_id_the_counts_and_the_end_of_the_turn() {
-    let expected = |input, output, cache_read| {
+    let expected = |answer: &str, input, output, cache_read| {
         vec![
-            SessionEvent::Activity { summary: "terminal".to_owned() },
+            SessionEvent::Step(Step::Does {
+                id: "call_1".to_owned(),
+                action: Action::runs("echo hello", None),
+            }),
+            SessionEvent::Step(Step::Answers {
+                id: "call_1".to_owned(),
+                output: answer.to_owned(),
+                ok: true,
+            }),
+            SessionEvent::Step(Step::Says { text: "\n\nDone.".to_owned(), more: false }),
             SessionEvent::Started { session: ID.to_owned() },
             SessionEvent::Usage(Usage {
                 input_tokens: input,
@@ -494,12 +504,17 @@ fn t06_parse_reads_the_tool_the_id_the_counts_and_the_end_of_the_turn() {
         ]
     };
     let (events, state) = play("ok.jsonl");
-    assert_eq!(events, expected(8450, 31, 1664));
+    // The input Hermes counts holds the cache (8450 + 31 is its total): the board's does not.
+    assert_eq!(events, expected("hello", 8450 - 1664, 31, 1664));
     assert_eq!(state.session.as_deref(), Some(ID));
     assert_eq!(state.turns, 1);
-    // A tool's result that carries a message of the board changes nothing.
+    // A tool's result that carries a message of the board tells both.
     let (events, _) = play("steer.jsonl");
-    assert_eq!(events, expected(40, 20, 0));
+    let answer = format!(
+        "hello\n\n{HEADER}\nStop after this step: the card is frozen.\n\nA second message, on two \
+         lines\nits second line"
+    );
+    assert_eq!(events, expected(&answer, 40, 20, 0));
     assert!(fixture("steer.jsonl").contains(HEADER));
     // Standard error is another parser's: a line of it, come to standard output, is nothing.
     let mut state = ParseState::new();
@@ -529,6 +544,57 @@ fn t06_standard_error_gives_the_id_as_soon_as_hermes_prints_it() {
         assert!(Hermes.parse_stderr(line, &mut fresh).is_empty(), "`{line}`");
     }
     assert_eq!(fresh.session, None);
+}
+
+#[test]
+fn a_cache_counted_beside_the_input_is_left_there() {
+    let line = r#"{"type":"result","exit_code":0,"tokens":{"input":10,"output":5,"total":115,"cache_read":90,"cache_write":10}}"#;
+    let mut state = ParseState::new();
+    Hermes.parse(line, &mut state);
+    let usage = &state.usage;
+    assert_eq!(
+        (usage.input_tokens, usage.cache_read_tokens, usage.cache_write_tokens),
+        (10, 90, 10)
+    );
+}
+
+#[test]
+fn an_answer_is_told_without_its_json_even_when_hermes_cut_it() {
+    let told = |name: &str, output: &str| {
+        let line = serde_json::json!({
+            "type": "tool_result", "name": name, "tool_call_id": "c", "output": output, "is_error": false,
+        });
+        let events = Hermes.parse(&line.to_string(), &mut ParseState::new());
+        let [SessionEvent::Step(Step::Answers { output, ok, .. })] = events.as_slice() else {
+            panic!("{events:?}")
+        };
+        (output.clone(), *ok)
+    };
+    let failed = r#"{"output": "1 failed\nend", "exit_code": 1, "error": null}"#;
+    assert_eq!(told("terminal", failed), ("1 failed\nend".to_owned(), false));
+    let silent = r#"{"output": "", "exit_code": 0, "error": null}"#;
+    assert_eq!(told("terminal", silent), (String::new(), true));
+    assert_eq!(
+        told("terminal", r#"{"error": "no such tool"}"#),
+        ("no such tool".to_owned(), false)
+    );
+    assert_eq!(told("write_file", r#"{"bytes_written": 12}"#), (String::new(), true));
+    assert_eq!(told("later", "a plain answer"), ("a plain answer".to_owned(), true));
+    // Cut at 5 000 characters, wherever it falls: in a word, or in the middle of an escape.
+    for cut in [
+        r#"{"output": "one\ntwo..."#,
+        r#"{"output": "one\ntwo\..."#,
+        r#"{"output": "one\ntwo\u00..."#,
+    ] {
+        assert_eq!(told("terminal", cut), ("one\ntwo".to_owned(), true), "{cut}");
+    }
+}
+
+#[test]
+fn a_reply_that_did_not_come_by_pieces_is_told_from_the_last_line() {
+    let line = r#"{"type":"result","exit_code":0,"text":"Done.","tokens":{}}"#;
+    let events = Hermes.parse(line, &mut ParseState::new());
+    assert!(events.contains(&SessionEvent::Step(Step::Says { text: "Done.".into(), more: false })));
 }
 
 #[test]

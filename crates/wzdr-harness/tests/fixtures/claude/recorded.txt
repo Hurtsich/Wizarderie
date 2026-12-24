@@ -1,0 +1,187 @@
+RUNS (Inspect worktree, cart.py, tests and git skill) git status --short && git branch --show-current && ls -la && cat cart.py && echo --- && ls tests 2>/dev/null; ls test* 2>/dev/null; cat /work/home/runs/7/context/skills/git-in-a-card/SKILL.md
+  = ok, 0 left out
+  | card/2
+  | total 24
+  | drwxrwxr-x 2 user user 4096 Dec 24 06:50 .
+  | drwxrwxr-x 4 user user 4096 Dec 24 06:48 ..
+  | -rw-rw-r-- 1 user user  223 Dec 24 06:48 cart.py
+  | -rw-rw-r-- 1 user user   67 Dec 24 06:50 .git
+  | -rw-rw-r-- 1 user user   21 Dec 24 06:48 README.md
+  | -rw-rw-r-- 1 user user  881 Dec 24 06:48 test_cart.py
+  | def total(prices):
+  |     return sum(prices)
+  | 
+  | def discounted_total(prices, percent):
+  |     if not 0 <= percent <= 100:
+  |         raise ValueError("percent must be between 0 and 100")
+  |     return sum(prices) * (100 - percent) / 100
+  | ---
+  | test_cart.py
+  | ---
+  | name: git-in-a-card
+  | description: How git works in a sandboxed card worktree, what commands are refused, and what to do instead.
+  | read: when working with git in your worktree
+  | duty: work
+  | ---
+  | 
+  | # Git inside a card worktree
+  | 
+  | ## How the worktree is mounted
+  | 
+  | Your session starts inside your card's worktree on branch `card/<id>`. The main repository checkout is mounted read-only; only your worktree, its admin directory, `refs/heads/card`, and your card's private object store are writable.
+  | 
+  | The environment sets `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_CONFIG_COUNT` (`gc.auto=0`), and your `GIT_AUTHOR_*` / `GIT_COMMITTER_*` identity. Preserve these environment variables whenever you invoke `git`.
+  | 
+  | ## What works
+  | 
+  | - Inspecting history and status: `git status`, `git diff`, `git log`, `git show`
+  | - Staging and committing on `card/<id>`: `git add <paths>`, `git commit`, `git commit --amend`
+  | - Rewriting or integrating on `card/<id>`: `git reset`, `git rebase <main_branch>`, `git cherry-pick`
+  | 
+  | ## What is refused in the sandbox
+  | 
+  | - **`git stash`** — fails because `refs/stash` lies outside the writable `refs/heads/card/` namespace.
+  |   *Instead*: commit work in progress on `card/<id>` (and clean up with `git reset --soft` or `git commit --amend` before handing over), or keep temporary files outside git in `/tmp` (removed when the run ends) or the card's `work/` folder.
+  | - **`git gc`, `git repack`, `git prune`** — fail because the repository's `.git/objects` is read-only. Never force `gc.auto=1`. The host merge queue handles packing and cleanup.
+  | - **Creating, moving, or deleting other branches (including `main`)** — refused outside `refs/heads/card/`. Never check out `main` or modify another card's branch.
+  | - **Writing `.git/config`, `.git/hooks`, or running `git push`** — refused or forbidden. Nothing leaves the machine.
+  | 
+  | ## Practical rules
+  | 
+  | - Stage explicit paths (`git add <file>...`), never `git add -A` when temporary files may exist.
+  | - Never replace or alter the worktree's `.git` link file.
+  | - If the merge queue returns the card with `rebase_conflict`, run `git rebase <main_branch>` in your worktree, resolve conflicts, re-run checks, and leave the worktree clean before moving back to `review`.
+SPEAKS TO THE BOARD (Check project verify command) wzdr --json project show demo 2>/dev/null || wzdr --json project list
+  = ok, 0 left out
+  | {"id":1,"slug":"demo","name":"demo","repo":"/work/demo","main_branch":"main","verify_cmd":"python3 test_cart.py","created_at":1798091217479,"archived_at":null,"description":"","status":"active","spec_version":0,"builds_on":[],"used_by":[],"merge_mode":"local"}
+RUNS THE TESTS (Read existing tests and run baseline verification) cat test_cart.py && echo --- && cat README.md && echo --- && python3 test_cart.py; echo "exit=$?"
+  = ok, 0 left out
+  | import unittest
+  | from cart import total, discounted_total
+  | 
+  | class T(unittest.TestCase):
+  |     def test_total(self):
+  |         self.assertEqual(total([1, 2]), 3)
+  | 
+  | class TestDiscountedTotal(unittest.TestCase):
+  |     def test_applies_percent(self):
+  |         self.assertEqual(discounted_total([10, 10], 10), 18)
+  | 
+  |     def test_zero_percent_keeps_total(self):
+  |         self.assertEqual(discounted_total([10, 5], 0), 15)
+  | 
+  |     def test_hundred_percent_gives_zero(self):
+  |         self.assertEqual(discounted_total([10, 5], 100), 0)
+  | 
+  |     def test_empty_prices(self):
+  |         self.assertEqual(discounted_total([], 20), 0)
+  | 
+  |     def test_percent_below_zero_raises(self):
+  |         with self.assertRaises(ValueError):
+  |             discounted_total([10], -1)
+  | 
+  |     def test_percent_above_hundred_raises(self):
+  |         with self.assertRaises(ValueError):
+  |             discounted_total([10], 101)
+  | 
+  | unittest.main()
+  | ---
+  | # Shop
+  | 
+  | A tiny cart.
+  | ---
+  | .......
+  | ----------------------------------------------------------------------
+  | Ran 7 tests in 0.000s
+  | 
+  | OK
+  | exit=0
+SAYS Le choix est **euro**, au format français (`12,50 €`). J'écris d'abord les tests, je vérifie qu'ils échouent, puis j'implémente.
+EDITS test_cart.py
+  = ok, 0 left out
+  | The file /work/demo/.worktrees/card-2/test_cart.py has been updated successfully.
+  | 
+  | You may not have seen this part of the file. Its first lines and the lines around your edit:
+  | 1	import unittest
+  | [your edit]
+  | 3
+  | 4	class T(unittest.TestCase):
+  | 5	    def test_total(self):
+  | 6	        self.assertEqual(total([1, 2]), 3)
+  | 7
+  | [your edit]
+  | 18	class TestDiscountedTotal(unittest.TestCase):
+  | 19	    def test_applies_percent(self):
+  | 20	        self.assertEqual(discounted_total([10, 10], 10), 18)
+RUNS THE TESTS (Confirm new tests fail before implementation) python3 test_cart.py 2>&1 | tail -4; echo "exit=$?"
+  = ok, 0 left out
+  | Traceback (most recent call last):
+  |   File "/work/demo/.worktrees/card-2/test_cart.py", line 2, in <module>
+  |     from cart import total, discounted_total, format_total
+  | ImportError: cannot import name 'format_total' from 'cart' (/work/demo/.worktrees/card-2/cart.py)
+  | exit=0
+SAYS The tests fail as expected (`format_total` does not exist yet). Now the implementation:
+EDITS cart.py
+  = ok, 0 left out
+  | The file /work/demo/.worktrees/card-2/cart.py has been updated successfully.
+  | 
+  | You may not have seen this part of the file. Its first lines and the lines around your edit:
+  | 1	def total(prices):
+  | 2	    return sum(prices)
+  | 3
+  | ...
+  | 5	    if not 0 <= percent <= 100:
+  | 6	        raise ValueError("percent must be between 0 and 100")
+  | 7	    return sum(prices) * (100 - percent) / 100
+RUNS THE TESTS (Run verification command and check worktree status) python3 test_cart.py; echo "exit=$?"; git status --short
+  = ok, 0 left out
+  | ..........
+  | ----------------------------------------------------------------------
+  | Ran 10 tests in 0.000s
+  | 
+  | OK
+  | exit=0
+  |  M cart.py
+  |  M test_cart.py
+  | ?? __pycache__/
+SAYS All 10 tests pass. I'll remove the `__pycache__` my run created, then commit only the two files.
+COMMITS (Commit cart.py and test_cart.py, confirm clean tree) rm -rf __pycache__ && git add cart.py test_cart.py && git commit -q -m "Add format_total: euro total in French format (12,50 €)" && git status --short && git log --oneline -2
+  = ok, 0 left out
+  | 7066648 Add format_total: euro total in French format (12,50 €)
+  | 4f9b7c4 Add discounted_total percentage discount with tests
+SPEAKS TO THE BOARD (Mark request applied, post closing comment, hand card to review) wzdr request applied 1 -m "Euro retenu : format_total(prices) ajoutée dans cart.py, format français (12,50 €), tests ajoutés dans test_cart.py (commit 7066648)." && wzdr card comment 2 - <<'EOF'
+Devise choisie : euro, au format français (ex. 12,50 €), d'après la réponse à la requête n°1.
+
+Fait :
+- test_cart.py : 3 tests TestFormatTotal (12,50 € pour [10, 2.5] ; 0,00 € pour une liste vide ; 3,00 € pour [3] avec deux décimales). Lancés avant l'implémentation : échec à l'import (format_total absent).
+- cart.py : format_total(prices) = total(prices) formaté à deux décimales, virgule décimale, suffixe " €". Pas de séparateur de milliers (non demandé).
+- Commit 7066648 sur card/2 (cart.py et test_cart.py seulement).
+
+Vérification :
+$ python3 test_cart.py
+Ran 10 tests in 0.000s
+OK (exit 0)
+
+Reste : rien. Hors périmètre, non traité : le séparateur de milliers pour les grands totaux, et le dollar (non retenu).
+EOF
+wzdr card move 2 review; echo "exit=$?"
+  = ok, 0 left out
+  | request 1 · card #2 · decision by worker-1 · applied
+  |   Quelle devise afficher pour le total du panier (format_total dans cart.py) ?
+  |   euro · Euro (€) (recommended)
+  |   dollar · Dollar ($)
+  |   → Euro (€) — À la française : 12,50 €
+  |   applied by worker-1: Euro retenu : format_total(prices) ajoutée dans cart.py, format français (12,50 €), tests ajoutés dans test_cart.py (commit 7066648).
+  | Comment 6 added to card #2.
+  | #2 [review] Quelle devise ? (medium) · for worker · review qc
+  | exit=0
+SAYS La carte #2 est passée en review. Le choix de l'euro est implémenté et vérifié.
+
+- **Choix** : euro, au format français (`12,50 €`), d'après ta réponse.
+- **Code** : `format_total(prices)` dans `cart.py` affiche le total à deux décimales, avec une virgule et le suffixe ` €`. Il n'y a pas de séparateur de milliers, puisque ce n'était pas demandé.
+- **Tests** : trois tests dans `test_cart.py`. Ils échouaient avant l'implémentation, faute de `format_total`.
+- **Vérification** : `python3 test_cart.py` donne `Ran 10 tests … OK`, sortie 0.
+- **Commit** : `7066648` sur `card/2`, avec seulement `cart.py` et `test_cart.py`. Le worktree est propre.
+
+Restent hors périmètre : le séparateur de milliers pour les grands totaux, et le dollar, qui n'a pas été retenu.
+TOUCHED test_cart.py, cart.py

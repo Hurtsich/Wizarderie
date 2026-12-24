@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use wzdr_core::model::{RunKind, Usage};
 use wzdr_core::ops::QuotaReading;
+use wzdr_core::transcript::{Action, Step};
 use wzdr_harness::claude::{ClaudeCode, GUEST_PROGRAM, STATE_DIR, TOKEN_FILE};
 use wzdr_harness::{
     CommandSpec, ExitInfo, Harness, HarnessError, HostEnv, LeadContext, ParseState, RoleSpec,
@@ -270,7 +271,16 @@ fn t06_one_turn_gives_its_events_and_completes() {
         events,
         vec![
             SessionEvent::Started { session: SESSION.to_owned() },
-            SessionEvent::Activity { summary: "Bash: Run the checks".to_owned() },
+            SessionEvent::Step(Step::Does {
+                id: "t1".to_owned(),
+                action: Action::runs("make check", Some("Run the checks")),
+            }),
+            SessionEvent::Step(Step::Answers {
+                id: "t1".to_owned(),
+                output: "ok".to_owned(),
+                ok: true,
+            }),
+            SessionEvent::Step(Step::Says { text: "Done.".to_owned(), more: false }),
             SessionEvent::Usage(expected.clone()),
             SessionEvent::TurnEnded { ok: true },
         ]
@@ -363,14 +373,43 @@ fn t11_noise_yields_no_event_and_no_panic() {
     ] {
         assert_eq!(ClaudeCode.parse(line, &mut state), Vec::new(), "{line}");
     }
+}
 
-    // A long tool description is cut.
-    let long = json!({ "type": "assistant", "message": { "content": [
-        { "type": "tool_use", "name": "Bash", "input": { "description": "é".repeat(500) } }
+#[test]
+fn every_tool_is_told_for_what_it_does() {
+    let one = |line: Value| {
+        let events = ClaudeCode.parse(&line.to_string(), &mut ParseState::new());
+        let [SessionEvent::Step(step)] = events.as_slice() else { panic!("{events:?}") };
+        step.clone()
+    };
+    let path = || "/work/a.rs".to_owned();
+    for (tool, input, action) in [
+        ("Read", json!({ "file_path": path() }), Action::Reads { path: path() }),
+        ("Edit", json!({ "file_path": path() }), Action::Edits { path: path() }),
+        ("Write", json!({ "file_path": path() }), Action::Edits { path: path() }),
+        ("Grep", json!({ "pattern": "fn x" }), Action::Searches { pattern: "fn x".to_owned() }),
+        (
+            "WebFetch",
+            json!({ "url": "https://a.b" }),
+            Action::Browses { what: "https://a.b".into() },
+        ),
+        // A tool nobody knows, and one whose input is not what it was: told by the name.
+        ("Later", json!({ "file_path": 3 }), Action::Uses { tool: "Later".to_owned() }),
+        ("Read", json!({ "file_path": 3 }), Action::Uses { tool: "Read".to_owned() }),
+    ] {
+        let line = json!({ "type": "assistant", "message": { "content": [
+            { "type": "tool_use", "id": "t", "name": tool, "input": input }
+        ] } });
+        assert_eq!(one(line), Step::Does { id: "t".to_owned(), action }, "{tool}");
+    }
+    // An answer in blocks, and a failure.
+    let line = json!({ "type": "user", "message": { "content": [
+        { "type": "tool_result", "tool_use_id": "t", "is_error": true, "content": [
+            { "type": "text", "text": "Exit code 1" }, { "type": "text", "text": "no" }
+        ] }
     ] } });
-    let events = ClaudeCode.parse(&long.to_string(), &mut state);
-    let [SessionEvent::Activity { summary }] = events.as_slice() else { panic!("{events:?}") };
-    assert_eq!(summary.chars().count(), 120);
+    let output = "Exit code 1\nno".to_owned();
+    assert_eq!(one(line), Step::Answers { id: "t".to_owned(), output, ok: false });
 }
 
 #[test]

@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use wzdr_core::model::Timestamp;
 use wzdr_core::ops::QuotaReading;
+use wzdr_core::transcript::{Action, Step};
 use wzdr_sandbox::{Access, Mount, SandboxNeeds};
 
 use crate::{
@@ -32,7 +33,6 @@ pub const GUEST_PROGRAM: &str = "/opt/agy/agy";
 pub const ARG_MAX: usize = 60_000;
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
-const SUMMARY_CHARS: usize = 120;
 const SANDBOX_HOME: &str = "/home/agent";
 const STATE_SUBDIRS: [&str; 3] = [".gemini", ".config/antigravity", ".cache/antigravity"];
 
@@ -397,16 +397,30 @@ fn parse_step_update(step: &Value, state: &mut ParseState) -> Vec<SessionEvent> 
             let Some(name) = step["tool_name"].as_str().filter(|s| !s.is_empty()) else {
                 return Vec::new();
             };
-            let summary = match step["tool_info"]["parameters"]["CommandLine"].as_str() {
-                Some(cmd) => format!("{name}: {cmd}"),
-                None => name.to_owned(),
-            };
-            let summary = summary.chars().take(SUMMARY_CHARS).collect();
-            vec![SessionEvent::Activity { summary }]
+            vec![SessionEvent::Step(Step::Does {
+                id: step["step_index"].to_string(),
+                action: action(name, &step["tool_info"]["parameters"]),
+            })]
         }
+        (Some("DONE" | "ERROR"), Some("tool" | "subagent")) => {
+            let info = &step["tool_info"];
+            let error = info["error"]["message"].as_str().or_else(|| info["error"].as_str());
+            let (output, ok) = match error {
+                Some(error) => (error.to_owned(), false),
+                None => answer(info["output"].as_str().unwrap_or_default()),
+            };
+            let ok = ok && step_state != Some("ERROR");
+            vec![SessionEvent::Step(Step::Answers {
+                id: step["step_index"].to_string(),
+                output,
+                ok,
+            })]
+        }
+        (Some("ACTIVE"), Some("agent_response")) => says(step, state),
         (Some("DONE"), Some("agent_response")) => {
+            let mut events = says(step, state);
             let Some(usage) = step["usage"].as_object() else {
-                return Vec::new();
+                return events;
             };
             let count = |k: &str| usage.get(k).and_then(Value::as_u64).unwrap_or(0);
             state.usage.input_tokens =
@@ -415,10 +429,47 @@ fn parse_step_update(step: &Value, state: &mut ParseState) -> Vec<SessionEvent> 
                 state.usage.output_tokens.saturating_add(count("output_tokens"));
             state.usage.cache_read_tokens =
                 state.usage.cache_read_tokens.saturating_add(count("cache_read_tokens"));
-            vec![SessionEvent::Usage(state.usage.clone())]
+            events.push(SessionEvent::Usage(state.usage.clone()));
+            events
         }
         _ => Vec::new(),
     }
+}
+
+/// The words of a response, which come by pieces under one step.
+fn says(step: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
+    let Some(text) = step["text_delta"].as_str().filter(|text| !text.is_empty()) else {
+        return Vec::new();
+    };
+    let more = state.scratch["saying"] == step["step_index"];
+    state.scratch["saying"] = step["step_index"].clone();
+    vec![SessionEvent::Step(Step::Says { text: text.to_owned(), more })]
+}
+
+/// What a tool of agy is called for.
+fn action(tool: &str, input: &Value) -> Action {
+    let word = |key: &str| input[key].as_str().map(str::to_owned);
+    let known = match tool {
+        "run_command" => word("CommandLine").map(|command| Action::runs(&command, None)),
+        "read_file" => word("Path").map(|path| Action::Reads { path }),
+        "edit_file" | "write_file" => word("Path").map(|path| Action::Edits { path }),
+        _ => None,
+    };
+    known.unwrap_or_else(|| Action::Uses { tool: tool.to_owned() })
+}
+
+/// The answer of a tool, and whether it went through: a command's opens on how long it took, when it
+/// was long, then on its exit code.
+fn answer(raw: &str) -> (String, bool) {
+    let timed = raw.strip_prefix("Duration: ").and_then(|rest| rest.split_once('\n'));
+    let Some(rest) = timed.map_or(raw, |(_, rest)| rest).strip_prefix("Command exited with code ")
+    else {
+        return (raw.to_owned(), true);
+    };
+    let (code, rest) = rest.split_once('\n').unwrap_or((rest, ""));
+    let output = rest.trim_start_matches('\n');
+    let output = output.strip_prefix("Command output:\n").unwrap_or(output);
+    (output.to_owned(), code.trim_end_matches('.') == "0")
 }
 
 fn parse_result(res: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
@@ -435,6 +486,12 @@ fn parse_result(res: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
     }
 
     let mut events = Vec::new();
+    // The line holds the words of the whole turn again: told here only when none was before.
+    let reply = res["response"].as_str().unwrap_or_default().trim();
+    if state.scratch["saying"].is_null() && !reply.is_empty() {
+        events.push(SessionEvent::Step(Step::Says { text: reply.to_owned(), more: false }));
+    }
+    state.scratch["saying"] = Value::Null;
     let status = res["status"].as_str().unwrap_or("");
     if status == "ERROR" {
         let error = res["error"].as_str().unwrap_or("");

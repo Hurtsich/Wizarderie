@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use wzdr_core::model::{CardId, RunId, RunKind, Timestamp, Usage};
 use wzdr_core::ops::QuotaReading;
 use wzdr_core::ports::HarnessReason;
+use wzdr_core::transcript::Step;
 use wzdr_sandbox::SandboxNeeds;
 
 /// Host paths and configuration overrides passed to a harness adapter.
@@ -125,11 +126,19 @@ pub enum SessionError {
 /// Normalized event emitted by [`Harness::parse`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum SessionEvent {
-    Started { session: String },
-    Activity { summary: String },
-    TurnEnded { ok: bool },
+    Started {
+        session: String,
+    },
+    /// What the agent says, calls or is answered: the readable log and the live line.
+    Step(Step),
+    TurnEnded {
+        ok: bool,
+    },
     Usage(Usage),
-    RateLimit { status: String, reset_at: Option<Timestamp> },
+    RateLimit {
+        status: String,
+        reset_at: Option<Timestamp>,
+    },
     Quota(QuotaReading),
     Error(SessionError),
 }
@@ -233,6 +242,12 @@ pub trait Harness: Send + Sync {
     fn parse_stderr(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent> {
         let _ = (line, state);
         Vec::new()
+    }
+
+    /// Whether a line that is no event is the harness's own chatter: the readable log leaves it out.
+    fn chatter(&self, line: &str) -> bool {
+        let _ = line;
+        false
     }
 
     /// Classify how the process ended from accumulated [`ParseState`] and [`ExitInfo`].

@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use wzdr_core::model::Usage;
 use wzdr_core::ops::QuotaReading;
+use wzdr_core::transcript::{Action, Step};
 use wzdr_sandbox::{Access, Mount, SandboxNeeds};
 
 use crate::{
@@ -31,7 +32,6 @@ const TOKEN_MODE: &str = "token_file";
 const LOGIN_FILE: &str = ".credentials.json";
 const LOGIN_HINT: &str = "run `wzdr harness login claude-code`";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
-const SUMMARY_CHARS: usize = 120;
 /// Said of a refusal the stream gave no words for.
 const NOBODY_TO_ASK: &str = "nobody was there to grant the permission";
 
@@ -172,16 +172,59 @@ fn assistant(line: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
         state.last_error = Some(error.clone());
         events.push(SessionEvent::Error(error));
     }
-    for block in blocks().filter(|b| b["type"] == "tool_use") {
-        let name = block["name"].as_str().unwrap_or("tool");
-        let summary = match block["input"]["description"].as_str() {
-            Some(description) => format!("{name}: {description}"),
-            None => name.to_owned(),
-        };
-        let summary = summary.chars().take(SUMMARY_CHARS).collect();
-        events.push(SessionEvent::Activity { summary });
+    // The words of a refusal are the error's, told once.
+    let refused = !events.is_empty();
+    for block in blocks() {
+        match block["type"].as_str() {
+            Some("text") if !refused => {
+                let text = block["text"].as_str().unwrap_or_default().to_owned();
+                events.push(SessionEvent::Step(Step::Says { text, more: false }));
+            }
+            Some("tool_use") => events.push(SessionEvent::Step(Step::Does {
+                id: block["id"].as_str().unwrap_or_default().to_owned(),
+                action: action(block["name"].as_str().unwrap_or("tool"), &block["input"]),
+            })),
+            _ => {}
+        }
     }
     events
+}
+
+/// What a tool of Claude Code is called for.
+fn action(tool: &str, input: &Value) -> Action {
+    let word = |key: &str| input[key].as_str().map(str::to_owned);
+    let known = match tool {
+        "Bash" => word("command").map(|c| Action::runs(&c, input["description"].as_str())),
+        "Read" => word("file_path").map(|path| Action::Reads { path }),
+        "Edit" | "Write" => word("file_path").map(|path| Action::Edits { path }),
+        "Glob" | "Grep" => word("pattern").map(|pattern| Action::Searches { pattern }),
+        "WebSearch" => word("query").map(|what| Action::Browses { what }),
+        "WebFetch" => word("url").map(|what| Action::Browses { what }),
+        _ => None,
+    };
+    known.unwrap_or_else(|| Action::Uses { tool: tool.to_owned() })
+}
+
+/// The answers of the tools, which come back as the user's words.
+fn answers(line: &Value) -> Vec<SessionEvent> {
+    let blocks = line["message"]["content"].as_array().into_iter().flatten();
+    blocks
+        .filter(|block| block["type"] == "tool_result")
+        .filter_map(|block| {
+            let id = block["tool_use_id"].as_str()?.to_owned();
+            let output = match &block["content"] {
+                Value::String(text) => text.clone(),
+                Value::Array(parts) => {
+                    let texts: Vec<&str> =
+                        parts.iter().filter_map(|p| p["text"].as_str()).collect();
+                    texts.join("\n")
+                }
+                _ => String::new(),
+            };
+            let ok = block["is_error"] != true;
+            Some(SessionEvent::Step(Step::Answers { id, output, ok }))
+        })
+        .collect()
 }
 
 fn rate_limit(line: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
@@ -401,6 +444,7 @@ impl Harness for ClaudeCode {
                 Vec::new()
             }
             Some("assistant") => assistant(&line, state),
+            Some("user") => answers(&line),
             Some("rate_limit_event") => rate_limit(&line, state),
             Some("result") => result(&line, state),
             _ => Vec::new(),

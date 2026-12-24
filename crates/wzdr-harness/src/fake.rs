@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use wzdr_core::model::{Timestamp, Usage};
 use wzdr_core::ops::QuotaReading;
+use wzdr_core::transcript::{Action, Step};
 use wzdr_sandbox::SandboxNeeds;
 
 use crate::{
@@ -81,7 +82,30 @@ impl Harness for FakeHarness {
                 }
                 vec![SessionEvent::Started { session }]
             }
-            RawEvent::Activity { summary } => vec![SessionEvent::Activity { summary }],
+            // What the process did by itself has no answer to wait for.
+            RawEvent::Activity { summary } => vec![
+                SessionEvent::Step(Step::Does {
+                    id: String::new(),
+                    action: Action::Uses { tool: summary },
+                }),
+                SessionEvent::Step(Step::Answers {
+                    id: String::new(),
+                    output: String::new(),
+                    ok: true,
+                }),
+            ],
+            RawEvent::Says { text } => {
+                vec![SessionEvent::Step(Step::Says { text, more: false })]
+            }
+            RawEvent::Runs { id, command } => {
+                vec![SessionEvent::Step(Step::Does { id, action: Action::runs(&command, None) })]
+            }
+            RawEvent::Edits { id, path } => {
+                vec![SessionEvent::Step(Step::Does { id, action: Action::Edits { path } })]
+            }
+            RawEvent::Answers { id, output, ok } => {
+                vec![SessionEvent::Step(Step::Answers { id, output, ok })]
+            }
             RawEvent::TurnEnded { ok } => {
                 state.turns = state.turns.saturating_add(1);
                 // As the real adapter: a turn refused a tool did not go through. A key is set, not
@@ -267,6 +291,24 @@ enum RawEvent {
     },
     Activity {
         summary: String,
+    },
+    Says {
+        text: String,
+    },
+    Runs {
+        id: String,
+        command: String,
+    },
+    Edits {
+        id: String,
+        path: String,
+    },
+    Answers {
+        id: String,
+        #[serde(default)]
+        output: String,
+        #[serde(default = "default_true")]
+        ok: bool,
     },
     TurnEnded {
         #[serde(default = "default_true")]

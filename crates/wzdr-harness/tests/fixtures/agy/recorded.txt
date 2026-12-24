@@ -1,0 +1,140 @@
+SAYS Correction des types et du lint appliquée ; `make web` est en cours.
+RUNS cd /work/demo/.worktrees/card-26 && grep -n -C 5 'fetch(' app/src/api/client.ts
+  = ok, 0 left out
+  | 31-  }
+  | 32-  if (body !== undefined) {
+  | 33-    headers['Content-Type'] = 'application/json';
+  | 34-  }
+  | 35-
+  | 36:  const response = await fetch(`${base}${path}`, {
+  | 37-    method,
+  | 38-    headers,
+  | 39-    body: body !== undefined ? JSON.stringify(body) : undefined,
+  | 40-  });
+  | 41-
+EDITS app/src/components/settings/Incidents.test.tsx
+  = ok, 0 left out
+RUNS THE TESTS cd /work/demo/.worktrees/card-26/app && npx vitest run src/components/settings/ src/pages/Settings.test.tsx </dev/null
+  = ok, 0 left out
+  | 
+  |  RUN  v5.1.2 /work/demo/.worktrees/card-26/app
+  | 
+  | 
+  |  ❯ src/pages/Settings.test.tsx [queued]
+  | 
+  |  Test Files 0 passed (5)
+  |       Tests 0 passed (0)
+  |    Start at 12:58:11
+  |    Duration 408ms
+  |  ✓ src/components/settings/format.test.ts (8 tests) 11ms
+  |  ✓ src/components/settings/incidentText.test.ts (2 tests) 20ms
+  | 
+  |  ❯ src/components/settings/DiagnosticList.test.tsx [queued]
+  |  ❯ src/pages/Settings.test.tsx [queued]
+  | 
+  |  Test Files 2 passed (5)
+  |       Tests 10 passed (10)
+  |    Start at 12:58:11
+  |    Duration 508ms
+  | 
+  |  ❯ src/components/settings/DiagnosticList.test.tsx 0/1
+  |  ❯ src/components/settings/Incidents.test.tsx [queued]
+  |  ❯ src/pages/Settings.test.tsx 0/1
+  | 
+  |  Test Files 2 passed (5)
+  |       Tests 10 passed (12)
+  |    Start at 12:58:11
+  |    Duration 614ms
+  |  ✓ src/pages/Settings.test.tsx (1 test) 88ms
+  | 
+  |  ❯ src/components/settings/DiagnosticList.test.tsx 1/1
+  |  ❯ src/components/settings/Incidents.test.tsx 0/2
+  | 
+  |  Test Files 3 passed (5)
+  |       Tests 12 passed (14)
+  |    Start at 12:58:11
+  |    Duration 714ms
+  |  ✓ src/components/settings/DiagnosticList.test.tsx (1 test) 100ms
+  | 
+  |  ❯ src/components/settings/Incidents.test.tsx 1/2
+  | 
+  |  Test Files 4 passed (5)
+  |       Tests 13 passed (14)
+  |    Start at 12:58:11
+  |    Duration 915ms
+  |  ✓ src/components/settings/Incidents.test.tsx (2 tests) 190ms
+  | 
+  |  Test Files  5 passed (5)
+  |       Tests  14 passed (14)
+  |    Start at  12:58:11
+  |    Duration  1.97s (environment 68%, tests 14%, import 13%, transform 4%)
+COMMITS cd /work/demo/.worktrees/card-26 && git status --short && git add app/src/i18n/en/ops.json app/src/i18n/fr/ops.json app/src/components/settings/incidentText.ts app/src/components/settings/incidentText.test.ts app/src/components/settings/Incidents.tsx app/src/components/settings/Incidents.test.tsx app/src/components/settings/DiagnosticList.tsx app/src/components/settings/DiagnosticList.test.tsx app/src/pages/Settings.tsx && git commit -m 'Implement Incidents and Diagnos…
+  = ok, 0 left out
+  |  M app/src/components/settings/DiagnosticList.tsx
+  |  M app/src/components/settings/Incidents.tsx
+  |  M app/src/i18n/en/ops.json
+  |  M app/src/i18n/fr/ops.json
+  |  M app/src/pages/Settings.tsx
+  | ?? app/src/components/settings/DiagnosticList.test.tsx
+  | ?? app/src/components/settings/Incidents.test.tsx
+  | ?? app/src/components/settings/incidentText.test.ts
+  | ?? app/src/components/settings/incidentText.ts
+  | [card/26 133707a] Implement Incidents and DiagnosticList views with unit tests
+  |  9 files changed, 951 insertions(+), 15 deletions(-)
+  |  create mode 100644 app/src/components/settings/DiagnosticList.test.tsx
+  |  create mode 100644 app/src/components/settings/Incidents.test.tsx
+  |  create mode 100644 app/src/components/settings/incidentText.test.ts
+  |  create mode 100644 app/src/components/settings/incidentText.ts
+USES update_steps
+  = ok, 0 left out
+  | OK
+EDITS app/e2e/ops.spec.ts
+  = ok, 0 left out
+RUNS cd /work/demo/.worktrees/card-26 && make build </dev/null > /dev/null; echo "rc=$?"; tail -1 .tmp/build.log
+  = ok, 0 left out
+  | rc=0
+  | build: OK 133707a in 240 s
+SAYS `make build` est en cours pour embarquer le front dans le binaire `wzdr`. Je reprends dès qu'il est prêt.
+RUNS THE TESTS cd /work/demo/.worktrees/card-26/app && npx playwright test e2e/ops.spec.ts </dev/null
+  = failed, 0 left out
+  | 
+  | Running 1 test using 1 worker
+  | 
+  |      1 …spec.ts:12:1 › t04_incidents_live_relaunch_dot_and_diagnostic_repo_check
+  | The server (pid 3903760) is stopped.
+  |   ✘  1 …12:1 › t04_incidents_live_relaunch_dot_and_diagnostic_repo_check (18.9s)
+  | 
+  |   1) e2e/ops.spec.ts:12:1 › t04_incidents_live_relaunch_dot_and_diagnostic_repo_check
+  | 
+  |     Error: expect(locator).toBeVisible() failed
+  | 
+  |     Locator: getByTestId('incidents-empty')
+  |     Expected: visible
+  |     Timeout: 5000ms
+  |     Error: element(s) not found
+  | 
+  |     Call log:
+  |       - Expect "toBeVisible" getByTestId('incidents-empty') with timeout 5000ms
+  |       - waiting for getByTestId('incidents-empty')
+  | 
+  | 
+  |       27 |
+  |       28 |     await gotoWithStream(page, rig.url('/settings/incidents'));
+  |     > 29 |     await expect(page.getByTestId('incidents-empty')).toBeVisible();
+  |          |                                                       ^
+  |       30 |     await expect(page.getByTestId('settings-incident-dot')).toHaveCount(0);
+  |       31 |
+  |       32 |     // Move card to todo: its agent finishes without delivering, opening a run_failed incident live.
+  |         at /work/demo/.worktrees/card-26/app/e2e/ops.spec.ts:29:55
+  | 
+  |     Error Context: test-results/ops-t04-incidents-live-rel-7d215-t-and-diagnostic-repo-check/error-context.md
+  | 
+  |   1 failed
+  |     e2e/ops.spec.ts:12:1 › t04_incidents_live_relaunch_dot_and_diagnostic_repo_check
+SAYS Exécution du test E2E `ops.spec.ts` en cours. Je reprends dès qu'il est terminé.
+READS app/test-results/ops-t04-incidents-live-rel-7d215-t-and-diagnostic-repo-check/error-context.md
+  = ok, 0 left out
+  | 154 lines, 5356 bytes
+EDITS app/e2e/ops.spec.ts
+  = ok, 0 left out
+TOUCHED app/src/components/settings/Incidents.test.tsx, app/e2e/ops.spec.ts

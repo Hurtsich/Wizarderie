@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use wzdr_core::model::{RunKind, Usage};
+use wzdr_core::transcript::{Action, Step};
 use wzdr_harness::claude::ClaudeCode;
 use wzdr_harness::fake::{FAKE_EVENT_PREFIX, FakeHarness, FakeOneShot};
 use wzdr_harness::{
@@ -113,8 +114,40 @@ fn t01_parse_five_events_and_ignores_unprefixed() {
         format!(r#"{FAKE_EVENT_PREFIX}{{"event":"activity","summary":"edited src/lib.rs"}}"#);
     assert_eq!(
         fake.parse(&activity_line, &mut state),
-        vec![SessionEvent::Activity { summary: "edited src/lib.rs".to_owned() }]
+        vec![
+            SessionEvent::Step(Step::Does {
+                id: String::new(),
+                action: Action::Uses { tool: "edited src/lib.rs".to_owned() },
+            }),
+            SessionEvent::Step(Step::Answers {
+                id: String::new(),
+                output: String::new(),
+                ok: true
+            }),
+        ]
     );
+    let steps = [
+        (
+            r#"{"event":"says","text":"I look."}"#,
+            Step::Says { text: "I look.".into(), more: false },
+        ),
+        (
+            r#"{"event":"runs","id":"1","command":"cargo test"}"#,
+            Step::Does { id: "1".into(), action: Action::runs("cargo test", None) },
+        ),
+        (
+            r#"{"event":"edits","id":"2","path":"a.rs"}"#,
+            Step::Does { id: "2".into(), action: Action::Edits { path: "a.rs".into() } },
+        ),
+        (
+            r#"{"event":"answers","id":"1","output":"FAILED","ok":false}"#,
+            Step::Answers { id: "1".into(), output: "FAILED".into(), ok: false },
+        ),
+    ];
+    for (line, step) in steps {
+        let events = fake.parse(&format!("{FAKE_EVENT_PREFIX}{line}"), &mut state);
+        assert_eq!(events, vec![SessionEvent::Step(step)], "{line}");
+    }
 
     // Lines without the prefix or invalid JSON produce no events and do not panic.
     assert!(fake.parse(r#"{"event":"started","session":"ignored"}"#, &mut state).is_empty());

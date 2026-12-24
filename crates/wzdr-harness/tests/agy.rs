@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 use wzdr_core::model::{RunKind, Usage};
 use wzdr_core::ops::QuotaReading;
+use wzdr_core::transcript::{Action, Step};
 use wzdr_harness::agy::{ARG_MAX, Agy, GUEST_PROGRAM, MIN_VERSION, STATE_DIR, parse_quota};
 use wzdr_harness::steer::INBOX_VAR;
 use wzdr_harness::{
@@ -336,14 +337,23 @@ fn t05_parse_ok() {
             .iter()
             .any(|e| matches!(e, SessionEvent::Started { session } if session == CONVERSATION_ID))
     );
-    let activities: Vec<_> = events
+    let steps: Vec<_> = events
         .iter()
         .filter_map(|e| match e {
-            SessionEvent::Activity { summary } => Some(summary.as_str()),
+            SessionEvent::Step(step) => Some(step.clone()),
             _ => None,
         })
         .collect();
-    assert_eq!(activities, vec!["run_command: make check"]);
+    // The words of the result line were already said.
+    assert_eq!(
+        steps,
+        [
+            Step::Does { id: "2".into(), action: Action::runs("make check", None) },
+            Step::Answers { id: "2".into(), output: "check: OK\r\n".into(), ok: true },
+            Step::Says { text: "Do".into(), more: false },
+            Step::Says { text: "ne.\n".into(), more: true },
+        ]
+    );
     let usages: Vec<_> = events
         .iter()
         .filter_map(|e| match e {
@@ -543,9 +553,10 @@ fn t14_parse_refused() {
     let mut state = ParseState::new();
     let events = feed(&fixture("refused.jsonl"), &mut state);
     assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, SessionEvent::Activity { summary } if summary == "write_file"))
+        events.iter().any(|e| matches!(
+            e,
+            SessionEvent::Step(Step::Does { action: Action::Edits { .. }, .. })
+        ))
     );
     assert!(events.iter().any(|e| matches!(e, SessionEvent::TurnEnded { ok: false })));
     assert!(matches!(
@@ -624,8 +635,42 @@ fn t16_subagent_step() {
         r#"{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-000000000001","step_index":2,"state":"DONE","step_type":"subagent","tool_name":"invoke_subagent","duration_seconds":1.3,"subagent_info":{"subagents":[{"type_name":"self","role":"Command Runner","initial_prompt":"run","conversation_id":"00000000-0000-4000-8000-000000000002"}]}}}"#,
     );
     let events = feed(subagent_lines, &mut state);
-    assert_eq!(events, vec![SessionEvent::Activity { summary: "invoke_subagent".to_owned() }]);
+    assert_eq!(
+        events,
+        vec![
+            SessionEvent::Step(Step::Does {
+                id: "2".to_owned(),
+                action: Action::Uses { tool: "invoke_subagent".to_owned() },
+            }),
+            SessionEvent::Step(Step::Answers {
+                id: "2".to_owned(),
+                output: String::new(),
+                ok: true
+            }),
+        ]
+    );
     assert_eq!(state.usage, usage_before);
+}
+
+#[test]
+fn a_command_that_failed_is_told_without_its_envelope() {
+    let ended = |info: Value| {
+        let line = json!({ "event": "step_update", "step_update": {
+            "step_index": 7, "state": "DONE", "step_type": "tool", "tool_name": "run_command",
+            "tool_info": info,
+        } });
+        let events = Agy.parse(&line.to_string(), &mut ParseState::new());
+        let [SessionEvent::Step(Step::Answers { id, output, ok })] = events.as_slice() else {
+            panic!("{events:?}")
+        };
+        assert_eq!(id, "7");
+        (output.clone(), *ok)
+    };
+    let long = "Duration: 34s\nCommand exited with code 1.\n\nCommand output:\n1 failed\n";
+    assert_eq!(ended(json!({ "output": long })), ("1 failed\n".to_owned(), false));
+    assert_eq!(ended(json!({ "output": "154 lines" })), ("154 lines".to_owned(), true));
+    let refused = json!({ "error": { "type": "TOOL_ERROR", "message": "file does not exist" } });
+    assert_eq!(ended(refused), ("file does not exist".to_owned(), false));
 }
 
 #[test]

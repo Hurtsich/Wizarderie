@@ -16,9 +16,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use wzdr_core::model::{CardId, Usage};
+use wzdr_core::transcript::{Action, Step};
 use wzdr_sandbox::{Access, Mount, SandboxNeeds};
 
-use crate::steer::INBOX_VAR;
+use crate::steer::{HEADER, INBOX_VAR};
 use crate::{
     Capabilities, CommandSpec, ExitInfo, Harness, HarnessError, HostEnv, LeadContext, LeadSpec,
     ParseState, Probe, RunContext, SessionEnd, SessionError, SessionEvent, Steer,
@@ -369,19 +370,93 @@ pub fn session_of_error(line: &str) -> Option<String> {
 /// What the `result` line ends a turn with: Hermes's exit for a turn that waits for a human.
 const WAITS: i64 = 3;
 
+/// What names a call and its answer: its id, or the tool's name when Hermes gives none.
+fn call(line: &Value) -> String {
+    let id = line["tool_call_id"].as_str().or_else(|| line["name"].as_str());
+    id.unwrap_or_default().to_owned()
+}
+
+/// What a tool of Hermes is called for.
+fn action(tool: &str, input: &Value) -> Action {
+    let word = |key: &str| input[key].as_str().map(str::to_owned);
+    let known = match tool {
+        "terminal" => word("command").map(|command| Action::runs(&command, None)),
+        "read_file" => word("path").map(|path| Action::Reads { path }),
+        "write_file" => word("path").map(|path| Action::Edits { path }),
+        // A patch names its file, or its files in its own text.
+        "patch" => word("path")
+            .or_else(|| patched(input["patch"].as_str()?))
+            .map(|path| Action::Edits { path }),
+        "search_files" => word("pattern").map(|pattern| Action::Searches { pattern }),
+        "web_search" => word("query").map(|what| Action::Browses { what }),
+        "web_extract" => {
+            input["urls"][0].as_str().map(|what| Action::Browses { what: what.into() })
+        }
+        _ => None,
+    };
+    known.unwrap_or_else(|| Action::Uses { tool: tool.to_owned() })
+}
+
+/// The first file of a patch in the `*** Begin Patch` form.
+fn patched(patch: &str) -> Option<String> {
+    let heads = ["*** Update File: ", "*** Add File: ", "*** Delete File: "];
+    patch
+        .lines()
+        .find_map(|line| heads.iter().find_map(|head| line.strip_prefix(head)))
+        .map(|path| path.trim().to_owned())
+}
+
+/// The text a tool's answer holds, and whether it went through. Hermes's tools answer with an object
+/// in JSON, which Hermes cuts at 5 000 characters: what is left of it is read all the same.
+fn answer(raw: &str) -> (String, bool) {
+    let cut = raw.strip_suffix("...").unwrap_or(raw);
+    let object = serde_json::from_str::<Value>(raw).ok().or_else(|| {
+        // Cut inside a string: closed there, after the escape the cut may have halved.
+        (0..=6)
+            .filter_map(|back| cut.get(..cut.len().checked_sub(back)?))
+            .find_map(|head| serde_json::from_str(&format!("{head}\"}}")).ok())
+    });
+    let Some(object) = object.filter(Value::is_object) else { return (raw.to_owned(), true) };
+    let text = |key: &str| object[key].as_str().filter(|text| !text.is_empty());
+    let output = ["output", "content", "diff"].iter().find_map(|key| text(key));
+    let ok = object["exit_code"].as_i64().unwrap_or(0) == 0
+        && object["success"] != false
+        && text("error").is_none();
+    let told = match (output, text("error")) {
+        (Some(output), Some(error)) => format!("{output}\n{error}"),
+        (Some(one), None) | (None, Some(one)) => one.to_owned(),
+        // A command that printed nothing has nothing to tell; another object is told as it is.
+        (None, None) if object["output"].is_string() => String::new(),
+        (None, None) => raw.to_owned(),
+    };
+    (told, ok)
+}
+
 fn result(line: &Value, state: &mut ParseState) -> Vec<SessionEvent> {
     if !state.scratch.is_object() {
         state.scratch = json!({});
     }
     let count = |name: &str| line["tokens"][name].as_u64().unwrap_or(0);
+    let cached = count("cache_read").saturating_add(count("cache_write"));
+    // Hermes counts a session behind its gateway with the cache inside the input, and any other one
+    // with the cache beside it; the total says which. The board's counts never hold each other.
+    let inside = count("total") == count("input").saturating_add(count("output"));
+    let input = count("input").saturating_sub(if inside { cached } else { 0 });
     let mut events = Vec::new();
+    // The line holds the whole reply again: it is told here only when no piece of it was.
+    let reply = line["text"].as_str().unwrap_or_default().trim();
+    if state.scratch["said"] != true && !reply.is_empty() {
+        events.push(SessionEvent::Step(Step::Says { text: reply.to_owned(), more: false }));
+    }
+    state.scratch["said"] = Value::Null;
+    state.scratch["saying"] = Value::Null;
     if let Some(session) = line["session_id"].as_str().filter(|id| !id.is_empty()) {
         state.session = Some(session.to_owned());
         events.push(SessionEvent::Started { session: session.to_owned() });
     }
     state.turns = state.turns.saturating_add(1);
     state.usage = Usage {
-        input_tokens: count("input"),
+        input_tokens: input,
         output_tokens: count("output"),
         cache_read_tokens: count("cache_read"),
         cache_write_tokens: count("cache_write"),
@@ -550,12 +625,46 @@ impl Harness for Hermes {
             return Vec::new();
         };
         match line["type"].as_str() {
+            Some("text") => {
+                let Some(text) = line["text"].as_str() else { return Vec::new() };
+                if !state.scratch.is_object() {
+                    state.scratch = json!({});
+                }
+                // The words come by pieces, until a tool is called.
+                let more = state.scratch["saying"] == true;
+                state.scratch["saying"] = Value::Bool(true);
+                state.scratch["said"] = Value::Bool(true);
+                vec![SessionEvent::Step(Step::Says { text: text.to_owned(), more })]
+            }
             Some("tool_use") => {
+                if state.scratch.is_object() {
+                    state.scratch["saying"] = Value::Null;
+                }
                 let name = line["name"].as_str().unwrap_or("tool");
-                vec![SessionEvent::Activity { summary: name.to_owned() }]
+                vec![SessionEvent::Step(Step::Does {
+                    id: call(&line),
+                    action: action(name, &line["input"]),
+                })]
+            }
+            Some("tool_result") => {
+                let raw = line["output"].as_str().unwrap_or_default();
+                // The board's messages ride on it, behind the tool's own answer.
+                let heard = raw.find(HEADER).unwrap_or(raw.len());
+                let (mut output, ok) = answer(raw[..heard].trim_end());
+                let ok = ok && line["is_error"] != true;
+                // What is left of an object is counts, which say nothing of a file written.
+                let wrote = ok && matches!(line["name"].as_str(), Some("write_file" | "patch"));
+                if wrote && output.starts_with('{') {
+                    output.clear();
+                }
+                if heard < raw.len() {
+                    output.push_str("\n\n");
+                    output.push_str(&raw[heard..]);
+                }
+                vec![SessionEvent::Step(Step::Answers { id: call(&line), output, ok })]
             }
             Some("result") => result(&line, state),
-            // `init`, `text`, `tool_result`: nothing. The board's messages ride on a `tool_result`.
+            // `init`: nothing.
             _ => Vec::new(),
         }
     }
@@ -566,6 +675,10 @@ impl Harness for Hermes {
             state.session = Some(session.clone());
             vec![SessionEvent::Started { session }]
         })
+    }
+
+    fn chatter(&self, line: &str) -> bool {
+        ["Session: ", "session_id: ", "Nothing to discard: "].iter().any(|h| line.starts_with(h))
     }
 
     fn end(&self, state: &ParseState, exit: ExitInfo) -> SessionEnd {

@@ -16,3 +16,4 @@ pub mod rules;
 pub mod setup;
 pub mod snapshot;
 pub mod text;
+pub mod transcript;
