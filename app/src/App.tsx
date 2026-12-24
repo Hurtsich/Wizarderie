@@ -1,9 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router';
 import { ApiError } from './api/client';
 import {
-  queryKeys,
   useBoardStream,
   useHome,
   useIncidents,
@@ -26,7 +25,6 @@ import { RequestPage } from './pages/RequestPage';
 import { Settings } from './pages/Settings';
 import { getShell } from './shell';
 import { routeExternalLinks } from './shell/externalLinks';
-import { clearStoredToken, exchangeCode, setStoredToken } from './shell/browser';
 import { followServerTheme, setThemePlace } from './theme';
 
 function formatActor(actor: Actor): string {
@@ -55,9 +53,12 @@ function navStyle({ isActive }: { isActive: boolean }) {
 function AppShell() {
   const qc = useQueryClient();
   const [tokenReady, setTokenReady] = useState(false);
-  const [hasToken, setHasToken] = useState(false);
+  // What the sign-in form was refused for: a code of `wzdr open`, a typed token, or a session
+  // the server ended while the page was open. `null`: nothing to say.
+  const [refused, setRefused] = useState<'code' | 'token' | 'session' | null>(null);
+  // Set when this page left, or when its session was closed: the page asks to sign in again.
+  const [signedOut, setSignedOut] = useState(false);
   const [tokenInput, setTokenInput] = useState('');
-  const [tokenRejected, setTokenRejected] = useState(false);
   const [codeRejected, setCodeRejected] = useState(false);
 
   useEffect(() => routeExternalLinks(document, getShell()), []);
@@ -68,21 +69,20 @@ function AppShell() {
       .serverInfo()
       .then((info) => {
         if (!active) return;
-        setHasToken(Boolean(info.token));
         setCodeRejected(Boolean(info.codeRejected));
         setTokenReady(true);
       })
       .catch(() => {
-        if (!active) return;
-        setHasToken(false);
-        setTokenReady(true);
+        if (active) setTokenReady(true);
       });
     return () => {
       active = false;
     };
   }, []);
 
-  const whoami = useWhoami(tokenReady && hasToken);
+  // The credential is the browser's cookie, or the token a test rig put in the address: the page
+  // asks who it is and lets the answer say whether it is signed in.
+  const whoami = useWhoami(tokenReady && !signedOut);
 
   // Every text below is read from the catalogue at render: this is what redraws them all on a switch.
   useLocale();
@@ -93,8 +93,14 @@ function AppShell() {
   const serverTheme = settings.data ? (settings.data.ui_theme ?? null) : undefined;
   const serverPlace = settings.data ? (settings.data.ui_location ?? null) : undefined;
 
+  // The session this page shares with the browser's other tabs ended (one of them signed out).
+  const sessionRefused = useCallback(() => {
+    setSignedOut(true);
+    setRefused('session');
+  }, []);
+
   // One stream for every page, opened when the token is accepted.
-  useBoardStream(Boolean(whoami.data));
+  useBoardStream(Boolean(whoami.data), sessionRefused);
 
   // An agent has no home page: it is asked for the user's and the lead's only.
   const hasHome = whoami.data?.type === 'human' || whoami.data?.type === 'lead';
@@ -122,40 +128,38 @@ function AppShell() {
     if (isUser) saveLanguage.mutate(next);
   };
 
-  const isUnauthorized =
-    whoami.error instanceof ApiError && whoami.error.status === 401;
+  const isUnauthorized = whoami.error instanceof ApiError && whoami.error.status === 401;
 
   const handleTokenSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = tokenInput.trim();
     if (!trimmed) return;
     // Ten characters are a code of `wzdr open`; a token is far longer.
-    if (/^[0-9a-z]{5}[- ]?[0-9a-z]{5}$/i.test(trimmed)) {
-      try {
-        // The desktop's page is not the server's: the address is the shell's to say.
-        await exchangeCode(trimmed, (await getShell().serverInfo()).url);
-      } catch {
-        setCodeRejected(true);
-        return;
-      }
-    } else {
-      setStoredToken(trimmed);
+    const kind = /^[0-9a-z]{5}[- ]?[0-9a-z]{5}$/i.test(trimmed) ? 'code' : 'token';
+    try {
+      await getShell().signIn(trimmed, kind);
+    } catch {
+      setRefused(kind);
+      return;
     }
-    setCodeRejected(false);
-    setTokenRejected(false);
-    setHasToken(true);
     setTokenInput('');
-    void qc.resetQueries({ queryKey: queryKeys.whoami });
-  };
-
-  const handleSwitchToken = () => {
-    clearStoredToken();
+    setRefused(null);
     setCodeRejected(false);
-    setTokenRejected(false);
-    setHasToken(false);
+    setSignedOut(false);
+    // Another credential may see another board: nothing of the last one stays.
+    void qc.resetQueries();
   };
 
-  if (!tokenReady || (hasToken && whoami.isLoading)) {
+  const handleSignOut = async () => {
+    await getShell()
+      .signOut()
+      .catch(() => undefined);
+    setCodeRejected(false);
+    setRefused(null);
+    setSignedOut(true);
+  };
+
+  if (!tokenReady || (!signedOut && whoami.isLoading)) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
         <h1 className="text-2xl font-semibold">{t('app.name')}</h1>
@@ -163,7 +167,7 @@ function AppShell() {
     );
   }
 
-  if (!hasToken || isUnauthorized || tokenRejected || !whoami.data) {
+  if (signedOut || isUnauthorized || refused !== null || !whoami.data) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
         <div
@@ -177,9 +181,13 @@ function AppShell() {
         >
           <h1 className="text-2xl font-semibold">{t('app.name')}</h1>
           <p className="text-sm font-medium">{t('auth.title')}</p>
-          {codeRejected || isUnauthorized || tokenRejected ? (
+          {codeRejected || refused !== null ? (
             <p role="alert" className="text-sm" style={{ color: 'var(--wz-danger)' }}>
-              {codeRejected ? t('auth.codeRejected') : t('auth.invalidToken')}
+              {codeRejected || refused === 'code'
+                ? t('auth.codeRejected')
+                : refused === 'session'
+                  ? t('auth.sessionEnded')
+                  : t('auth.invalidToken')}
             </p>
           ) : null}
           <p className="text-sm" style={{ color: 'var(--wz-text)' }}>
@@ -309,7 +317,7 @@ function AppShell() {
           actor={formatActor(whoami.data)}
           isUser={isUser}
           onLanguage={chooseLanguage}
-          onSwitchToken={hasHome ? null : handleSwitchToken}
+          onSignOut={hasHome ? null : handleSignOut}
         />
       </header>
 
@@ -322,8 +330,8 @@ function AppShell() {
         <Route path="/requests/:id" element={<RequestPage actor={whoami.data} />} />
         <Route path="/deliverables" element={<Deliverables />} />
         <Route path="/lead" element={<Lead />} />
-        {hasHome ? <Route path="/settings" element={<Settings actor={whoami.data} onSwitchToken={handleSwitchToken} />} /> : null}
-        {hasHome ? <Route path="/settings/:tab" element={<Settings actor={whoami.data} onSwitchToken={handleSwitchToken} />} /> : null}
+        {hasHome ? <Route path="/settings" element={<Settings actor={whoami.data} onSignOut={() => void handleSignOut()} />} /> : null}
+        {hasHome ? <Route path="/settings/:tab" element={<Settings actor={whoami.data} onSignOut={() => void handleSignOut()} />} /> : null}
         <Route path="/docs" element={<Docs />} />
         <Route path="/docs/*" element={<Docs />} />
         <Route path="*" element={<Home actor={whoami.data} />} />

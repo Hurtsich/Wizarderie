@@ -19,7 +19,6 @@
   "auth.tokenLabel": "Code or token",
   "auth.tokenPlaceholder": "ABCDE-12345",
   "auth.submit": "Connect",
-  "auth.changeToken": "Switch token",
   "auth.actorHuman": "User",
   "auth.actorLead": "Lead",
   "auth.actorSystem": "System",
@@ -282,5 +281,7 @@
   "auth.or": "Otherwise, enter the code it shows, or your token.",
   "auth.codeRejected": "This code has expired or was already used. Run the command again for another one.",
   "menu.button": "Display",
-  "menu.signedInAs": "Signed in: {actor}"
+  "menu.signedInAs": "Signed in: {actor}",
+  "auth.signOut": "Sign out",
+  "auth.sessionEnded": "Your session is closed. Sign in again."
 }

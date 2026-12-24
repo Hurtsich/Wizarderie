@@ -134,5 +134,5 @@
   "settings.general.minutes": "min",
   "settings.general.seconds": "s",
   "settings.general.groupSession": "Session",
-  "settings.general.sessionHint": "The page keeps your token for this tab only."
+  "settings.general.sessionHint": "Your session lives in this browser, in a cookie no script can read: a new tab opens signed in, and signing out closes every tab."
 }

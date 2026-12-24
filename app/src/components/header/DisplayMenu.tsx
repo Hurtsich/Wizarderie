@@ -3,20 +3,20 @@ import { t, LOCALES, useLocale, type Locale } from '../../i18n';
 import { ThemeSwitch } from '../ThemeSwitch';
 
 /**
- * The header's one control: who is signed in, the language and the theme, behind a single button. A
- * token is changed from the settings; an actor with no settings page changes it here.
+ * The header's one control: who is signed in, the language and the theme, behind a single button.
+ * A user signs out from the settings; an actor with no settings page signs out here.
  */
 export function DisplayMenu({
   actor,
   isUser,
   onLanguage,
-  onSwitchToken,
+  onSignOut,
 }: {
   actor: string;
   isUser: boolean;
   onLanguage: (next: Locale) => void;
   /** Offered here only to an actor that has no settings page. */
-  onSwitchToken: (() => void) | null;
+  onSignOut: (() => void) | null;
 }) {
   const locale = useLocale();
   const [open, setOpen] = useState(false);
@@ -92,14 +92,14 @@ export function DisplayMenu({
             ))}
           </div>
           <ThemeSwitch isUser={isUser} />
-          {onSwitchToken && (
+          {onSignOut && (
             <button
               type="button"
-              onClick={onSwitchToken}
+              onClick={onSignOut}
               className="cursor-pointer self-start underline"
               style={{ color: 'var(--wz-text-muted)' }}
             >
-              {t('auth.changeToken')}
+              {t('auth.signOut')}
             </button>
           )}
         </div>

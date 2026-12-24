@@ -31,16 +31,29 @@ export function readTokenFromHash(): string | null {
   return token;
 }
 
-/** Trades a one-time code of `wzdr open` for the token, and keeps the token. Throws when the code is refused. */
-export async function exchangeCode(code: string, server = window.location.origin): Promise<void> {
+/** Signs the page in: a code of `wzdr open` (spent once) or a token typed by hand, for the
+ * server's session cookie — `HttpOnly`, so no script (this one included) ever holds the token. */
+export async function signIn(
+  typed: string,
+  kind: 'code' | 'token',
+  server = window.location.origin,
+): Promise<void> {
   const response = await fetch(`${server}/api/session`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify(kind === 'code' ? { code: typed } : { token: typed }),
   });
-  if (!response.ok) throw new Error(`code refused (${response.status})`);
-  const { token } = (await response.json()) as { token: string };
-  setStoredToken(token);
+  if (!response.ok) throw new Error(`sign in refused (${response.status})`);
+}
+
+/** Leaves: the server closes the session the cookie stands for, and the stored token goes. */
+export async function signOut(server = window.location.origin): Promise<void> {
+  clearStoredToken();
+  try {
+    await fetch(`${server}/api/session`, { method: 'DELETE' });
+  } catch {
+    // The page still forgets its own copy; a session left on a stopped server dies with it.
+  }
 }
 
 /** The exchange in flight: a code is spent by the first call, so every other one waits for it. */
@@ -50,7 +63,7 @@ let codeRejected = false;
 function takeCode(): void {
   const code = takeFromHash('code');
   if (!code) return;
-  exchange = exchangeCode(code)
+  exchange = signIn(code, 'code')
     .then(() => {
       codeRejected = false;
     })
@@ -95,6 +108,14 @@ export const browserShell: Shell = {
     takeCode();
     if (exchange) await exchange;
     return { url, token: getStoredToken(), codeRejected };
+  },
+  async signIn(typed, kind) {
+    const url = (await browserShell.serverInfo()).url;
+    await signIn(typed, kind, url);
+  },
+  async signOut() {
+    const url = (await browserShell.serverInfo()).url;
+    await signOut(url);
   },
   lead: null,
   openExternal: null,

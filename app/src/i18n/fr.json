@@ -19,7 +19,6 @@
   "auth.tokenLabel": "Code ou jeton",
   "auth.tokenPlaceholder": "ABCDE-12345",
   "auth.submit": "Se connecter",
-  "auth.changeToken": "Changer de jeton",
   "auth.actorHuman": "Utilisateur",
   "auth.actorLead": "Lead",
   "auth.actorSystem": "Système",
@@ -282,5 +281,7 @@
   "auth.or": "Sinon, saisissez le code qu’il affiche, ou votre jeton.",
   "auth.codeRejected": "Ce code a expiré ou a déjà servi. Relancez la commande pour en avoir un autre.",
   "menu.button": "Affichage",
-  "menu.signedInAs": "Connecté : {actor}"
+  "menu.signedInAs": "Connecté : {actor}",
+  "auth.signOut": "Se déconnecter",
+  "auth.sessionEnded": "Votre session est fermée. Reconnectez-vous."
 }

@@ -134,5 +134,5 @@
   "settings.general.minutes": "min",
   "settings.general.seconds": "s",
   "settings.general.groupSession": "Session",
-  "settings.general.sessionHint": "La page garde votre jeton le temps de cet onglet."
+  "settings.general.sessionHint": "Votre session vit dans ce navigateur, dans un cookie qu’aucun script ne lit : un onglet neuf s’ouvre connecté, et la déconnexion les ferme tous."
 }

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ESLint } from 'eslint';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -318,4 +318,103 @@ describe('App and i18n rules', () => {
     );
     expect(violations).toEqual([]);
   }, 30_000);
+});
+
+describe('the sign-in screen', () => {
+  afterEach(() => {
+    cleanup();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+    window.history.pushState(null, '', '/');
+    vi.unstubAllGlobals();
+  });
+
+  function stubServer(state: { signed: boolean }, asked: string[]) {
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      const url = new URL(input);
+      const method = init?.method ?? 'GET';
+      if (url.pathname === '/api/session' && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { code?: string; token?: string };
+        asked.push(`POST ${url.pathname} ${body.code ?? body.token ?? ''}`);
+        if (body.code === 'ABCDE12345' || body.token === 'the-real-token') {
+          state.signed = true;
+          return new Response(null, { status: 204 });
+        }
+        return new Response('{"error":{"status":401,"code":"unauthorized"}}', { status: 401 });
+      }
+      asked.push(`${method} ${url.pathname}`);
+      if (!state.signed) {
+        return new Response('{"error":{"status":401,"code":"unauthorized"}}', { status: 401 });
+      }
+      if (url.pathname === '/api/stream') return new Response(new ReadableStream({ start() {} }));
+      if (url.pathname === '/api/dispatcher') return new Response('{}', { status: 503 });
+      const body =
+        url.pathname === '/api/whoami'
+          ? { type: 'human' }
+          : url.pathname === '/api/settings'
+            ? { delegation: true, ui_language: null, ui_theme: null }
+            : url.pathname === '/api/home'
+              ? { count: 0, answers: [], sessions: [], last_event: 0, awaiting: {} }
+              : url.pathname === '/api/ops/incidents'
+                ? { open: [], recent: [] }
+                : [];
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+  }
+
+  it('t05_a_page_with_no_session_asks_for_a_code_and_signs_in_with_one', async () => {
+    const state = { signed: false };
+    const asked: string[] = [];
+    window.history.pushState(null, '', '/board');
+    stubServer(state, asked);
+
+    render(<App />);
+    await screen.findByText(new RegExp(en['auth.title']));
+    // Nothing was attempted yet: the page was simply not signed in.
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    // A mistyped code is said as a code; a wrong token as a token.
+    fireEvent.change(screen.getByLabelText(en['auth.tokenLabel']), {
+      target: { value: 'WRONG-12345' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en['auth.submit'] }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(en['auth.codeRejected']),
+    );
+    fireEvent.change(screen.getByLabelText(en['auth.tokenLabel']), {
+      target: { value: 'not-a-token' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en['auth.submit'] }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(en['auth.invalidToken']),
+    );
+
+    fireEvent.change(screen.getByLabelText(en['auth.tokenLabel']), {
+      target: { value: 'ABCDE12345' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en['auth.submit'] }));
+    await screen.findByRole('link', { name: new RegExp(`^${en['nav.board']}`) });
+    expect(asked).toContain('POST /api/session ABCDE12345');
+  });
+
+  it('t05b_a_session_ended_while_the_page_is_open_asks_to_sign_in_again', async () => {
+    const state = { signed: true };
+    const asked: string[] = [];
+    window.history.pushState(null, '', '/board');
+    stubServer(state, asked);
+    // The session is closed on the server while the page is open: its stream is refused.
+    const stub = globalThis.fetch as unknown as (input: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      if (new URL(input).pathname === '/api/stream') {
+        return new Response('{"error":{"status":401,"code":"unauthorized"}}', { status: 401 });
+      }
+      return stub(input, init);
+    });
+
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(en['auth.sessionEnded']),
+    );
+    expect(screen.getByLabelText(en['auth.tokenLabel'])).toBeTruthy();
+  });
 });

@@ -1,4 +1,5 @@
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
+import { clearStoredToken, setStoredToken } from './browser';
 import type { LeadTerminal, ServerInfo, Shell } from './index';
 
 interface LeadStartedResponse {
@@ -50,6 +51,14 @@ const tauriLead: LeadTerminal = {
 export const tauriShell: Shell = {
   async serverInfo() {
     return invoke<ServerInfo>('server_info');
+  },
+  // The desktop shell hands its token over IPC: what is typed here is only kept for the tab, as
+  // the test rigs do with `#token=`.
+  async signIn(typed) {
+    setStoredToken(typed);
+  },
+  async signOut() {
+    clearStoredToken();
   },
   lead: tauriLead,
   async openExternal(url) {

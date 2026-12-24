@@ -501,10 +501,10 @@ function GeneralForm({ settings, canEdit }: { settings: Settings; canEdit: boole
 
 export function General({
   canEdit,
-  onSwitchToken,
+  onSignOut,
 }: {
   canEdit: boolean;
-  onSwitchToken?: () => void;
+  onSignOut?: () => void;
 }) {
   const settings = useSettings();
 
@@ -526,7 +526,7 @@ export function General({
         <GeneralForm settings={settings.data} canEdit={canEdit} />
       ) : null}
 
-      {onSwitchToken ? (
+      {onSignOut ? (
         <section className="flex min-w-0 flex-col items-start gap-2 p-4" style={cardStyle}>
           <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>
             {t('settings.general.groupSession')}
@@ -536,11 +536,11 @@ export function General({
           </p>
           <button
             type="button"
-            onClick={onSwitchToken}
+            onClick={onSignOut}
             className="cursor-pointer px-2.5 py-1.5 text-sm font-medium"
             style={inputStyle}
           >
-            {t('auth.changeToken')}
+            {t('auth.signOut')}
           </button>
         </section>
       ) : null}

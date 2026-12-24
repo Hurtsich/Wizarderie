@@ -21,6 +21,10 @@ export interface LeadTerminal {
 
 export interface Shell {
   serverInfo(): Promise<ServerInfo>;
+  /** Signs this page in from what was typed: a one-time code of `wzdr open`, or a token. Throws when refused. */
+  signIn(typed: string, kind: 'code' | 'token'): Promise<void>;
+  /** Leaves: the server closes the session of this page, and any token kept for it is forgotten. */
+  signOut(): Promise<void>;
   lead: LeadTerminal | null;
   /** Opens an http(s) address outside the application; null where the page itself can (a browser). */
   openExternal: ((url: string) => Promise<void>) | null;

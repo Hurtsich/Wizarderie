@@ -1135,9 +1135,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The token a code stands for. No token is needed to ask: the code is the proof, and it is spent. */
+        /**
+         * Signs a page in: a code of `wzdr open` (spent, it stands for the user's token) or a token typed
+         *     by hand; the answer is one session cookie, never a token in the body.
+         */
         post: operations["exchange"];
-        delete?: never;
+        /**
+         * Leaves: the session the cookie stands for is closed here and every stream it holds stops — so
+         *     every tab that shares the cookie is signed out with this one.
+         */
+        delete: operations["sign_out"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1763,9 +1770,6 @@ export interface components {
             project_id?: number | null;
             /** Format: int64 */
             run_id?: number | null;
-        };
-        ExchangeBody: {
-            code: string;
         };
         /** @description A field the user fills. */
         Field: {
@@ -2485,9 +2489,6 @@ export interface components {
             /** Format: int64 */
             expires_in_secs: number;
         };
-        SessionToken: {
-            token: string;
-        };
         SetSettingBody: {
             value: string;
         };
@@ -2556,6 +2557,12 @@ export interface components {
         } | {
             /** @enum {string} */
             code: "no_project";
+        };
+        SignInBody: {
+            /** @description A one-time code of `wzdr open` (case, spaces and dashes ignored). */
+            code?: string | null;
+            /** @description A token, typed by hand. */
+            token?: string | null;
         };
         Span: {
             /** Format: int64 */
@@ -6858,20 +6865,27 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ExchangeBody"];
+                "application/json": components["schemas"]["SignInBody"];
             };
         };
         responses: {
-            /** @description The token */
-            200: {
+            /** @description Signed in: the session cookie is set, no token is sent back */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Neither a code nor a token, or both */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionToken"];
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Unknown, used or expired code */
+            /** @description Unknown, used or expired code; unknown or revoked token */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6879,6 +6893,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+        };
+    };
+    sign_out: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out: the cookie is cleared and its session closed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
