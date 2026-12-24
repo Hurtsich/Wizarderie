@@ -1,4 +1,4 @@
-import type { DocPage } from './pages';
+import { stripInlineMarkdown, type DocPage } from './pages';
 
 export interface Hit {
   page: string;
@@ -56,7 +56,7 @@ export function search(pages: DocPage[], query: string): Hit[] {
       titleHits.push({
         page: page.id,
         title: page.title,
-        excerpt: firstBodyLine ?? page.title,
+        excerpt: stripInlineMarkdown(firstBodyLine ?? page.title),
       });
       continue;
     }
@@ -66,7 +66,7 @@ export function search(pages: DocPage[], query: string): Hit[] {
       textHits.push({
         page: page.id,
         title: page.title,
-        excerpt: findExcerpt(page, words),
+        excerpt: stripInlineMarkdown(findExcerpt(page, words)),
       });
     }
   }

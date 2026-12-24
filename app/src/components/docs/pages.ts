@@ -58,7 +58,7 @@ const referenceModules = import.meta.glob(
   },
 ) as Record<string, string>;
 
-function stripInlineMarkdown(text: string): string {
+export function stripInlineMarkdown(text: string): string {
   return text
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/`([^`]+)`/g, '$1')

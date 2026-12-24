@@ -40,4 +40,30 @@ describe('search', () => {
     expect(hits).toHaveLength(20);
     expect(hits[0].page).toBe('title-hit');
   });
+
+  it('strips_inline_markdown_from_excerpts', () => {
+    const pages = [
+      page(
+        'cli',
+        'Command line',
+        'See `wzdr setup` and **important** [links](workflow.md) for *more*.',
+      ),
+      page('title-md', 'Setup guide', 'Run `wzdr setup` with **--lead** [here](cli.md).'),
+    ];
+
+    expect(search(pages, 'important')).toEqual([
+      {
+        page: 'cli',
+        title: 'Command line',
+        excerpt: 'See wzdr setup and important links for more.',
+      },
+    ]);
+    expect(search(pages, 'setup guide')).toEqual([
+      {
+        page: 'title-md',
+        title: 'Setup guide',
+        excerpt: 'Run wzdr setup with --lead here.',
+      },
+    ]);
+  });
 });
