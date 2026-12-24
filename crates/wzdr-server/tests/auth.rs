@@ -33,10 +33,13 @@ async fn t01_missing_or_revoked_token_is_401() {
         let reply = srv.http(method, &concrete, None, None);
         if path == "/api/health" && method == "GET" {
             assert_eq!(reply.status, 200, "GET /api/health without token");
-        } else if path == "/api/session" {
+        } else if path == "/api/session" && method == "POST" {
             // The exchange of a one-time code needs no token; the code is its proof.
             let guess = srv.http(method, &concrete, None, Some(r#"{"code":"ABCDE12345"}"#));
             assert_eq!(guess.status, 401, "a made-up code: {}", guess.body);
+        } else if path == "/api/session" && method == "DELETE" {
+            // Leaving holds what the cookie holds: a plain session with no cookie is signed out.
+            assert_eq!(srv.http(method, &concrete, None, None).status, 204);
         } else {
             assert_eq!(reply.status, 401, "{method} {concrete} without token: {}", reply.body);
             let err = reply.json();
@@ -1224,6 +1227,15 @@ async fn t04_who_table_of_section_13_2() {
             lead: Forbid,
             agent: Forbid,
         },
+        Row {
+            route: ("DELETE", "/api/session"),
+            path: "/api/session".into(),
+            body: None,
+            agent_tok: aw.clone(),
+            user: Ok,
+            lead: Ok,
+            agent: Ok,
+        },
     ];
 
     // Wait: GET /api/dispatcher is readable by all (including agent)! Let's fix its expectation below if needed;
@@ -1657,8 +1669,18 @@ async fn t13_ui_and_api_fallback() {
     assert_eq!(v["error"]["code"], "not_found");
 }
 
+/// The session cookie a page gets from `wzdr open`: a code of the user, spent once.
+fn session_cookie(srv: &TestServer) -> String {
+    let made = srv.http("POST", "/api/session/codes", Some(&srv.user_token), None);
+    assert_eq!(made.status, 200, "{}", made.body);
+    let code = made.json()["code"].as_str().unwrap().to_owned();
+    let signed = srv.http("POST", "/api/session", None, Some(&json!({ "code": code }).to_string()));
+    assert_eq!(signed.status, 204, "{}", signed.body);
+    signed.header("set-cookie").expect("a session cookie").split(';').next().unwrap().to_owned()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_code_gives_the_token_of_whoever_asked_for_it_once() {
+async fn a_code_signs_a_page_in_with_a_session_cookie_and_the_token_never_reaches_it() {
     let srv = TestServer::start().await;
     let tok = Some(srv.user_token.as_str());
     let made = srv.http("POST", "/api/session/codes", tok, None);
@@ -1669,14 +1691,136 @@ async fn a_code_gives_the_token_of_whoever_asked_for_it_once() {
 
     let body = json!({ "code": code }).to_string();
     let first = srv.http("POST", "/api/session", None, Some(&body));
-    assert_eq!(first.status, 200, "{}", first.body);
+    assert_eq!(first.status, 204, "{}", first.body);
     assert_eq!(first.header("cache-control"), Some("no-store"));
-    assert_eq!(first.json()["token"], srv.user_token.as_str());
+    assert!(!first.body.contains(&srv.user_token), "no token in the answer: {}", first.body);
+    let set_cookie = first.header("set-cookie").expect("a session cookie");
+    let name = format!("wzdr_session_{}", srv.port);
+    let cookie = set_cookie.split(';').next().unwrap().to_owned();
+    assert!(cookie.starts_with(&format!("{name}=")), "{set_cookie}");
+    let secret = cookie.strip_prefix(&format!("{name}=")).unwrap();
+    assert_eq!(secret.len(), 64, "32 random bytes in hex: {secret}");
+    assert_ne!(secret, srv.user_token, "the cookie is not the token");
+    for attribute in ["HttpOnly", "SameSite=Strict", "Path=/"] {
+        assert!(set_cookie.contains(attribute), "{attribute} in {set_cookie}");
+    }
+    assert!(!set_cookie.to_ascii_lowercase().contains("domain="), "host-only: {set_cookie}");
+
+    // The cookie alone is the credential: no Authorization header, `/api/whoami` answers the user.
+    let me = srv.http_headers("GET", "/api/whoami", None, &[("Cookie", &cookie)], None);
+    assert_eq!(me.status, 200, "{}", me.body);
+    assert_eq!(me.json()["type"], "human");
+
+    // A made-up secret is no credential.
+    let forged =
+        srv.http_headers("GET", "/api/whoami", None, &[("Cookie", &format!("{name}=00"))], None);
+    assert_eq!(forged.status, 401, "{}", forged.body);
+
+    // A code is good once.
     let again = srv.http("POST", "/api/session", None, Some(&body));
     assert_eq!(again.status, 401, "{}", again.body);
 
-    // Another origin may not spend a code.
-    let foreign =
-        srv.http_headers("POST", "/api/session", None, &[("Origin", "http://evil.example")], None);
+    // Another origin of the same machine, holding the cookie, reads and writes nothing: the Origin
+    // guard refuses it and no CORS header ever names it.
+    let other = format!("http://127.0.0.1:{}", srv.port + 1);
+    let read = srv.http_headers(
+        "GET",
+        "/api/cards",
+        None,
+        &[("Cookie", &cookie), ("Origin", &other)],
+        None,
+    );
+    assert_eq!(read.status, 403, "{}", read.body);
+    assert_eq!(read.header("access-control-allow-origin"), None);
+    let cards_before =
+        srv.http_headers("GET", "/api/cards", None, &[("Cookie", &cookie)], None).body;
+    let write = srv.http_headers(
+        "POST",
+        "/api/cards",
+        None,
+        &[("Cookie", &cookie), ("Origin", &other), ("Content-Type", "application/json")],
+        Some(r#"{"project":"demo","title":"from another origin"}"#),
+    );
+    assert_eq!(write.status, 403, "{}", write.body);
+    assert_eq!(write.header("access-control-allow-origin"), None);
+    let cards_after =
+        srv.http_headers("GET", "/api/cards", None, &[("Cookie", &cookie)], None).body;
+    assert_eq!(cards_after, cards_before, "nothing was written");
+
+    // The address of another site is refused as before.
+    let foreign = srv.http_headers(
+        "POST",
+        "/api/session",
+        None,
+        &[("Origin", "http://evil.example")],
+        Some(&json!({ "code": "ABCDE12345" }).to_string()),
+    );
     assert_eq!(foreign.status, 403, "{}", foreign.body);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_token_typed_by_hand_opens_a_session_too_and_nothing_else_does() {
+    let srv = TestServer::start().await;
+    let name = format!("wzdr_session_{}", srv.port);
+    let body = json!({ "token": srv.user_token }).to_string();
+    let signed = srv.http("POST", "/api/session", None, Some(&body));
+    assert_eq!(signed.status, 204, "{}", signed.body);
+    assert!(!signed.body.contains(&srv.user_token), "{}", signed.body);
+    let cookie = signed.header("set-cookie").unwrap().split(';').next().unwrap().to_owned();
+    assert!(cookie.starts_with(&format!("{name}=")), "{cookie}");
+    let me = srv.http_headers("GET", "/api/whoami", None, &[("Cookie", &cookie)], None);
+    assert_eq!(me.status, 200, "{}", me.body);
+    assert_eq!(me.json()["type"], "human");
+
+    for refused in [
+        json!({ "token": "not-a-token" }),
+        json!({ "code": "ABCDE12345" }),
+        json!({}),
+        json!({ "code": "ABCDE12345", "token": srv.user_token }),
+    ] {
+        let reply = srv.http("POST", "/api/session", None, Some(&refused.to_string()));
+        assert!(
+            reply.status == 400 || reply.status == 401,
+            "{}: {} {}",
+            refused,
+            reply.status,
+            reply.body
+        );
+        assert_eq!(reply.header("set-cookie"), None, "{}", refused);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn leaving_ends_the_session_and_clears_its_cookie() {
+    let srv = TestServer::start().await;
+    let cookie = session_cookie(&srv);
+    let out = srv.http_headers("DELETE", "/api/session", None, &[("Cookie", &cookie)], None);
+    assert_eq!(out.status, 204, "{}", out.body);
+    let cleared = out.header("set-cookie").expect("the cookie is cleared");
+    assert!(cleared.starts_with(&format!("wzdr_session_{}=", srv.port)), "{cleared}");
+    assert!(cleared.contains("Max-Age=0"), "{cleared}");
+    assert!(cleared.contains("HttpOnly") && cleared.contains("SameSite=Strict"), "{cleared}");
+
+    // The old secret holds nothing any more.
+    let after = srv.http_headers("GET", "/api/whoami", None, &[("Cookie", &cookie)], None);
+    assert_eq!(after.status, 401, "{}", after.body);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_of_one_board_is_no_credential_on_another() {
+    let one = TestServer::start().await;
+    let two = TestServer::start().await;
+    let cookie = session_cookie(&one);
+    // The other board does not even look at a cookie of this port's name.
+    let reply = one.http_headers("GET", "/api/whoami", None, &[("Cookie", &cookie)], None);
+    assert_eq!(reply.status, 200);
+    let secret = cookie.split_once('=').unwrap().1;
+    let elsewhere = two.http_headers(
+        "GET",
+        "/api/whoami",
+        None,
+        &[("Cookie", &format!("wzdr_session_{}={secret}", two.port))],
+        None,
+    );
+    assert_eq!(elsewhere.status, 401, "{}", elsewhere.body);
 }

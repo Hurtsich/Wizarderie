@@ -1,14 +1,16 @@
-//! Bearer token authentication and Origin / Host guard (plan §13.1).
+//! Authentication by bearer token or by the browser's session cookie, and the Origin / Host guard
+//! (plan §13.1).
 
 use axum::extract::{FromRequestParts, Request, State};
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
-    ACCESS_CONTROL_MAX_AGE, AUTHORIZATION, CONTENT_TYPE, HOST, ORIGIN, VARY,
+    ACCESS_CONTROL_MAX_AGE, AUTHORIZATION, CONTENT_TYPE, COOKIE, HOST, ORIGIN, VARY,
 };
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use tokio::sync::watch;
 use wzdr_core::error::Error;
 use wzdr_core::model::Actor;
 
@@ -18,10 +20,40 @@ use crate::state::ServerState;
 const ALLOW_DEV_ORIGIN: bool = cfg!(debug_assertions);
 const ALLOWED_METHODS: &str = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 const ALLOWED_HEADERS: &str = "Authorization, Content-Type, Accept, Last-Event-ID";
+/// The session cookie's name, before the port: `wzdr_session_<port>`.
+const SESSION_COOKIE: &str = "wzdr_session_";
 
 /// Authenticated actor extracted from request extensions.
 #[derive(Debug, Clone)]
 pub(crate) struct CurrentActor(pub Actor);
+
+/// The end of the session cookie a request was authenticated by: a stream stops there, and with it
+/// every tab of that session (`super::sessions`).
+#[derive(Debug, Clone)]
+pub(crate) struct SessionEnd(pub watch::Receiver<bool>);
+
+/// The session cookie's name. A cookie is shared by every port of a host: the port in its name is
+/// what keeps two boards of `127.0.0.1` from overwriting each other's session.
+pub(crate) fn cookie_name(port: u16) -> String {
+    format!("{SESSION_COOKIE}{port}")
+}
+
+/// The session secret the page sent in its `Cookie` header, when it sent one under `name`.
+pub(crate) fn session_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    for header in headers.get_all(COOKIE) {
+        let Ok(raw) = header.to_str() else { continue };
+        for part in raw.split(';') {
+            let Some((key, value)) = part.trim().split_once('=') else { continue };
+            if key.trim() == name {
+                let value = value.trim();
+                if !value.is_empty() {
+                    return Some(value.to_owned());
+                }
+            }
+        }
+    }
+    None
+}
 
 impl<S> FromRequestParts<S> for CurrentActor
 where
@@ -62,15 +94,29 @@ pub(crate) async fn require_auth_and_origin(
         return response;
     }
 
-    let path = req.uri().path();
+    let path = req.uri().path().to_owned();
+    let method = req.method().clone();
     let is_api = path == "/api" || path.starts_with("/api/");
-    let is_health = req.method() == Method::GET && path == "/api/health";
+    let is_health = method == Method::GET && path == "/api/health";
 
-    // The exchange of a one-time code for a token: the code is its proof (`routes::session`).
-    let is_exchange = req.method() == Method::POST && path == "/api/session";
+    // The exchange of a one-time code, or of a token typed by hand, for a session cookie: the code
+    // is its proof, and leaving ends only what the cookie holds (`routes::session`).
+    let is_sign_in = method == Method::POST && path == "/api/session";
+    let is_sign_out = method == Method::DELETE && path == "/api/session";
 
-    if is_api && !is_health && !is_exchange {
-        let Some(token) = bearer_token(req.headers()) else {
+    if is_api && !is_health && !is_sign_in && !is_sign_out {
+        let name = cookie_name(state.app.port);
+        let (token, end) = match bearer_token(req.headers()) {
+            Some(token) => (Some(token), None),
+            None => match session_cookie(req.headers(), &name) {
+                Some(secret) => match state.sessions.resolve(&secret) {
+                    Some((token, ends)) => (Some(token), Some(ends)),
+                    None => (None, None),
+                },
+                None => (None, None),
+            },
+        };
+        let Some(token) = token else {
             return attach_cors_origin(
                 ReplyError::unauthorized("missing bearer token").into_response(),
                 origin,
@@ -79,6 +125,9 @@ pub(crate) async fn require_auth_and_origin(
         match state.store(move |s| s.actor_for(&token)).await {
             Ok(Some(actor)) => {
                 req.extensions_mut().insert(actor);
+                if let Some(ends) = end {
+                    req.extensions_mut().insert(SessionEnd(ends));
+                }
             }
             Ok(None) => {
                 return attach_cors_origin(

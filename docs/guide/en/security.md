@@ -28,7 +28,7 @@ The sandbox limits what an agent mistake can damage, **not** a determined hostil
 
 | Credential | Location | Who can read it |
 |---|---|---|
-| **User token** | `<home>/token` (`0600`), SHA-256 hashed in SQLite | Only `user`; browser keeps it per tab session; desktop shell passes it over Tauri IPC. |
+| **User token** | `<home>/token` (`0600`), SHA-256 hashed in SQLite | Only `user`; a browser page gets it as an `HttpOnly` session cookie shared by its tabs; desktop shell passes it over Tauri IPC. |
 | **Lead token** | `<home>/lead.token` (`0600`) | Passed to the lead's terminal (`WZDR_TOKEN`); the lead runs unsandboxed on the host. |
 | **Run token** | `WZDR_TOKEN` in the sandboxed run's environment | Issued on claim, scoped to that run's card, and revoked when the run ends. |
 | **Harness logins** | `<home>/harness/<id>/` | Dedicated to wzdr (`wzdr harness login <id>`); revoking them leaves your personal logins untouched. |

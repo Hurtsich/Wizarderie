@@ -3,6 +3,7 @@
 use std::convert::Infallible;
 use std::sync::Arc;
 
+use axum::Extension;
 use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -17,6 +18,7 @@ use wzdr_core::error::Error;
 use wzdr_core::model::{CardId, Event, EventId};
 use wzdr_store::{EventFilter, Store};
 
+use crate::auth::SessionEnd;
 use crate::reply::{ApiQuery, ReplyError};
 use crate::state::{ServerState, wait_shutdown};
 use crate::stream::commented;
@@ -150,6 +152,7 @@ fn filtered_page(store: &Store, query: EventsQuery, limit: usize) -> Result<Vec<
 pub(crate) async fn stream(
     State(state): State<ServerState>,
     headers: HeaderMap,
+    signed_in_for: Option<Extension<SessionEnd>>,
     ApiQuery(query): ApiQuery<StreamQuery>,
 ) -> impl IntoResponse {
     let last_event_id = headers
@@ -161,6 +164,7 @@ pub(crate) async fn stream(
     // Subscribe to live broadcasts before reading the journal so no committed event falls in between.
     let mut broadcast_rx = state.broadcast.subscribe();
     let mut shutdown_rx = state.shutdown.subscribe();
+    let mut session_end = signed_in_for.map(|Extension(SessionEnd(rx))| rx);
     let store = Arc::clone(&state.app.store);
     let (tx, rx) = mpsc::channel::<Result<SseEvent, Infallible>>(128);
 
@@ -175,6 +179,8 @@ pub(crate) async fn stream(
         loop {
             tokio::select! {
                 () = wait_shutdown(&mut shutdown_rx) => break,
+                // The session of the cookie signed out: nothing waits for this client.
+                () = wait_session_end(&mut session_end) => break,
                 recv = broadcast_rx.recv() => {
                     match recv {
                         Ok(event) => {
@@ -200,6 +206,17 @@ pub(crate) async fn stream(
 
     // The comments are the stream's own: after the replay as after a live event (`stream::commented`).
     Sse::new(commented(ReceiverStream::new(rx)))
+}
+
+/// Resolves when the session of this stream ends (a sign-out); never, for a token of the command
+/// line or of the desktop shell.
+async fn wait_session_end(rx: &mut Option<watch::Receiver<bool>>) {
+    match rx {
+        Some(rx) => {
+            let _ = rx.wait_for(|&ended| ended).await;
+        }
+        None => std::future::pending::<()>().await,
+    }
 }
 
 async fn replay_or_shutdown(

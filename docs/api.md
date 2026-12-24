@@ -10,8 +10,10 @@ does not know stays English; `status` and `code` never change. Agents send no la
 
 ## Authentication and origins
 
-- Every route under `/api` except `GET /api/health` and `POST /api/session` (where a one-time code is
-  the proof) requires `Authorization: Bearer <token>` (401 `unauthorized` when missing, unknown, or revoked).
+- Every route under `/api` except `GET /api/health`, `POST /api/session` (a one-time code or a typed
+  token is the proof) and `DELETE /api/session` (leaving) takes a credential: `Authorization: Bearer
+  <token>`, or the `HttpOnly` session cookie a browser page is given by `POST /api/session` (401
+  `unauthorized` when missing, unknown, or revoked).
 - All requests (including `GET /api/health` and the embedded web UI) must carry an allowed `Host`
   and, when present, an allowed `Origin` (403 `forbidden` otherwise). See
   [Security](security.md#tokens-and-origins).
@@ -36,7 +38,8 @@ unless noted), `—` none.
 | `GET /api/health` | — | — | `{version, schema, started_at}` |
 | `GET /api/whoami` | U L A | — | `Actor` |
 | `POST /api/session/codes` | U | — | `SessionCode` `{code, expires_in_secs}`: ten letters and digits that stand for the caller's token, good once and for two minutes, held in the server's memory only (at most eight wait at once); `Cache-Control: no-store` |
-| `POST /api/session` | — (the code is the proof) | `{code}` (case, spaces and dashes ignored) | `SessionToken` `{token}`, the code is spent; 401 for a code that is unknown, used or expired. `Cache-Control: no-store` |
+| `POST /api/session` | — (a code or a token is the proof) | `{code}` (case, spaces and dashes ignored) or `{token}` (typed by hand), one of the two | `204`, `Set-Cookie: wzdr_session_<port>=<secret>; HttpOnly; SameSite=Strict; Path=/` (no `Domain`, no `Max-Age`), no body and no token in it; 400 when neither or both are given, 401 for a code that is unknown, used or expired, or a token that is unknown or revoked. `Cache-Control: no-store` |
+| `DELETE /api/session` | — | — | `204`, the cookie cleared (`Max-Age=0`): the session the cookie stands for ends here and every stream it holds stops, so every tab that shares it is signed out together |
 | `GET /api/events` | U L A | `?after=<id>&limit=<n>`, or `?tail=<n>`, or a filter: `?before=<id>&kind=<k>&card=<id>&project=<slug>&actor=<a>&limit=<n>` | `[Event]`, ascending by id; `tail`: the last n (at most 1000), not with `after` (400). With **any** of the five filters the journal is read backwards, **newest first**, `limit` at most (default 200, at most 1000): `kind` is a kind or a family written with its dot (`run.`), `before` the page before an event, `project` a slug (404 when no project has it); a filter beside `after` or `tail` is a 400, « two ways to read the journal: give one ». With none of the five, the answers above are unchanged |
 | `GET /api/events/families` | U L A | — | `[string]`: distinct event families present in the entire journal, each written with its dot (`run.`), sorted |
 | `GET /api/stream` | U L A | `?after=<id>` | SSE `Event` stream; comments trail each burst, then a 15 s keep-alive |

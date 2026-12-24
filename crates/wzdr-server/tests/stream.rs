@@ -16,15 +16,13 @@ use wzdr_core::model::{Actor, NewCard, Status};
 async fn open_sse(
     port: u16,
     path: &str,
-    token: &str,
+    credential: &str,
     last_event_id: Option<i64>,
 ) -> (Lines<BufReader<OwnedReadHalf>>, OwnedWriteHalf) {
     let stream = TcpStream::connect(format!("127.0.0.1:{port}")).await.unwrap();
     let (reader, mut writer) = stream.into_split();
     let extra = last_event_id.map_or(String::new(), |id| format!("Last-Event-ID: {id}\r\n"));
-    let req = format!(
-        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n{extra}\r\n"
-    );
+    let req = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{credential}{extra}\r\n");
     writer.write_all(req.as_bytes()).await.unwrap();
 
     let mut lines = BufReader::new(reader).lines();
@@ -36,6 +34,11 @@ async fn open_sse(
         }
     }
     (lines, writer)
+}
+
+/// The `Authorization` line a token travels in.
+fn bearer(token: &str) -> String {
+    format!("Authorization: Bearer {token}\r\n")
 }
 
 async fn next_event(
@@ -87,7 +90,7 @@ async fn t09_stream_replay_live_after_and_keepalive() {
         .unwrap();
 
     // Events 1 (project.created) and 2 (card.created) exist before connecting.
-    let (mut rx1, _w1) = open_sse(srv.port, "/api/stream", &srv.user_token, None).await;
+    let (mut rx1, _w1) = open_sse(srv.port, "/api/stream", &bearer(&srv.user_token), None).await;
     let (id1, ev1) = next_event(&mut rx1, Duration::from_secs(3)).await;
     let (id2, ev2) = next_event(&mut rx1, Duration::from_secs(3)).await;
     assert_eq!(id1, 1);
@@ -107,7 +110,8 @@ async fn t09_stream_replay_live_after_and_keepalive() {
     assert_eq!(ev4["kind"], "card.moved");
 
     // Reconnecting with `after=2` skips 1 and 2, delivers 3 and 4, then live 5.
-    let (mut rx2, _w2) = open_sse(srv.port, "/api/stream?after=2", &srv.user_token, None).await;
+    let (mut rx2, _w2) =
+        open_sse(srv.port, "/api/stream?after=2", &bearer(&srv.user_token), None).await;
     let (r_id3, _) = next_event(&mut rx2, Duration::from_secs(3)).await;
     let (r_id4, _) = next_event(&mut rx2, Duration::from_secs(3)).await;
     assert_eq!((r_id3, r_id4), (3, 4));
@@ -118,7 +122,8 @@ async fn t09_stream_replay_live_after_and_keepalive() {
     assert_eq!(ev5["kind"], "card.commented");
 
     // `Last-Event-ID` takes precedence over `?after=` when reconnecting on the same URL.
-    let (mut rx3, _w3) = open_sse(srv.port, "/api/stream?after=0", &srv.user_token, Some(4)).await;
+    let (mut rx3, _w3) =
+        open_sse(srv.port, "/api/stream?after=0", &bearer(&srv.user_token), Some(4)).await;
     let (l_id5, _) = next_event(&mut rx3, Duration::from_secs(3)).await;
     assert_eq!(l_id5, 5);
 
@@ -151,7 +156,7 @@ async fn t09b_serve_shutdown_closes_open_stream() {
     let mut srv = TestServer::start().await;
     create_project(&srv, "demo");
     let (mut lines, _writer) =
-        open_sse(srv.port, "/api/stream?after=0", &srv.user_token, None).await;
+        open_sse(srv.port, "/api/stream?after=0", &bearer(&srv.user_token), None).await;
     // Wait until the initial replay has completed so the stream task is parked in its live loop.
     let (id1, _) = next_event(&mut lines, Duration::from_secs(3)).await;
     assert_eq!(id1, 1);
@@ -182,4 +187,42 @@ async fn t09b_serve_shutdown_closes_open_stream() {
     .await
     .expect("SSE client did not observe EOF after shutdown");
     assert!(ended, "the stream was cut before its last chunk");
+}
+
+/// The session cookie a page gets from `wzdr open`: a code of the user, spent once.
+fn session_cookie(srv: &TestServer) -> String {
+    let made = srv.http("POST", "/api/session/codes", Some(&srv.user_token), None);
+    let code = made.json()["code"].as_str().unwrap().to_owned();
+    let body = serde_json::json!({ "code": code }).to_string();
+    let signed = srv.http("POST", "/api/session", None, Some(&body));
+    assert_eq!(signed.status, 204, "{}", signed.body);
+    signed.header("set-cookie").unwrap().split(';').next().unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t09c_signing_out_ends_the_stream_of_the_session() {
+    let srv = TestServer::start().await;
+    create_project(&srv, "demo");
+    let cookie = session_cookie(&srv);
+    let credential = format!("Cookie: {cookie}\r\n");
+    let (mut lines, _writer) = open_sse(srv.port, "/api/stream?after=0", &credential, None).await;
+    let (id1, _) = next_event(&mut lines, Duration::from_secs(3)).await;
+    assert_eq!(id1, 1);
+
+    // Leaving the board closes the session: its stream ends at once, without waiting for the next
+    // event or the 15 s keep-alive.
+    let out = srv.http_headers("DELETE", "/api/session", None, &[("Cookie", &cookie)], None);
+    assert_eq!(out.status, 204, "{}", out.body);
+    let ended = tokio::time::timeout(Duration::from_secs(3), async {
+        while let Some(line) = lines.next_line().await.unwrap() {
+            // The body is chunked: `0` is the last chunk, the response is over.
+            if line == "0" {
+                return true;
+            }
+        }
+        true
+    })
+    .await
+    .expect("the stream ended with the session");
+    assert!(ended);
 }

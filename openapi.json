@@ -5012,31 +5012,24 @@
     },
     "/api/session": {
       "post": {
-        "summary": "The token a code stands for. No token is needed to ask: the code is the proof, and it is spent.",
+        "summary": "Signs a page in: a code of `wzdr open` (spent, it stands for the user's token) or a token typed\nby hand; the answer is one session cookie, never a token in the body.",
         "operationId": "exchange",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ExchangeBody"
+                "$ref": "#/components/schemas/SignInBody"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "The token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionToken"
-                }
-              }
-            }
+          "204": {
+            "description": "Signed in: the session cookie is set, no token is sent back"
           },
-          "401": {
-            "description": "Unknown, used or expired code",
+          "400": {
+            "description": "Neither a code nor a token, or both",
             "content": {
               "application/json": {
                 "schema": {
@@ -5044,6 +5037,25 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Unknown, used or expired code; unknown or revoked token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Leaves: the session the cookie stands for is closed here and every stream it holds stops — so\nevery tab that shares the cookie is signed out with this one.",
+        "operationId": "sign_out",
+        "responses": {
+          "204": {
+            "description": "Signed out: the cookie is cleared and its session closed"
           }
         }
       }
@@ -7217,17 +7229,6 @@
               "null"
             ],
             "format": "int64"
-          }
-        }
-      },
-      "ExchangeBody": {
-        "type": "object",
-        "required": [
-          "code"
-        ],
-        "properties": {
-          "code": {
-            "type": "string"
           }
         }
       },
@@ -9868,17 +9869,6 @@
           }
         }
       },
-      "SessionToken": {
-        "type": "object",
-        "required": [
-          "token"
-        ],
-        "properties": {
-          "token": {
-            "type": "string"
-          }
-        }
-      },
       "SetSettingBody": {
         "type": "object",
         "required": [
@@ -10150,6 +10140,25 @@
           }
         ],
         "description": "What is missing from a step, as a code: a page or a command line writes it in its own language."
+      },
+      "SignInBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A one-time code of `wzdr open` (case, spaces and dashes ignored)."
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A token, typed by hand."
+          }
+        }
       },
       "Span": {
         "type": "object",

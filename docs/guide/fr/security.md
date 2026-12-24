@@ -28,7 +28,7 @@ Le bac à sable limite ce qu’une erreur d’agent peut endommager, **pas** un 
 
 | Identifiant | Emplacement | Qui peut le lire |
 |---|---|---|
-| **Jeton utilisateur** | `<home>/token` (`0600`), haché en SHA-256 dans SQLite | Uniquement `user` ; le navigateur le garde par session d’onglet ; l’application bureau le transmet via IPC Tauri. |
+| **Jeton utilisateur** | `<home>/token` (`0600`), haché en SHA-256 dans SQLite | Uniquement `user` ; une page du navigateur le reçoit sous forme de cookie de session `HttpOnly` partagé par ses onglets ; l’application bureau le transmet via IPC Tauri. |
 | **Jeton du lead** | `<home>/lead.token` (`0600`) | Passé au terminal du lead (`WZDR_TOKEN`) ; le lead tourne hors bac à sable sur l’hôte. |
 | **Jeton d’exécution** | `WZDR_TOKEN` dans l’environnement du bac à sable | Émis à la prise en charge, limité à la carte de l’exécution et révoqué à sa fin. |
 | **Connexions des harnais** | `<home>/harness/<id>/` | Dédiées à wzdr (`wzdr harness login <id>`) ; les révoquer laisse vos comptes personnels intacts. |
