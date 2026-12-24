@@ -207,9 +207,9 @@ describe('Lead in a plain browser', () => {
       args: ['setup'],
       env: [
         ['WZDR_URL', 'http://127.0.0.1:7717'],
-        ['WZDR_HOME', '/home/demo/.local/share/wzdr'],
+        ['WZDR_HOME', '/demo/.local/share/wzdr'],
       ],
-      cwd: '/home/demo',
+      cwd: '/demo',
       resumed: false,
       assistant: true,
     });
@@ -219,7 +219,7 @@ describe('Lead in a plain browser', () => {
     expect(container.textContent).toContain('Finish the installation first');
     expect(container.textContent).toContain('The lead starts once the installation is complete');
     expect(container.textContent).toContain(
-      'cd /home/demo && WZDR_URL=http://127.0.0.1:7717 WZDR_HOME=/home/demo/.local/share/wzdr /usr/local/bin/wzdr setup',
+      'cd /demo && WZDR_URL=http://127.0.0.1:7717 WZDR_HOME=/demo/.local/share/wzdr /usr/local/bin/wzdr setup',
     );
     // The assistant's launch carries no token.
     expect(container.textContent).not.toContain('WZDR_TOKEN');
