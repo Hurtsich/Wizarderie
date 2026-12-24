@@ -640,12 +640,17 @@ fn t17_the_home_is_said_once_first_and_a_login_says_no_hermes_key() {
 
 /// A `PATH` of the machine's programs, all but `bwrap`: what a test puts in its place, or nothing.
 fn path_without_bwrap(rig: &Rig) -> std::path::PathBuf {
+    path_without(rig, "bwrap")
+}
+
+/// The same, all but `left_out`.
+fn path_without(rig: &Rig, left_out: &str) -> std::path::PathBuf {
     let bin = rig.root.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     for folder in ["/usr/local/bin", "/usr/bin", "/bin"] {
         for entry in std::fs::read_dir(folder).unwrap().flatten() {
             let name = entry.file_name();
-            if name != "bwrap" {
+            if name != left_out {
                 // The first folder that has the name keeps it, as in a `PATH`.
                 let _ = std::os::unix::fs::symlink(entry.path(), bin.join(name));
             }
@@ -719,6 +724,32 @@ fn t18_without_bwrap_the_setup_stops_there_and_takes_up_once_it_is_installed() {
 #[test]
 fn t19_with_a_bwrap_that_is_refused_the_setup_names_the_kernel_and_takes_up_after() {
     stops_at_the_sandbox_then_takes_up(Some(REFUSING), "uid map: Permission denied", "sysctl");
+}
+
+#[test]
+fn t21_a_bwrap_that_does_not_answer_is_not_one_to_install() {
+    if cfg!(target_os = "macos") {
+        return;
+    }
+    let rig = new_home();
+    let bin = path_without_bwrap(&rig);
+    write_executable(&bin.join("bwrap"), "#!/bin/sh\nexit 1\n");
+    let ran = run_on(&rig, &bin, &["setup", "--yes", "--lead", "fake"]);
+    say(&ran.err);
+    say(&ran.out);
+    assert_eq!(ran.code, 1, "{}", ran.err);
+    assert!(ran.err.contains("does not answer `--version`"), "{}", ran.err);
+    let reinstall = format!("{} is there and does not work", bin.join("bwrap").display());
+    assert!(ran.err.contains(&reinstall), "{}", ran.err);
+    assert!(!ran.err.contains("apt install"), "{}", ran.err);
+}
+
+#[test]
+fn t22_without_git_the_step_names_it() {
+    let rig = new_home();
+    let bin = path_without(&rig, "git");
+    let ran = run_on(&rig, &bin, &["setup", "--yes", "--lead", "fake"]);
+    assert!(ran.out.contains("[ ] git — cannot run `git`: "), "{}\n{}", ran.out, ran.err);
 }
 
 #[test]

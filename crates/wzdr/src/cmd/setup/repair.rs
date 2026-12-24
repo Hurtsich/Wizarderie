@@ -1,6 +1,6 @@
 //! The gesture that repairs a sandbox that does not run, for Linux and for macOS.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::text::{pick, tr};
 use wzdr_sandbox::Backend;
@@ -27,30 +27,62 @@ impl Userns {
     }
 }
 
-/// What to do about `backend`, which does not run: a program that is missing is installed, one the
-/// system refuses is allowed.
-pub(super) fn advice(macos: bool, backend: &Backend) -> String {
-    let missing = matches!(backend, Backend::Unavailable { .. });
-    words(macos, missing, &Userns::read(Path::new("/proc/sys")))
+/// Why the sandbox does not run.
+enum Trouble {
+    /// No such program in `PATH`.
+    Missing,
+    /// A program is there, at this path, and does not answer.
+    Broken(PathBuf),
+    /// It answers, and the system refuses it a sandbox.
+    Refused,
 }
 
-fn words(macos: bool, missing: bool, userns: &Userns) -> String {
-    match (macos, missing) {
-        (true, true) => pick(
+/// What to do about `backend`, which does not run: a program that is missing is installed, a broken
+/// one installed again, one the system refuses is allowed.
+pub(super) fn advice(macos: bool, backend: &Backend) -> String {
+    let trouble = match backend {
+        Backend::Unavailable { .. } => match in_path("bwrap") {
+            Some(program) if !macos => Trouble::Broken(program),
+            _ => Trouble::Missing,
+        },
+        _ => Trouble::Refused,
+    };
+    words(macos, &trouble, &Userns::read(Path::new("/proc/sys")))
+}
+
+/// The first `name` of `PATH` that is a file, as the sandbox's detection looks for it.
+fn in_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+fn words(macos: bool, trouble: &Trouble, userns: &Userns) -> String {
+    match (macos, trouble) {
+        (true, Trouble::Missing | Trouble::Broken(_)) => pick(
             "To repair it: `sandbox-exec` is part of macOS, in /usr/bin — put /usr/bin back in your \
              PATH.",
             "Pour le réparer : `sandbox-exec` fait partie de macOS, dans /usr/bin — remettez \
              /usr/bin dans votre PATH.",
         )
         .to_owned(),
-        (true, false) => pick(
+        (true, Trouble::Refused) => pick(
             "To repair it: run `wzdr` from an ordinary Terminal, not from inside another sandbox \
              (`sandbox-exec` does not nest).",
             "Pour le réparer : lancez `wzdr` depuis un Terminal ordinaire, pas depuis un autre bac \
              à sable (`sandbox-exec` ne s'imbrique pas).",
         )
         .to_owned(),
-        (false, true) => pick(
+        (false, Trouble::Broken(program)) => tr!(
+            "To repair it: {} is there and does not work. Reinstall the package `bubblewrap`, or take \
+             that file out of the way of the right one in your PATH.",
+            "Pour le réparer : {} est là et ne fonctionne pas. Réinstallez le paquet `bubblewrap`, ou \
+             écartez ce fichier qui passe devant le bon dans votre PATH.",
+            program.display()
+        ),
+        (false, Trouble::Missing) => pick(
             "To repair it, install the package `bubblewrap`:\n    \
              sudo apt install bubblewrap      (Debian, Ubuntu)\n    \
              sudo dnf install bubblewrap      (Fedora)\n    \
@@ -63,7 +95,7 @@ fn words(macos: bool, missing: bool, userns: &Userns) -> String {
              sudo zypper install bubblewrap   (openSUSE)",
         )
         .to_owned(),
-        (false, false) => refused(userns),
+        (false, Trouble::Refused) => refused(userns),
     }
 }
 
@@ -124,12 +156,15 @@ mod tests {
     #[test]
     fn a_missing_program_is_installed_and_a_refused_one_is_allowed() {
         let none = Userns::default();
-        assert!(words(false, true, &none).contains("apt install bubblewrap"));
-        assert!(words(false, false, &none).contains("sysctl"));
-        assert!(!words(false, false, &none).contains("apt install"));
-        assert!(words(true, true, &none).contains("/usr/bin"));
-        assert!(words(true, false, &none).contains("does not nest"));
-        assert!(!words(true, false, &none).contains("bubblewrap"));
+        let (missing, refused) = (Trouble::Missing, Trouble::Refused);
+        assert!(words(false, &missing, &none).contains("apt install bubblewrap"));
+        assert!(words(false, &refused, &none).contains("sysctl"));
+        assert!(!words(false, &refused, &none).contains("apt install"));
+        let broken = words(false, &Trouble::Broken("/opt/bin/bwrap".into()), &none);
+        assert!(broken.contains("/opt/bin/bwrap is there") && !broken.contains("apt install"));
+        assert!(words(true, &missing, &none).contains("/usr/bin"));
+        assert!(words(true, &refused, &none).contains("does not nest"));
+        assert!(!words(true, &refused, &none).contains("bubblewrap"));
     }
 
     #[test]
@@ -142,7 +177,7 @@ mod tests {
         };
         write("kernel/apparmor_restrict_unprivileged_userns", "1\n");
         write("user/max_user_namespaces", "62000\n");
-        let said = words(false, false, &Userns::read(folder.path()));
+        let said = words(false, &Trouble::Refused, &Userns::read(folder.path()));
         assert!(said.contains("sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"));
         assert!(said.contains("AppArmor profile"), "{said}");
         assert!(!said.contains("max_user_namespaces") && !said.contains("userns_clone"), "{said}");
@@ -150,7 +185,7 @@ mod tests {
         write("kernel/apparmor_restrict_unprivileged_userns", "0\n");
         write("kernel/unprivileged_userns_clone", "0\n");
         write("user/max_user_namespaces", "0\n");
-        let said = words(false, false, &Userns::read(folder.path()));
+        let said = words(false, &Trouble::Refused, &Userns::read(folder.path()));
         assert!(said.contains("kernel.unprivileged_userns_clone=1"), "{said}");
         assert!(said.contains("user.max_user_namespaces=15000"), "{said}");
         assert!(!said.contains("apparmor"), "{said}");

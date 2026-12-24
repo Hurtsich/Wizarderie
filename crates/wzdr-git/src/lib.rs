@@ -28,7 +28,12 @@ pub fn version() -> Option<String> {
 
 /// `version`, saying why there is none.
 pub fn check_version() -> Result<String, String> {
-    let line = git(Path::new("/")).arg("--version").line().map_err(|e| e.to_string())?;
+    let line = git(Path::new("/")).arg("--version").line().map_err(|error| match error {
+        // No exit code: it did not run at all.
+        GitError::Command { code: None, stderr, .. } => format!("cannot run `git`: {stderr}"),
+        GitError::Command { stderr, .. } => stderr.trim().to_owned(),
+        other => other.to_string(),
+    })?;
     match line.is_empty() {
         true => Err("`git --version` printed nothing".to_owned()),
         false => Ok(line),

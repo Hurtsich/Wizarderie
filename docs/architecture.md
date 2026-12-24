@@ -179,8 +179,9 @@ closed; what they showed of a harness is in that harness's page ([`harnesses/`](
 ## Git
 
 `wzdr-git` is the only crate that runs `git` — `wzdr doctor`, the setup state and the git identity of the
-assistant go through it too; the one other spawn is the fake harness, which plays an agent inside the sandbox,
-and `crates/wzdr-git/tests/only_here.rs` refuses any more —, always through `src/run.rs`: no shell, `LC_ALL=C`, no inherited
+assistant go through it too; two runs of `git` are not its own: the `git status` asked of a card's worktree before its clean-up, which the
+engine starts in a sandbox from `Repo::status_args` (the host runs no git in a worktree an agent wrote), and the
+fake harness, which plays an agent. `crates/wzdr-git/tests/only_here.rs` refuses another spawn in the sources —, always through `src/run.rs`: no shell, `LC_ALL=C`, no inherited
 `GIT_*` variable, hooks and the file monitor off, and **no automatic collection** (`gc.auto=0`,
 `maintenance.auto=false`): git's collection drops from the repository every object a card's store also holds, so
 past `gc.autoPackLimit` (50 packs, one a merge) the fast-forward threw away the pack just imported, and the
