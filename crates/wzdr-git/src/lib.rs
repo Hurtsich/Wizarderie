@@ -7,6 +7,7 @@
 //! `git` run there execute a program of its own. Facts about a card are read from the root, and the
 //! engine rebases in a [`Detached`] worktree that no agent wrote.
 
+mod changes;
 mod run;
 
 use std::collections::{BTreeSet, HashSet};
@@ -19,6 +20,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+pub use changes::{
+    Changes, Commit, FileChange, FileState, Hunk, MAX_COMMITS, MAX_FILES, MAX_LINE_CHARS,
+    MAX_LINES, Patch,
+};
 use run::git;
 
 /// What `git --version` prints; none when git is not there. Touches no repository.
@@ -92,6 +97,9 @@ pub enum GitError {
         "an object is missing or corrupt: {0}\nRun `git fsck --full` in the repository to inspect it; do not delete any card's store before it is repaired."
     )]
     Corrupt(String),
+    /// What lies between two commits is past what is read for a page.
+    #[error("too much to list between two commits: {0}")]
+    TooMuch(String),
     /// A `git` call, or a file operation on the repository, that failed.
     #[error("`{args}` failed (code {code:?}): {stderr}")]
     Command { args: String, code: Option<i32>, stderr: String },

@@ -26,6 +26,9 @@ const HOST_CONFIG: [&str; 8] = [
     "maintenance.auto=false",
 ];
 
+/// Between two looks at a call that has a limit of time.
+const POLL: Duration = Duration::from_millis(5);
+
 /// One `git` call in the making.
 pub(crate) struct Git {
     command: Command,
@@ -115,7 +118,7 @@ impl Git {
         });
         let output = match self.patience {
             None => child.wait_with_output().map_err(failed)?,
-            Some(patience) => wait_within(child, patience).map_err(failed)?,
+            Some(patience) => wait_within(child, patience, u64::MAX).map_err(failed)?,
         };
         if let Some(writer) = writer {
             let _ = writer.join();
@@ -137,6 +140,40 @@ impl Git {
         }
     }
 
+    /// The first `max` bytes of the answer, and whether there was more. The call is stopped after
+    /// `patience`, which is an error; an exit code but 0 is one too, unless the answer was cut.
+    pub fn head(mut self, max: usize, patience: Duration) -> Result<(Vec<u8>, bool), GitError> {
+        let described = self.described();
+        let failed = |error: std::io::Error| GitError::Command {
+            args: described.clone(),
+            code: None,
+            stderr: error.to_string(),
+        };
+        self.command
+            .args(&self.args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0);
+        let child = self.command.spawn().map_err(failed)?;
+        // One byte more than asked for tells a cut answer from a whole one. The reader then closes
+        // its end, and git, which has nobody to write to, leaves.
+        let limit = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1);
+        let output = wait_within(child, patience, limit).map_err(failed)?;
+        let mut stdout = output.stdout;
+        let cut = stdout.len() > max;
+        stdout.truncate(max);
+        match output.status.code() {
+            Some(0) => Ok((stdout, cut)),
+            _ if cut => Ok((stdout, cut)),
+            code => Err(GitError::Command {
+                args: described,
+                code,
+                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            }),
+        }
+    }
+
     /// `run`, for an answer of one line.
     pub fn line(self) -> Result<String, GitError> {
         let stdout = self.run()?;
@@ -144,19 +181,24 @@ impl Git {
     }
 }
 
-/// `wait_with_output` with a limit. The pipes are read from threads: a full one would stop git.
-fn wait_within(mut child: Child, patience: Duration) -> std::io::Result<std::process::Output> {
-    fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
+/// `wait_with_output` with a limit of time, and one of bytes on the standard output, which is closed
+/// past it. The pipes are read from threads: a full one would stop git.
+fn wait_within(
+    mut child: Child,
+    patience: Duration,
+    max: u64,
+) -> std::io::Result<std::process::Output> {
+    fn drain(pipe: Option<impl Read + Send + 'static>, max: u64) -> thread::JoinHandle<Vec<u8>> {
         thread::spawn(move || {
             let mut bytes = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut bytes);
+            if let Some(pipe) = pipe {
+                let _ = pipe.take(max).read_to_end(&mut bytes);
             }
             bytes
         })
     }
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
+    let stdout = drain(child.stdout.take(), max);
+    let stderr = drain(child.stderr.take(), u64::MAX);
     let deadline = Instant::now() + patience;
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -172,7 +214,7 @@ fn wait_within(mut child: Child, patience: Duration) -> std::io::Result<std::pro
                 patience.as_secs()
             )));
         }
-        thread::sleep(Duration::from_millis(20));
+        thread::sleep(POLL);
     };
     let joined = |reader: thread::JoinHandle<Vec<u8>>| reader.join().unwrap_or_default();
     Ok(std::process::Output { status, stdout: joined(stdout), stderr: joined(stderr) })
