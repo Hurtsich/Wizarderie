@@ -4583,7 +4583,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The period, in days back from now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance. */
+                /** @description The period, in whole UTC days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance. */
                 days: number | null;
             };
             cookie?: never;
@@ -4747,7 +4747,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The period, in days back from now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance. */
+                /** @description The period, in whole UTC days ending with the one holding now: 1, 7 or 30 for consumption; 7, 30 or 90 for performance. */
                 days: number | null;
             };
             cookie?: never;
