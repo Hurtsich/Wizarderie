@@ -414,9 +414,14 @@ fn t10_a_harness_logged_in_during_the_setup_is_probed_again_and_keeps_its_roles(
     let err = ran.err;
     assert!(err.contains("claude-code · available"), "the line after the login:\n{err}");
     assert!(!err.contains("claude-code · unavailable"), "{err}");
-    // Nothing is moved on the word of a probe that is a minute old.
+    // Nothing is moved on the word of a probe that is a minute old: `worker` keeps `claude-code`,
+    // and `qc` is offered another usable harness for cross-harness review.
     assert_eq!(role_harness(&rig, "worker"), "claude-code", "{err}");
-    assert_eq!(role_harness(&rig, "qc"), "claude-code", "{err}");
+    assert!(
+        err.contains("Which harness runs `qc`? [fake / claude-code / fake-oneshot, or `keep` it on claude-code]"),
+        "{err}"
+    );
+    assert_eq!(role_harness(&rig, "qc"), "fake", "{err}");
 }
 
 /// What the last lines of a setup hand to the user: the page and the command that opens it signed
@@ -769,4 +774,53 @@ fn t20_with_no_role_in_a_sandbox_that_fails_the_setup_goes_on_and_proposes_no_to
     assert_eq!(ran.code, 0, "{}\n{}", ran.out, ran.err);
     assert!(!ran.err.contains("Tools found"), "{}", ran.err);
     assert!(!config(&rig).contains(".cargo"), "{}", config(&rig));
+}
+
+#[test]
+fn setup_status_without_a_server_points_to_wzdr_setup_and_help_describes_the_assistant() {
+    let rig = Rig::bare();
+    let status = rig.run(&["setup", "--status"]);
+    assert_eq!(status.code, 3, "{}\n{}", status.out, status.err);
+    assert!(
+        status.err.contains("wzdr setup") && !status.err.contains("wzdr serve --detach"),
+        "{}",
+        status.err
+    );
+    let help = rig.run(&["setup", "--help"]);
+    assert_eq!(help.code, 0, "{}", help.err);
+    assert!(
+        help.out.contains("Set up the installation") && help.out.contains("--status"),
+        "{}",
+        help.out
+    );
+}
+
+#[test]
+fn setup_names_the_lead_and_asks_cross_harness_review_when_roles_share_one_usable_harness() {
+    if !sandbox() {
+        return;
+    }
+    let mut rig = Rig::bare();
+    fresh(&rig, "\n[lead]\nharness = \"fake\"\n");
+    rig.serve();
+    // Both fake and fake-oneshot are usable, and every active role sits on `fake`: the `lead`
+    // and `roles` steps are already `done`, only `project` is missing.
+    for role in ["worker", "researcher", "qc"] {
+        rig.run(&["role", "set", role, "--harness", "fake"]).ok();
+    }
+    let ran = rig.feed(rig.command(&["setup"]), "\n\n\n");
+    assert_eq!(ran.code, 0, "{}\n{}", ran.out, ran.err);
+    assert!(ran.err.contains("lead: `fake`"), "expected lead choice summary:\n{}", ran.err);
+    assert!(
+        ran.err.contains("Which harness runs `qc`? [fake-oneshot / fake, or `keep` it on fake]"),
+        "expected cross-harness review prompt:\n{}",
+        ran.err
+    );
+    assert!(
+        ran.err.contains("review.cross_harness = require"),
+        "expected cross-harness setting:\n{}",
+        ran.err
+    );
+    assert_eq!(role_harness(&rig, "qc"), "fake-oneshot");
+    assert_eq!(rig.get("/api/settings")["cross_harness"], "require");
 }

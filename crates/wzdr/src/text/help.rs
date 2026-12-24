@@ -224,7 +224,7 @@ const HELP: &[(&str, &str)] = &[
     ("The server to talk to (default: `WZDR_URL`, else the local one)", "Le serveur à qui parler (défaut : `WZDR_URL`, sinon le serveur local)"),
     ("The server's health and what the dispatcher sees", "La santé du serveur et ce que voit le dispatcher"),
     ("The server's own checks; exits 1 when one is failing", "Les vérifications du serveur ; sort en 1 si l'une échoue"),
-    ("The state of the installation: six steps, each done or not", "L'état de l'installation : six étapes, chacune faite ou non"),
+    ("Set up the installation step by step (or check it with `--status`)", "Configurer l'installation étape par étape (ou la vérifier avec `--status`)"),
     ("The text, or `-` to read it from standard input", "Le texte, ou `-` pour le lire sur l'entrée standard"),
     ("The time line: the journal's events, the newest last", "Le fil du temps : les événements du journal, le plus récent en dernier"),
     ("The user's notepad", "Le bloc-notes de l'utilisateur"),

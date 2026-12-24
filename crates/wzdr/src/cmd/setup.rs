@@ -90,7 +90,15 @@ fn conclude(context: &Context, state: &Value) -> Result<(), CliError> {
 }
 
 pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
+    let named =
+        context.url.is_some() || std::env::var("WZDR_URL").is_ok_and(|url| !url.trim().is_empty());
     if args.status {
+        if !named && serve::server_info().is_none() {
+            return Err(CliError::Unreachable(tr!(
+                "no server is running: run `wzdr setup` to start one and set up the installation",
+                "aucun serveur ne tourne : lancez `wzdr setup` pour en démarrer un et configurer l'installation"
+            )));
+        }
         let body = context.client()?.get_raw("/api/setup")?;
         let state: Value = serde_json::from_str(&body).map_err(not_json)?;
         context.out.body(&body, &human)?;
@@ -100,8 +108,6 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     let converses = args.yes || input_present();
     // A server is started by an assistant that will ask, never by a reading, and never when the
     // user gave an address: that one is the user's to answer.
-    let named =
-        context.url.is_some() || std::env::var("WZDR_URL").is_ok_and(|url| !url.trim().is_empty());
     if converses && !named && !serve::answers() {
         free_port(&talk)?;
         serve::start_detached(None)?;
@@ -155,8 +161,19 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
                 ));
             }
             "lead" if this["done"] != true => stale &= !lead(context, &talk, args)?,
+            "lead" => {
+                if let Ok(config) = serve::read_config() {
+                    let current = &config.lead.harness;
+                    say(&tr!(
+                        "lead: `{current}` — to change it, set `harness` under `[lead]` in {}, then `{}`.",
+                        "lead : `{current}` — pour le changer, posez `harness` sous `[lead]` dans {}, puis `{}`.",
+                        serve::home().join("config.toml").display(),
+                        serve::command("wzdr stop")
+                    ));
+                }
+            }
             "agents" => agents(context, &talk, args, this["done"] == true)?,
-            "roles" if this["done"] != true => roles(context, &talk)?,
+            "roles" => roles(context, &talk)?,
             "project" if this["done"] != true => project_step(context, &talk, args)?,
             _ => {}
         }
@@ -624,6 +641,7 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
     let review = usable.iter().find(|id| **id != work).unwrap_or(&work).clone();
     let all = client.get("/api/roles")?;
     let mut moved_review = false;
+    let mut asked_roles = std::collections::BTreeSet::new();
     let mut explained = std::collections::BTreeSet::new();
     for role in all.as_array().into_iter().flatten() {
         let on = field(role, "harness");
@@ -631,6 +649,7 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
             continue;
         }
         let name = field(role, "name");
+        asked_roles.insert(name.clone());
         let (duty, target) = match role["duty"].as_str() {
             Some("review") => ("review", &review),
             _ => ("work", &work),
@@ -680,6 +699,66 @@ fn roles(context: &Context, talk: &Talk) -> Result<(), CliError> {
         let saved = client.send("PUT", &format!("/api/roles/{}", encoded(&name)), &changed)?;
         say(&role::line(&saved));
         moved_review |= duty == "review" && chosen != work;
+    }
+    // Even when every role sits on a usable harness, offer a second harness for review if one is
+    // available and the review role shares the work harness.
+    if usable.len() > 1 {
+        let work_harness = all
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|r| {
+                r["active"] == true
+                    && r["duty"] != "review"
+                    && usable.contains(&field(r, "harness"))
+            })
+            .map(|r| field(r, "harness"))
+            .unwrap_or_else(|| work.clone());
+        if let Some(other) = usable.iter().find(|id| **id != work_harness) {
+            for role in all.as_array().into_iter().flatten() {
+                let name = field(role, "name");
+                let on = field(role, "harness");
+                if role["active"] != true
+                    || role["duty"] != "review"
+                    || asked_roles.contains(&name)
+                    || !usable.contains(&on)
+                    || on != work_harness
+                {
+                    continue;
+                }
+                say(&tr!(
+                    "The role `{name}` (review) {}.",
+                    "Le rôle `{name}` (review) {}.",
+                    role_phrase(&name, "review")
+                ));
+                let mut options = vec![other.clone()];
+                options.extend(usable.iter().filter(|id| *id != other).cloned());
+                let shown = tr!(
+                    "{}, or `keep` it on {on}",
+                    "{}, ou `garder` pour le laisser sur {on}",
+                    options.join(" / ")
+                );
+                let question =
+                    tr!("Which harness runs `{name}`?", "Quel harnais fait tourner `{name}` ?");
+                let valid = |answer: &str| {
+                    let answer = answer.to_lowercase();
+                    if keeps(&answer, french()) {
+                        return Some("keep".to_owned());
+                    }
+                    options.iter().find(|id| id.as_str() == answer).cloned()
+                };
+                let chosen = talk.ask(&question, &shown, other, &valid);
+                if chosen == "keep" {
+                    continue;
+                }
+                let mut changed = role.clone();
+                changed["harness"] = json!(chosen);
+                let saved =
+                    client.send("PUT", &format!("/api/roles/{}", encoded(&name)), &changed)?;
+                say(&role::line(&saved));
+                moved_review |= chosen != work_harness;
+            }
+        }
     }
     let settings = client.get("/api/settings")?;
     if moved_review

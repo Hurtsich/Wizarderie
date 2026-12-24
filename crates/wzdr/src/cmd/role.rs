@@ -147,9 +147,14 @@ fn set(context: &Context, args: SetArgs) -> Result<(), CliError> {
 
 pub(super) fn line(role: &Value) -> String {
     let active = if role["active"] == true { "" } else { pick(" · disabled", " · désactivé") };
+    let model = role["model"]
+        .as_str()
+        .filter(|m| !m.is_empty())
+        .map(|m| tr!(" · model {m}", " · modèle {m}"))
+        .unwrap_or_default();
     tr!(
-        "{} · {} on {} · at most {} · network {} · sandbox {}{active}",
-        "{} · {} sur {} · au plus {} · réseau {} · bac à sable {}{active}",
+        "{} · {} on {}{model} · at most {} · network {} · sandbox {}{active}",
+        "{} · {} sur {}{model} · au plus {} · réseau {} · bac à sable {}{active}",
         field(role, "name"),
         field(role, "duty"),
         field(role, "harness"),
@@ -157,4 +162,25 @@ pub(super) fn line(role: &Value) -> String {
         field(role, "network"),
         field(role, "sandbox")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn role_line_shows_model_when_set_and_omits_it_when_null() {
+        let without = json!({
+            "name": "worker", "duty": "work", "harness": "claude-code",
+            "model": null, "max_instances": 1, "network": "host",
+            "sandbox": "enforced", "active": true
+        });
+        assert!(!line(&without).contains("model"));
+        let with = json!({
+            "name": "worker", "duty": "work", "harness": "claude-code",
+            "model": "sonnet", "max_instances": 1, "network": "host",
+            "sandbox": "enforced", "active": true
+        });
+        assert!(line(&with).contains("model sonnet"), "{}", line(&with));
+    }
 }

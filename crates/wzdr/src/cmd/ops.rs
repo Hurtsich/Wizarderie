@@ -82,7 +82,11 @@ pub fn run(context: &Context, command: OpsCommand) -> Result<(), CliError> {
 }
 
 fn with_days(path: &str, days: Option<u32>) -> String {
-    days.map(|n| format!("{path}?days={n}")).unwrap_or_else(|| path.to_owned())
+    let tz = super::local_tz_offset_minutes();
+    match days {
+        Some(n) => format!("{path}?days={n}&tz_offset={tz}"),
+        None => format!("{path}?tz_offset={tz}"),
+    }
 }
 
 /// The body as the type the route answers, for the sentences the core holds; the body as it came

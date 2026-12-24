@@ -91,7 +91,11 @@ pub fn doctor(context: &Context) -> Result<(), CliError> {
             }))
         })
         .collect::<Result<Vec<Value>, CliError>>()?;
-    let mounts = toolchains(std::env::var_os("HOME").map(PathBuf::from).as_deref());
+    let mounted: Vec<String> = serve::read_config()
+        .map(|config| config.sandbox.mount.into_iter().map(|m| m.path).collect())
+        .unwrap_or_default();
+    let mounts =
+        unmounted_toolchains(std::env::var_os("HOME").map(PathBuf::from).as_deref(), &mounted);
     // The repository around the current folder, when there is one: its commits' author.
     let identity = super::project::repository().map(|root| {
         json!({"repository": root.display().to_string(), "set": wzdr_git::identity(&root).is_some()})
@@ -125,6 +129,27 @@ pub(super) fn toolchains(home: Option<&Path>) -> Vec<String> {
     let Some(home) = home else { return Vec::new() };
     let found = TOOLCHAINS.iter().filter(|folder| home.join(folder).is_dir());
     found.map(|folder| format!("~/{folder}")).collect()
+}
+
+/// The toolchains found under `home` that are not already listed in `mounted`.
+pub(super) fn unmounted_toolchains(home: Option<&Path>, mounted: &[String]) -> Vec<String> {
+    let expanded: Vec<PathBuf> = mounted
+        .iter()
+        .map(|p| match (p.strip_prefix("~/"), home) {
+            (Some(rest), Some(h)) => h.join(rest),
+            _ => PathBuf::from(p),
+        })
+        .collect();
+    toolchains(home)
+        .into_iter()
+        .filter(|path| {
+            let full = match (path.strip_prefix("~/"), home) {
+                (Some(rest), Some(h)) => h.join(rest),
+                _ => PathBuf::from(path),
+            };
+            !mounted.contains(path) && !expanded.contains(&full)
+        })
+        .collect()
 }
 
 fn diagnosis(document: &Value) -> String {
@@ -206,5 +231,17 @@ mod tests {
         assert!(!diagnosis(&document("bubblewrap")).contains("experimental"));
         assert_eq!(document("seatbelt")["sandbox"]["experimental"], true);
         assert_eq!(document("bubblewrap")["sandbox"]["experimental"], false);
+    }
+
+    #[test]
+    fn doctor_skips_toolchains_already_mounted_in_config() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".cargo/bin")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".rustup")).unwrap();
+        let all = toolchains(Some(dir.path()));
+        assert_eq!(all, vec!["~/.cargo/bin", "~/.rustup"]);
+        // Filtering against configured mounts must drop ~/.cargo/bin and keep ~/.rustup.
+        let unmounted = unmounted_toolchains(Some(dir.path()), &["~/.cargo/bin".to_owned()]);
+        assert_eq!(unmounted, vec!["~/.rustup"]);
     }
 }

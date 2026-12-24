@@ -93,7 +93,7 @@ pub enum Command {
     Wait(lead::WaitArgs),
     /// What the lead has not been told yet
     Inbox(lead::InboxArgs),
-    /// The state of the installation: six steps, each done or not
+    /// Set up the installation step by step (or check it with `--status`)
     Setup(setup::SetupArgs),
     /// What the sessions of the tool are told to read
     Skills(skills::SkillsArgs),
@@ -256,21 +256,56 @@ fn each(value: &Value, none: &str, line: impl Fn(&Value) -> String) -> String {
     if lines.is_empty() { none.to_owned() } else { lines.join("\n") }
 }
 
-/// Milliseconds on the wire, UTC for a reader.
+/// Milliseconds on the wire, local time for a reader (UTC with `--json`, which never calls this).
 fn instant(value: &Value) -> String {
-    let at = value.as_i64().and_then(|ms| OffsetDateTime::from_unix_timestamp(ms / 1000).ok());
-    match at {
-        Some(t) => format!(
-            "{:04}-{:02}-{:02} {:02}:{:02}:{:02} UTC",
-            t.year(),
-            u8::from(t.month()),
-            t.day(),
-            t.hour(),
-            t.minute(),
-            t.second()
-        ),
+    match value.as_i64() {
+        Some(ms) => {
+            let secs = ms.div_euclid(1000);
+            format_instant(secs, local_offset_secs(secs))
+        }
         None => plain(value),
     }
+}
+
+/// The machine's UTC offset in seconds at `unix_secs` (positive east of UTC).
+pub(super) fn local_offset_secs(unix_secs: i64) -> i64 {
+    let t: libc::time_t = unix_secs;
+    // SAFETY: `localtime_r` is thread-safe and writes only into `tm` while reading `t`.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    let ptr = unsafe { libc::localtime_r(&t, &mut tm) };
+    if ptr.is_null() { 0 } else { tm.tm_gmtoff }
+}
+
+/// The machine's current UTC offset in minutes (positive east of UTC).
+pub(super) fn local_tz_offset_minutes() -> i32 {
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(0))
+        .unwrap_or(0);
+    i32::try_from(local_offset_secs(now_secs) / 60).unwrap_or(0)
+}
+
+fn format_instant(unix_secs: i64, offset_secs: i64) -> String {
+    let Some(t) = OffsetDateTime::from_unix_timestamp(unix_secs.saturating_add(offset_secs)).ok()
+    else {
+        return unix_secs.to_string();
+    };
+    let zone = if offset_secs == 0 {
+        "UTC".to_owned()
+    } else {
+        let sign = if offset_secs >= 0 { '+' } else { '-' };
+        let abs = offset_secs.unsigned_abs();
+        format!("{sign}{:02}:{:02}", abs / 3600, (abs % 3600) / 60)
+    };
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02} {zone}",
+        t.year(),
+        u8::from(t.month()),
+        t.day(),
+        t.hour(),
+        t.minute(),
+        t.second()
+    )
 }
 
 /// The line of a card in a list.
@@ -307,4 +342,20 @@ fn card_line(card: &Value) -> String {
         line.push_str(pick(" · frozen", " · gelée"));
     }
     line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instant_formats_with_offset_when_not_utc() {
+        let ts = 1_700_000_000_000_i64; // 2023-11-14 22:13:20 UTC
+        // Paris winter (+01:00) -> 2023-11-14 23:13:20 +01:00
+        assert_eq!(format_instant(ts / 1000, 3600), "2023-11-14 23:13:20 +01:00");
+        // Paris next day (+02:00) -> 2023-11-15 00:13:20 +02:00
+        assert_eq!(format_instant(ts / 1000, 7200), "2023-11-15 00:13:20 +02:00");
+        // UTC -> unchanged
+        assert_eq!(format_instant(ts / 1000, 0), "2023-11-14 22:13:20 UTC");
+    }
 }
