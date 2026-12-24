@@ -605,8 +605,9 @@ describe('the settings and operations hooks', () => {
     const gets = sent.filter((c) => c.method === 'GET').map((c) => c.url);
     expect(gets).toContain('/api/ops/harnesses');
     expect(gets).toContain('/api/ops/incidents');
-    expect(gets).toContain('/api/ops/consumption?days=7');
-    expect(gets).toContain('/api/ops/performance?days=30');
+    const tz = -new Date().getTimezoneOffset();
+    expect(gets).toContain(`/api/ops/consumption?days=7&tz_offset=${tz}`);
+    expect(gets).toContain(`/api/ops/performance?days=30&tz_offset=${tz}`);
     expect(gets).toContain('/api/ops/diagnostic');
     expect(gets).toContain('/api/config');
     expect(sent.find((c) => c.method === 'PUT')).toEqual({
