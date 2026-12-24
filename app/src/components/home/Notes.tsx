@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAddNote, useDiscardNote, useNotes, useProjects, usePromoteNote } from '../../api/hooks';
 import type { Note } from '../../api/types';
 import { t } from '../../i18n';
+import { blockStyle } from './block';
 
 const FIELD = {
   border: '1px solid var(--wz-border)',
@@ -111,12 +112,9 @@ export function Notes() {
   return (
     <section
       data-block="notes"
+      data-quiet={notes.length === 0}
       aria-label={t('home.notes')}
-      style={{
-        backgroundColor: 'var(--wz-surface)',
-        border: '1px solid var(--wz-border)',
-        borderRadius: 'var(--wz-radius-lg)',
-      }}
+      style={blockStyle(notes.length === 0)}
     >
       <h3
         className="px-3 pt-2 text-xs font-semibold uppercase"

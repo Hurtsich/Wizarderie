@@ -66,5 +66,15 @@
   "home.num": "#{id}",
   "home.failedGlyph": "×",
   "home.markGlyph": "◆",
-  "home.requestBy": "{card}, {who}"
+  "home.requestBy": "{card}, {who}",
+  "home.answerAction": "Répondre",
+  "home.validated.sending": "Validation en cours…",
+  "home.validated.merging": "Fusion en cours.",
+  "home.validated.merged": "Fusionnée.",
+  "home.validated.returned": "Renvoyée : {cause}.",
+  "home.validated.refused": "Non validée : {message}",
+  "home.first.text": "Le tableau ne contient encore aucune carte.",
+  "home.first.card": "Créer une carte",
+  "home.first.project": "Créer un projet",
+  "home.first.board": "Ouvrir le tableau"
 }

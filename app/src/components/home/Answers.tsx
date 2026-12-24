@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useMarkApplied } from '../../api/hooks';
 import type { Actor, AnswerLine } from '../../api/types';
 import { byActor, t } from '../../i18n';
+import { blockStyle } from './block';
 
 function Answer({ req, actor }: { req: AnswerLine; actor: Actor }) {
   const apply = useMarkApplied();
@@ -80,12 +81,9 @@ export function Answers({ answers, actor }: { answers: AnswerLine[]; actor: Acto
   return (
     <section
       data-block="answers"
+      data-quiet={answers.length === 0}
       aria-label={t('home.answers')}
-      style={{
-        backgroundColor: 'var(--wz-surface)',
-        border: '1px solid var(--wz-border)',
-        borderRadius: 'var(--wz-radius-lg)',
-      }}
+      style={blockStyle(answers.length === 0)}
     >
       <h3
         className="px-3 pt-2 text-xs font-semibold uppercase"

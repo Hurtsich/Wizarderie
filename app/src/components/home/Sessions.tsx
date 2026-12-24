@@ -3,6 +3,7 @@ import type { DispatcherStatus, Session } from '../../api/types';
 import { t } from '../../i18n';
 import { formatShortTime } from '../CardTile';
 import { LiveLine } from '../run/LiveLine';
+import { blockStyle } from './block';
 
 export function Sessions({
   sessions,
@@ -14,12 +15,9 @@ export function Sessions({
   return (
     <section
       data-block="sessions"
+      data-quiet={sessions.length === 0}
       aria-label={t('home.sessions')}
-      style={{
-        backgroundColor: 'var(--wz-surface)',
-        border: '1px solid var(--wz-border)',
-        borderRadius: 'var(--wz-radius-lg)',
-      }}
+      style={blockStyle(sessions.length === 0)}
     >
       <h3
         className="px-3 pt-2 text-xs font-semibold uppercase"

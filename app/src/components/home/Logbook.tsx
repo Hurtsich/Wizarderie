@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useLogbook } from '../../api/hooks';
 import type { Mark } from '../../api/types';
 import { actorName, dateLocale, t } from '../../i18n';
+import { blockStyle } from './block';
 import { place, rows, type Bar } from './frieze';
 
 const WINDOWS = [12, 24, 72] as const;
@@ -65,6 +66,7 @@ export function Logbook() {
   };
 
   const list = logbook ? rows(logbook, logbook.to) : [];
+  const quiet = list.length === 0 && !logbook?.marks.length;
   const text = (bar: Bar, who: string) => {
     if (!logbook) return '';
     const span = logbook.spans.find((s) => s.run === bar.run);
@@ -98,13 +100,10 @@ export function Logbook() {
   return (
     <section
       data-block="logbook"
+      data-quiet={quiet}
       aria-label={t('home.logbook')}
       className="flex flex-col gap-2 p-3"
-      style={{
-        backgroundColor: 'var(--wz-surface)',
-        border: '1px solid var(--wz-border)',
-        borderRadius: 'var(--wz-radius-lg)',
-      }}
+      style={blockStyle(quiet)}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-semibold uppercase" style={{ color: 'var(--wz-text-muted)' }}>

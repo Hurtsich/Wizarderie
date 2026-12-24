@@ -1,10 +1,12 @@
-import { useDispatcher, useHome, useMoveCard, useSetup } from '../api/hooks';
+import { useDispatcher, useHome, useSetup } from '../api/hooks';
 import type { Actor } from '../api/types';
 import { Answers } from '../components/home/Answers';
 import { Awaiting } from '../components/home/Awaiting';
+import { FirstCard } from '../components/home/FirstCard';
 import { Logbook } from '../components/home/Logbook';
 import { Notes } from '../components/home/Notes';
 import { Sessions } from '../components/home/Sessions';
+import { useValidations, Validated } from '../components/home/Validated';
 import { SetupBlock } from '../components/setup/SetupBlock';
 import { t } from '../i18n';
 import { getShell } from '../shell';
@@ -16,7 +18,7 @@ export function Home({ actor }: { actor: Actor }) {
   const home = useHome(allowed);
   const setup = useSetup(isUser);
   const dispatcher = useDispatcher(allowed);
-  const moveCard = useMoveCard();
+  const { list, validate, takeFocus } = useValidations();
   const incompleteSetup =
     isUser && setup.data?.complete === false && Array.isArray(setup.data.steps)
       ? setup.data
@@ -42,8 +44,10 @@ export function Home({ actor }: { actor: Actor }) {
           <Awaiting
             home={home.data}
             actor={actor}
-            onValidate={(id) => moveCard.mutate({ id, body: { to: 'done' } })}
+            onValidate={(id, title) => void validate(id, title)}
           />
+          <Validated list={list} viewer={actor} takeFocus={takeFocus} />
+          {incompleteSetup ? null : <FirstCard actor={actor} />}
           <Answers answers={home.data.answers ?? []} actor={actor} />
           <Notes />
           <Sessions sessions={home.data.sessions ?? []} dispatcher={dispatcher.data} />

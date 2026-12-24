@@ -66,5 +66,15 @@
   "home.num": "#{id}",
   "home.failedGlyph": "×",
   "home.markGlyph": "◆",
-  "home.requestBy": "{card}, {who}"
+  "home.requestBy": "{card}, {who}",
+  "home.answerAction": "Answer",
+  "home.validated.sending": "Validating…",
+  "home.validated.merging": "Merge in progress.",
+  "home.validated.merged": "Merged.",
+  "home.validated.returned": "Sent back: {cause}.",
+  "home.validated.refused": "Not validated: {message}",
+  "home.first.text": "The board holds no card yet.",
+  "home.first.card": "Create a card",
+  "home.first.project": "Create a project",
+  "home.first.board": "Open the board"
 }

@@ -86,7 +86,7 @@ export function Awaiting({
 }: {
   home: Home;
   actor: Actor;
-  onValidate?: (cardId: number) => void;
+  onValidate?: (cardId: number, title: string) => void;
 }) {
   const read = useReadMentions();
   const { count, lead_present: leadPresent } = home;
@@ -115,7 +115,7 @@ export function Awaiting({
   // user for every card of the merged block, the lead for the cards the rule says it may.
   const validateOf = (line: CardLine, leadValidates: boolean) => {
     const may = actor.type === 'human' || (actor.type === 'lead' && leadValidates);
-    return onValidate && !leadPresent && may ? () => onValidate(line.id) : undefined;
+    return onValidate && !leadPresent && may ? () => onValidate(line.id, line.title) : undefined;
   };
 
   return (
@@ -131,11 +131,31 @@ export function Awaiting({
         <Block id="requests" title={t('home.block.requests')}>
           {requests.map((r) => (
             <li key={r.id}>
-              <Link to={`/requests/${r.id}`} className={LINK} style={{ color: 'var(--wz-text)' }}>
-                {r.text}{' '}
-                <span className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
-                  {`${t('home.dash')}${t('home.requestBy', { card: t('home.card', { id: r.card_id }), who: actorName(r.asked_by) })}`}
+              <Link
+                to={`/requests/${r.id}`}
+                className="group flex flex-wrap items-center gap-2 px-3 py-2 text-base"
+                style={{ color: 'var(--wz-text)' }}
+              >
+                <span className="min-w-0 flex-1 basis-56 px-3 py-2 group-hover:underline">
+                  {r.text}{' '}
+                  <span className="text-xs" style={{ color: 'var(--wz-text-muted)' }}>
+                    {`${t('home.dash')}${t('home.requestBy', { card: t('home.card', { id: r.card_id }), who: actorName(r.asked_by) })}`}
+                  </span>
                 </span>
+                {/* The whole line opens the request: this says so, to the one who can answer it. */}
+                {actor.type === 'human' ? (
+                  <span
+                    data-answer-action
+                    className="ml-auto shrink-0 px-3 py-1.5 text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--wz-accent)',
+                      color: 'var(--wz-text-inverse)',
+                      borderRadius: 'var(--wz-radius)',
+                    }}
+                  >
+                    {t('home.answerAction')}
+                  </span>
+                ) : null}
               </Link>
             </li>
           ))}

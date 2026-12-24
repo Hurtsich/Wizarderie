@@ -54,7 +54,7 @@ describe('Awaiting', () => {
     const button = document.querySelector('[data-validate-card="7"]') as HTMLElement;
     expect(button).not.toBeNull();
     fireEvent.click(button);
-    expect(onValidate).toHaveBeenCalledWith(7);
+    expect(onValidate).toHaveBeenCalledWith(7, 'Blocked card');
   });
 
   it('t01_with_a_lead_present_the_card_it_may_validate_stays_the_lead_s', async () => {

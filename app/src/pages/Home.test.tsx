@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Actor, Home as HomeData, SetupState } from '../api/types';
@@ -170,5 +170,136 @@ describe('Home', () => {
     const leadView = show({ type: 'lead' });
     await screen.findByText('3 things wait for you');
     expect(leadView.container.querySelector('[data-block="setup"]')).toBeNull();
+  });
+});
+
+describe('Home: what a validation leads to, how a request opens, a first day', () => {
+  beforeEach(() => setStoredToken('user-token'));
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const alone: HomeData = { ...home, lead_present: false };
+
+  /** The home page, and card 10 as the server has it after the move: `after` of the card, `why` of it. */
+  function stubAfter(after: Record<string, unknown>, why: Record<string, unknown>, refusal?: string) {
+    stub(alone);
+    const base = fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/api/cards/10/move')) {
+          return refusal
+            ? new Response(JSON.stringify({ error: { status: 409, code: 'conflict', message: refusal } }), { status: 409 })
+            : new Response(JSON.stringify({ id: 10, status: 'done' }));
+        }
+        if (url.endsWith('/api/cards/10/why')) return new Response(JSON.stringify({ why, sentence: 'x' }));
+        if (url.endsWith('/api/cards/10')) {
+          return new Response(JSON.stringify({ id: 10, title: 'Mine to validate', status: 'done', ...after }));
+        }
+        return base(input, init);
+      }),
+    );
+  }
+
+  async function validated() {
+    show();
+    await screen.findByText(/Mine to validate/);
+    const region = document.querySelector('[data-validated]') as HTMLElement;
+    // A live region is read only when it is there before its words.
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toBe('');
+    fireEvent.click(document.querySelector('[data-validate-card="10"]') as HTMLElement);
+    return region;
+  }
+
+  it('says the merge is under way, with the way to the card', async () => {
+    stubAfter({ merged_sha: null }, { code: 'running', kind: 'merge', who: 'merge', since: 1, run: 4 });
+    const region = await validated();
+    await waitFor(() => expect(region.textContent).toContain('Merge in progress'));
+    const link = within(region).getByRole('link', { name: /Mine to validate/ });
+    expect(link.getAttribute('href')).toBe('/board?card=10');
+    await waitFor(() => expect(document.activeElement).toBe(link));
+  });
+
+  it('says it was merged, or why it came back', async () => {
+    stubAfter({ merged_sha: 'abc123' }, { code: 'merged', sha: 'abc123' });
+    let region = await validated();
+    await waitFor(() => expect(region.textContent).toContain('Merged.'));
+
+    cleanup();
+    vi.unstubAllGlobals();
+    stubAfter({ status: 'in_progress', returned_cause: 'verify_failed' }, { code: 'will_launch', kind: 'work' });
+    region = await validated();
+    await waitFor(() =>
+      expect(region.textContent).toContain('Sent back: the project\'s check failed.'),
+    );
+  });
+
+  it('says a refused validation', async () => {
+    stubAfter({}, { code: 'paused' }, 'the card has no commit to merge');
+    const region = await validated();
+    await waitFor(() => expect(region.textContent).toContain('the card has no commit to merge'));
+    expect(region.textContent).toContain('Not validated');
+  });
+
+  it('shows that a request opens, to the user who answers it', async () => {
+    stub(home);
+    show();
+    const link = await screen.findByRole('link', { name: /Is it right\?/ });
+    expect(link.getAttribute('href')).toBe('/requests/7');
+    expect(link.querySelector('[data-answer-action]')?.textContent).toBe('Answer');
+    cleanup();
+    stub(home);
+    show({ type: 'lead' });
+    await screen.findByRole('link', { name: /Is it right\?/ });
+    expect(document.querySelector('[data-answer-action]')).toBeNull();
+  });
+
+  const nothing: HomeData = {
+    ...home,
+    count: 0,
+    awaiting: { requests: [], validations: [], reviews: [], gestures: [], stopped: [], mentions: [] },
+  };
+
+  function stubBoard(cards: unknown[], projects: unknown[]) {
+    stub(nothing);
+    const base = fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/api/cards')) return new Response(JSON.stringify(cards));
+        if (url.endsWith('/api/projects')) return new Response(JSON.stringify(projects));
+        return base(input, init);
+      }),
+    );
+  }
+
+  const project = { id: 1, slug: 'demo', name: 'Demo', repo: '/r/demo', archived_at: null };
+
+  it('offers the first card on a board that holds none, and keeps the empty blocks quiet', async () => {
+    stubBoard([], [project]);
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create a card' }));
+    expect(screen.getByRole('dialog').textContent).toContain('Demo');
+    for (const block of ['answers', 'notes', 'sessions']) {
+      expect(document.querySelector(`[data-block="${block}"]`)?.getAttribute('data-quiet'), block).toBe('true');
+    }
+
+    cleanup();
+    stubBoard([], []);
+    show();
+    const link = await screen.findByRole('link', { name: 'Create a project' });
+    expect(link.getAttribute('href')).toBe('/projects');
+
+    cleanup();
+    stubBoard([{ id: 1 }], [project]);
+    show();
+    await screen.findByText('Nothing waits for you');
+    await waitFor(() => expect(document.querySelector('[data-block="logbook"]')).not.toBeNull());
+    expect(screen.queryByRole('button', { name: 'Create a card' })).toBeNull();
   });
 });
