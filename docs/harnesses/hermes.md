@@ -149,9 +149,10 @@ One JSON object a line, each with a `timestamp`.
 | Line | Read as |
 |---|---|
 | `{"type":"system","subtype":"init",…}` — `session_id` empty | nothing |
-| `{"type":"tool_use","name":…}` | `Activity`, the tool's name |
-| `{"type":"text",…}`, `{"type":"tool_result",…}` | nothing — the board's messages ride on a `tool_result`, which is no event |
-| `{"type":"result","session_id":…,"exit_code":…,"tokens":{…},"error"?:…}` | `Started` when `session_id` is not empty; `Usage`, the four counts and **no cost** (Hermes reports none it can vouch for); `TurnEnded`, `ok` when `exit_code` is 0 and there is no `error` |
+| `{"type":"tool_use","name":…}` | `Step::Does`: a command, a file, a search, a page; a tool with no words of its own is named |
+| `{"type":"text",…}` | `Step::Says`, the words as they come |
+| `{"type":"tool_result",…}` | `Step::Answers`. The board's messages ride on a `tool_result`: they are no event of their own |
+| `{"type":"result","session_id":…,"exit_code":…,"tokens":{…},"error"?:…}` | `Started` when `session_id` is not empty; `Usage`, the four counts — `input` holds the cache when `total` is `input + output`, and is then told without it — and **no cost** (Hermes reports none it can vouch for); `TurnEnded`, `ok` when `exit_code` is 0 and there is no `error` |
 
 **The id of a session is on standard error from the start.** Hermes writes it there — `Session: <id>`,
 its first line, when the session is made — as well as in the `result` line, and the engine hands the

@@ -41,9 +41,9 @@ does no other.
 
 | Crate | Holds | Does I/O on | Depends on |
 |---|---|---|---|
-| `wzdr-core` | the model, the rules (`rules`) and their French patterns (`refusals`), the dispatcher's decision (`dispatch`), what the lead is told (`lead`, `notice`), who a comment names (`mentions`), what waits for the user and the sessions (`home`), the logbook's window (`logbook`), the state of the installation (`setup`), the configuration's shape, the sentences (`text`), the port the server asks the engine through (`ports`) | nothing: no clock, no file, no process — the time is an argument | — |
+| `wzdr-core` | the model, the rules (`rules`) and their French patterns (`refusals`), the dispatcher's decision (`dispatch`), what the lead is told (`lead`, `notice`), who a comment names (`mentions`), what waits for the user and the sessions (`home`), the logbook's window (`logbook`), what a card changes (`changes`), a session's steps, its thread and what it is doing (`transcript`), the state of the installation (`setup`), the configuration's shape, the sentences (`text`), the port the server asks the engine through (`ports`) | nothing: no clock, no file, no process — the time is an argument | — |
 | `wzdr-store` | the schema and its migrations, every mutation with its event, the reads | the database file, the backups | `wzdr-core` |
-| `wzdr-git` | worktrees, a card's private object store, rebase, import, fast-forward, clean-up | `git` as a child process; the repository | — |
+| `wzdr-git` | worktrees, a card's private object store, rebase, import, fast-forward, clean-up, what a branch changes (`changes`: read within a time and a size) | `git` as a child process; the repository | — |
 | `wzdr-sandbox` | a specification turned into a bubblewrap command or a seatbelt profile; detection and self-test | starting the sandbox program | — |
 | `wzdr-harness` | the adapter trait; the three adapters (`claude`, `hermes`, `agy`) and the plug-in Hermes loads; the inbox of a run (`steer`); the two fake harnesses of the tests | probing a harness's program and its login; a run's own folders (`context`, `harness`, `steer`); the folder the tool keeps for a harness | `wzdr-core`, `wzdr-sandbox` |
 | `wzdr-engine` | the dispatcher's loop, the run supervisor, the merge queue, recovery, the deliverables' files, the installed skills | child processes, the run folders, the home folder | the five above |
@@ -86,10 +86,12 @@ invalidate the home; `note.*` only the notes; `request.*` the requests; a settin
 the open card, because `delegation` and `review.cross_harness` change who may validate. `project.updated`, `.archived`, `.unarchived`, `.linked` and `.unlinked` invalidate the projects; `project.spec_revised` that project, its specification and its versions (the event names the slug, never the text); `project.repo_added`, `.repo_updated` and `.repo_removed` that project's repositories alone (`useRepos`; the event names the slug and the name, never a path); `role.saved`, `project.created` and `harness.resumed` the installation's state (`useSetup`), which is also read every 30 s while it is not complete — a login is no event. `useAllCards` is the cards of the projects that are not archived. A note's text is in no
 event, so its list is read again, never patched.
 
+**What a card changes, what a run does.** `components/changes/` draws the section Changes of a card's panel, above its buttons: the commits, the files, and the lines of a file asked when it is unfolded and drawn 300 at a time. `components/run/` draws a run: `Thread` (its thread, the raw log one click away), `LiveLine` (what it does now, on the tile, the panel and the home; every line of a page shares one reading of `GET /api/activity`, each two seconds, and none is made when no run at work is shown) and `RunUsage` (its tokens, the cache counted, and its cost when it is known). All of it was written by agents: it is drawn as text, and `lib/visible.ts` tells the characters that draw nothing or turn a text around.
+
 **Several repositories** (plan I3 §9.4, C43). A project's page draws, under the header and before the specification, the block `Repositories`: the project's own repository first, named by its folder, then the repositories more by name, each with its path, its branch and its check command; the user alone adds one (a form whose refusals show under the path), changes its two fields and removes it (the server's refusal of a removal names the cards that keep it). A project with none more draws the block for the user alone — the form is how the first is added — and nothing for the lead or an agent. A card's tile shows a small label with the name of its repository when it names one (never for the project's own); the dialog of a new card and the card's panel hold a « Repository » select only when the project has a repository more — the panel's is a select for the user and the lead while the card has had no run (`PATCH` with `repo`, the empty text for the project's own), a text after. The two sentences that tell a session what a card's repository is live in `skills/lead/PROMPT.md` and `skills/board/SKILL.md`.
 
 Every string the user reads is in `app/src/i18n/`: `en.json` and `fr.json`, and one file per area of the pages
-(`en/<area>.json`, `fr/<area>.json` for `home`, `request`, `mine`, `deliverables`, `theme`, `projects`, `lanes`, `setup`, `docs`, `settings`, `ops`, `insights`), merged by `index.ts`.
+(`en/<area>.json`, `fr/<area>.json` for `home`, `request`, `mine`, `deliverables`, `theme`, `projects`, `lanes`, `setup`, `docs`, `settings`, `ops`, `insights`, `changes`, `thread`), merged by `index.ts`.
 `i18n.test.ts` refuses a key missing from a language or written in two files of one. The theme is described below.
 
 ### The theme
@@ -277,7 +279,9 @@ state alike. A login that expires is seen within that minute, and at once by a s
    card's own home). For a harness told through a file, the run's `steer/inbox`, made empty.
 2. **Start**: the adapter's command, wrapped by the sandbox unless the role has none, in a process group of
    its own, from a thread that lives as long as it. The group's id and start time go to `<run>/pid`.
-3. **Follow**: each line of the output is appended to `<run>/log.jsonl` and parsed. At each end of turn the
+3. **Follow**: each line of the output is appended to `<run>/log.jsonl` and parsed. Its steps say what the
+   session is doing, in memory alone (`GET /api/activity`); the thread of a run is that log, read again by the
+   same adapter each time it is asked (`GET /api/runs/{id}/transcript`). At each end of turn the
    board is asked, never the harness: the card handed over or the verdict given ends the run `delivered`,
    an open request of this run, or a gesture it posted that the card waits for, `asked`; else, the card frozen,
    `frozen` with no nudge (also when the process leaves); else one nudge, then `no_delivery`.

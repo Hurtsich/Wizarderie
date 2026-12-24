@@ -82,9 +82,11 @@ One JSON object per line on stdout (`--output-format stream-json`):
 | Line | Read as |
 |---|---|
 | `{"event":"init","conversation_id":…}` | `Started` (recorded once per process; `permission_mode` is ignored) |
-| `{"event":"step_update","step_update":{"state":"ACTIVE","step_type":"tool"\|"subagent","tool_name":…}}` | `Activity`: `tool_name` (plus `: <CommandLine>` when present), truncated to 120 chars |
+| `{"event":"step_update","step_update":{"state":"ACTIVE","step_type":"tool"\|"subagent","tool_name":…}}` | `Step::Does`: a command, a file read or written, a search, a page, a sub-agent; a tool with no words of its own is named |
+| `{"event":"step_update","step_update":{"state":"DONE"\|"ERROR","step_type":"tool"\|"subagent",…}}` | `Step::Answers`; a command failed when its output says `Command exited with code` other than 0, any other tool when it says so |
+| `{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":…}}` | `Step::Says`, the words as they come |
 | `{"event":"step_update","step_update":{"state":"DONE","step_type":"agent_response","usage":{…}}}` | `Usage`: summed across `agent_response` lines of this process (`input_tokens`, `output_tokens`, `cache_read_tokens`; no `thinking_tokens`, no cost) |
-| Other `step_update` lines (`DONE` tool, `text_delta`, `user_input`, `system_message`, `error_message`) | nothing |
+| Other `step_update` lines (`user_input`, `system_message`, `error_message`) | nothing |
 | `{"event":"result","result":{"status":"SUCCESS"\|"ERROR",…}}` | `TurnEnded` (`ok` when `status == "SUCCESS"` and `denied_actions` is absent or empty) |
 
 **What `Usage` counts and lacks.** The `result` line's `usage` counts the *entire conversation* across resumes,

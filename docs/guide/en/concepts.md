@@ -57,6 +57,14 @@ When an agent needs human input, it does not guess:
 - **Request** (`wzdr request ask`) — a structured form (`decision` with 2 to 5 options and one recommended, `trial` with steps, or `validation`) shown on **Home**. Only `user` can answer it. With `--freeze`, the card waits until answered; afterwards an actor marks it `wzdr request applied`.
 - **Gesture** (`wzdr gesture`) — a card assigned to `user` in `todo` for something only a human can do (installing a package, logging in, plugging hardware). Moving it to `done` completes it without a merge and thaws any card frozen on it.
 
+## Reading before you validate, following a run
+
+A card's panel shows what it changes, just above its buttons. The section **Changes** lists the commits of the branch `card/<id>` and the files, with the number of lines added and removed; a click on a file unfolds its lines. Before the merge, the branch is compared with the main branch; after it, the section keeps what the merge brought. Only commits show there: what an agent has not committed yet does not.
+
+While an agent works, a line says what it is doing (« running the tests », « editing cart.py ») on the tile, in the panel and on **Home**. **Show log** opens the thread of a run, the same whatever its harness: what the agent says, its commands with their result folded, the files it wrote, the end. **Show the raw log** shows the harness's own lines as they are.
+
+A run's total of tokens counts those the provider reads again from its cache, often the largest part. The cost follows when the harness gives it.
+
 ## A worktree, a card, and the merge queue
 
 Each card gets its own worktree under `.worktrees/card-<id>` and branch `card/<id>`. Once validated into `done`, the merge queue processes one merge at a time per project:

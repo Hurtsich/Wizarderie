@@ -26,7 +26,7 @@ Declares what the harness supports so the engine degrades gracefully instead of 
 
 - `steer`: `Steer::Stdin`, `Steer::InboxFile`, or `Steer::None` (fallback: comment only).
 - `resume`: whether `RunContext::resume` can continue a prior session.
-- `usage`: whether `parse` emits token/cost `SessionEvent::Usage` updates.
+- `usage`: whether `parse` emits token/cost `SessionEvent::Usage` updates. Its `input_tokens` hold **no** token of the cache: a run's total is the sum of the four counts.
 - `needs_network`: whether roles using this harness must have network access (`Network::Host`).
 
 In `FakeHarness`: `Steer::Stdin`, `resume: true`, `usage: true`, `needs_network: false`.
@@ -62,13 +62,17 @@ In `FakeHarness`: serializes `{"text": <text>}` as a single JSON line terminated
 
 Parses one line of stdout from the running process into zero or more normalized `SessionEvent`s and updates `state` (`session`, `usage`, `last_error`, `limit_reset_at`, `turns`, `scratch`). Malformed or unrecognized lines must return `Vec::new()` without panicking.
 
+**What a session does is a `SessionEvent::Step`** (`wzdr_core::transcript::Step`), the same three for every harness: `Says` (words; `more` when they continue the last ones), `Does` (an `Action` — `Runs`, `Reads`, `Edits`, `Searches`, `Browses`, `Uses` for a tool the adapter does not know — and the id its answer names) and `Answers` (that id, the output, and whether it went well). The live line of a card at work and the readable thread of a run are drawn from these alone, so a harness's format never reaches the page. `Action::runs` tells what a command is for (the tests, a commit, the board) from its words.
+
+A recorded session of each harness is in `crates/wzdr-harness/tests/fixtures/<id>/recorded.jsonl`, cleaned of any name and path of a machine, with the thread it gives beside it (`recorded.txt`); `WZDR_WRITE_RECORDED=1 cargo test -p wzdr-harness --test recorded` writes the threads again, to be read before they are committed.
+
 Important conventions on `ParseState`:
 
 - `session`: record the first `Started` session id.
 - `usage`: `SessionEvent::Usage` values are **cumulative per process**, so `state.usage` is replaced, never summed. When `state.cost_before` is set, an adapter whose `total_cost_usd` is the session's total subtracts it (clamped at 0).
 - `rate_limit` / `error`: record `state.limit_reset_at` (when rate-limited) and `state.last_error` so `end` can classify the exit accurately; `SessionEvent::Quota` reports individual quota windows as they arrive.
 
-In `FakeHarness`: reads lines prefixed by `FAKE_EVENT_PREFIX` (`"wzdr-fake "`) followed by a JSON object with `"event"` in `"started"`, `"activity"`, `"turn_ended"`, `"usage"`, `"rate_limit"`, `"quota"` (`name`, optional `label`, `used`, `reset_at`, `status`), `"error"`, or `"blocked"` (`tool`, `reason`: a refused permission, after which the turns end `ok: false`). Lines without the prefix yield `Vec::new()`.
+In `FakeHarness`: reads lines prefixed by `FAKE_EVENT_PREFIX` (`"wzdr-fake "`) followed by a JSON object with `"event"` in `"started"`, `"activity"`, `"says"` (`text`), `"runs"` (`id`, `command`), `"edits"` (`id`, `path`), `"answers"` (`id`, `output`, `ok`), `"turn_ended"`, `"usage"`, `"rate_limit"`, `"quota"` (`name`, optional `label`, `used`, `reset_at`, `status`), `"error"`, or `"blocked"` (`tool`, `reason`: a refused permission, after which the turns end `ok: false`). Lines without the prefix yield `Vec::new()`.
 
 ### 9. `fn parse_stderr(&self, line: &str, state: &mut ParseState) -> Vec<SessionEvent>`
 
@@ -99,9 +103,13 @@ Returns the foreground command run by `wzdr harness login <id>` to authenticate 
 
 In `FakeHarness`: returns `None`.
 
-## Four methods with a default
+## Five methods with a default
 
-All four have a default body, so an adapter that needs none says nothing. The `FakeHarness` leaves all four.
+All five — `parse_stderr`, above, and these four — have a default body, so an adapter that needs none says nothing. The `FakeHarness` leaves all five.
+
+### `fn chatter(&self, line: &str) -> bool`
+
+Whether a line the harness wrote outside its stream says nothing to a reader: such a line is left out of the run's thread, where any other that is not of the stream is shown as it was printed. The default is `false`. The raw log keeps them all.
 
 ### `fn run_needs(&self, run: &RunContext, host: &HostEnv) -> Result<SandboxNeeds, HarnessError>`
 

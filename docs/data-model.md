@@ -205,7 +205,7 @@ and `card.moved` for the column.
 | `card.frozen` | `{reason, until_cards, until_request, replaced, joined}` |
 | `card.unfrozen` | `{auto, how}` — `how`: `hand`, `validated`, `cards`, `request`, `cards_and_request` |
 | `card.relaunched` | `{entry_seq}` |
-| `card.merged` | `{sha, files}` |
+| `card.merged` | `{sha, files, base}` — `base`: where the main branch was before it, none for a merge recorded by an earlier version. `GET /api/cards/{id}/changes` reads `base..sha` once the card's own branch is gone |
 | `card.pull_request_opened` | `{url}` |
 | `card.pull_request_closed` | `{url}` — followed by `card.returned` |
 | `card.worktree_kept` | `{run}` — once for a merge; `{archived: true}` — once for an archiving: see [Workflow](workflow.md), « What a merge removes » |

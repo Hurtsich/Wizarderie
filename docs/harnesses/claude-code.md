@@ -46,7 +46,7 @@ A line is proved by the measure it cites; « assumption » means no run has show
 | Resumed | `--resume <session>` in place of `--session-id` | M6 |
 | Message | one line on stdin: `{"type":"user","message":{"role":"user","content":<text>}}` | M4.1 |
 | Start | the first `system`/`init` line names the session; it comes again at each turn | M4 |
-| Activity | each `tool_use` of an `assistant` line: the tool's name and its description, 120 characters | M4 |
+| Steps | each `text` of an `assistant` line is `Says`, each `tool_use` a `Does` (a command keeps the agent's own words for it, `description`), each `tool_result` of a `user` line an `Answers`. A line with a `parent_tool_use_id` is a sub-agent's and gives none | M4; a recorded session, `tests/fixtures/claude/recorded.jsonl` |
 | Turn end | a `result` line. One with `num_turns: 0` is ignored | M4.2, M6 |
 | Not logged in | an `assistant` line with `error: "authentication_failed"` → `AuthFailed` | M4.4 |
 | Usage | the last `result`'s `usage` and `total_cost_usd` minus `ParseState::cost_before` (clamped at 0), so each run records the process's own cost from this version; rows recorded by an earlier version counted the whole session | M4.3, V3 |

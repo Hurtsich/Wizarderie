@@ -57,6 +57,14 @@ Lorsqu’un agent a besoin d’une intervention humaine, il ne devine pas :
 - **Demande** (`wzdr request ask`) — un formulaire structuré (`decision` avec 2 à 5 options dont une recommandée, `trial` avec étapes, ou `validation`) affiché sur **Accueil**. Seul `user` peut y répondre. Avec `--freeze`, la carte attend la réponse ; ensuite un acteur la marque `wzdr request applied`.
 - **Geste** (`wzdr gesture`) — une carte assignée à `user` dans `À faire` pour ce que seul un humain peut faire (installer un paquet, se connecter, brancher un appareil). La passer en `Fait` l’achève sans fusion et dégèle toute carte qui l’attendait.
 
+## Lire avant de valider, suivre une exécution
+
+Le panneau d’une carte montre ce qu’elle change, juste au-dessus de ses boutons. La section **Changements** liste les commits de la branche `card/<id>` et les fichiers, avec le nombre de lignes ajoutées et retirées ; un clic sur un fichier déplie ses lignes. Avant la fusion, la branche est comparée à la branche principale ; après, la section garde ce que la fusion a apporté. Seuls les commits s’y voient : ce qu’un agent n’a pas encore commité n’y est pas.
+
+Pendant qu’un agent travaille, une ligne dit ce qu’il fait (« lance les tests », « modifie cart.py ») sur la vignette, dans le panneau et sur **Accueil**. **Voir le journal** ouvre le fil d’une exécution, le même quel que soit le harnais : ce que l’agent dit, ses commandes et leur résultat replié, les fichiers qu’il a écrits, la fin. **Voir le journal brut** montre les lignes du harnais telles quelles.
+
+Le total de jetons d’une exécution compte ceux que le fournisseur relit dans son cache, souvent la plus grande part. Le coût suit quand le harnais le donne.
+
 ## Un worktree, une carte et la file de fusion
 
 Chaque carte dispose de son propre worktree dans `.worktrees/card-<id>` et de la branche `card/<id>`. Une fois validée en `Fait`, la file de fusion traite les fusions une par une par projet :
