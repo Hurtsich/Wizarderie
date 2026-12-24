@@ -145,5 +145,7 @@ function parts(why: Why, viewer?: Actor): [string, Vars] {
 export function whyText(why: Why, sentence: string, viewer?: Actor): string {
   const [key, vars] = parts(why, viewer);
   const text = t(key, vars);
-  return text === key ? sentence : text;
+  if (text === key) return sentence;
+  // A reason that ends its own sentence takes no full stop after its mark.
+  return why.code === 'frozen' && /[?!…]$/.test(String(vars.reason)) ? text.replace(/\.$/, '') : text;
 }

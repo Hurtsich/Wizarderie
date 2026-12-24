@@ -117,7 +117,6 @@ pub fn answer_words_in(request: &Request, french: bool) -> String {
     parts.join(" — ")
 }
 
-/// An instant, in UTC.
 /// Why a harness cannot run, in one language; the probe's own words when the cause has no code.
 pub fn harness_words(
     reason: Option<&HarnessReason>,
@@ -157,6 +156,7 @@ pub fn harness_words(
     }
 }
 
+/// An instant in UTC: what the server's sentences say, which no reader's clock reaches.
 fn instant(at: Timestamp) -> String {
     let Ok(t) = OffsetDateTime::from_unix_timestamp(at.div_euclid(1000)) else {
         return format!("{at} ms");
@@ -164,6 +164,11 @@ fn instant(at: Timestamp) -> String {
     let (year, month, day) = (t.year(), u8::from(t.month()), t.day());
     let (hour, minute, second) = (t.hour(), t.minute(), t.second());
     format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02} UTC")
+}
+
+/// The full stop of a sentence that ends on somebody else's words: none after a mark that ends it.
+fn stop(text: &str) -> &'static str {
+    if text.ends_with(['?', '!', '…']) { "" } else { "." }
 }
 
 /// Somebody else's text on one line, without the period that would end the sentence holding it.
@@ -185,6 +190,12 @@ fn numbers(cards: &[CardId]) -> String {
 impl Why {
     /// One sentence that names what holds the card.
     pub fn sentence(&self) -> String {
+        self.sentence_at(&instant)
+    }
+
+    /// [`Why::sentence`] with its instants written by `instant`: a command line writes the reader's
+    /// local time.
+    pub fn sentence_at(&self, instant: &dyn Fn(Timestamp) -> String) -> String {
         match self {
             Why::WillLaunch { kind, role, instance } => {
                 let what = match kind {
@@ -216,7 +227,8 @@ impl Why {
                     true => String::new(),
                     false => format!(" (until {})", until.join(" and ")),
                 };
-                format!("Is frozen by {by}{until}: {}.", flat(reason))
+                let reason = flat(reason);
+                format!("Is frozen by {by}{until}: {reason}{}", stop(&reason))
             }
             Why::Running { run, kind, who, since } => {
                 let since = instant(*since);
@@ -313,6 +325,11 @@ impl Why {
     /// [`Why::sentence`] for a reader who asked for French (the command line), worded as the page
     /// words it; what people and the server wrote inside it stays.
     pub fn french_sentence(&self) -> String {
+        self.french_sentence_at(&instant)
+    }
+
+    /// [`Why::french_sentence`] with its instants written by `instant`.
+    pub fn french_sentence_at(&self, instant: &dyn Fn(Timestamp) -> String) -> String {
         match self {
             Why::WillLaunch { kind, role, instance } => {
                 let what = match kind {
@@ -345,7 +362,8 @@ impl Why {
                     true => String::new(),
                     false => format!(" (jusqu'{})", until.join(" et ")),
                 };
-                format!("Est gelée par {by}{until} : {}.", flat(reason))
+                let reason = flat(reason);
+                format!("Est gelée par {by}{until} : {reason}{}", stop(&reason))
             }
             Why::Running { run, kind, who, since } => {
                 let since = instant(*since);

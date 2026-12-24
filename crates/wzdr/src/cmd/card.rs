@@ -331,13 +331,15 @@ pub fn why(context: &Context, id: i64) -> Result<(), CliError> {
     context.get(&format!("/api/cards/{id}/why"), &|why| why_sentence(why, french()))
 }
 
-/// The server composes its sentence in English: the French one is written here from the code and
-/// values beside it. A code this binary does not know keeps the server's.
+/// The server writes its sentence in English and its instants in UTC: it is written again here from
+/// the reason, in the reader's language and local time. A reason this binary does not know keeps the
+/// server's sentence.
 fn why_sentence(answer: &Value, french: bool) -> String {
-    if french && let Ok(why) = serde_json::from_value::<Why>(answer["why"].clone()) {
-        return why.french_sentence();
-    }
-    field(answer, "sentence").to_owned()
+    let Ok(why) = serde_json::from_value::<Why>(answer["why"].clone()) else {
+        return field(answer, "sentence").to_owned();
+    };
+    let local = |at: i64| instant(&Value::from(at));
+    if french { why.french_sentence_at(&local) } else { why.sentence_at(&local) }
 }
 
 #[cfg(test)]

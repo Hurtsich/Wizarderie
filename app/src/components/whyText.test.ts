@@ -31,6 +31,16 @@ describe('whyText', () => {
     expect(whyText(why, 'x', { type: 'human' })).toBe('Est gelée par vous (jusqu’à la carte 5) : Stop.');
   });
 
+  it('adds no full stop to a reason that already ends its sentence', () => {
+    for (const reason of ['What now?', 'Stop!', 'Later…']) {
+      const why: Why = { code: 'frozen', by: 'lead', reason, until_cards: [], until_request: null };
+      expect(whyText(why, 'x')).toBe(`Is frozen by the lead: ${reason}`);
+      setLocale('fr');
+      expect(whyText(why, 'x')).toBe(`Est gelée par le lead : ${reason}`);
+      setLocale('en');
+    }
+  });
+
   const causes = (): string[] => {
     const file = path.resolve(import.meta.dirname, '../../../openapi.json');
     const api = JSON.parse(fs.readFileSync(file, 'utf8')) as { components: { schemas: { EndCause: { enum: string[] } } } };

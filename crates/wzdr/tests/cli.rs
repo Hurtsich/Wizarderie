@@ -1085,3 +1085,44 @@ fn t10_a_message_to_a_run_that_ended_is_kept_as_a_comment() {
         (Some("none"), Some(false))
     );
 }
+
+/// `why` gives the hour the way the other commands do, in the reader's own zone, and a question
+/// that ends a reason takes no full stop after its mark.
+#[test]
+fn why_says_the_local_hour_and_ends_a_question_once() {
+    let rig = Rig::with_project();
+    let asked = card(&rig, "asked");
+    rig.run(&["card", "freeze", &asked.to_string(), "-m", "what now?"]).ok();
+    let id = rig
+        .run(&["--json", "card", "create", "worked", "--assignee", "worker", "--status", "todo"])
+        .json()["id"]
+        .as_i64()
+        .unwrap();
+    let store = Store::open(&rig.home.join("wzdr.db"), &rig.home.join("backups"), now()).unwrap();
+    let launch = Launch {
+        card: id,
+        kind: RunKind::Work,
+        role: Some("worker".into()),
+        instance: Some(1),
+        harness: Some("claude-code".into()),
+        entry_seq: store.card(id).unwrap().entry_seq,
+        resumed_from: None,
+        session: None,
+        sandboxed: true,
+        trial: false,
+    };
+    store.claim_run(&launch, now()).unwrap();
+
+    for (lang, ends) in [("en", "what now?"), ("fr", "what now?")] {
+        let said = |id: i64| {
+            let mut command = rig.command(&["why", &id.to_string()]);
+            command.env("TZ", "Etc/GMT-3").env("WZDR_LANG", lang);
+            let ran: support::Ran = command.output().unwrap().into();
+            ran.ok()
+        };
+        let worked = said(id);
+        assert!(worked.contains(" +03:00") && !worked.contains("UTC"), "{lang}: {worked}");
+        let frozen = said(asked);
+        assert!(frozen.trim_end().ends_with(ends), "{lang}: {frozen}");
+    }
+}

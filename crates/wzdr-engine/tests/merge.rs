@@ -330,7 +330,9 @@ async fn t6_a_failed_check_returns_the_card_with_the_tail_of_its_output() {
     // The author hears the same: the cause's sentence once, then the facts as lines.
     let said = rig.store.comments(card).unwrap().pop().unwrap().body;
     assert!(
-        said.starts_with("The merge failed: the project's check failed.\n\n```\ncommand: seq 1 100"),
+        said.starts_with(
+            "The merge failed: the project's check failed.\n\n```\ncommand: seq 1 100"
+        ),
         "{said}"
     );
     assert!(said.contains("the-last-words"), "{said}");
