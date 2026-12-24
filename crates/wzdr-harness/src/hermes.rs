@@ -230,6 +230,16 @@ fn logged_in(host: &HostEnv) -> bool {
         && [".env", "auth.json"].iter().any(|f| home.join(f).is_file())
 }
 
+/// The step of the login line that opens Hermes's own `model` screen, where it asks for a
+/// provider's key.
+const MODEL_SCREEN: &str = " && \"$@\" model";
+
+/// Whether `login`, as this adapter built it, opens that screen: the key given there is one the
+/// agents' sandbox will hold, and the caller says so.
+pub fn asks_provider_key(login: &CommandSpec) -> bool {
+    login.args.iter().any(|arg| arg.contains(MODEL_SCREEN))
+}
+
 fn settings_sum_file(host: &HostEnv) -> PathBuf {
     host.home.join(STATE_DIR).join(SETTINGS_SUM)
 }
@@ -604,7 +614,7 @@ impl Harness for Hermes {
         // value is the user's — the line holds no secret, and the file is the shell's argument.
         let mut line = String::from("f=$1 s=$2; shift 2; rm -f -- \"$f\"");
         if !logged_in(host) {
-            line.push_str(" && \"$@\" model");
+            line.push_str(MODEL_SCREEN);
         }
         for (key, value) in settings() {
             line.push_str(&format!(" && \"$@\" config set {key} {value}"));

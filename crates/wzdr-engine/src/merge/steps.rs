@@ -176,7 +176,7 @@ fn validated(
     if empty && !ws.path.exists() {
         return Ok(None);
     }
-    if let Backend::Unavailable { detail } = &ctx.backend {
+    if let Backend::Unavailable { detail } = ctx.backend() {
         return Err(Failure::with(EndCause::SandboxUnavailable, detail));
     }
 

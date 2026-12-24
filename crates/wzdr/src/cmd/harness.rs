@@ -107,9 +107,8 @@ pub(super) fn login(id: &str) -> Result<(), CliError> {
             ),
         }));
     };
-    // Hermes runs its `model` screen only while no provider is chosen: the key it asks for is then
-    // one the agents' sandbox will hold, and it is said only when that screen opens.
-    if spec.args.iter().any(|arg| arg.contains("\"$@\" model")) {
+    // Said only when the screen that asks for the key opens.
+    if wzdr_harness::hermes::asks_provider_key(&spec) {
         let said = tr!(
             "{id} asks for a provider's key: the one you give is one the agents' sandbox will hold.",
             "{id} demande la clé d'un fournisseur : celle que vous donnez sera dans le bac à sable des agents."

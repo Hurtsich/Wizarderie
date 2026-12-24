@@ -23,8 +23,33 @@ use run::git;
 
 /// What `git --version` prints; none when git is not there. Touches no repository.
 pub fn version() -> Option<String> {
-    let line = git(Path::new("/")).arg("--version").line().ok()?;
-    Some(line).filter(|text| !text.is_empty())
+    check_version().ok()
+}
+
+/// `version`, saying why there is none.
+pub fn check_version() -> Result<String, String> {
+    let line = git(Path::new("/")).arg("--version").line().map_err(|e| e.to_string())?;
+    match line.is_empty() {
+        true => Err("`git --version` printed nothing".to_owned()),
+        false => Ok(line),
+    }
+}
+
+/// The name and email git would sign a commit of `root` with, when both are set (never a guess).
+pub fn identity(root: &Path) -> Option<(String, String)> {
+    let read = |key: &str| {
+        let value = git(root).args(["config", "--get", key]).line().ok()?;
+        Some(value.trim().to_owned()).filter(|value| !value.is_empty())
+    };
+    Some((read("user.name")?, read("user.email")?))
+}
+
+/// Writes `user.name` and `user.email` in the configuration of the repository at `root`.
+pub fn set_identity(root: &Path, name: &str, email: &str) -> Result<(), GitError> {
+    for (key, value) in [("user.name", name), ("user.email", email)] {
+        git(root).args(["config", key, value]).run()?;
+    }
+    Ok(())
 }
 
 /// Held while the repository's alternates file is rewritten: two cards share it.

@@ -49,6 +49,7 @@ impl EnginePort for EngineHandle {
 
     fn reprobe(&self) {
         self.ctx.forget_probes();
+        self.ctx.forget_failed_sandbox();
     }
 
     fn branch_tip(&self, card: CardId) -> Result<Option<String>, Error> {
@@ -243,12 +244,7 @@ fn setup_state(ctx: &Ctx) -> Result<SetupState, Error> {
     let status = EngineHandle::status_of(ctx);
     let roles = ctx.store.roles()?;
     let projects = ctx.store.projects()?;
-    // The one `git` run outside `wzdr-git`, as `wzdr doctor` does: whether the program is there.
-    let git = match std::process::Command::new("git").arg("--version").output() {
-        Ok(out) if out.status.success() => Ok(()),
-        Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_owned()),
-        Err(e) => Err(format!("cannot run `git`: {e}")),
-    };
+    let git = wzdr_git::check_version().map(|_| ());
     Ok(setup::state(&SetupFacts {
         sandbox: &status.sandbox,
         git,
@@ -327,7 +323,7 @@ impl EngineHandle {
             .collect();
         EngineStatus {
             harnesses,
-            sandbox_backend: backend_name(&ctx.backend).to_owned(),
+            sandbox_backend: backend_name(&ctx.backend()).to_owned(),
             sandbox: ctx.sandbox_state(),
             running: u32::try_from(lock(&ctx.live).len()).unwrap_or(u32::MAX),
         }

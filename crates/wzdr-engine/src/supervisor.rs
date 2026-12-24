@@ -166,7 +166,7 @@ fn command_for(
     // Beside the sandbox's `/tmp`, where nothing inside can write.
     let scratch = spec.tmp.parent().unwrap_or(&spec.tmp).join("wrap");
     create_dir(&scratch)?;
-    let wrapped = wrap(&ctx.backend, spec, program, args, &scratch)
+    let wrapped = wrap(&ctx.backend(), spec, program, args, &scratch)
         .map_err(|e| Error::Internal(e.to_string()))?;
     for (path, content) in &wrapped.files {
         fs::write(path, content)

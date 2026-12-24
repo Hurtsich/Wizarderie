@@ -5,7 +5,7 @@
 mod support;
 
 use serde_json::Value;
-use support::{Ran, Rig, sandbox, wait, write_executable};
+use support::{Ran, Rig, sandbox, say, wait, write_executable};
 use wzdr_core::config::CONFIG_VERSION;
 
 /// A new home that names no port — the server reads 0 as « any free one » — and nothing else.
@@ -71,6 +71,9 @@ fn role_harness(rig: &Rig, name: &str) -> String {
 
 #[test]
 fn t04_a_new_home_gets_a_server_a_lead_two_kinds_of_role_and_a_project() {
+    if !sandbox() {
+        return;
+    }
     let rig = new_home();
     assert!(!rig.home.join("server.json").exists() && !rig.home.join("token").exists());
     let ran = rig.run(&["setup", "--yes", "--lead", "fake"]);
@@ -143,6 +146,9 @@ fn claude_stub(rig: &Rig) {
 
 #[test]
 fn t05_the_answers_on_the_input_are_each_question_with_its_default_and_its_proof() {
+    if !sandbox() {
+        return;
+    }
     let rig = Rig::bare();
     claude_stub(&rig);
     // The lead (the second harness), the server again, no to the login, the three roles, the setting,
@@ -179,6 +185,9 @@ fn t05_the_answers_on_the_input_are_each_question_with_its_default_and_its_proof
 
 #[test]
 fn t06_a_complete_installation_says_so_asks_nothing_and_changes_nothing() {
+    if !sandbox() {
+        return;
+    }
     if !sandbox() {
         return;
     }
@@ -220,6 +229,9 @@ fn t07_without_a_terminal_and_without_yes_it_reads_and_changes_nothing() {
 
 #[test]
 fn t08_the_review_goes_to_the_other_harness_and_a_no_leaves_things_as_they_were() {
+    if !sandbox() {
+        return;
+    }
     // Yes to all: the review on the other harness, and the setting.
     let rig = new_home();
     rig.run(&["setup", "--yes", "--lead", "fake"]);
@@ -247,6 +259,9 @@ fn t08_the_review_goes_to_the_other_harness_and_a_no_leaves_things_as_they_were(
 /// `WZDR_LANG=fr`: the questions are French, and so are the answers it reads, beside the English.
 #[test]
 fn a_french_setup_asks_in_french_and_reads_garder_and_non() {
+    if !sandbox() {
+        return;
+    }
     let rig = new_home();
     let mut command = rig.command(&["setup", "--lead", "fake"]);
     command.env("WZDR_LANG", "fr");
@@ -268,6 +283,9 @@ fn a_french_setup_asks_in_french_and_reads_garder_and_non() {
 
 #[test]
 fn t09_the_server_is_not_started_again_while_a_run_is_active() {
+    if !sandbox() {
+        return;
+    }
     if !sandbox() {
         return;
     }
@@ -298,6 +316,9 @@ fn t09_the_server_is_not_started_again_while_a_run_is_active() {
 
 #[test]
 fn t08_with_one_harness_only_nothing_is_proposed_about_another_one() {
+    if !sandbox() {
+        return;
+    }
     // `claude` is installed and logged in; no fake harness; the review role sits on one that is not there.
     let rig = Rig::bare();
     let program = rig.root.join("claude-stub");
@@ -330,6 +351,9 @@ fn t08_with_one_harness_only_nothing_is_proposed_about_another_one() {
 
 #[test]
 fn t03_a_lead_that_is_not_used_is_said_and_nothing_changes() {
+    if !sandbox() {
+        return;
+    }
     if !sandbox() {
         return;
     }
@@ -378,6 +402,9 @@ fn claude_with_a_login(rig: &Rig) {
 
 #[test]
 fn t10_a_harness_logged_in_during_the_setup_is_probed_again_and_keeps_its_roles() {
+    if !sandbox() {
+        return;
+    }
     let rig = Rig::bare();
     claude_with_a_login(&rig);
     // The server probes before the login (its answer is kept a minute), the login runs, the roles
@@ -396,6 +423,9 @@ fn t10_a_harness_logged_in_during_the_setup_is_probed_again_and_keeps_its_roles(
 /// in. No token is in anything it prints.
 #[test]
 fn t11_the_end_gives_the_page_and_the_command_that_opens_it_and_no_token() {
+    if !sandbox() {
+        return;
+    }
     let rig = new_home();
     let ran = rig.run(&["setup", "--yes", "--lead", "fake"]);
     assert!(ran.code <= 1, "{}", ran.err);
@@ -411,6 +441,9 @@ fn t11_the_end_gives_the_page_and_the_command_that_opens_it_and_no_token() {
 
 #[test]
 fn t12_the_page_is_opened_signed_in_by_a_code_good_once_and_never_with_yes() {
+    if !sandbox() {
+        return;
+    }
     let rig = new_home();
     let seen = rig.root.join("opened.txt");
     let opener = rig.root.join("browser-stub");
@@ -459,6 +492,9 @@ fn t12_the_page_is_opened_signed_in_by_a_code_good_once_and_never_with_yes() {
 
 #[test]
 fn t13_a_port_held_by_another_server_is_said_and_another_one_is_taken() {
+    if !sandbox() {
+        return;
+    }
     let holder = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = holder.local_addr().unwrap().port();
     let rig = Rig::bare();
@@ -492,6 +528,9 @@ fn t13_a_port_held_by_another_server_is_said_and_another_one_is_taken() {
 
 #[test]
 fn t14_the_tools_found_are_mounted_on_a_yes_and_left_on_a_no() {
+    if !sandbox() {
+        return;
+    }
     let rig = new_home();
     std::fs::create_dir_all(rig.root.join("user/.cargo/bin")).unwrap();
     std::fs::create_dir_all(rig.root.join("user/.rustup")).unwrap();
@@ -521,6 +560,9 @@ fn t14_the_tools_found_are_mounted_on_a_yes_and_left_on_a_no() {
 
 #[test]
 fn t15_a_guessed_git_identity_is_said_by_setup_and_by_doctor_and_set_on_an_answer() {
+    if !sandbox() {
+        return;
+    }
     let rig = new_home();
     let unset = |rig: &Rig| {
         for key in ["user.name", "user.email"] {
@@ -569,6 +611,9 @@ fn t15_a_guessed_git_identity_is_said_by_setup_and_by_doctor_and_set_on_an_answe
 
 #[test]
 fn t16_a_tool_already_mounted_is_not_proposed_again() {
+    if !sandbox() {
+        return;
+    }
     let rig = Rig::bare();
     fresh(&rig, "\n[[sandbox.mount]]\npath = \"~/.cargo/bin\"\naccess = \"ro\"\n");
     std::fs::create_dir_all(rig.root.join("user/.cargo/bin")).unwrap();
@@ -579,6 +624,9 @@ fn t16_a_tool_already_mounted_is_not_proposed_again() {
 
 #[test]
 fn t17_the_home_is_said_once_first_and_a_login_says_no_hermes_key() {
+    if !sandbox() {
+        return;
+    }
     let rig = Rig::bare();
     claude_with_a_login(&rig);
     let ran = rig.run(&["setup", "--yes", "--lead", "fake-oneshot"]);
@@ -588,4 +636,106 @@ fn t17_the_home_is_said_once_first_and_a_login_says_no_hermes_key() {
     let login = ran.err.find("`wzdr harness login claude-code`").unwrap();
     assert!(said < login, "{}", ran.err);
     assert!(!ran.err.contains("provider's key"), "{}", ran.err);
+}
+
+/// A `PATH` of the machine's programs, all but `bwrap`: what a test puts in its place, or nothing.
+fn path_without_bwrap(rig: &Rig) -> std::path::PathBuf {
+    let bin = rig.root.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    for folder in ["/usr/local/bin", "/usr/bin", "/bin"] {
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let name = entry.file_name();
+            if name != "bwrap" {
+                // The first folder that has the name keeps it, as in a `PATH`.
+                let _ = std::os::unix::fs::symlink(entry.path(), bin.join(name));
+            }
+        }
+    }
+    bin
+}
+
+fn run_on(rig: &Rig, path: &std::path::Path, args: &[&str]) -> Ran {
+    let mut command = rig.command(args);
+    command.env("PATH", path);
+    command.output().unwrap().into()
+}
+
+/// The machine's own `bwrap` put where the test's was: the repair, the server still running.
+fn repair(bin: &std::path::Path) {
+    let real = ["/usr/local/bin/bwrap", "/usr/bin/bwrap", "/bin/bwrap"]
+        .into_iter()
+        .find(|path| std::path::Path::new(path).is_file())
+        .unwrap();
+    let _ = std::fs::remove_file(bin.join("bwrap"));
+    std::os::unix::fs::symlink(real, bin.join("bwrap")).unwrap();
+}
+
+const REFUSING: &str = "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'bubblewrap 0.9.0'; exit 0; }\n\
+                        echo 'bwrap: setting up uid map: Permission denied' >&2\nexit 1\n";
+
+/// A sandbox that does not run stops the assistant at that step, with its cause and its repair, and
+/// no tool proposed; started again after the repair, it takes up there.
+fn stops_at_the_sandbox_then_takes_up(stand_in: Option<&str>, cause: &str, gesture: &str) {
+    // The rerun needs the machine's own sandbox.
+    if !sandbox() || cfg!(target_os = "macos") {
+        return;
+    }
+    let rig = new_home();
+    std::fs::create_dir_all(rig.root.join("user/.cargo/bin")).unwrap();
+    let bin = path_without_bwrap(&rig);
+    if let Some(script) = stand_in {
+        write_executable(&bin.join("bwrap"), script);
+    }
+    let before = config(&rig);
+
+    let stopped = run_on(&rig, &bin, &["setup", "--yes", "--lead", "fake"]);
+    say(&stopped.err);
+    say(&stopped.out);
+    assert_eq!(stopped.code, 1, "{}", stopped.err);
+    assert!(stopped.err.contains(cause), "{}", stopped.err);
+    assert!(stopped.err.contains(gesture), "{}", stopped.err);
+    assert!(stopped.err.contains("takes up from this step"), "{}", stopped.err);
+    assert!(!stopped.err.contains("Tools found"), "{}", stopped.err);
+    assert!(!stopped.err.contains("step by step"), "{}", stopped.err);
+    assert_eq!(config(&rig), before);
+    assert_eq!(rig.get("/api/projects").as_array().unwrap().len(), 0);
+    let server = rig.server_json().unwrap()["pid"].clone();
+
+    repair(&bin);
+    let resumed = run_on(&rig, &bin, &["setup", "--yes", "--lead", "fake"]);
+    assert_eq!(resumed.code, 0, "{}\n{}", resumed.out, resumed.err);
+    assert!(resumed.err.contains("Tools found on this machine: ~/.cargo/bin"), "{}", resumed.err);
+    assert!(resumed.out.contains("[x] sandbox"), "{}", resumed.out);
+    assert_eq!(rig.get("/api/projects").as_array().unwrap().len(), 1);
+    // The server that saw the failure was asked again, then restarted for the config alone.
+    assert_ne!(rig.server_json().unwrap()["pid"], server);
+}
+
+#[test]
+fn t18_without_bwrap_the_setup_stops_there_and_takes_up_once_it_is_installed() {
+    stops_at_the_sandbox_then_takes_up(None, "`bwrap` is not in PATH", "apt install bubblewrap");
+}
+
+#[test]
+fn t19_with_a_bwrap_that_is_refused_the_setup_names_the_kernel_and_takes_up_after() {
+    stops_at_the_sandbox_then_takes_up(Some(REFUSING), "uid map: Permission denied", "sysctl");
+}
+
+#[test]
+fn t20_with_no_role_in_a_sandbox_that_fails_the_setup_goes_on_and_proposes_no_tool() {
+    if cfg!(target_os = "macos") {
+        return;
+    }
+    let rig = new_home();
+    std::fs::create_dir_all(rig.root.join("user/.cargo/bin")).unwrap();
+    let bin = path_without_bwrap(&rig);
+    assert_eq!(run_on(&rig, &bin, &["setup", "--yes"]).code, 1);
+    for role in ["worker", "researcher", "qc"] {
+        let set = run_on(&rig, &bin, &["role", "set", role, "--sandbox", "off"]);
+        assert_eq!(set.code, 0, "{}", set.err);
+    }
+    let ran = run_on(&rig, &bin, &["setup", "--yes", "--lead", "fake"]);
+    assert_eq!(ran.code, 0, "{}\n{}", ran.out, ran.err);
+    assert!(!ran.err.contains("Tools found"), "{}", ran.err);
+    assert!(!config(&rig).contains(".cargo"), "{}", config(&rig));
 }

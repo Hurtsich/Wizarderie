@@ -2,7 +2,6 @@
 
 use crate::text::{pick, tr};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::{Value, json};
 use wzdr_harness::HarnessSet;
@@ -76,11 +75,7 @@ fn report(status: &Value) -> String {
 pub fn doctor(context: &Context) -> Result<(), CliError> {
     let backend = detect();
     let tested = self_test(&backend).map_err(|e| e.to_string());
-    // No repository is touched: the one `git` run outside `wzdr-git`.
-    let git = Command::new("git").arg("--version").output().ok();
-    let git = git
-        .filter(|out| out.status.success())
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned());
+    let git = wzdr_git::version();
     let harnesses = HarnessSet::standard(serve::fake_harness());
     let probes = harnesses
         .ids()
@@ -99,7 +94,7 @@ pub fn doctor(context: &Context) -> Result<(), CliError> {
     let mounts = toolchains(std::env::var_os("HOME").map(PathBuf::from).as_deref());
     // The repository around the current folder, when there is one: its commits' author.
     let identity = super::project::repository().map(|root| {
-        json!({"repository": root.display().to_string(), "set": git_identity(&root).is_some()})
+        json!({"repository": root.display().to_string(), "set": wzdr_git::identity(&root).is_some()})
     });
     let document = json!({
         "sandbox": {
@@ -115,32 +110,6 @@ pub fn doctor(context: &Context) -> Result<(), CliError> {
     });
     context.out.show(&document, &diagnosis);
     tested.map_err(CliError::refused)
-}
-
-/// The name and email git would sign a commit of `root` with, when both are set (never a guess).
-pub(super) fn git_identity(root: &Path) -> Option<(String, String)> {
-    let read = |key: &str| {
-        let out = Command::new("git").arg("-C").arg(root).args(["config", "--get", key]).output();
-        let out = out.ok().filter(|out| out.status.success())?;
-        Some(String::from_utf8_lossy(&out.stdout).trim().to_owned()).filter(|v| !v.is_empty())
-    };
-    Some((read("user.name")?, read("user.email")?))
-}
-
-/// `user.name` and `user.email` of the repository at `root`.
-pub(super) fn set_git_identity(root: &Path, name: &str, email: &str) -> Result<(), String> {
-    for (key, value) in [("user.name", name), ("user.email", email)] {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(root)
-            .args(["config", key, value])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
-        }
-    }
-    Ok(())
 }
 
 /// What `doctor` says of a backend nobody has verified: the plan (§12.6, P5) ships macOS as experimental.

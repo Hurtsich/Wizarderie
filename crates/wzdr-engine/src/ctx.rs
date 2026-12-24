@@ -14,7 +14,7 @@ use wzdr_core::model::{Card, EndCause, Project, ProjectId, Repository, RunId, Ru
 use wzdr_core::snapshot::SandboxState;
 use wzdr_git::{GitError, Repo};
 use wzdr_harness::{HarnessSet, HostEnv, Probe};
-use wzdr_sandbox::{Backend, self_test};
+use wzdr_sandbox::{Backend, detect, self_test};
 use wzdr_store::Store;
 
 use crate::forge::Forge;
@@ -31,7 +31,7 @@ pub struct Ctx {
     pub harnesses: HarnessSet,
     pub home: PathBuf,
     pub config: Config,
-    pub backend: Backend,
+    backend: Mutex<Backend>,
     pub host: HostEnv,
     pub(crate) live: Mutex<BTreeMap<RunId, Live>>,
     /// Ask for a tick now.
@@ -101,7 +101,7 @@ impl Ctx {
             harnesses,
             home,
             config,
-            backend,
+            backend: Mutex::new(backend),
             host,
             live: Mutex::default(),
             poked: Notify::new(),
@@ -231,6 +231,21 @@ impl Ctx {
         lock(&self.probes).clear();
     }
 
+    /// The sandbox program the runs are wrapped in.
+    pub(crate) fn backend(&self) -> Backend {
+        lock(&self.backend).clone()
+    }
+
+    /// While the sandbox does not run: looks for its program again, and the next `sandbox_state`
+    /// tries it again. What was not installed or not allowed when the server started may be by now.
+    pub(crate) fn forget_failed_sandbox(&self) {
+        let mut held = lock(&self.sandbox);
+        if held.as_ref().is_some_and(|(_, state)| !state.ok) {
+            *lock(&self.backend) = detect();
+            *held = None;
+        }
+    }
+
     /// Whether the sandbox runs here. A success holds; a failure is tried again after a while.
     pub(crate) fn sandbox_state(&self) -> SandboxState {
         let mut held = lock(&self.sandbox);
@@ -239,7 +254,7 @@ impl Ctx {
         {
             return state.clone();
         }
-        let state = match self_test(&self.backend) {
+        let state = match self_test(&self.backend()) {
             Ok(()) => SandboxState { ok: true, detail: String::new() },
             Err(error) => SandboxState { ok: false, detail: error.to_string() },
         };

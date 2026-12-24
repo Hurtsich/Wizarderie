@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
 use wzdr_core::model::{RunKind, Usage};
-use wzdr_harness::hermes::{Hermes, MIN_VERSION, STATE_DIR, card_home};
+use wzdr_harness::hermes::{Hermes, MIN_VERSION, STATE_DIR, asks_provider_key, card_home};
 use wzdr_harness::steer::{HEADER, INBOX_VAR};
 use wzdr_harness::{
     ExitInfo, Harness, HarnessError, HostEnv, LeadContext, ParseState, RoleSpec, RunContext,
@@ -1003,4 +1003,15 @@ fn t19_only_a_whole_login_of_this_versions_settings_makes_the_home_available() {
     assert_eq!(fs::read_to_string(&count).unwrap().trim(), "5");
     assert!(!rig.settings_sum().exists());
     assert!(!Hermes.probe(&rig.host).available);
+}
+
+#[test]
+fn the_key_is_announced_exactly_when_the_login_opens_the_model_screen() {
+    let rig = Rig::new();
+    let login = Hermes.login(&rig.host).unwrap();
+    assert!(!asks_provider_key(&login), "a home with a model and a key: {:?}", login.args);
+    fs::remove_file(rig.tool_home().join("config.yaml")).unwrap();
+    let login = Hermes.login(&rig.host).unwrap();
+    assert!(login.args.iter().any(|arg| arg.contains("\"$@\" model")), "{:?}", login.args);
+    assert!(asks_provider_key(&login), "{:?}", login.args);
 }

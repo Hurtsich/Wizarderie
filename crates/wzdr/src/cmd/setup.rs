@@ -20,6 +20,8 @@ use crate::serve;
 /// How many times a question is asked again after an answer it does not know.
 const TRIES: usize = 3;
 
+mod repair;
+
 #[derive(Args)]
 pub struct SetupArgs {
     /// Print the six steps and exit 1 when the installation is not complete; starts no server
@@ -104,6 +106,10 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
         free_port(&talk)?;
         serve::start_detached(None)?;
     }
+    if converses {
+        // A server that runs since before a repair still holds what it saw then.
+        harnesses_fresh(context)?;
+    }
     let first = state(context)?;
     unused_lead(args, &first)?;
     if first["complete"] == true {
@@ -117,6 +123,13 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     }
     // Said once, before the steps: the commands the assistant prints after it are bare.
     home_to_export();
+    // Whether the sandbox runs, whatever the roles ask of it: without one, no tool is proposed.
+    let sandbox = harnesses(context)?["sandbox"].clone();
+    let blocked = step(&first, "sandbox")["done"] != true;
+    if blocked {
+        sandbox_failure(&sandbox);
+        return conclude(context, &first);
+    }
     if !converses {
         return conclude(context, &first);
     }
@@ -127,29 +140,19 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
     ));
     // A server reads `config.toml` at its start: what is written before the loop is read by the one
     // the lead's step starts again, else by the restart the end of the loop asks for.
-    let mut stale = tools(&talk)?;
+    let mut stale = sandbox["ok"] == true && tools(&talk)?;
     for id in wzdr_core::setup::STEPS {
         // Each step reads the board as the one before left it.
         let now = state(context)?;
         let this = step(&now, id);
         match id {
-            "sandbox" | "git" if this["done"] != true => {
+            "git" if this["done"] != true => {
                 say(&format!("{id}: {}", field(this, "detail")));
-                if id == "sandbox" {
-                    say(&tr!(
-                        "Without a sandbox the roles that ask for one do not start. A role runs \
-                         without it by your own choice: `{}`.",
-                        "Sans bac à sable, les rôles qui en demandent un ne démarrent pas. Un rôle \
-                         tourne sans lui si vous le choisissez : `{}`.",
-                        "wzdr role set <name> --sandbox off"
-                    ));
-                } else {
-                    say(&tr!(
-                        "Install git, then run `{}` again.",
-                        "Installez git, puis relancez `{}`.",
-                        "wzdr setup"
-                    ));
-                }
+                say(&tr!(
+                    "Install git, then run `{}` again.",
+                    "Installez git, puis relancez `{}`.",
+                    "wzdr setup"
+                ));
             }
             "lead" if this["done"] != true => stale &= !lead(context, &talk, args)?,
             "agents" => agents(context, &talk, args, this["done"] == true)?,
@@ -172,6 +175,25 @@ pub fn run(context: &Context, args: &SetupArgs) -> Result<(), CliError> {
         return Ok(());
     }
     Err(incomplete())
+}
+
+/// The step `sandbox` left undone: the cause, the gesture that repairs it, and the way on. Nothing
+/// else is asked: what the next steps propose is of no use to agents that cannot start.
+fn sandbox_failure(sandbox: &Value) {
+    say(&format!("sandbox: {}", field(sandbox, "detail")));
+    say(&repair::advice(cfg!(target_os = "macos"), &wzdr_sandbox::detect()));
+    say(&tr!(
+        "Then run `{}` again: it takes up from this step.",
+        "Puis relancez `{}` : il reprend à cette étape.",
+        "wzdr setup"
+    ));
+    say(&tr!(
+        "Without a sandbox the roles that ask for one do not start. A role runs without it by your \
+         own choice: `{}`.",
+        "Sans bac à sable, les rôles qui en demandent un ne démarrent pas. Un rôle tourne sans lui \
+         si vous le choisissez : `{}`.",
+        "wzdr role set <name> --sandbox off"
+    ));
 }
 
 /// The line that makes the next commands reach this home, when it is not the default one.
@@ -741,7 +763,7 @@ fn tools(talk: &Talk) -> Result<bool, CliError> {
 /// The author a commit of this repository would carry: said when git would guess it, and the two
 /// commands that settle it asked for here.
 fn identity(talk: &Talk, root: &Path) {
-    if status::git_identity(root).is_some() {
+    if wzdr_git::identity(root).is_some() {
         return;
     }
     say(&tr!(
@@ -773,7 +795,7 @@ fn identity(talk: &Talk, root: &Path) {
         ));
         return;
     }
-    match status::set_git_identity(root, &name, &email) {
+    match wzdr_git::set_identity(root, &name, &email) {
         Ok(()) => say(&tr!(
             "`user.name` and `user.email` are set for {}.",
             "`user.name` et `user.email` sont posés pour {}.",
