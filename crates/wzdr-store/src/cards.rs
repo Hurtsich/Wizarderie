@@ -728,6 +728,9 @@ impl Store {
             }
             if to == Status::Review {
                 clear_review(&mut card);
+                // The author hands the card over again: the return that sent it back is settled,
+                // and the tile shows the latest truth alone (a validation clears it too).
+                card.returned_cause = None;
             }
             let validator = card.validated_by.clone();
             let mut left_open = None;

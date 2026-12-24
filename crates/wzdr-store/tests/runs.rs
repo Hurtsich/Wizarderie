@@ -251,6 +251,26 @@ fn t15_a_returned_card_goes_back_to_its_author_with_the_cause() {
 }
 
 #[test]
+fn a_card_handed_over_again_drops_its_returned_label() {
+    let store = board();
+    let id = card(&store, Status::Review);
+    store.review_card(&USER, id, Verdict::Approve, None, Some("abc"), 3).unwrap();
+    store.move_card(&USER, id, Status::Done, None, Some("abc"), 3).unwrap();
+    let claimed = merge(&store, id);
+    let returned =
+        store.return_card(claimed.run.id, id, EndCause::RebaseConflict, "a.txt", 5).unwrap();
+    assert_eq!(returned.status, Status::InProgress);
+    assert_eq!(returned.returned_cause, Some(EndCause::RebaseConflict));
+
+    // The author reworked the branch and hands the card over again: the return is no longer
+    // the latest truth of the card, and the tile shows the latest truth alone.
+    let handed = store.move_card(&USER, id, Status::Review, None, None, 6).unwrap();
+    assert_eq!(handed.status, Status::Review);
+    assert_eq!(handed.returned_cause, None, "a new hand-over closes the return");
+    assert_eq!(handed.entry_seq, returned.entry_seq + 1);
+}
+
+#[test]
 fn the_queue_acts_on_a_card_from_its_merge_run_only() {
     let store = board();
     let id = card(&store, Status::Todo);
