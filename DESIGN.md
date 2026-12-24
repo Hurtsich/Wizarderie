@@ -212,6 +212,11 @@ Two widths are designed and tested: **1280 px** (a desk) and **390 px** (a narro
 scrolls sideways at either (`assertNoHorizontalOverflow`). The home page is a single column, `max-w-5xl`, centred;
 the board and the lists use the whole width — five columns at 1280 px, stacked at 390 px.
 
+Below 1024 px the header is one row of 64 px at most: the name, a « Menu » button that unfolds the navigation
+(it keeps the number of what waits and the incident dot), and the display menu. The guide's lists of pages and
+headings fold behind a button, the settings tabs are one row that scrolls, and an empty column takes no more than
+its title and its line.
+
 Spacing is four steps: `--wz-space-xs` 4 px, `--wz-space` 8 px, `--wz-space-md` 12 px, `--wz-space-lg` 20 px;
 inside a component the Tailwind steps of the same rhythm (`gap-1.5`, `p-2.5`, `px-3`, `py-2`). Radii: 4 px for a
 badge, 6 px for a tile or a field, 10 px for a block.

@@ -150,7 +150,7 @@ Reading:
 | `wzdr board [--project <slug>] [--mine]` | the cards by column; with several projects, a block each — `== <slug> [<status>] <name> (<open cards>)` —, none for an archived project or a `done` one with no open card; `--mine`: those the user holds, assigned to them or for them to review |
 | `wzdr card show <id>` | the card, its comments and why it moves or not; with `--json`, the card alone |
 | `wzdr card comments <id>` | its comments |
-| `wzdr why <id>` | why it moves or not |
+| `wzdr why <id>` | why it moves or not, its instants in local time like the other commands' |
 | `wzdr runs [--active]` | the runs, newest first |
 | `wzdr run show <id>` | one run |
 | `wzdr request list [--open]` | the requests |

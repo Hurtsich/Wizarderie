@@ -372,6 +372,11 @@ active runs (work, then reviews, then merges, oldest
 first). The answers given are those not applied yet, then those applied in the last 7 days, 10 at most, each
 saying whether an agent is the one that will apply it.
 
+On the page, a request offers « Answer » to the user; a validation asked from the home page is followed there
+(validation under way, merge in progress, merged, sent back with its cause, or refused), in a live region that
+links to the card; a board that holds no card offers to create the first one, and a block that holds nothing
+draws no frame.
+
 The logbook (`GET /api/logbook?hours=12|24|72`) is the runs that overlap the window and the marks of the five
 events that deserve one (a request asked or answered, a card validated, merged or returned); beyond 2 000 of
 either the oldest are dropped and the reply says so. The user's notepad is `wzdr note` and `/api/notes`: the
@@ -486,7 +491,7 @@ start tries again.
 ### A merge that fails
 
 A cause that is the branch's returns the card to its author: back to `in_progress`, validation and review
-cleared, one more rework round, a comment that says the cause's sentence once then the facts as lines (the
+cleared, one more rework round, a comment that says the cause's sentence once then the facts in a code block (whatever they hold, none of it is read as Markdown) (the
 files of a conflict, the command, its exit code and the last 40 lines of the check's output). The run keeps
 the check's facts as data in its `verify` field, and the page says them in its own language. A cause that
 is the machine's leaves the card `done` and the merge is tried again by itself. Neither moves the main
