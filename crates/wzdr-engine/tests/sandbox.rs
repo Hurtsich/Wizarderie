@@ -9,7 +9,6 @@
 mod support;
 
 use std::path::Path;
-use std::time::Duration;
 
 use support::{Rig, send, wait};
 use tokio::sync::Mutex;
@@ -55,8 +54,9 @@ async fn a_sandbox_that_breaks_under_a_running_server_is_found_by_the_next_read(
     let refusal = "setting up uid map: Permission denied";
     let broken = stand_in(&rig, refusal);
     let engine = rig.start();
-    // The tests cannot wait SANDBOX_OK_FOR_MS.
-    engine.set_sandbox_ok_for_ms(300);
+    // No clock in this test: "its while" is an hour, then nothing — a machine under load may put
+    // seconds between two reads.
+    engine.set_sandbox_ok_for_ms(3_600_000);
 
     // A self-test that passes is believed for its while.
     let read = engine.diag_facts(false, false).unwrap();
@@ -68,11 +68,9 @@ async fn a_sandbox_that_breaks_under_a_running_server_is_found_by_the_next_read(
     assert!(soon.sandbox.ok, "a passed self-test is believed for its while");
 
     // …and the next read after it says the refusal, with no restart of the server.
-    let found = wait_for(Duration::from_secs(10), || {
-        let read = engine.diag_facts(false, false).unwrap();
-        (!read.sandbox.ok).then_some(read.sandbox)
-    })
-    .await;
+    engine.set_sandbox_ok_for_ms(0);
+    let found = engine.diag_facts(false, false).unwrap().sandbox;
+    assert!(!found.ok, "the next read after its while finds it");
     assert!(found.detail.contains(refusal), "the page's own read finds it: {found:?}");
 
     // It mends: the failure holds for PROBE_FOR (a broken sandbox is not tried at every read), and
@@ -158,16 +156,4 @@ async fn a_sandbox_mended_while_the_server_runs_is_found_by_the_next_launch() {
     let run = rig.ended(run.id).await;
     assert_eq!(run.cause, Some(EndCause::Delivered), "the run went through the mended sandbox");
     engine.shutdown().await;
-}
-
-/// Polls until `found` answers, within a bound of the test's own.
-async fn wait_for<T>(bound: Duration, mut found: impl FnMut() -> Option<T>) -> T {
-    let deadline = std::time::Instant::now() + bound;
-    loop {
-        if let Some(value) = found() {
-            return value;
-        }
-        assert!(std::time::Instant::now() < deadline, "waited in vain for the sandbox to be found");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
 }
