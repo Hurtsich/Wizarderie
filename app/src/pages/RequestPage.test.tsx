@@ -2,12 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Actor, Request } from '../api/types';
+import type { Actor, RequestShown } from '../api/types';
 import { setStoredToken } from '../shell/browser';
 import { RequestPage } from './RequestPage';
 
 /** The request of the plan's §7.1, as the form of the source file states it. */
-const decision: Request = {
+const decision: RequestShown = {
+  agent_applies: false,
   id: 7,
   card_id: 3,
   kind: 'decision',
@@ -44,7 +45,7 @@ const decision: Request = {
 const user: Actor = { type: 'human' };
 const lead: Actor = { type: 'lead' };
 
-let current: Request | null = decision;
+let current: RequestShown | null = decision;
 let answerReply: (() => Response) | null = null;
 const sent: unknown[] = [];
 

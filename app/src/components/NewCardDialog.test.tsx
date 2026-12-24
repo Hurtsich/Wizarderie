@@ -29,7 +29,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function draw() {
+const role = (name: string, duty: 'work' | 'review') =>
+  ({ name, duty, active: true, harness: 'fake', prompt: '', skills: [], max_instances: 2, network: 'host', sandbox: 'enforced', builtin: false }) as never;
+
+function draw(withRoles: never[] = []) {
   const created: CreateCardBody[] = [];
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // As the board holds it: one dialog that stays mounted, `open` and the project changing under it.
@@ -41,7 +44,7 @@ function draw() {
         projectName={slug}
         projectRepo={`/repos/${slug}-web`}
         actor={{ type: 'human' }}
-        roles={[]}
+        roles={withRoles}
         onClose={() => {}}
         onCreate={async (body) => {
           created.push(body);
@@ -59,9 +62,48 @@ function draw() {
 
 async function create(title: string) {
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: title } });
-  fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create and launch' }));
   await vi.waitFor(() => expect(screen.getByLabelText('Title')).toBeTruthy());
 }
+
+describe('NewCardDialog roles', () => {
+  it('t05_proposes_the_usual_roles_and_launches_the_card_it_made', async () => {
+    const created = draw([role('worker', 'work'), role('qc', 'review')] as never[]);
+    await vi.waitFor(() => expect(screen.getByLabelText('Assignee')).toBeTruthy());
+    expect((screen.getByLabelText('Assignee') as HTMLSelectElement).value).toBe('worker');
+    expect((screen.getByLabelText('Reviewer') as HTMLSelectElement).value).toBe('qc');
+
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Fix the rounding' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create and launch' }));
+    await vi.waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0]).toMatchObject({ status: 'todo', assignee: 'worker', reviewer: 'qc' });
+  });
+
+  it('t05_keeps_the_card_for_later_in_the_backlog', async () => {
+    const created = draw([role('worker', 'work')] as never[]);
+    await vi.waitFor(() => expect(screen.getByLabelText('Assignee')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'One day' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep for later' }));
+    await vi.waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0]).toMatchObject({ status: 'backlog', assignee: 'worker' });
+  });
+
+  it('t05_with_no_role_the_card_leaves_with_no_assignee', async () => {
+    const created = draw();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Bare' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create and launch' }));
+    await vi.waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0].assignee).toBeUndefined();
+  });
+
+  it('t05_has_no_column_of_its_own_the_two_buttons_are_the_choice', async () => {
+    draw();
+    await vi.waitFor(() => expect(screen.getByLabelText('Priority')).toBeTruthy());
+    expect(screen.queryByLabelText('Column')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Create and launch' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keep for later' })).toBeTruthy();
+  });
+});
 
 describe('NewCardDialog repository', () => {
   it('t04_with_no_repository_more_there_is_no_select', async () => {

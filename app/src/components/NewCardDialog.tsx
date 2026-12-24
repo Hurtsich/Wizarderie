@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRepos } from '../api/hooks';
 import type { Actor, CreateCardBody, Priority, Role, Status } from '../api/types';
 import { t } from '../i18n';
@@ -17,7 +17,8 @@ interface NewCardDialogProps {
   onCreate: (body: CreateCardBody) => Promise<void>;
 }
 
-const CREATE_STATUSES: Status[] = ['backlog', 'todo', 'in_progress', 'review'];
+const LAUNCH: Status = 'todo';
+const KEEP: Status = 'backlog';
 const PRIORITIES: Priority[] = ['low', 'medium', 'high', 'urgent'];
 
 export function NewCardDialog({
@@ -34,7 +35,6 @@ export function NewCardDialog({
   const dialogRef = useModalDialog(open, onClose);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [status, setStatus] = useState<Status>('backlog');
   const [priority, setPriority] = useState<Priority>('medium');
   const [assignee, setAssignee] = useState('');
   const [reviewer, setReviewer] = useState('');
@@ -49,12 +49,22 @@ export function NewCardDialog({
     setRepo('');
   }
 
-  if (!open) return null;
-
   const workRoles = roles.filter((r) => r.active && r.duty === 'work').map((r) => r.name);
   const reviewRoles = roles.filter((r) => r.active && r.duty === 'review').map((r) => r.name);
 
-  const handleSubmit = async (e: FormEvent) => {
+  // The roles the board runs with are proposed: a card born with none has nobody to work it and
+  // nobody to read it, and it never leaves the backlog. The first active role of each duty is the
+  // usual choice, offered once unless the user has already picked.
+  useEffect(() => {
+    setAssignee((current) => current || workRoles[0] || '');
+    setReviewer((current) => current || reviewRoles[0] || '');
+    // The roles of the board do not change while the dialog is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workRoles.join(','), reviewRoles.join(',')]);
+
+  if (!open) return null;
+
+  const submit = async (e: FormEvent, column: Status) => {
     e.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) return;
@@ -64,7 +74,8 @@ export function NewCardDialog({
         project: projectSlug,
         title: trimmed,
         description,
-        status: isAgent ? 'backlog' : status,
+        // A card made by the user either leaves at once, or waits in the backlog for later.
+        status: isAgent ? 'backlog' : column,
         priority,
         assignee: assignee || undefined,
         reviewer: reviewer || undefined,
@@ -73,7 +84,6 @@ export function NewCardDialog({
       });
       setTitle('');
       setDescription('');
-      setStatus('backlog');
       setPriority('medium');
       setAssignee('');
       setReviewer('');
@@ -124,7 +134,7 @@ export function NewCardDialog({
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3">
+        <form onSubmit={(e) => void submit(e, LAUNCH)} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-xs font-medium">
             <span>{t('newCard.titleLabel')}</span>
             <input
@@ -162,29 +172,6 @@ export function NewCardDialog({
           </label>
 
           <div className="grid grid-cols-2 gap-3">
-            {!isAgent ? (
-              <label className="flex flex-col gap-1 text-xs font-medium">
-                <span>{t('newCard.statusLabel')}</span>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as Status)}
-                  className="px-2 py-1.5 text-sm font-normal"
-                  style={{
-                    backgroundColor: 'var(--wz-bg)',
-                    color: 'var(--wz-text)',
-                    border: '1px solid var(--wz-border)',
-                    borderRadius: 'var(--wz-radius)',
-                  }}
-                >
-                  {CREATE_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {t(`status.${s}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-
             <label className="flex flex-col gap-1 text-xs font-medium">
               <span>{t('newCard.priorityLabel')}</span>
               <select
@@ -282,7 +269,8 @@ export function NewCardDialog({
           <div className="mt-2 flex justify-end gap-2">
             <button
               type="button"
-              onClick={onClose}
+              disabled={submitting}
+              onClick={(e) => void submit(e, KEEP)}
               className="cursor-pointer px-3 py-1.5 text-sm"
               style={{
                 backgroundColor: 'var(--wz-surface-muted)',
@@ -290,7 +278,7 @@ export function NewCardDialog({
                 borderRadius: 'var(--wz-radius)',
               }}
             >
-              {t('newCard.cancel')}
+              {t('newCard.keepForLater')}
             </button>
             <button
               type="submit"
@@ -302,7 +290,7 @@ export function NewCardDialog({
                 borderRadius: 'var(--wz-radius)',
               }}
             >
-              {isAgent ? t('newCard.submitProposal') : t('newCard.submit')}
+              {isAgent ? t('newCard.submitProposal') : t('newCard.createAndLaunch')}
             </button>
           </div>
         </form>

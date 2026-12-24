@@ -444,7 +444,7 @@ describe('Board lanes', () => {
     fireEvent.change(screen.getByLabelText('Title'), {
       target: { value: 'Created in Beta' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create and launch' }));
 
     await waitFor(() => expect(createdCalls).toHaveLength(1));
     expect(createdCalls[0]).toMatchObject({
