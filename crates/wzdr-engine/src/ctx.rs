@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -19,7 +19,7 @@ use wzdr_store::Store;
 
 use crate::forge::Forge;
 use crate::supervisor::Stdin;
-use crate::{HANDOVER_GRACE_MS, RECALL_GRACE_MS};
+use crate::{HANDOVER_GRACE_MS, RECALL_GRACE_MS, SANDBOX_OK_FOR_MS};
 
 /// How long a probe of a harness, or a failed self-test of the sandbox, is believed.
 const PROBE_FOR: Duration = Duration::from_secs(60);
@@ -40,6 +40,8 @@ pub struct Ctx {
     pub(crate) ended: Notify,
     pub(crate) recall_grace_ms: AtomicU64,
     pub(crate) handover_grace_ms: AtomicU64,
+    /// How long a passed self-test of the sandbox is believed (the tests' hook).
+    pub(crate) sandbox_ok_for_ms: AtomicU64,
     /// When the dispatcher's loop last went round.
     pub(crate) ticked_at: Mutex<Option<Timestamp>>,
     probes: Mutex<BTreeMap<String, (Instant, Probe)>>,
@@ -108,6 +110,7 @@ impl Ctx {
             ended: Notify::new(),
             recall_grace_ms: AtomicU64::new(RECALL_GRACE_MS),
             handover_grace_ms: AtomicU64::new(HANDOVER_GRACE_MS),
+            sandbox_ok_for_ms: AtomicU64::new(SANDBOX_OK_FOR_MS),
             ticked_at: Mutex::default(),
             probes: Mutex::default(),
             sandbox: Mutex::default(),
@@ -246,13 +249,21 @@ impl Ctx {
         }
     }
 
-    /// Whether the sandbox runs here. A success holds; a failure is tried again after a while.
+    /// Whether the sandbox runs here. A success is believed for its while too — a sandbox that
+    /// breaks under a running server is found by the next read after it, without a restart — and a
+    /// failure for `PROBE_FOR`: a broken sandbox is not tried again at every read. When it mends,
+    /// the read after that closes the incident by itself.
     pub(crate) fn sandbox_state(&self) -> SandboxState {
         let mut held = lock(&self.sandbox);
-        if let Some((at, state)) = held.as_ref()
-            && (state.ok || at.elapsed() < PROBE_FOR)
-        {
-            return state.clone();
+        if let Some((at, state)) = held.as_ref() {
+            let believed_for = if state.ok {
+                Duration::from_millis(self.sandbox_ok_for_ms.load(Ordering::Relaxed))
+            } else {
+                PROBE_FOR
+            };
+            if at.elapsed() < believed_for {
+                return state.clone();
+            }
         }
         let state = match self_test(&self.backend()) {
             Ok(()) => SandboxState { ok: true, detail: String::new() },

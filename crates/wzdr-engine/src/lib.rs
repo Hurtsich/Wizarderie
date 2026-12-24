@@ -46,6 +46,10 @@ pub const STOP_GRACE_MS: u64 = 10_000;
 pub const RECALL_GRACE_MS: u64 = 300_000;
 /// What a run that handed over is given to leave by itself.
 pub const HANDOVER_GRACE_MS: u64 = 300_000;
+/// How long a passed self-test of the sandbox is believed: a sandbox that breaks under a running
+/// server is found by the next read after this, without a restart. A failure is believed for
+/// `ctx::PROBE_FOR` — a broken sandbox is not tried again at every read.
+pub const SANDBOX_OK_FOR_MS: u64 = 15_000;
 
 /// The built-in roles whose prompt the engine gives at the first start.
 const BUILTIN_ROLES: [&str; 3] = ["worker", "researcher", "qc"];

@@ -338,6 +338,13 @@ impl EngineHandle {
         self.ctx.recall_grace_ms.store(ms, Ordering::Relaxed);
     }
 
+    /// How long a passed self-test of the sandbox is believed: for the tests, which cannot wait
+    /// `SANDBOX_OK_FOR_MS`.
+    #[doc(hidden)]
+    pub fn set_sandbox_ok_for_ms(&self, ms: u64) {
+        self.ctx.sandbox_ok_for_ms.store(ms, Ordering::Relaxed);
+    }
+
     /// The claiming half of a tick, on launches of the caller's: for the test of a refused claim.
     #[doc(hidden)]
     pub fn claim_all(&self, launches: &[wzdr_core::snapshot::Launch]) {
