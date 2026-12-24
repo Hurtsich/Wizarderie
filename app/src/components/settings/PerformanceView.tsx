@@ -142,9 +142,9 @@ export function PerformanceView() {
                         <td className="py-1 pr-3">{r.harness ?? t('settings.format.none')}</td>
                         <td className="py-1 pr-3">{r.role ?? t('settings.format.none')}</td>
                         <td className="py-1 pr-3">{r.stats.count}</td>
-                        <td className="py-1 pr-3">{duration(r.stats.median_secs)}</td>
-                        <td className="py-1 pr-3">{duration(r.stats.p90_secs)}</td>
-                        <td className="py-1">{duration(r.stats.max_secs)}</td>
+                        <td className="whitespace-nowrap py-1 pr-3">{duration(r.stats.median_secs)}</td>
+                        <td className="whitespace-nowrap py-1 pr-3">{duration(r.stats.p90_secs)}</td>
+                        <td className="whitespace-nowrap py-1">{duration(r.stats.max_secs)}</td>
                       </tr>
                     ))}
                   </tbody>

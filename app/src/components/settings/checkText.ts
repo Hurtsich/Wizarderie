@@ -1,15 +1,11 @@
 import type { Check } from '../../api/types';
 import { getLocale, t } from '../../i18n';
 import { harnessText } from '../harnessText';
+import { bytes, duration } from './format';
 
 /** Whether a count takes the singular: at 1 in English, at 0 and 1 in French (as DayBars says it). */
 function singular(value: number): boolean {
   return getLocale() === 'fr' ? value <= 1 : value === 1;
-}
-
-/** A count of bytes with its word, said as the page's language says a byte count. */
-function bytes(value: number): string {
-  return t(singular(value) ? 'ops.diagnostic.note.byteOne' : 'ops.diagnostic.note.byteMany', { value });
 }
 
 /**
@@ -23,7 +19,7 @@ export function checkText(check: Check): string {
       return t('ops.diagnostic.note.server', {
         version: check.note.version,
         schema: check.note.schema,
-        secs: check.note.running_secs,
+        time: duration(check.note.running_secs),
       });
     case 'database':
       return t('ops.diagnostic.note.database', {
@@ -35,7 +31,7 @@ export function checkText(check: Check): string {
         ? t('ops.diagnostic.note.noBackup')
         : t('ops.diagnostic.note.backup', { hours: check.note.hours });
     case 'no_tick':
-      return t('ops.diagnostic.note.noTick', { secs: check.note.secs });
+      return t('ops.diagnostic.note.noTick', { time: duration(check.note.secs) });
     case 'dispatcher_paused':
       return t('ops.diagnostic.note.dispatcherPaused');
     case 'dispatcher_running':

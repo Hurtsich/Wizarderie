@@ -55,7 +55,7 @@ export function ThemeSwitch({ isUser }: { isUser: boolean }) {
   };
 
   return (
-    <div className="relative flex items-center gap-1">
+    <div className="relative flex flex-col items-start gap-2">
       <div
         role="group"
         aria-label={t('theme.label')}
@@ -85,10 +85,10 @@ export function ThemeSwitch({ isUser }: { isUser: boolean }) {
             type="button"
             aria-expanded={open}
             onClick={toggle}
-            className="cursor-pointer px-2 py-0.5 font-medium"
+            className="cursor-pointer self-stretch pt-2 text-left underline"
             style={{
+              borderTop: '1px solid var(--wz-border)',
               color: place ? 'var(--wz-accent)' : 'var(--wz-text-muted)',
-              borderRadius: 'var(--wz-radius-sm)',
             }}
           >
             {t('theme.place')}

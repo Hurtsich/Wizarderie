@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { UsageSum } from '../../api/types';
 import { setLocale } from '../../i18n';
-import { cost, duration, share, tokens } from './format';
+import { bytes, cost, duration, share, tokens } from './format';
 
 function usageSum(overrides: Partial<UsageSum> = {}): UsageSum {
   return {
@@ -55,6 +55,20 @@ describe('format', () => {
       expect(cost(usageSum({ runs: 3, runs_without_cost: 2, cost_usd: 1.2 }))).toBe(
         locale === 'en' ? 'at least $1.20' : 'au moins $1.20',
       );
+    });
+
+    it(`says bytes in the unit a reader counts them in, in ${locale}`, () => {
+      setLocale(locale);
+      const [b, k, m, g] = locale === 'en' ? ['bytes', 'KB', 'MB', 'GB'] : ['octets', 'Ko', 'Mo', 'Go'];
+      const point = locale === 'en' ? '.' : ',';
+      expect(bytes(512)).toBe(`512 ${b}`);
+      expect(bytes(1023)).toBe(`1023 ${b}`);
+      expect(bytes(1024)).toBe(`1 ${k}`);
+      expect(bytes(4096)).toBe(`4 ${k}`);
+      expect(bytes(2_484_392)).toBe(`2${point}4 ${m}`);
+      expect(bytes(1024 * 1024 - 1)).toBe(`1 ${m}`);
+      expect(bytes(3 * 1024 ** 3)).toBe(`3 ${g}`);
+      expect(duration(97)).toBe('1 min 37');
     });
 
     it(`t03_tokens_edges_in_${locale}`, () => {

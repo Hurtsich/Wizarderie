@@ -6,7 +6,7 @@
   "theme.autoTitle": "Suit le soleil : lever {rise}, coucher {set}",
   "theme.titlePolarDay": "Suit le soleil : pas de coucher aujourd’hui (le soleil reste levé)",
   "theme.titlePolarNight": "Suit le soleil : pas de lever aujourd’hui (le soleil reste couché)",
-  "theme.place": "Lieu",
+  "theme.place": "Heures du soleil (thème Auto)",
   "theme.placeLabel": "Latitude, longitude",
   "theme.placeExample": "latitude, longitude",
   "theme.placeHint": "En degrés, nord et est positifs. Il reste sur cette machine et n’est envoyé nulle part. Sans lieu, le jour va de 07:00 à 19:00.",

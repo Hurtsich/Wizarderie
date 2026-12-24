@@ -50,15 +50,15 @@ describe('ThemeSwitch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Light' }));
     expect(window.localStorage.getItem(THEME_KEY)).toBe('light');
     expect(mutate).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Place' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sun hours (Auto theme)' })).toBeNull();
   });
 
   it('t09_a_wrong_place_shows_the_servers_sentence', () => {
     failure = new ApiError(400, 'invalid', 'bad value for ui.location: use `<latitude>,<longitude>` in degrees');
     render(<ThemeSwitch isUser />);
-    fireEvent.click(screen.getByRole('button', { name: 'Place' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sun hours (Auto theme)' }));
     fireEvent.change(screen.getByLabelText('Latitude, longitude'), { target: { value: '99,0' } });
-    fireEvent.submit(screen.getByRole('form', { name: 'Place' }));
+    fireEvent.submit(screen.getByRole('form', { name: 'Sun hours (Auto theme)' }));
     expect(mutate).toHaveBeenCalledWith({ key: 'ui.location', value: '99,0' }, expect.any(Object));
     expect(screen.getByRole('alert').textContent).toContain('bad value for ui.location');
   });

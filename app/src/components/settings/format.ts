@@ -1,5 +1,5 @@
 import type { UsageSum } from '../../api/types';
-import { t } from '../../i18n';
+import { dateLocale, getLocale, t } from '../../i18n';
 
 export function duration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
@@ -26,6 +26,28 @@ export function duration(seconds: number | null | undefined): string {
   const d = Math.floor(total / 86_400);
   const h = Math.floor((total % 86_400) / 3600);
   return h > 0 ? t('settings.format.daysHours', { d, h }) : t('settings.format.days', { d });
+}
+
+const BYTE_UNITS = ['kilo', 'mega', 'giga'] as const;
+
+/** A size in the largest unit that leaves it at least 1, with one decimal at most. */
+export function bytes(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return t('settings.format.none');
+  if (value < 1024) {
+    // The singular: at 1 in English, at 0 and 1 in French (as DayBars says it).
+    const one = getLocale() === 'fr' ? value <= 1 : value === 1;
+    return t(one ? 'settings.format.byteOne' : 'settings.format.byteMany', { value });
+  }
+  let size = value / 1024;
+  let unit = 0;
+  // What rounds up to 1024 of a unit is said as 1 of the next.
+  while (Math.round(size * 10) / 10 >= 1024 && unit < BYTE_UNITS.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return t(`settings.format.${BYTE_UNITS[unit]}`, {
+    value: size.toLocaleString(dateLocale(), { maximumFractionDigits: 1 }),
+  });
 }
 
 export function share(used: number | null | undefined): string {
