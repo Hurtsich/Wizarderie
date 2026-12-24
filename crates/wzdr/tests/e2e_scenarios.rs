@@ -588,7 +588,7 @@ fn s4_the_merge_fails() {
     let by_now = runs(&rig, card);
     let failed = of_kind(&by_now, "merge")
         .into_iter()
-        .find(|run| run["cause"] == "verify_failed".into())
+        .find(|run| run["cause"] == Value::from("verify_failed"))
         .expect("the failed merge is kept");
     assert_eq!(failed["verify"]["command"], "echo the check says no; false".into(), "{failed}");
     assert_eq!(failed["verify"]["exit_code"], 1.into(), "{failed}");
