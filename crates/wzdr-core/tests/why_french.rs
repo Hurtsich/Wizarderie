@@ -90,7 +90,10 @@ fn every_other_reason() {
         (Why::Merged { sha: s("abc") }, "Est fusionnée en abc."),
         (Why::NothingToMerge, "Est terminée et n'avait rien à fusionner."),
         (Why::AwaitingAnswer { request: 5 }, "Attend la réponse de l'utilisateur à la demande 5."),
-        (Why::NoAssignee, "N'a pas de responsable : nommer un rôle du service, `user` ou `lead`."),
+        (
+            Why::NoAssignee,
+            "N'a pas de responsable : nommer un rôle du service, l'utilisateur ou le lead.",
+        ),
         (
             Why::AssigneeActs { who: s("user") },
             "C'est à user de la traiter : aucun agent n'est lancé.",

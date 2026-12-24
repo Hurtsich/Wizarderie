@@ -242,7 +242,7 @@ impl Why {
                 format!("Waits for the user's answer to request {request}.")
             }
             Why::NoAssignee => {
-                "Has no assignee: name a role of duty work, `user` or `lead`.".into()
+                "Has no assignee: name a role of duty work, the user or the lead.".into()
             }
             Why::AssigneeActs { who } => {
                 format!("Is for {who} to work on: no agent is started.")
@@ -383,7 +383,8 @@ impl Why {
                 format!("Attend la réponse de l'utilisateur à la demande {request}.")
             }
             Why::NoAssignee => {
-                "N'a pas de responsable : nommer un rôle du service, `user` ou `lead`.".into()
+                "N'a pas de responsable : nommer un rôle du service, l'utilisateur ou le lead."
+                    .into()
             }
             Why::AssigneeActs { who } => {
                 format!("C'est à {who} de la traiter : aucun agent n'est lancé.")

@@ -261,7 +261,7 @@
   "why.text.running.review": "Est relue par {who} depuis le {since} (exécution {run}).",
   "why.text.running.merge": "Est en cours de fusion depuis le {since} (exécution {run}).",
   "why.text.awaiting_answer": "Attend la réponse de l’utilisateur à la demande {request}.",
-  "why.text.no_assignee": "N’a pas de responsable : nommer un rôle du service, `user` ou `lead`.",
+  "why.text.no_assignee": "N’a pas de responsable : nommer un rôle du service, l'utilisateur ou le lead.",
   "why.text.assignee_acts": "C’est à {who} de la traiter : aucun agent n’est lancé.",
   "why.text.role_unknown": "Nomme le rôle `{role}`, qui n’existe pas pour ce service.",
   "why.text.role_inactive": "Attend : le rôle `{role}` est désactivé.",

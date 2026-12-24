@@ -261,7 +261,7 @@
   "why.text.running.review": "Is reviewed by {who} since {since} (run {run}).",
   "why.text.running.merge": "Is being merged since {since} (run {run}).",
   "why.text.awaiting_answer": "Waits for the user's answer to request {request}.",
-  "why.text.no_assignee": "Has no assignee: name a role of duty work, `user` or `lead`.",
+  "why.text.no_assignee": "Has no assignee: name a role of duty work, the user or the lead.",
   "why.text.assignee_acts": "Is for {who} to work on: no agent is started.",
   "why.text.role_unknown": "Names the role `{role}`, which does not exist for this duty.",
   "why.text.role_inactive": "Waits: the role `{role}` is disabled.",
