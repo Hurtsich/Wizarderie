@@ -2,6 +2,10 @@
 
 This page explains how to upgrade `wzdr` on an existing home folder, what is migrated automatically, what you manage yourself, and how to back up and restore the board. Full details live in the [upgrading reference](../../upgrading.md).
 
+```figure
+upgrade-schema
+```
+
 ## A new binary on the same home
 
 Stop the running server, replace the `wzdr` binary, and start the server again on the same `<home>` (`WZDR_HOME`, by default `~/.local/share/wzdr`):
@@ -15,6 +19,10 @@ wzdr serve --detach
 `wzdr stop` ends active runs cleanly first; on startup, the new server launches their cards again, each in the session it was in — a Hermes run stopped during its very first turn too: Hermes prints its session's id from the start, and the board keeps it as soon as it is there. Hermes also holds a session cut in the middle of a turn for five minutes, during which its run prints nothing.
 
 **From 0.3.0, if you use Hermes:** run `wzdr harness login hermes` once after the upgrade. Until then Hermes is shown as unavailable and its cards wait. The provider and the key you chose are kept.
+
+```figure
+upgrade-graph
+```
 
 ## What is upgraded for you
 

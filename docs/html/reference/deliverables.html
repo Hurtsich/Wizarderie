@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Deliverables · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../style.css"/></head><body><header><a class="brand" href="../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#delivering">Delivering</a></li><li><a href="#opening">Opening</a></li><li><a href="#an-example">An example</a></li></ul><h2>Guide</h2><ul><li><a href="../en/index.html">wzdr guide</a></li><li><a href="../en/first-steps.html">First steps</a></li><li><a href="../en/concepts.html">Concepts</a></li><li><a href="../en/roles-and-review.html">Roles and review</a></li><li><a href="../en/runs.html">Runs</a></li><li><a href="../en/asking-you.html">When it needs you</a></li><li><a href="../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../en/projects.html">Projects</a></li><li><a href="../en/screens.html">Screens</a></li><li><a href="../en/commands.html">Commands</a></li><li><a href="../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../en/configuration.html">Configuration</a></li><li><a href="../en/harnesses.html">Harnesses</a></li><li><a href="../en/security.html">Security</a></li><li><a href="../en/extending.html">Extending wzdr</a></li><li><a href="../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="workflow.html">Workflow</a></li><li><a href="cli.html">Command line</a></li><li><a href="deliverables.html" aria-current="page">Deliverables</a></li><li><a href="security.html">Security</a></li><li><a href="upgrading.html">Upgrading</a></li><li><a href="macos.html">macOS: what to run on a Mac</a></li><li><a href="harnesses/claude-code.html">The Claude Code adapter</a></li><li><a href="harnesses/hermes.html">The Hermes adapter</a></li><li><a href="harnesses/agy.html">The Antigravity (agy) adapter</a></li><li><a href="harnesses/README.html">Harness adapters</a></li><li><a href="README.html">Documentation</a></li><li><a href="api.html">API</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="data-model.html">Data model</a></li><li><a href="inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="deliverables">Deliverables</h1>
+<p>A project keeps what its cards made for somebody to use in one folder of <strong>finals only</strong>; each card has a
+kitchen apart for its drafts.</p>
+<pre><code>&lt;home&gt;/projects/&lt;slug&gt;/
+  deliverables/&lt;domain&gt;/&lt;element&gt;/
+      &lt;file&gt;…                 the current files — one version of each
+      README.md               what it is · delivered on · from card #&lt;id&gt; · validated: yes|no (by, on)
+      versions/&lt;YYYY-MM-DD&gt;/  a file that was replaced, under its name (…-2, -3: that folder already holds the name)
+  work/&lt;id&gt;-&lt;slug&gt;/           the card&#x27;s kitchen: drafts, proofs, intermediate files
+</code></pre>
+<h2 id="delivering">Delivering</h2>
+<p><code>wzdr deliver &lt;card&gt; &lt;file&gt; --element &lt;domain&gt;/&lt;element&gt; [--what &lt;text&gt;]</code> (<a href="cli.html">command</a>,
+<a href="api.html">route</a>). The user and the lead deliver for any card, an agent for its own.</p>
+<ul>
+<li>The file is in the card&#x27;s <code>work/</code> folder or its worktree, symlinks followed. The <strong>server</strong> copies it: an
+agent&#x27;s sandbox sees <code>deliverables/</code> read-only. The source stays where it was.</li>
+<li>One command delivers one file, and replaces the file of the same name <strong>only</strong>: that one moves to
+<code>versions/&lt;date&gt;/</code> (the first of <code>&lt;date&gt;</code>, <code>&lt;date&gt;-2</code>, <code>&lt;date&gt;-3</code>… holding no file of that name) and the
+element&#x27;s other files stay current.</li>
+<li><code>&lt;domain&gt;</code> and <code>&lt;element&gt;</code> are <code>a-z</code>, <code>0-9</code> and <code>-</code>. A file cannot be delivered as <code>README.md</code>,
+<code>versions</code>, a hidden name (<code>.…</code>) or a name with a control character, nor under a name that differs only by
+its case from one the element holds.</li>
+<li>The files in the element&#x27;s folder (<code>README.md</code> and <code>versions/</code> aside), the current rows of the
+<a href="data-model.html"><code>deliverables</code> table</a> and the list of the read-me are the same set. A delivery that cannot
+be recorded leaves the folder as it was.</li>
+<li>Dates are UTC.</li>
+</ul>
+<p><code>README.md</code> is written by the server from the table, never by hand: one line for each current file, with its
+<code>--what</code> as given for that version. « Validated » is the state of the card that delivered the file; the
+read-me is rewritten when that card is validated, reopened, or sent back by the merge queue.</p>
+<h2 id="opening">Opening</h2>
+<p>The « Deliverables » page, and the sheet of the card that delivered, list each file: its name opens it in a new
+tab, and a button copies its full path. An HTML page, a PDF, a raster image, text or Markdown is shown;
+any other kind, SVG included, is downloaded. A file is shown as a document that runs no script and loads
+nothing beside itself (<a href="security.html#a-delivered-file">security</a>): put styles and pictures inside the file.</p>
+<h2 id="an-example">An example</h2>
+<p>A card of the project <code>demo</code> delivers its guide, then a second version of it, from its worktree:</p>
+<pre><code class="language-text">wzdr deliver 1 guide.md --element docs/guide --what &quot;The user guide&quot;
+wzdr deliver 1 guide.md --element docs/guide --what &quot;The user guide, with the install steps&quot;
+</code></pre>
+<pre><code class="language-text">&lt;home&gt;/projects/demo/deliverables/docs/guide/guide.md
+&lt;home&gt;/projects/demo/deliverables/docs/guide/README.md
+&lt;home&gt;/projects/demo/deliverables/docs/guide/versions/2026-12-10/guide.md
+</code></pre>
+<p>The read-me, before the card is validated:</p>
+<pre><code class="language-markdown"># docs/guide
+
+Written by the board from its record: do not edit.
+
+- `guide.md` — The user guide, with the install steps · delivered on 2026-12-10 from card #1 · validated: no
+</code></pre>
+<p>and after: <code>… from card #1 · validated: yes (user, 2026-12-10)</code>.</p></div></article></div></body></html>

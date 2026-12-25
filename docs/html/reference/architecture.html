@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Architecture · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../style.css"/></head><body><header><a class="brand" href="../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#one-server-a-thin-shell">One server, a thin shell</a></li><li><a href="#crates">Crates</a></li><li><a href="#the-front">The front</a></li><li><a href="#on-disk">On disk</a></li><li><a href="#the-server-and-the-store">The server and the store</a></li><li><a href="#the-suites">The suites</a></li><li><a href="#git">Git</a></li><li><a href="#the-engine">The engine</a></li><li><a href="#a-run-from-claim-to-end">A run from claim to end</a></li><li><a href="#the-merge-queue">The merge queue</a></li><li><a href="#the-desktop-shell">The desktop shell</a></li></ul><h2>Guide</h2><ul><li><a href="../en/index.html">wzdr guide</a></li><li><a href="../en/first-steps.html">First steps</a></li><li><a href="../en/concepts.html">Concepts</a></li><li><a href="../en/roles-and-review.html">Roles and review</a></li><li><a href="../en/runs.html">Runs</a></li><li><a href="../en/asking-you.html">When it needs you</a></li><li><a href="../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../en/projects.html">Projects</a></li><li><a href="../en/screens.html">Screens</a></li><li><a href="../en/commands.html">Commands</a></li><li><a href="../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../en/configuration.html">Configuration</a></li><li><a href="../en/harnesses.html">Harnesses</a></li><li><a href="../en/security.html">Security</a></li><li><a href="../en/extending.html">Extending wzdr</a></li><li><a href="../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="workflow.html">Workflow</a></li><li><a href="cli.html">Command line</a></li><li><a href="deliverables.html">Deliverables</a></li><li><a href="security.html">Security</a></li><li><a href="upgrading.html">Upgrading</a></li><li><a href="macos.html">macOS: what to run on a Mac</a></li><li><a href="harnesses/claude-code.html">The Claude Code adapter</a></li><li><a href="harnesses/hermes.html">The Hermes adapter</a></li><li><a href="harnesses/agy.html">The Antigravity (agy) adapter</a></li><li><a href="harnesses/README.html">Harness adapters</a></li><li><a href="README.html">Documentation</a></li><li><a href="api.html">API</a></li><li><a href="architecture.html" aria-current="page">Architecture</a></li><li><a href="data-model.html">Data model</a></li><li><a href="inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="architecture">Architecture</h1>
+<p>What runs, which crate holds what, and where things are on disk: this page is what was built. The reasons are in
+<a href="../../decisions"><code>decisions/</code></a>, a file for each choice.</p>
+<h2 id="one-server-a-thin-shell">One server, a thin shell</h2>
+<pre><code> ┌───────────────────── desktop application (Tauri 2) ─────────────────────┐
+ │  the page (React) ── HTTP + SSE ──┐      terminal (xterm.js) ── IPC ──┐ │
+ └───────────────────────────────────┼─────────────────────────────────┼───┘
+                                     │                                 │ PTY (wzdr-pty)
+        wzdr &lt;command&gt; ── HTTP ──────┤                                 ▼
+        (the user, the lead, agents) ▼                          the lead&#x27;s harness
+ ┌────────────── wzdr serve (one process, 127.0.0.1) ─────────────┐  (interactive, on the host,
+ │  wzdr-server   routes · tokens · the live stream · the page    │   keeps `wzdr wait` running)
+ │  wzdr-engine   dispatcher · run supervisor · merge queue       │
+ │  wzdr-store    SQLite: the board and its journal of events     │
+ └───────────┬──────────────────────────────┬─────────────────────┘
+             │ starts, reads stdout,         │ git on the host; the project&#x27;s
+             ▼ writes stdin                  ▼ check command in a sandbox
+   sandbox ( an agent&#x27;s harness → its worktree, `wzdr` with the run&#x27;s token )
+</code></pre>
+<ul>
+<li><strong><code>wzdr serve</code> is the only long-lived process.</strong> It owns the database, decides, launches, supervises and
+merges, and it outlives the desktop application: agents work while the window is closed. <code>wzdr status</code>
+shows it, <code>wzdr stop</code> ends it.</li>
+<li><strong>An agent&#x27;s harness is a child of the server</strong>, in a sandbox. When the server stops, its runs stop with it
+and are resumed at the next start: nothing is adopted, nothing is orphaned. Three harnesses have an adapter
+— Claude Code, Hermes, <code>agy</code> (<a href="harnesses/README.html"><code>harnesses/README.md</code></a>) —; a role names one, and
+nothing else of the engine does.</li>
+<li><strong>The desktop application is a shell.</strong> The page it shows is the one <code>wzdr serve</code> serves to a browser.
+Only the lead&#x27;s terminal needs the shell: its bytes travel over Tauri&#x27;s IPC, never over a network port.</li>
+<li><strong>The lead is not a run.</strong> It is an interactive session of the user&#x27;s harness, on the host, with its own
+token. The dispatcher never starts it and never waits for it.</li>
+</ul>
+<h2 id="crates">Crates</h2>
+<p>One Cargo workspace under <code>crates/</code>, and the shell under <code>app/src-tauri</code>. The I/O column is a rule: a crate
+does no other.</p>
+<div class="table"><table><thead><tr><th>Crate</th><th>Holds</th><th>Does I/O on</th><th>Depends on</th></tr></thead><tbody><tr><td><code>wzdr-core</code></td><td>the model, the rules (<code>rules</code>) and their French patterns (<code>refusals</code>), the dispatcher&#x27;s decision (<code>dispatch</code>), what the lead is told (<code>lead</code>, <code>notice</code>), who a comment names (<code>mentions</code>), what waits for the user and the sessions (<code>home</code>), the logbook&#x27;s window (<code>logbook</code>), what a card changes (<code>changes</code>), a session&#x27;s steps, its thread and what it is doing (<code>transcript</code>), the state of the installation (<code>setup</code>), the configuration&#x27;s shape, the sentences (<code>text</code>), the port the server asks the engine through (<code>ports</code>)</td><td>nothing: no clock, no file, no process — the time is an argument</td><td>—</td></tr><tr><td><code>wzdr-store</code></td><td>the schema and its migrations, every mutation with its event, the reads</td><td>the database file, the backups</td><td><code>wzdr-core</code></td></tr><tr><td><code>wzdr-git</code></td><td>worktrees, a card&#x27;s private object store, rebase, import, fast-forward, clean-up, what a branch changes (<code>changes</code>: read within a time and a size)</td><td><code>git</code> as a child process; the repository</td><td>—</td></tr><tr><td><code>wzdr-sandbox</code></td><td>a specification turned into a bubblewrap command or a seatbelt profile; detection and self-test</td><td>starting the sandbox program</td><td>—</td></tr><tr><td><code>wzdr-harness</code></td><td>the adapter trait; the three adapters (<code>claude</code>, <code>hermes</code>, <code>agy</code>) and the plug-in Hermes loads; the inbox of a run (<code>steer</code>); the two fake harnesses of the tests</td><td>probing a harness&#x27;s program and its login; a run&#x27;s own folders (<code>context</code>, <code>harness</code>, <code>steer</code>); the folder the tool keeps for a harness</td><td><code>wzdr-core</code>, <code>wzdr-sandbox</code></td></tr><tr><td><code>wzdr-engine</code></td><td>the dispatcher&#x27;s loop, the run supervisor, the merge queue, recovery, the deliverables&#x27; files, the installed skills</td><td>child processes, the run folders, the home folder</td><td>the five above</td></tr><tr><td><code>wzdr-server</code></td><td>the routes, the tokens, the live stream, the OpenAPI document, the page&#x27;s files (embedded from <code>app/dist</code>)</td><td>the listener</td><td><code>wzdr-core</code>, <code>wzdr-store</code></td></tr><tr><td><code>wzdr</code></td><td>the binary: <code>wzdr serve</code> joins store, engine and server; the client commands; the hidden fake agent</td><td>HTTP as a client; its output</td><td>all of <code>crates/</code> but <code>wzdr-pty</code></td></tr><tr><td><code>wzdr-pty</code></td><td>a pseudo-terminal session with a scroll-back</td><td>the PTY</td><td>—</td></tr><tr><td><code>wzdr-app</code> (<code>app/src-tauri</code>)</td><td>the shell: finds or starts the server, runs the lead&#x27;s terminal</td><td>the PTY, starting <code>wzdr serve</code></td><td><code>wzdr-pty</code></td></tr></tbody></table></div>
+<p><code>wzdr-server</code> does not know <code>wzdr-engine</code>: it asks through <code>wzdr_core::ports::EnginePort</code>, which the binary
+hands it. The front (<code>app/src</code>) is React, TypeScript and Tailwind; it takes its API types from
+<code>app/src/api/schema.d.ts</code>, generated from <code>openapi.json</code>, itself generated from the routes — <code>make check</code>
+fails when either differs from the code.</p>
+<h2 id="the-front">The front</h2>
+<p><code>app/src</code> is one page with a shell around it. The shell (<code>App.tsx</code>) holds who the page is (a browser&#x27;s session,
+half of it a cookie and half a proof the page sends itself, <code>api/credential.ts</code>; a test rig&#x27;s <code>#token=…</code> kept for
+the tab; the user&#x27;s token for the desktop shell over Tauri IPC), the language, the theme and the navigation — Home, Board, Projects, Mine, Deliverables, Lead, Settings
+(for the user and the lead, with a dot while an incident is open), Docs — and follows <strong>one</strong> live stream for every
+page (<code>useBoardStream</code>: it asks <code>GET /api/events?tail=1</code>, then follows <code>GET /api/stream</code> from that id). A browser
+opens one connection to an origin six times over at most (HTTP/1.1&#x27;s own limit), so <strong>one tab of the browser holds
+the stream</strong> — a Web Lock names it (<code>wzdr.journal.stream</code>), which the browser releases when that tab reloads or
+closes — and hands every event to the other tabs over a <code>BroadcastChannel</code> of the same name
+(<a href="../../decisions/2026-12-24-one-stream-for-every-tab-of-a-browser.md">decision</a>); <code>html[data-stream=&quot;live&quot;]</code> says a page
+follows the journal now. The time line of the settings follows it too, to add the events that pass its filter: it
+reads its cursor the same way, then reads its journal again (a load in flight is let end first), since what was
+committed before the cursor is never said by its stream. The pages load while that id is being read, and the stream never says a change committed before it: once
+the id is known every query is read again, and a first load still in flight when an invalidation reaches it is read
+once more when it ends. The home&#x27;s link carries the count of what waits for the user, asked only for the user&#x27;s and
+the lead&#x27;s token (<code>GET /api/home</code>); an agent&#x27;s token sees the board first and no count.</p>
+<div class="table"><table><thead><tr><th>Address</th><th>Page</th></tr></thead><tbody><tr><td><code>/</code> (and any unknown address)</td><td>Home</td></tr><tr><td><code>/board</code></td><td>the board; <code>/board?card=&lt;id&gt;</code> opens that card&#x27;s panel, closing it removes the parameter, an id that is no card shows the board and a sentence</td></tr><tr><td><code>/projects</code>, <code>/projects/&lt;slug&gt;</code></td><td>the projects&#x27; list, with the form that registers one; a project&#x27;s page: its header, its repositories, its specification and its history</td></tr><tr><td><code>/mine</code>, <code>/deliverables</code></td><td>the user&#x27;s board, the deliverables</td></tr><tr><td><code>/requests/&lt;id&gt;</code></td><td>a request&#x27;s page</td></tr><tr><td><code>/lead</code></td><td>the lead&#x27;s terminal (the desktop shell only)</td></tr><tr><td><code>/settings</code>, <code>/settings/&lt;tab&gt;</code></td><td>the settings shell and its nine tabs (<code>general</code>, <code>harnesses</code>, <code>roles</code>, <code>configuration</code>, <code>incidents</code>, <code>diagnostic</code>, <code>consumption</code>, <code>performance</code>, <code>timeline</code>), for the user and the lead only</td></tr><tr><td><code>/docs</code>, <code>/docs/&lt;id&gt;</code></td><td>the documentation tab: the user guide in the chosen language and the English reference, bundled at build (<code>DocMarkdown</code> with <code>remark-gfm</code>, search, table of contents)</td></tr></tbody></table></div>
+<p>Data goes through <code>api/hooks.ts</code> (TanStack Query), the types only through <code>api/types.ts</code>. The stream tells the
+queries to read again (<code>invalidateForEvent</code>): <code>card.*</code>, <code>run.*</code>, <code>request.*</code>, <code>mention.*</code> and <code>setting.*</code> also
+invalidate the home; <code>note.*</code> only the notes; <code>request.*</code> the requests; a setting still invalidates the reason of
+the open card, because <code>delegation</code> and <code>review.cross_harness</code> change who may validate. <code>project.updated</code>, <code>.archived</code>, <code>.unarchived</code>, <code>.linked</code> and <code>.unlinked</code> invalidate the projects; <code>project.spec_revised</code> that project, its specification and its versions (the event names the slug, never the text); <code>project.repo_added</code>, <code>.repo_updated</code> and <code>.repo_removed</code> that project&#x27;s repositories alone (<code>useRepos</code>; the event names the slug and the name, never a path); <code>role.saved</code>, <code>project.created</code> and <code>harness.resumed</code> the installation&#x27;s state (<code>useSetup</code>), which is also read every 30 s while it is not complete — a login is no event. <code>useAllCards</code> is the cards of the projects that are not archived. A note&#x27;s text is in no
+event, so its list is read again, never patched.</p>
+<p><strong>What a card changes, what a run does.</strong> <code>components/changes/</code> draws the section Changes of a card&#x27;s panel, above its buttons: the commits, the files, and the lines of a file asked when it is unfolded and drawn 300 at a time. <code>components/run/</code> draws a run: <code>Thread</code> (its thread, the raw log one click away), <code>LiveLine</code> (what it does now, on the tile, the panel and the home; every line of a page shares one reading of <code>GET /api/activity</code>, each two seconds, and none is made when no run at work is shown) and <code>RunUsage</code> (its tokens, the cache counted, and its cost when it is known). All of it was written by agents: it is drawn as text, and <code>lib/visible.ts</code> tells the characters that draw nothing or turn a text around.</p>
+<p><strong>Several repositories</strong> (plan I3 §9.4, C43). A project&#x27;s page draws, under the header and before the specification, the block <code>Repositories</code>: the project&#x27;s own repository first, named by its folder, then the repositories more by name, each with its path, its branch and its check command; the user alone adds one (a form whose refusals show under the path), changes its two fields and removes it (the server&#x27;s refusal of a removal names the cards that keep it). A project with none more draws the block for the user alone — the form is how the first is added — and nothing for the lead or an agent. A card&#x27;s tile shows a small label with the name of its repository when it names one (never for the project&#x27;s own); the dialog of a new card and the card&#x27;s panel hold a « Repository » select only when the project has a repository more — the panel&#x27;s is a select for the user and the lead while the card has had no run (<code>PATCH</code> with <code>repo</code>, the empty text for the project&#x27;s own), a text after. The two sentences that tell a session what a card&#x27;s repository is live in <code>skills/lead/PROMPT.md</code> and <code>skills/board/SKILL.md</code>.</p>
+<p>Every string the user reads is in <code>app/src/i18n/</code>: <code>en.json</code> and <code>fr.json</code>, and one file per area of the pages
+(<code>en/&lt;area&gt;.json</code>, <code>fr/&lt;area&gt;.json</code> for <code>home</code>, <code>request</code>, <code>mine</code>, <code>deliverables</code>, <code>theme</code>, <code>projects</code>, <code>lanes</code>, <code>setup</code>, <code>docs</code>, <code>settings</code>, <code>ops</code>, <code>insights</code>, <code>changes</code>, <code>thread</code>), merged by <code>index.ts</code>.
+<code>i18n.test.ts</code> refuses a key missing from a language or written in two files of one. The theme is described below.</p>
+<h3 id="the-theme">The theme</h3>
+<p><code>app/src/theme/</code> and <code>components/ThemeSwitch.tsx</code> (plan §12, decision <code>2026-12-12-day-and-night.md</code>). The mode is
+<code>auto</code>, <code>light</code> or <code>dark</code>: the setting <code>ui.theme</code> for the user and a copy in the browser (<code>wzdr.theme</code>) for
+everyone, as the language is kept. In <code>auto</code>, <code>skyAt</code> (<code>cycle.ts</code>) gives the scheme and a <code>turn</code> from the clock and
+the place — <code>sunDay</code> (<code>sun.ts</code>) computes the sun&#x27;s crossings of −0.833° from the date and the setting <code>ui.location</code>
+(<code>&lt;latitude&gt;,&lt;longitude&gt;</code>, empty: 07:00 and 19:00 local time; no network, no geolocation). The hour round a crossing
+is not a mix of the two themes (text would cross 1:1): the ten backgrounds named by <code>MOVING</code> drift toward a dusk
+tint by <code>turn</code> × 10 %, <code>data-theme</code> flips at the crossing in a 2 s cross-fade (<code>document.startViewTransition</code>,
+<code>--wz-flip</code> of <code>tokens.css</code>, none under reduced motion), and text, borders, the accent and the states keep their
+value. <code>startTheme()</code> runs before React renders, writes the backgrounds as inline <code>--wz-&lt;name&gt;</code> variables
+(<code>painted()</code>, base read from the style sheet), ticks each minute and on <code>visibilitychange</code>; a root with no
+<code>data-theme</code> follows <code>prefers-color-scheme</code>. The clock is injected: <code>localStorage</code>&#x27;s <code>wzdr.clock</code> (an ISO date)
+replaces the system&#x27;s, which the browser suites use. <code>theme/cycle.test.ts</code> reads <code>tokens.css</code> and measures the forty
+steps of the hour: the eleven text pairs and a state&#x27;s word on its soft fill, all at 4.5:1; scenario S17 of
+<code>app/e2e/human.spec.ts</code> measures the same pairs on the page itself while its clock passes a sunset.
+The browser suites pin <code>wzdr.theme</code> to <code>light</code> when it holds nothing (<code>app/e2e/support.ts</code>), so none depends on the
+hour it runs at.</p>
+<h2 id="on-disk">On disk</h2>
+<p><code>&lt;home&gt;</code> is <code>WZDR_HOME</code>, else the platform&#x27;s data folder (<code>~/.local/share/wzdr</code> on Linux,
+<code>~/Library/Application Support/wzdr</code> on macOS). One folder: a backup or a removal is one gesture.</p>
+<pre><code>&lt;home&gt;/config.toml          how the tool is installed on this machine (versioned)
+&lt;home&gt;/wzdr.db              the board (SQLite)
+&lt;home&gt;/backups/             a copy before a migration and before a restore, one a day, one by `wzdr backup`
+&lt;home&gt;/token                the user&#x27;s token (0600)        &lt;home&gt;/lead.token   the lead&#x27;s (0600)
+&lt;home&gt;/server.json          pid, port, start and version of the running server
+&lt;home&gt;/serve.lock           held by the server as long as it lives: what says that one runs
+&lt;home&gt;/server.log           the log of a server started with --detach
+&lt;home&gt;/skills/              the skills as installed, with their manifest
+&lt;home&gt;/lead/                what the lead&#x27;s session is given: a settings file (Claude Code), PROMPT.md
+                            (Hermes), a plug-in under agy/ — written when its session is started
+&lt;home&gt;/runs/&lt;run&gt;/          log.jsonl (the harness&#x27;s stream), context/ (first message, skills, spec.md), tmp/;
+                            harness/ (what an adapter writes for this run), steer/inbox (a harness told by a file)
+&lt;home&gt;/objects/card-&lt;id&gt;/   a card&#x27;s private git object store
+&lt;home&gt;/review/review-&lt;id&gt;/  a card&#x27;s review worktree         &lt;home&gt;/merge/merge-&lt;id&gt;/  the merge&#x27;s
+&lt;home&gt;/harness/&lt;id&gt;/        a harness&#x27;s own state and login, for the agents; for Hermes also
+                            cards/card-&lt;id&gt;/, a home a card, removed with the card&#x27;s worktree
+&lt;home&gt;/projects/&lt;slug&gt;/     deliverables/ and work/ of a project
+&lt;repo&gt;/.worktrees/card-&lt;id&gt; a card&#x27;s worktree, on the branch card/&lt;id&gt;
+</code></pre>
+<p>Nothing is committed in a project&#x27;s repository by the tool, and <code>.worktrees/</code> is excluded through
+<code>.git/info/exclude</code>, not through the project&#x27;s <code>.gitignore</code>.</p>
+<h2 id="the-server-and-the-store">The server and the store</h2>
+<p>Every change of the board is one transaction of <code>wzdr-store</code>: the rule of <code>wzdr_core::rules</code>, the write, the
+event. Events are published once the transaction is committed; reads have connections of their own. The
+server derives who acts from the token alone (<a href="security.html"><code>security.md</code></a>), answers the <a href="api.html">routes</a>,
+and pumps the store&#x27;s events to the page (<code>GET /api/stream</code>, server-sent events) and to the lead&#x27;s
+watch (<code>GET /api/lead/wait</code>, a long poll). A refusal is a <code>wzdr_core::Error</code>, which has one HTTP status.</p>
+<p><strong>What the home page shows is computed once, in the core.</strong> What waits for the user (<code>home::awaiting</code>, its
+count), the answers given, the sessions and the logbook&#x27;s window are pure functions of <code>wzdr-core</code> over the
+board as the dispatcher sees it; <code>GET /api/home</code> and <code>GET /api/logbook</code> serve their result, <code>wzdr awaiting</code>
+and <code>wzdr logbook</code> print the same, and the page computes none of it. Who may validate an approved card is
+one rule, <code>rules::lead_may_validate</code>: the refusal, the card&#x27;s reason, the lead&#x27;s notice, the count and the
+panel&#x27;s button all read it (<a href="workflow.html"><code>workflow.md</code></a>, « Validation by delegation »). A request&#x27;s page is
+drawn by the application from the stored form: no page is written by an agent
+(<a href="security.html"><code>security.md</code></a>).</p>
+<p>The binary&#x27;s <code>serve</code> opens the store (migrating it first, see <a href="upgrading.html"><code>upgrading.md</code></a>), starts the
+engine, then listens; at a clean stop, once the runs have ended, it folds the write-ahead file into <code>wzdr.db</code>. Every other command is one request to that server (<a href="cli.html"><code>cli.md</code></a>).</p>
+<h2 id="the-suites">The suites</h2>
+<p><code>make check</code> plays the unit and integration tests of each crate and of the front; <code>make e2e</code> builds the page
+and the release binary, then plays two suites on them, with the two fake harnesses in place of a model
+(<code>fake</code>, told on its input as Claude Code is; <code>fake-oneshot</code>, told through its run&#x27;s inbox and gone after
+each turn, as Hermes and <code>agy</code> are):</p>
+<div class="table"><table><thead><tr><th>Suite</th><th>Files</th><th>Plays</th></tr></thead><tbody><tr><td><code>core</code></td><td><code>crates/wzdr/tests/e2e_*.rs</code></td><td>the forty-one hostile scenarios of the four increments — S1 to S9 (<code>e2e_scenarios.rs</code>), S10 to S19 (<code>e2e_human.rs</code>), S20 to S29 (<code>e2e_org.rs</code>), S30 to S41 (<code>e2e_ops.rs</code>) — with the real sandbox, the real git mounts and the merge queue; an upgrade from the home each earlier version&#x27;s binary wrote (<code>e2e_upgrade.rs</code>, <a href="upgrading.html"><code>upgrading.md</code></a>); a first-run smoke; the live stream in a WebKit view</td></tr><tr><td><code>ui</code></td><td><code>app/e2e/*.spec.ts</code></td><td>the pages in a browser, each page&#x27;s own tests and thirteen of the scenarios without a reload (<code>scenarios.spec.ts</code>, <code>human.spec.ts</code>, <code>org.spec.ts</code>, <code>scenarios-ops.spec.ts</code>)</td></tr></tbody></table></div>
+<p>No suite starts a real harness, and none reaches a forge: a harness that tells a cost or a quota, a sandbox that
+refuses and a forge are small scripts a scenario puts in their place. Real sessions are run by hand, when an adapter is written and when an increment is
+closed; what they showed of a harness is in that harness&#x27;s page (<a href="harnesses/README.html"><code>harnesses/</code></a>).</p>
+<h2 id="git">Git</h2>
+<p><code>wzdr-git</code> is the only crate that runs <code>git</code> — <code>wzdr doctor</code>, the setup state and the git identity of the
+assistant go through it too; two runs of <code>git</code> are not its own: the <code>git status</code> asked of a card&#x27;s worktree before its clean-up, which the
+engine starts in a sandbox from <code>Repo::status_args</code> (the host runs no git in a worktree an agent wrote), and the
+fake harness, which plays an agent. <code>crates/wzdr-git/tests/only_here.rs</code> refuses another spawn in the sources —, always through <code>src/run.rs</code>: no shell, <code>LC_ALL=C</code>, no inherited
+<code>GIT_*</code> variable, hooks and the file monitor off, and <strong>no automatic collection</strong> (<code>gc.auto=0</code>,
+<code>maintenance.auto=false</code>): git&#x27;s collection drops from the repository every object a card&#x27;s store also holds, so
+past <code>gc.autoPackLimit</code> (50 packs, one a merge) the fast-forward threw away the pack just imported, and the
+clean-up then deleted the only copy. It knows nothing of the board: a card is a number, with</p>
+<div class="table"><table><thead><tr><th>What</th><th>Where</th></tr></thead><tbody><tr><td>its branch</td><td><code>card/&lt;id&gt;</code>, made from the main branch at the first work run</td></tr><tr><td>its worktree</td><td><code>&lt;repo&gt;/.worktrees/card-&lt;id&gt;</code> (excluded through <code>.git/info/exclude</code>)</td></tr><tr><td>its private object store</td><td><code>&lt;objects root&gt;/card-&lt;id&gt;</code>, listed in <code>.git/objects/info/alternates</code> while the card lives</td></tr></tbody></table></div>
+<p><strong>What an agent can write</strong> (<code>Repo::work_mounts</code>): the store, the worktree&#x27;s admin folder, and the two folders
+of card branches and their reflogs — beside the worktree itself, which the caller mounts. The environment points
+git at the store and gives the commit its role&#x27;s identity. The folder of all the cards&#x27; stores is read-only
+under it. A review run (<code>Repo::review_mounts</code>) reads the stores and writes only the admin folder of its own
+throw-away worktree.</p>
+<p><strong>The host runs no git in a worktree an agent wrote</strong>: its <code>.git</code> link or <code>commondir</code> can name a repository whose
+configuration runs a program. Facts about a card are read from the root, by commit id; a clean check
+(<code>Repo::status_args</code>) runs in a sandbox; the merge works in a <code>Detached</code> worktree of its own. A worktree is
+removed by deleting its folders, then <code>git worktree prune</code>. <code>Repo::prepare</code> rewrites the link files without
+following what is there. Each of those files is removed before it is written again, <code>git worktree add</code> makes a
+card&#x27;s admin folder before it fills it, and <code>git worktree prune</code> covers every card: a lock of the process keeps
+the three apart, so that the end of one card&#x27;s merge or review cannot take the admin folder of another card that
+is being prepared, and two worktrees are made one after the other. A <code>prune</code> run by another program (the
+user&#x27;s own <code>git gc</code>) is not held by it.</p>
+<p><strong>A merge</strong>: <code>detach</code> at the validated commit → <code>rebase</code> → <code>import</code> → <code>fast_forward</code> → <code>cleanup</code>.</p>
+<ul>
+<li><code>import</code> builds the pack in a scratch folder of <code>.git</code>, hashes every object again (<code>index-pack --verify</code>) and
+reads the tip with the cards&#x27; stores set aside. If that check fails because a <code>git gc</code> left <code>main</code> leaning
+on a card&#x27;s store that is still there, it also packs the missing objects of <code>main</code> from that store and checks
+again with no card&#x27;s store. Only then do the packs move into the repository&#x27;s store: a <code>Corrupt</code> import leaves
+it as it was and tells the user to run <code>git fsck --full</code> without deleting any card&#x27;s store.</li>
+<li><code>fast_forward</code> moves the main branch only from the commit it was checked against. When the main checkout is on
+that branch it uses <code>merge --ff-only</code>, and stops (<code>MainDirty</code>) if a file the card touches is modified,
+untracked or ignored there.</li>
+<li><code>cleanup</code> packs into the repository, before it removes anything, the objects that only the store holds and
+that the repository uses (its refs, their reflogs and its index, the card branches left out): a <code>git gc</code> of the user drops them from
+the repository like the engine&#x27;s would have, for as long as the store is there. When that fails, nothing is
+removed. With a kept branch it also imports it and drops its reflog, whose older entries name commits that only
+the store held. It writes the commit-graph again when the repository has one: a <code>git gc</code> run during the card
+may have put the store&#x27;s commits in it.</li>
+</ul>
+<p><strong>What bounds the number of packs</strong>: each merge leaves one (two when its clean-up had something to pack), and
+the engine never repacks. The user&#x27;s own git does: a <code>commit</code>, <code>merge</code> or <code>fetch</code> in the repository collects
+past <code>gc.autoPackLimit</code>. In a repository where only the engine works, run <code>git gc</code> from time to time; nothing
+else bounds the count.</p>
+<p><strong>A collection of the user while a merged card&#x27;s store is still there</strong> (a kept worktree, a failed clean-up)
+loses nothing, and the next card&#x27;s <code>import</code> packs back into the repository whatever <code>main</code> still needed from
+that store before verifying without any card&#x27;s store. An automatic collection, past the pack limit, does the
+same. If an object of <code>main</code> or of the card is actually missing or corrupt, <code>import</code> still refuses the merge
+(<code>Corrupt</code>) and leaves the repository&#x27;s store as it was.</p>
+<p><code>orphan_stores</code> lists every card that still has a store or an alternates line, live ones included: git cannot
+tell which are finished, the caller does.</p>
+<h2 id="the-engine">The engine</h2>
+<p><code>wzdr-engine</code> is the process side of the board: it runs inside <code>wzdr serve</code> and starts what the pure
+decision of <code>dispatch::plan</code> asks for. Nothing in it names a harness: an adapter says how to start one and
+how to read it.</p>
+<div class="table"><table><thead><tr><th>Module</th><th>What it does</th></tr></thead><tbody><tr><td><code>dispatcher</code></td><td>the loop: the snapshot (store, git, probes, sandbox), <code>plan</code>, one claim for each launch</td></tr><tr><td><code>supervisor</code></td><td>a claimed work or review run, from the worktree to its end; the processes and their groups</td></tr><tr><td><code>spec</code></td><td>what an agent sees, as a <code>SandboxSpec</code></td></tr><tr><td><code>prompt</code> · <code>skills</code></td><td>the first message of a session; the skills embedded in the binary, installed under <code>&lt;home&gt;/skills</code> at each start without overwriting an edit</td></tr><tr><td><code>recover</code></td><td>at start, the runs a stop left open; each day, a backup (14 kept) and the old run folders</td></tr><tr><td><code>port</code></td><td>what the server asks (<code>EnginePort</code>): snapshot, status, stop, message, log, the lead&#x27;s launch, the facts of the installation&#x27;s state</td></tr><tr><td><code>merge</code></td><td>the merge queue (below)</td></tr><tr><td><code>deliver</code></td><td>the deliverables&#x27; files: the copy into <code>deliverables/</code>, the replaced file kept under <code>versions/</code>, each element&#x27;s read-me rewritten from the record (<a href="deliverables.html"><code>deliverables.md</code></a>)</td></tr></tbody></table></div>
+<p><strong>A start</strong> detects the sandbox and tries it, installs the skills, gives the built-in roles their prompt,
+closes the runs left open (<code>server.recovered</code>), then starts the loop. <strong>The loop</strong> ticks on every event of
+the store (500 ms after the first of a burst), on a poke, when a retry falls due, and every <code>tick_ms</code>. A
+claim the store refuses is skipped. <strong>A shutdown</strong> ends the ticks, then every live run <code>stopped</code> /
+<code>server_shutdown</code>.</p>
+<p>Git is asked about a repository at its first tick, then about the <code>done</code> cards that wait for their merge.
+<strong>A harness&#x27;s state is asked at most once a minute</strong>: a probe — the program, its version, its login&#x27;s own
+status command — is kept sixty seconds (<code>Ctx::probe</code>), for the dispatcher&#x27;s snapshot and the installation&#x27;s
+state alike. A login that expires is seen within that minute, and at once by a server that starts. <code>GET /api/dispatcher?fresh=true</code> forgets the kept probes first (<code>EnginePort::reprobe</code>), and, when the sandbox was failing, looks for its program again and tests it again: the one reader that cannot wait is <code>wzdr setup</code>, just after a login or a repair.</p>
+<h2 id="a-run-from-claim-to-end">A run from claim to end</h2>
+<ol>
+<li><strong>Prepare</strong>: the card&#x27;s worktree and <code>work/</code> folder; for a review, a detached worktree of its own at the
+branch&#x27;s tip (<code>&lt;home&gt;/review/review-&lt;id&gt;</code>, the same path for every review of the card); the context folder <code>&lt;home&gt;/runs/&lt;run&gt;/context</code> (the first
+message, the role&#x27;s skills, the project&#x27;s specification as <code>spec.md</code> when it has one); what the adapter
+adds (<code>inject</code>, once), and what it needs for each process (<code>run_needs</code>: the prompt&#x27;s file, a plug-in, a
+card&#x27;s own home). For a harness told through a file, the run&#x27;s <code>steer/inbox</code>, made empty.</li>
+<li><strong>Start</strong>: the adapter&#x27;s command, wrapped by the sandbox unless the role has none, in a process group of
+its own, from a thread that lives as long as it. The group&#x27;s id and start time go to <code>&lt;run&gt;/pid</code>.</li>
+<li><strong>Follow</strong>: each line of the output is appended to <code>&lt;run&gt;/log.jsonl</code> and parsed. Its steps say what the
+session is doing, in memory alone (<code>GET /api/activity</code>); the thread of a run is that log, read again by the
+same adapter each time it is asked (<code>GET /api/runs/{id}/transcript</code>). At each end of turn the
+board is asked, never the harness: the card handed over or the verdict given ends the run <code>delivered</code>,
+an open request of this run, or a gesture it posted that the card waits for, <code>asked</code>; else, the card frozen,
+<code>frozen</code> with no nudge (also when the process leaves); else one nudge, then <code>no_delivery</code>.
+A session refused a permission ends <code>blocked</code> instead, unless the board shows that it handed over or asked.
+<strong>A harness that leaves after each turn</strong> (Hermes, <code>agy</code>) has no input to be nudged on: its input is closed
+at once, and when its process ends a turn with nothing handed over the session is <strong>resumed once</strong>, the
+nudge its first message; a message of the board waits in the inbox, which the session&#x27;s plug-in takes
+before its next call of the model. What was never taken is journaled « not delivered » at the run&#x27;s end.</li>
+<li><strong>Interrupt</strong>: a time limit, a stop asked for, a card that left the run&#x27;s state (told, then given
+<code>RECALL_GRACE_MS</code>), a run that handed over and whose process stays (given <code>HANDOVER_GRACE_MS</code> from the
+moment the board shows it, then ended with the cause it handed over by) or a shutdown signal the group (SIGTERM, SIGKILL <code>STOP_GRACE_MS</code> later). A freeze is
+told to the session and interrupts nothing: it words the end of the session&#x27;s turn (step 3).</li>
+<li><strong>End</strong>, one way out for every cause: the group is killed, the branch&#x27;s tip recorded, the review&#x27;s
+worktree discarded, <code>tmp/</code> removed, the run closed in the store (which revokes its token), the dispatcher
+poked. The card is not moved; the author&#x27;s worktree is left as it is.</li>
+</ol>
+<h3 id="the-sandbox-of-a-run">The sandbox of a run</h3>
+<div class="table"><table><thead><tr><th>Shown</th><th>Access</th></tr></thead><tbody><tr><td>the system (<code>/usr</code>, <code>/etc</code>, …), the repository (its root <code>.env*</code> files empty)</td><td>read</td></tr><tr><td>the folder of the cards&#x27; private stores (<code>&lt;home&gt;/objects</code>), under this card&#x27;s own</td><td>read</td></tr><tr><td>the context folder, <code>projects/&lt;slug&gt;/deliverables</code>, this binary as <code>/opt/wzdr/bin/wzdr</code></td><td>read</td></tr><tr><td>the worktree (a review: its own), git&#x27;s writable paths, <code>projects/&lt;slug&gt;/work/&lt;id&gt;-&lt;slug&gt;</code></td><td>read-write</td></tr><tr><td><code>&lt;run&gt;/tmp</code>, as <code>/tmp</code>; <code>&lt;run&gt;/steer</code> at its own path, for a harness told through a file</td><td>read-write</td></tr><tr><td>what the adapter and <code>config.toml</code> add (<code>{home}</code> and <code>~</code> are expanded)</td><td>as declared</td></tr></tbody></table></div>
+<p>The environment is rebuilt: <code>PATH</code> (the command line first), <code>HOME=/home/agent</code>, <code>LANG</code>, <code>TERM</code>,
+<code>[sandbox.env]</code>, the adapter&#x27;s, git&#x27;s, and <code>WZDR_URL</code>, <code>WZDR_TOKEN</code>, <code>WZDR_CARD</code>, <code>WZDR_RUN</code>, <code>WZDR_ROLE</code>,
+<code>WZDR_KIND</code>, <code>WZDR_CONTEXT</code>.</p>
+<h2 id="the-merge-queue">The merge queue</h2>
+<p><code>merge</code> (and <code>merge/steps</code>) runs a claimed run of kind <code>merge</code>: a validated card, one at a time per project.
+Its git and store calls block, so a merge has a thread of its own, which waits there for the two sandboxed
+commands. The eight steps are those of the plan (§9.4):</p>
+<ol>
+<li>nothing ahead of the main branch: <code>nothing_to_merge</code>, <code>merged_sha</code> empty, the card cleaned. A worktree
+that is there goes through step 2 first: with uncommitted files the card is returned (<code>dirty_worktree</code>)
+and the worktree kept;</li>
+<li>the author&#x27;s worktree is made again if it is gone and its links are put back, then <code>git status</code> runs there,
+<strong>in a sandbox</strong> with no network and only the admin folder writable among the git paths;</li>
+<li>the branch&#x27;s tip is the validated commit;</li>
+<li>a rebase in <code>&lt;home&gt;/merge/merge-&lt;id&gt;</code>, a worktree of the engine&#x27;s own;</li>
+<li>the project&#x27;s <code>verify_cmd</code>, <code>sh -c</code>, sandboxed: that worktree read-write, the repository and the cards&#x27;
+stores read-only, no git path writable, no harness credential, network on, ceiling
+<code>merge.verify_max_secs</code>, output in the run&#x27;s <code>log.jsonl</code>. No git runs in that folder afterwards;</li>
+<li>the objects are packed into the repository&#x27;s own store;</li>
+<li>the main branch is fast-forwarded. Just before, a stop asked for and a card no longer validated at that
+commit end the run without it. A main branch that moved sends the merge back to step 4,
+<code>MAIN_MOVED_RETRIES</code> times;</li>
+<li><code>card.merged</code>, then the merge&#x27;s worktree, the author&#x27;s, the branch, the store, the alternates line and
+the folder a harness kept for the card (<code>Harness::card_state</code>, under <code>&lt;home&gt;/harness</code> only) go.
+The author&#x27;s four go only if nothing appeared there since step 2: <code>git status</code> is asked again in the
+sandbox, and the branch holds no commit but the validated one. Else they stay, and
+<code>Store::keep_worktree</code> says so on the card and to the lead (<code>card.worktree_kept</code>). A removal that fails is
+said the same way (<code>Store::cleanup_failed</code>, <code>card.cleanup_failed</code>). Nothing fails the run any more.</li>
+</ol>
+<p><strong>From a card to its repository.</strong> A project holds repositories more beside its own (<code>docs/workflow.md</code>,
+« Several repositories »), and a card names one or none. Every site of the engine that needs a card&#x27;s
+repository, branch or check command — a run&#x27;s workspace and its end, <code>deliver</code>, the merge and its check, a card&#x27;s
+tip, a recovery&#x27;s heads and review trees — reads <code>Ctx::project_of(&amp;card)</code>: the card&#x27;s project with those three
+members the repository&#x27;s, the id, the slug and the folders of the project unchanged. The dispatcher asks git
+once a repository (<code>Ctx::ready</code> holds paths), so a repository that cannot be opened holds its own cards and not
+the project&#x27;s others. The lock of the merge queue is the project&#x27;s. <code>lead_launch</code> is the project&#x27;s own repository.</p>
+<p>The merge&#x27;s worktree is not named <code>card-&lt;id&gt;</code>: git names an admin folder after the last part of the path and
+adds a number when that is taken, so card 5&#x27;s merge would take <code>worktrees/card-51</code>, card 51&#x27;s. An earlier version
+did name it so: one a crash of that version left, while the author&#x27;s worktree is missing, holds the admin folder
+that the author&#x27;s is to have, and <code>Repo::prepare</code> refuses. A merge therefore discards that old folder before
+anything else, and <code>finish_interrupted</code> sweeps it too. However it ends, a merge discards its own worktree
+<strong>before</strong> the card is returned.</p>
+<p><strong><code>finish_interrupted</code></strong> runs at start and at the end of every merge. For each project, once for each of its
+repositories (<code>Ctx::checkouts</code>: its own, then those more), it looks at the cards of that repository that have a store, an alternates line, a folder under <code>.worktrees/</code> or under <code>&lt;home&gt;/merge/</code>. A card with an
+open run is left alone, and so is one that is neither merged nor archived, but for a merge&#x27;s worktree. A
+merged card is cleaned under the same condition as at step 8, by the same function. An archived one keeps its
+branch, its objects imported; its worktree goes only when it is already gone or when <code>git status</code>, in a
+sandbox, finds it clean.</p>
+<h2 id="the-desktop-shell">The desktop shell</h2>
+<p><code>wzdr-app</code> (<code>app/src-tauri</code>) is a thin Tauri 2 shell around the same React page that <code>wzdr serve</code> serves
+to a browser (<code>app/dist</code>), embedded when it is built with <code>tauri/custom-protocol</code> (<code>make app</code>). Before any
+page it asks the board who it is (<code>DesktopGate</code>), then again every 3 s: while that fails, the window says why
+— the server stopped, <code>wzdr</code> not found, a start that failed, a refusal, or an origin the server does not take.
+Before the first answer it is the whole screen; after it, a banner above the pages, which stay as they are
+(a refused token takes them away). It never shows the browser&#x27;s sign-in form, and offers no « Sign out ». Three things belong to the shell:</p>
+<ul>
+<li><strong>Server discovery (<code>server_info</code>)</strong> — reads <code>&lt;home&gt;/server.json</code> and checks <code>GET /api/health</code>. If no
+server answers, it spawns <code>wzdr serve --detach</code> (serialized so concurrent calls start it once) and waits
+for health, then returns <code>{ url, token }</code> with the user token read from <code>&lt;home&gt;/token</code>.
+After a <code>wzdr stop</code> it does not spawn: <code>wzdr stop</code> leaves <code>&lt;home&gt;/stopped</code>, which <code>wzdr serve</code> and the
+launch of the shell lift, and <code>server_info</code> answers <code>server_stopped: …</code> while it stands
+(<code>docs/decisions/2026-12-11-stop-with-the-window-open.md</code>).</li>
+<li><strong>Opening a link (<code>open_external</code>)</strong> — an <code>http(s)</code> address handed to the system&#x27;s opener; the page routes the click of a <code>target=&quot;_blank&quot;</code> link to it (<code>docs/decisions/2026-12-21-a-link-opens-through-the-shell.md</code>).</li>
+<li><strong>The lead&#x27;s terminal (<code>lead_start</code>, <code>lead_write</code>, <code>lead_resize</code>, <code>lead_stop</code>)</strong> — owns at most one
+<code>wzdr-pty</code> session (<code>PtySession</code>). A cold <code>lead_start</code> fetches <code>GET /api/lead/spec</code> and spawns the
+configured harness in a PTY — or the assistant, <code>wzdr setup</code>, while the installation has no lead or no
+project (<code>assistant: true</code>, a launch that carries no token). The command starts in the application&#x27;s own
+environment with the launch&#x27;s variables over it (<code>launch_env</code>): a terminal of the user&#x27;s session, where
+<code>agy</code> and a shell find what they need. A subsequent <code>lead_start</code> while the process is alive re-attaches to it,
+returning the 256 KiB scroll-back and routing new output to the new IPC channel. Closing the window
+closes the PTY (<code>SIGHUP</code>) while leaving <code>wzdr serve</code> running.</li>
+</ul></div></article></div></body></html>

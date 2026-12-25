@@ -1,87 +1,92 @@
 # First steps
 
-This page walks you from a built `wzdr` binary to your first card merged onto `main`. It uses `wzdr setup` to prepare the home folder and walks through creating, reviewing, and validating a card.
+This page takes you from a machine without wzdr to a first card merged onto your main branch.
 
-## Before you start
+```figure
+install-schema
+```
 
-You need `git`, Node 24 or later (to build the application), and on Linux `bubblewrap` (`bwrap`) for the sandbox. Make sure `wzdr` is on your `PATH`, or call the built binary directly.
+## What you need
 
-## Setting up with `wzdr setup`
+| Need | For |
+|---|---|
+| Rust, through `rustup` | building `wzdr` (the toolchain the repository pins is fetched on first use) |
+| Node 24 or later, with npm | building the page |
+| `git` | the worktrees and the merges |
+| `bubblewrap` (`bwrap`), Linux | the sandbox of the agents |
+| at least one harness CLI, with an account or a key | the agents: `claude-code`, `hermes` or `agy` ([versions](harnesses.md)) |
 
-Run the setup assistant inside a git repository you want to register as a project:
+## Install
+
+From a clone of the wzdr repository:
+
+```sh
+make build
+cargo install --path crates/wzdr --locked
+```
+
+The first builds the page, then the binary; the second puts `wzdr` on your `PATH` (`~/.cargo/bin`).
+
+## Set up with `wzdr setup`
+
+Run the assistant inside a git repository of yours, the one the agents will work on. It needs at least one commit.
 
 ```sh
 wzdr setup
 ```
 
-`wzdr setup` starts the local server on `127.0.0.1` if none is running on this home, then walks through six steps in order:
+It starts the local server if none is running, then goes through six steps:
 
-1. **Sandbox** — verifies that `bwrap` runs (or checks that no active role requires a sandbox).
-2. **Git** — verifies that `git` is available.
-3. **Lead** — picks your interactive harness and writes `[lead] harness` in `config.toml` (restarting the server if needed).
-4. **Agents** — runs `wzdr harness login <id>` for at least one harness dedicated to headless agents.
-5. **Roles** — assigns harnesses to active work and review roles, and sets `review.cross_harness` to `require` when two harnesses are available.
-6. **Project** — registers the current git repository (or another path you give), and asks for a commit name and e-mail when git has none for it.
+1. **Sandbox** — `bwrap` runs.
+2. **Git** — `git` is there.
+3. **Lead** — your interactive harness, written as `[lead] harness` in `config.toml`.
+4. **Agents** — `wzdr harness login <id>`, a login of its own for the agents, apart from yours.
+5. **Roles** — which harness each role uses; with two harnesses it offers to have one review the other.
+6. **Project** — registers your repository, and asks for a commit name and e-mail when git has none.
 
-When the sandbox does not run, the assistant stops at the first step: it says why and what repairs it (the package, a kernel setting; `sandbox-exec` on macOS), and proposes nothing else. Run `wzdr setup` again after the repair: it takes up there.
+When the sandbox does not run, the assistant stops at the first step, says why and what repairs it; run it again after the repair. It offers a free port when the usual one is taken, and offers to mount read-only the toolchains of your home folder (`~/.cargo/bin`…) that the sandbox would otherwise hide. If you gave the tool a home folder of its own, run the `export WZDR_HOME=…` it prints first.
 
-It also tells you when the port is already taken by another server and proposes a free one, and offers to mount read-only the toolchains it finds in your home folder (`~/.cargo/bin`, for example), which the sandbox would otherwise hide from the agents. It ends on the address of the page and offers to open it, signed in. If you gave the tool a home folder of its own, run the `export WZDR_HOME=…` it prints before any other command in that terminal.
-
-To inspect the six steps without changing anything, run:
+To look without changing anything:
 
 ```sh
 wzdr setup --status
 ```
 
-For non-interactive setup using defaults, pass `--yes` with `--lead` and `--agents` (or configure roles by hand after `wzdr serve --detach` and `wzdr init`).
+Without questions, `--yes` takes the defaults; it logs in only the harnesses named by `--agents`.
 
-## Opening the application
-
-Open the page in your browser, already signed in (no token is ever in an address):
+## Open the application
 
 ```sh
 wzdr open
 ```
 
-The desktop application — the same page, with the lead's terminal integrated — has no installer yet: build it from a clone of the repository, with Node and, on Linux, Tauri's system libraries (see the repository's CONTRIBUTING). `make app` installs `wzdr` and the application `wzdr-app` beside it; then start it:
+It opens the page in your browser, signed in; no token is ever in the address. The desktop application, which adds the lead's terminal, is built from the clone with `make app`, then started as `wzdr-app` (on Linux it needs Tauri's system libraries, listed in the repository's CONTRIBUTING).
 
-```sh
-make app
-wzdr-app
-```
+## Your first card
 
-The application opens on **Home**, which shows what waits for you (open requests, cards to validate, cards to review, gestures, and unread mentions). The **Board** tab shows your project's lane and the five columns.
-
-## Creating and running a card
-
-From your repository folder, create a card in `todo` assigned to `worker`:
+From the folder of your repository:
 
 ```sh
 wzdr card create "Say hello" -d "Add hello.txt with a greeting." --assignee worker --status todo
-```
-
-Check the board and why a card is running or waiting:
-
-```sh
 wzdr board
 wzdr why 1
 ```
 
-The dispatcher claims the card, moves it to `in_progress`, creates `.worktrees/card-1` on branch `card/1`, and starts a `worker` run inside a sandbox. When the agent finishes, it commits its changes and moves the card to `review`.
+```figure
+install-graph
+```
 
-## Review and validation
+The dispatcher claims the card, moves it to `in_progress`, creates `.worktrees/card-1` on branch `card/1` and starts a `worker` run in the sandbox. The agent commits and hands the card to `review`, where a `review` role reads it. `wzdr run log 1` shows what a run said.
 
-In `review`, the dispatcher launches a `review` role (from another harness when `review.cross_harness` is `require` or `prefer` with a second harness available). If the reviewer approves, the card stays in `review` marked `approved`.
+## Validate
 
-Validate the card (in the UI or from the command line) to move it to `done`:
+When the reviewer approves, the card stays in `review`, marked approved. Read the changes in the card's panel, then validate there or with:
 
 ```sh
 wzdr card move 1 done
 ```
 
-When `delegation` is enabled, the lead can validate approved cards in your place once the branch has not moved since approval.
-
-Once in `done`, the merge queue rebases `card/1` onto `main`, runs the project's verify command in a sandbox, fast-forwards `main`, and cleans up the worktree and branch. Check the final state and stop the server when done:
+The merge queue rebases `card/1` onto your main branch, runs your check command if you set one (`wzdr project set <slug> --verify "make test"`), moves the branch forward and cleans up. `hello.txt` is now in your repository.
 
 ```sh
 wzdr board
@@ -90,6 +95,6 @@ wzdr stop
 
 ## Read next
 
-- [Concepts](concepts.md) — how columns, freezes, requests, gestures, and the merge queue work.
-- [Harnesses](harnesses.md) — logging in and comparing Claude Code, Hermes, and `agy`.
-- [CLI reference](../../cli.md) — every `wzdr` command and flag.
+- [Concepts](concepts.md) — what you just saw, named.
+- [When it needs you](asking-you.md) — what to do when an agent asks.
+- [Commands](commands.md) — every command.

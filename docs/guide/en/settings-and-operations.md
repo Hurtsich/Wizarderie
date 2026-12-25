@@ -2,6 +2,10 @@
 
 This page describes the **Settings** tab, how open incidents work, and how consumption figures handle missing cost data. All operations views are computed live from the current board state and never write to the database.
 
+```figure
+ops-schema
+```
+
 ## The Settings tab, page by page
 
 Only `user` and `lead` can open **Settings** (agent tokens receive `403`). The lead can read every page; only `user` can save changes.
@@ -21,6 +25,10 @@ Only `user` and `lead` can open **Settings** (agent tokens receive `403`). The l
 The same operations data is available from the CLI via `wzdr ops harnesses`, `wzdr ops incidents`, `wzdr ops consumption`, `wzdr ops performance`, `wzdr ops diagnostic`, and `wzdr events`.
 
 How a project merges is not on these pages but in the header of the project (**Merges**), or `wzdr project set <slug> --merge <local|pull_request>`; only `user` changes it, and not while a card waits for its pull request. A pull request needs a remote named `origin` and `gh` 2.45.0 or later, logged in: the one on the `PATH`, or the one that `[forge] program` of `config.toml` names.
+
+```figure
+ops-graph
+```
 
 ## What an incident is
 

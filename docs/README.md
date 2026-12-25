@@ -4,6 +4,8 @@
 
 | You want to know | Page |
 |---|---|
+| everything, as web pages read from the disk, without a network | [`html/index.html`](html/index.html) — made by `make docs`, never edited by hand |
+| where each screen, command, setting and notion is explained | [`inventory.md`](inventory.md) |
 | all of it, page after page, in English or in French — also the « Docs » tab of the application | [`guide/en/index.md`](guide/en/index.md), [`guide/fr/index.md`](guide/fr/index.md) |
 | how to start, and the first card | [`../README.md`](../README.md), [`guide/en/first-steps.md`](guide/en/first-steps.md) |
 | what each page of the settings and of the operations shows | [`guide/en/settings-and-operations.md`](guide/en/settings-and-operations.md); what each figure counts: [`workflow.md`](workflow.md) (« The operations ») |
@@ -37,7 +39,9 @@ A change updates the page that owns what it changes, in the same commit.
 | a crate's boundary, a process | [`architecture.md`](architecture.md) | review |
 | the deliverables' layout or rules | [`deliverables.md`](deliverables.md) | review |
 | what an upgrade does | [`upgrading.md`](upgrading.md) | `crates/wzdr/tests/e2e_upgrade.rs`, from the homes of the earlier versions; `crates/wzdr/tests/e2e_ops.rs` (scenarios S30 and S41) |
-| what a user does with it | the guide's page, **in its two languages** (`guide/en/`, `guide/fr/`) | `crates/wzdr/tests/guide.rs`: the same headings and code blocks in both, every command on the binary, every link |
+| what a user does with it | the guide's page, **in its two languages** (`guide/en/`, `guide/fr/`) | `crates/wzdr/tests/guide.rs`: the same headings and code blocks in both, every command on the binary, every link, and the [inventory](inventory.md) |
+| a screen, a command, a settings page, a setting, a `config.toml` key, a notion | a row of [`inventory.md`](inventory.md), and the guide's page it names | `crates/wzdr/tests/guide.rs` |
+| a page under `docs/` or a figure | `make docs`, and commit `docs/html/` | `make check` (`make docs-check`): stale pages, a page of the guide without its schema or its graph, a dead link ([decision](decisions/2026-12-25-the-documentation-as-pages.md)) |
 | a choice | `decisions/<date>-<slug>.md` | review |
 
 The rules for contributing are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md), and what runs where in

@@ -87,9 +87,11 @@ export default defineConfig(
   globalIgnores(['dist', 'src-tauri', 'src/api/schema.d.ts', 'test-results', 'playwright-report']),
   js.configs.recommended,
   tseslint.configs.recommended,
+  { files: ['scripts/**/*.mjs'], languageOptions: { globals: { console: 'readonly', process: 'readonly' } } },
   {
     files: ['src/**/*.tsx'],
-    ignores: ['src/**/*.test.tsx'],
+    // `docs-export` writes docs/html, outside the application: its words are in its own table, per language.
+    ignores: ['src/**/*.test.tsx', 'src/docs-export/**'],
     plugins: {
       wzdr: {
         rules: {

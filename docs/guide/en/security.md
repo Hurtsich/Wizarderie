@@ -2,6 +2,10 @@
 
 This page summarizes what a sandboxed agent can see, what the sandbox intentionally leaves open, and where credentials and tokens live. For the full specification, read the [security reference](../../security.md).
 
+```figure
+security-schema
+```
+
 ## What an agent sees
 
 Headless agents run inside a sandbox (`bubblewrap` on Linux; experimental `sandbox-exec` on macOS, not yet verified). Starting from an empty filesystem and cleared environment, the sandbox mounts only what the card needs:
@@ -13,6 +17,10 @@ Headless agents run inside a sandbox (`bubblewrap` on Linux; experimental `sandb
 - **The harness binary and dedicated state folder**, plus any `[[sandbox.mount]]` and `[sandbox.env]` configured in `<home>/config.toml`.
 
 Your personal home folder, other projects' repositories, `<home>/token`, `<home>/lead.token`, and host Unix sockets (such as D-Bus or container sockets) are absent.
+
+```figure
+security-graph
+```
 
 ## What the sandbox leaves open
 

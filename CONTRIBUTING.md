@@ -16,7 +16,7 @@
 
 | Command | What it does | Last line |
 |---|---|---|
-| `make check` | `scripts/untracked-check.sh` (no ignored or untracked file under `app/src`, `app/public`, `crates/*/src`, `crates/*/tests`, `docs` or `scripts`, `__pycache__` aside), `cargo fmt --check`, clippy, Rust tests and the tests of the gates, the desktop shell (`make check-app`, **skipped with a note** when Tauri's system libraries are missing), `npm ci` if needed, generated files, TypeScript, ESLint, Vitest, `scripts/public-check.sh` | `check: OK <sha> in <n> s` or `check: FAILED at <step>` |
+| `make check` | `scripts/untracked-check.sh` (no ignored or untracked file under `app/src`, `app/public`, `crates/*/src`, `crates/*/tests`, `docs` or `scripts`, `__pycache__` aside), `cargo fmt --check`, clippy, Rust tests and the tests of the gates, the desktop shell (`make check-app`, **skipped with a note** when Tauri's system libraries are missing), `npm ci` if needed, generated files, TypeScript, ESLint, Vitest, `make docs-check` (`docs/html/` is what its sources give, every page of the guide has its schema and its graph, no dead link), `scripts/public-check.sh` | `check: OK <sha> in <n> s` or `check: FAILED at <step>` |
 | `make build` | the page into `app/dist`, then `cargo build --release -p wzdr` | `build: OK …` or `build: FAILED at <step>` |
 | `make e2e` | builds, then the suites `core` (Rust, `crates/wzdr/tests/e2e_*.rs`) and `ui` (Playwright, `app/e2e`); `TEST_ONLY=core` or `ui` plays one | `e2e: OK …`, `e2e: FAILED at build` or `e2e: FAILED <suite>…` |
 | `make app` | the page, then `cargo install` of `wzdr` and of the desktop application `wzdr-app` (with `tauri/custom-protocol`: the page is embedded) | |
@@ -27,7 +27,7 @@ On Linux, the `core` suite also opens the board in a real WebKitGTK view with no
 test is skipped and `make e2e` says so in a note.
 
 Each of the three writes its whole output to `.tmp/<name>.log`. `make types` regenerates `openapi.json` and
-`app/src/api/schema.d.ts`; `make fmt` formats; `make e2e-families` reads changed paths on its input and says
+`app/src/api/schema.d.ts`; `make docs` rewrites `docs/html/` after a change under `docs/` or to a figure; `make fmt` formats; `make e2e-families` reads changed paths on its input and says
 which suites they call for. The build folder is whatever `CARGO_TARGET_DIR` says.
 
 ## The desktop application

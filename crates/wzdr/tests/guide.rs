@@ -8,6 +8,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use wzdr_core::config::{
+    Config, ForgeConfig, HarnessConfig, LeadConfig, MountConfig, SandboxConfig, ServerConfig,
+};
+use wzdr_core::model::Settings;
+
 const MAX_GUIDE_BYTES: usize = 16_000;
 const GLOBAL: [&str; 4] = ["--json", "--url", "--help", "--version"];
 
@@ -27,7 +32,7 @@ fn temp_dir(name: &str) -> PathBuf {
 fn slug(heading: &str) -> String {
     let mut out = String::new();
     let mut prev_dash = false;
-    for ch in heading.chars() {
+    for ch in heading.chars().filter(|c| !matches!(c, '\'' | '’')) {
         let folded = match ch {
             'à' | 'â' | 'ä' | 'À' | 'Â' | 'Ä' => 'a',
             'é' | 'è' | 'ê' | 'ë' | 'É' | 'È' | 'Ê' | 'Ë' => 'e',
@@ -441,4 +446,119 @@ fn t07_6_no_raw_html_or_image_in_guide_pages() {
 
     assert!(check_no_html_or_images("# H\n<script>alert(1)</script>\n").is_err());
     assert!(check_no_html_or_images("# H\n![img](a.png)\n").is_err());
+}
+
+/// One row of `docs/inventory.md`: its kind, the item, the guide's page, and the words that find it there.
+struct Row {
+    kind: String,
+    item: String,
+    page: String,
+    found: [String; 2],
+}
+
+fn inventory() -> Vec<Row> {
+    let text = fs::read_to_string(docs_dir().join("inventory.md")).unwrap();
+    text.lines()
+        .filter(|line| line.starts_with("| ") && !line.starts_with("| Kind "))
+        .map(|line| {
+            let cells: Vec<String> =
+                line.trim_matches('|').split('|').map(|c| c.trim().to_owned()).collect();
+            let [kind, item, page, en, fr] = cells.try_into().unwrap();
+            Row { kind, item, page, found: [en, fr] }
+        })
+        .collect()
+}
+
+/// Every `path="…"` of the application's routes.
+fn routes() -> BTreeSet<String> {
+    let app = fs::read_to_string(docs_dir().join("../app/src/App.tsx")).unwrap();
+    app.split(" path=\"").skip(1).map(|rest| rest.split('"').next().unwrap().to_owned()).collect()
+}
+
+/// The keys of `config.toml`. The struct is written whole: a new field does not compile until it is here.
+fn config_keys() -> BTreeSet<String> {
+    let text = Some("x".to_owned());
+    let config = Config {
+        config_version: 2,
+        server: ServerConfig { port: 1 },
+        sandbox: SandboxConfig {
+            mount: vec![MountConfig { path: "x".into(), access: "ro".into() }],
+            env: BTreeMap::from([("A".into(), "b".into())]),
+        },
+        harness: BTreeMap::from([(
+            "id".into(),
+            HarnessConfig { program: text.clone(), auth: Some("token_file".into()) },
+        )]),
+        lead: LeadConfig { harness: "x".into() },
+        forge: ForgeConfig { program: text },
+    };
+    let table: toml::Table = config.to_toml().parse().unwrap();
+    let mut keys = BTreeSet::new();
+    for (name, value) in &table {
+        match value.as_table() {
+            None => {
+                keys.insert(name.clone());
+            }
+            Some(fields) if name == "harness" => {
+                for field in fields["id"].as_table().unwrap().keys() {
+                    keys.insert(format!("harness.<id>.{field}"));
+                }
+            }
+            Some(fields) => keys.extend(fields.keys().map(|f| format!("{name}.{f}"))),
+        }
+    }
+    keys
+}
+
+/// What the code holds and the inventory has no row for.
+fn missing_rows(rows: &[Row], kind: &str, held: &BTreeSet<String>) -> Vec<String> {
+    let listed: BTreeSet<&str> =
+        rows.iter().filter(|r| r.kind == kind).map(|r| r.item.as_str()).collect();
+    held.iter()
+        .filter(|item| !listed.contains(item.as_str()))
+        .map(|item| format!("docs/inventory.md has no « {kind} » row for `{item}`"))
+        .collect()
+}
+
+#[test]
+fn t08_1_the_inventory_has_a_row_for_everything_the_code_holds() {
+    let rows = inventory();
+    let mut leaves = BTreeMap::new();
+    walk_cli(&[], &mut leaves);
+    let commands: BTreeSet<String> = leaves.keys().map(|c| format!("wzdr {c}")).collect();
+    let settings: BTreeSet<String> = Settings::KEYS.iter().map(|k| (*k).to_owned()).collect();
+    let tabs: BTreeSet<String> = {
+        let text = fs::read_to_string(docs_dir().join("../app/src/i18n/en/settings.json")).unwrap();
+        text.split("\"settings.tabs.")
+            .skip(1)
+            .map(|rest| rest.split('"').next().unwrap().to_owned())
+            .filter(|tab| tab != "label")
+            .collect()
+    };
+    assert!(routes().len() > 5 && tabs.len() > 5, "the code's lists are not read");
+
+    let mut missing = missing_rows(&rows, "command", &commands);
+    missing.extend(missing_rows(&rows, "setting", &settings));
+    missing.extend(missing_rows(&rows, "screen", &routes()));
+    missing.extend(missing_rows(&rows, "settings page", &tabs));
+    missing.extend(missing_rows(&rows, "config.toml", &config_keys()));
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+
+    let without: Vec<Row> = inventory().into_iter().filter(|r| r.item != "wzdr why").collect();
+    assert_eq!(missing_rows(&without, "command", &commands).len(), 1);
+}
+
+#[test]
+fn t08_2_every_row_of_the_inventory_is_on_its_page_in_both_languages() {
+    let mut missing = Vec::new();
+    for row in inventory() {
+        for (lang, words) in ["en", "fr"].into_iter().zip(&row.found) {
+            let page = docs_dir().join(format!("guide/{lang}/{}.md", row.page));
+            let text = fs::read_to_string(&page).unwrap_or_default();
+            if words.is_empty() || !text.contains(words.as_str()) {
+                missing.push(format!("{lang}/{}.md lacks « {words} » ({})", row.page, row.item));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
 }

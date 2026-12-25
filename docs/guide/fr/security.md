@@ -2,6 +2,10 @@
 
 Cette page résume ce qu’un agent dans son bac à sable peut voir, ce que le bac à sable laisse volontairement ouvert et où se trouvent les identifiants et jetons. Pour la spécification complète, consultez la [référence sécurité](../../security.md).
 
+```figure
+security-schema
+```
+
 ## Ce que voit un agent
 
 Les agents autonomes tournent dans un bac à sable (`bubblewrap` sous Linux ; `sandbox-exec` expérimental et non vérifié sous macOS). Parti d’un système de fichiers vide et d’un environnement nettoyé, le bac à sable ne monte que le nécessaire :
@@ -13,6 +17,10 @@ Les agents autonomes tournent dans un bac à sable (`bubblewrap` sous Linux ; `s
 - **Le binaire du harnais et son dossier d’état dédié**, ainsi que les `[[sandbox.mount]]` et `[sandbox.env]` déclarés dans `<home>/config.toml`.
 
 Votre dossier personnel, les dépôts des autres projets, `<home>/token`, `<home>/lead.token` et les sockets Unix de l’hôte (comme D-Bus ou des moteurs de conteneurs) sont absents.
+
+```figure
+security-graph
+```
 
 ## Ce que le bac à sable laisse ouvert
 

@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Workflow · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../style.css"/></head><body><header><a class="brand" href="../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#who-acts">Who acts</a></li><li><a href="#who-may-do-what">Who may do what</a></li><li><a href="#projects">Projects</a></li><li><a href="#several-repositories">Several repositories</a></li><li><a href="#the-specification">The specification</a></li><li><a href="#the-installation">The installation</a></li><li><a href="#what-a-session-is-told">What a session is told</a></li><li><a href="#refusals">Refusals</a></li><li><a href="#what-a-move-does">What a move does</a></li><li><a href="#review">Review</a></li><li><a href="#a-handover-is-of-a-clean-worktree">A handover is of a clean worktree</a></li><li><a href="#validation-by-delegation">Validation by delegation</a></li><li><a href="#freeze">Freeze</a></li><li><a href="#requests">Requests</a></li><li><a href="#mentions">Mentions</a></li><li><a href="#the-home-page">The home page</a></li><li><a href="#gestures">Gestures</a></li><li><a href="#how-a-run-ends">How a run ends</a></li><li><a href="#the-operations">The operations</a></li><li><a href="#why-a-card-starts-or-does-not">Why a card starts, or does not</a></li><li><a href="#the-dispatcher">The dispatcher</a></li></ul><h2>Guide</h2><ul><li><a href="../en/index.html">wzdr guide</a></li><li><a href="../en/first-steps.html">First steps</a></li><li><a href="../en/concepts.html">Concepts</a></li><li><a href="../en/roles-and-review.html">Roles and review</a></li><li><a href="../en/runs.html">Runs</a></li><li><a href="../en/asking-you.html">When it needs you</a></li><li><a href="../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../en/projects.html">Projects</a></li><li><a href="../en/screens.html">Screens</a></li><li><a href="../en/commands.html">Commands</a></li><li><a href="../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../en/configuration.html">Configuration</a></li><li><a href="../en/harnesses.html">Harnesses</a></li><li><a href="../en/security.html">Security</a></li><li><a href="../en/extending.html">Extending wzdr</a></li><li><a href="../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="workflow.html" aria-current="page">Workflow</a></li><li><a href="cli.html">Command line</a></li><li><a href="deliverables.html">Deliverables</a></li><li><a href="security.html">Security</a></li><li><a href="upgrading.html">Upgrading</a></li><li><a href="macos.html">macOS: what to run on a Mac</a></li><li><a href="harnesses/claude-code.html">The Claude Code adapter</a></li><li><a href="harnesses/hermes.html">The Hermes adapter</a></li><li><a href="harnesses/agy.html">The Antigravity (agy) adapter</a></li><li><a href="harnesses/README.html">Harness adapters</a></li><li><a href="README.html">Documentation</a></li><li><a href="api.html">API</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="data-model.html">Data model</a></li><li><a href="inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="workflow">Workflow</h1>
+<p>Who may do what on a card, and when. The rules are the pure functions of <code>crates/wzdr-core/src/rules.rs</code>;
+the words between backticks are the ones the code, the API and the database use.</p>
+<pre><code>backlog ──▶ todo ──▶ in_progress ──▶ review ──▶ done ──▶ (merged)
+                         ▲              │
+                         └── changes ───┘        done ──▶ in_progress : sent back by the merge queue
+</code></pre>
+<p>A card&#x27;s column is its <code>status</code>: <code>backlog</code>, <code>todo</code>, <code>in_progress</code>, <code>review</code> or <code>done</code>.</p>
+<h2 id="who-acts">Who acts</h2>
+<div class="table"><table><thead><tr><th>Actor</th><th>Known by</th><th>What it is</th></tr></thead><tbody><tr><td><code>user</code></td><td>the user&#x27;s token</td><td>the human, who may do everything</td></tr><tr><td><code>lead</code></td><td>the lead&#x27;s token</td><td>the one interactive session: scopes, orders cards, validates by delegation</td></tr><tr><td>agent, <code>&lt;role&gt;-&lt;instance&gt;</code></td><td>a run&#x27;s token</td><td>one run of a role on one card; it acts on that card only</td></tr><tr><td><code>system</code></td><td>no token</td><td>the server itself: the claim, a thaw, a return by the merge queue</td></tr></tbody></table></div>
+<h2 id="who-may-do-what">Who may do what</h2>
+<div class="table"><table><thead><tr><th>Act</th><th>user</th><th>lead</th><th>agent</th></tr></thead><tbody><tr><td>Create a card, in any column but <code>done</code></td><td>yes</td><td>yes</td><td>a proposal only, which goes to the backlog</td></tr><tr><td>Edit a card</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Move among <code>backlog</code>, <code>todo</code>, <code>in_progress</code>, <code>review</code></td><td>yes</td><td>yes</td><td>from <code>in_progress</code> to <code>review</code>, its own card, from a work run</td></tr><tr><td><code>todo</code> to <code>in_progress</code> when a run starts</td><td></td><td></td><td>by the claim, in the agent&#x27;s name (journaled <code>by_claim</code>)</td></tr><tr><td>Take a card (assign it to oneself, in progress), unless it is <code>done</code></td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Move to <code>done</code>: validate</td><td>yes</td><td>by delegation</td><td>no</td></tr><tr><td>Move out of <code>done</code>: reopen</td><td>yes</td><td>no</td><td>no</td></tr><tr><td>Comment</td><td>yes</td><td>yes</td><td>its own card</td></tr><tr><td>Give a verdict</td><td>yes</td><td>unless it is the assignee</td><td>from a review run on that card</td></tr><tr><td>Freeze, thaw</td><td>yes</td><td>yes</td><td>its own card</td></tr><tr><td>Relaunch</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Stop a run, message a run</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Ask a request</td><td>yes</td><td>yes</td><td>on its own card</td></tr><tr><td>Ask the user a gesture (a card assigned to them)</td><td>yes</td><td>yes</td><td>from its own card</td></tr><tr><td>Deliver a file</td><td>yes</td><td>yes</td><td>for its own card</td></tr><tr><td>Answer a request</td><td>yes</td><td>no</td><td>no</td></tr><tr><td>Say what was done with an answer (« applied »)</td><td>yes</td><td>yes</td><td>a request of its own card</td></tr><tr><td>Withdraw a request</td><td>yes</td><td>yes</td><td>one its run asked</td></tr><tr><td>Accept or dismiss a proposal</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Archive a card</td><td>yes</td><td>a card that is not <code>done</code></td><td>no</td></tr><tr><td>Change roles, settings; lift a harness&#x27;s suspension; create a project, change its name, branch or check command, archive it</td><td>yes</td><td>no</td><td>no</td></tr><tr><td>Change a project&#x27;s description, or its status between <code>scoping</code> and <code>active</code>; link projects, unlink them</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Move a project&#x27;s status to <code>done</code>, or out of it</td><td>yes</td><td>no</td><td>no</td></tr><tr><td>Save a version of a project&#x27;s specification, restore one</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Read a specification and its versions</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Read the state of the installation</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Read the board: cards, comments, requests, runs, the journal</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Read what waits for the user, the logbook, a run&#x27;s log, the lead&#x27;s inbox</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Use the notepad</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Mark the mentions of the user read</td><td>yes</td><td>no</td><td>no</td></tr></tbody></table></div>
+<h2 id="projects">Projects</h2>
+<pre><code class="language-text">scoping ⇄ active → done          archived: apart, and the only one that closes anything
+</code></pre>
+<p>A project is an app: a lane of the board over the cards of its repository. A <strong>status</strong> starts and stops
+nothing — the dispatcher never reads it —; the board hides the lane of a <code>done</code> project with no open card.
+A card has one project and never changes it.</p>
+<ul>
+<li><strong>Archive</strong>: the user alone, refused (409, with the count) while a card of the project is open — a card
+that is not archived and not both <code>done</code> and merged. An archived project takes no new card (409), has no
+lane, keeps its cards and history readable; <code>unarchive</code> brings it back as it was. <strong>Its repository stays
+its own</strong>: registering it again is refused, naming the archived project and <code>wzdr project unarchive</code>.</li>
+<li><strong>A link</strong> says <code>from</code> builds on <code>to</code>. Refused, in this order: the actor (403), an archived end (409), itself
+(400), the same link (409), a cycle (400), a seventeenth (400).</li>
+<li><strong>A slug no project has is 404 whoever asks</strong>: the store reads the project, then asks the rule, which
+judges the actor. The two routes that read the disk — <code>POST /api/projects</code> and <code>POST /api/projects/{slug}/repos</code> —
+judge the actor first, so anybody else reads 403 whatever the path.</li>
+<li><strong>A repository is one project&#x27;s.</strong> <code>POST /api/projects</code> resolves the path before the store sees it —
+links followed, no <code>..</code>, no trailing separator — and the table&#x27;s <code>UNIQUE</code> refuses a second project on
+the same text; the refusal names the first project. What the resolution does not catch: one disk
+mounted at two places, and a project registered before this rule through a link (its text stays as it
+was sent). A project made straight in the store is not resolved.</li>
+<li>An archived project refuses a new card before the card&#x27;s own rules are read (409).</li>
+<li><strong>Which project a command means</strong> when it names none: the one of the agent&#x27;s card, else the one a
+repository of which — its own or one more, the innermost — holds the current folder, else the only one that
+is not archived. In the folder of an archived project the command is refused and the sentence says how to
+bring the project back or name one: it never falls to another project.</li>
+</ul>
+<h2 id="several-repositories">Several repositories</h2>
+<p>For an app made of several services a project holds <strong>repositories more</strong> beside its own — <code>wzdr project repo add</code> (<code>docs/cli.md</code>). The project&#x27;s own repository, its branch and its check command stay where they were: a
+project of one repository reads and writes as before.</p>
+<ul>
+<li><strong>Who</strong>: adding one, changing its branch or check command, removing it are the user&#x27;s alone — it is a path of
+the machine, as a project&#x27;s is. Refused, in this order: the actor (403 — for the route, before the disk is
+read), an unknown project (404), an archived one (409), a name that is not a-z, 0-9 and <code>-</code> or is over 40
+characters (400), a name the project uses (409), a seventeenth (400), a path that is already a repository
+of any project, own or more, archived or not (409, naming the holder). A name and a path never change: a
+card&#x27;s branch is in that path. A removal is 409, with the count, while a card of any state names the
+repository.</li>
+<li><strong>A card is one repository&#x27;s.</strong> Its branch, its worktree, its review&#x27;s tree, its merge and the check
+command run before the merge are that repository&#x27;s; the engine opens it by <code>Ctx::project_of(&amp;card)</code>.
+Which repository a new card gets: the one named (<code>--repo</code>, <code>repo</code> of the route&#x27;s body); else its parent&#x27;s;
+else the project&#x27;s own — or, from the command line, the repository more that holds the current folder,
+which is where an agent&#x27;s worktree is (a parent&#x27;s repository wins over the folder&#x27;s). A name the project
+does not have is a 400 that lists the ones it has.</li>
+<li><strong>A card changes repository only before it has run</strong>: the user or the lead, once no run of any kind
+— work, review or merge, ended or not — exists for it; after that 409, and the answer is a card in the
+other repository.</li>
+<li><strong>A change across two repositories is two cards</strong> — sub-cards of one parent, one frozen on the other when
+their order matters; nothing merges two repositories as one act. A sub-card may be on another repository
+than its parent&#x27;s.</li>
+<li><strong>How validated cards reach the main branch</strong> is the project&#x27;s <code>merge_mode</code>, the user&#x27;s choice alone (the
+lead and an agent read 403): <code>local</code>, the default, merges here; <code>pull_request</code> pushes a branch and opens a
+pull request (<a href="#a-merge-by-pull-request">below</a>). It cannot be switched (409) while a card of the project
+waits for its pull request; a card that waits for a merge follows the new mode.</li>
+<li><strong>One merge at a time a project</strong>, whatever the repositories: the second card waits (<code>merge_queued</code>), then
+both land, each in its own repository&#x27;s branch.</li>
+<li><strong>The deliverables, the work folders and the specification are the project&#x27;s</strong>, one set. The lead starts in
+the project&#x27;s own repository.</li>
+<li>A repository more whose folder is gone holds <strong>its cards</strong> with the reason, naming the path; the project&#x27;s
+other cards go on.</li>
+</ul>
+<h2 id="the-specification">The specification</h2>
+<p>One Markdown text a project, every version kept whole (<code>project_specs</code>). A version is a number from 1, the
+text, a note (one line), its author (<code>user</code> or <code>lead</code>) and its instant. A project with none reads as version
+0, empty, so that a first save names <code>base_version</code> 0 like any other.</p>
+<ul>
+<li><strong>Saving</strong> is the user&#x27;s or the lead&#x27;s, on a project that is not archived. Refused, in this order: the
+actor (403), an archived project (409), <strong>a base that is not the current version (409: « the specification
+changed since version B (it is at version C): read it again, carry your edit over, save again »)</strong>, a text
+over 200 000 characters (400), a note of several lines or over 300 characters (400). Two writers who read
+the same version cannot overwrite each other: the second reads the 409.</li>
+<li>The text is trimmed at its end. <strong>A text equal to the current one writes nothing</strong>: no version, no event,
+the current version is answered.</li>
+<li><strong>Restoring</strong> version N is saving its text on the current version with the note « restores version N »: a
+new version on top, through the same rule.</li>
+<li><strong>An agent reads it, never writes it.</strong> At a run&#x27;s start the engine writes the current text as <code>spec.md</code> in
+the run&#x27;s context folder and the first message names it under « Context »; a project with no version has
+neither. A run started after a new version finds the new one. What changed between two versions is
+computed by the page, not the server.</li>
+<li>The journal&#x27;s <code>project.spec_revised</code> holds the slug, the version and the note — never the text.</li>
+</ul>
+<h2 id="the-installation">The installation</h2>
+<p><code>setup::state</code> reads six steps, in this order, from facts the engine gathers — the sandbox&#x27;s self-test, whether
+<code>git</code> runs, each harness&#x27;s own status command, the roles, the projects. Nothing is stored: an installation is
+complete because it is, and a login that expires makes <code>agents</code> undone again. A harness&#x27;s status is asked at
+most once a minute (the engine keeps a probe sixty seconds): the state follows a login that went away within
+that minute, and at once after a start of the server.</p>
+<div class="table"><table><thead><tr><th>Step</th><th>Done when</th></tr></thead><tbody><tr><td><code>sandbox</code></td><td>the self-test passes, or no active role asks for a sandbox</td></tr><tr><td><code>git</code></td><td><code>git</code> runs</td></tr><tr><td><code>lead</code></td><td>the harness of <code>[lead] harness</code> is installed (its own login is the user&#x27;s)</td></tr><tr><td><code>agents</code></td><td>at least one harness is available for the tool&#x27;s agents (installed, recent enough, logged in)</td></tr><tr><td><code>roles</code></td><td>every active role names an available harness</td></tr><tr><td><code>project</code></td><td>a project that is not archived exists</td></tr></tbody></table></div>
+<p><code>GET /api/setup</code> is the user&#x27;s and the lead&#x27;s; <strong>the actor is judged before the engine is asked</strong>, because
+reading it runs each harness&#x27;s status command. <code>wzdr setup --status</code> prints it and exits 1 while it is not
+complete. While the step <code>lead</code> or <code>project</code> is not done, the lead&#x27;s tab (<code>GET /api/lead/spec</code>) answers
+<code>assistant: true</code>: the command <code>wzdr setup</code>, in the user&#x27;s home, with the board&#x27;s address and no token.</p>
+<p><strong>The assistant</strong> (<code>wzdr setup</code>, without <code>--status</code>) is a conversation that does what each undone step says,
+in order, through the routes of the commands it names and with the user&#x27;s token — so every change is the
+user&#x27;s in the journal, and no rule of the board changes for it. It reads the state again before each step.</p>
+<ul>
+<li><strong>A server first.</strong> On a new home there is neither a server nor a token. When no address is given
+(<code>--url</code>, <code>WZDR_URL</code>) and none answers, an assistant that will ask — an input that is a terminal, a pipe or
+a file, or <code>--yes</code> — starts one by <code>wzdr serve --detach</code>&#x27;s own function and prints its line. A reading
+(<code>--status</code>, or no input and no <code>--yes</code>) starts none; nor does an address given.</li>
+<li><strong>A sandbox that does not run</strong> stops it at that step, when an active role asks for one: it says the cause
+and the gesture that repairs it (the package, the kernel setting; <code>sandbox-exec</code> on macOS), asks nothing
+and exits 1 — run again, it takes up there, the server looking for the sandbox anew. It proposes no
+toolchain mount while the sandbox fails, even when no role asks for one.</li>
+<li><strong>The lead&#x27;s harness</strong> is written to <code>[lead] harness</code> of <code>config.toml</code> with the private-file writer of
+<code>serve</code>. A server reads that file at its start: the assistant stops it and starts it again <strong>on the port it
+had</strong>, and the step&#x27;s proof is read from the new one — never while a run is active (it prints
+<code>wzdr stop</code> and <code>wzdr serve --detach</code> for later, and the step stays as the running server sees it).</li>
+<li><strong>A login</strong> is the adapter&#x27;s own, in the foreground; the assistant never sees what is typed there. <code>--yes</code>
+runs one only for the harnesses <code>--agents</code> names.</li>
+<li><strong>The roles</strong>: each active role without an available harness is proposed one — work on the lead&#x27;s harness,
+review on <strong>another</strong> when there is one, and then <code>review.cross_harness = require</code>. A no leaves the role
+and the setting as they were.</li>
+<li>Run on a complete installation it says so, asks nothing and writes no event.</li>
+</ul>
+<h2 id="what-a-session-is-told">What a session is told</h2>
+<p><code>wzdr skills</code> lists the skills installed under <code>&lt;home&gt;/skills</code> — name, duty, when it is read, size, <code>edited</code>
+when the text is not the one this version offers, <code>newer text beside it</code> when a <code>SKILL.md.new</code> waits — and
+says, last, when a skill passes <code>MAX_SKILL_BYTES</code> (8 000) or the <code>always</code> skills of a duty pass
+<code>MAX_ALWAYS_BYTES</code> (12 000): a test holds both for the embedded set, and for a skill of the user&#x27;s own the run
+is told anyway. <code>wzdr skills --role &lt;name&gt;</code> prints the lines that run of the role finds under « Skills » in
+its first message: <code>skills::for_role</code> chooses them (the skills of the role&#x27;s duty, all of them when it names
+none) and <code>prompt::skills_section</code> writes them, the same two functions a run uses.</p>
+<h2 id="refusals">Refusals</h2>
+<p>A refusal is <code>invalid</code> (400, the request is wrong), <code>forbidden</code> (403, this actor may not),
+<code>not_found</code> (404), <code>conflict</code> (409, not in this state) or <code>internal</code> (500), and its sentence says what
+would make the act pass. The actor is judged first, then the card&#x27;s state, then the content of the request.</p>
+<p>Whatever the act:</p>
+<ul>
+<li>nothing changes on an archived card (409);</li>
+<li>the assignee and the reviewer are never the same (400);</li>
+<li>an assignee is <code>user</code>, <code>lead</code> or an active role of duty work, a reviewer <code>user</code>, <code>lead</code> or an active role
+of duty review (400);</li>
+<li>a parent is a card of the same project, and parents make no cycle (400). <code>rules.rs</code> sees the direct parent
+only: the store compares the project of a new card&#x27;s parent and follows the chain for longer cycles;</li>
+<li>a card with a sub-card that is neither <code>done</code> nor archived is not validated, by anybody, nor archived (409):
+nothing cascades, a parent is closed after its children.</li>
+</ul>
+<h2 id="what-a-move-does">What a move does</h2>
+<div class="table"><table><thead><tr><th>Move</th><th>Also</th></tr></thead><tbody><tr><td>into <code>todo</code> or <code>review</code></td><td>the card gets a new entry: it asks for a run again</td></tr><tr><td>into <code>review</code></td><td>the verdict in force is cleared</td></tr><tr><td>to <code>done</code></td><td>the validation is recorded with the branch&#x27;s tip, and the entry is new (the merge is a run). A frozen card is thawed (the user only). A run still active gives a warning</td></tr><tr><td>out of <code>done</code></td><td>the validation, the verdict and the merge (<code>merged_sha</code>, <code>merged_at</code>) are cleared: validated again, the card is merged again. The journal keeps <code>card.merged</code>. The address of a pull request is taken off the card; when it was not merged, a comment says it is still open on the forge</td></tr><tr><td>to the card&#x27;s own column</td><td>only its position changes</td></tr></tbody></table></div>
+<p>A « changes » verdict, a relaunch, the answer to the request a card is frozen on, and the gesture it waits for done, give a new entry too.
+Changing a card&#x27;s reviewer clears the verdict in force.</p>
+<h2 id="review">Review</h2>
+<p>A verdict is given while the card is in <code>review</code> (409 otherwise), by anybody but the assignee.</p>
+<ul>
+<li><code>approve</code> makes the card <code>approved</code>; it stays in <code>review</code>, and the commit that was read is recorded.</li>
+<li><code>changes</code> needs a comment (400), makes the card <code>changes_requested</code>, sends it back to <code>in_progress</code> and
+counts one round. After two rounds the author is launched again; the third launches nothing.</li>
+<li>An approved card gets no other verdict until it enters <code>review</code> again.</li>
+</ul>
+<p>The setting <code>review.cross_harness</code> says whether the reviewer must run on another harness than the author&#x27;s,
+which is the harness of the card&#x27;s last work run:</p>
+<div class="table"><table><thead><tr><th>Value</th><th>An agent of the author&#x27;s harness</th></tr></thead><tbody><tr><td><code>off</code></td><td>may review</td></tr><tr><td><code>prefer</code> (default)</td><td>may review; the dispatcher picks another harness when one is available</td></tr><tr><td><code>require</code></td><td>may not (403)</td></tr></tbody></table></div>
+<p>The user and the lead are independent of any author.</p>
+<h2 id="a-handover-is-of-a-clean-worktree">A handover is of a clean worktree</h2>
+<p>An agent&#x27;s move of its card from <code>in_progress</code> to <code>review</code> is refused (409) while its worktree holds anything
+<code>git status --porcelain</code> names: the refusal lists the files (20 of them, then how many more) and the three
+ways out — commit, delete, ignore. The run is still there to take one; left to the merge, the same file costs
+a validation, a new run and a new review with no code changed. <code>git</code> is asked in a sandbox, as the merge asks
+it — from a git folder made beside the run for the question (copies of the card&#x27;s <code>HEAD</code> and index), never
+through the <code>.git</code> and <code>commondir</code> links an agent can rewrite, and never writing under the live worktree —,
+and given 30 s; when it cannot be asked (no sandbox on the machine, a <code>git status</code> that fails) the move
+passes and the server logs why, for the merge asks again (<code>dirty_worktree</code>). The user&#x27;s and the lead&#x27;s moves
+are not held to it. A review run has a worktree of its own, thrown away at its end, and sees the author&#x27;s
+read-only: what a reviewer leaves cannot make a card dirty.</p>
+<h2 id="validation-by-delegation">Validation by delegation</h2>
+<p>The lead validates in the user&#x27;s place only when all of these hold:</p>
+<div class="table"><table><thead><tr><th>Condition</th><th>Otherwise</th><th>Decided by</th></tr></thead><tbody><tr><td>the setting <code>delegation</code> is on</td><td>403</td><td><code>rules::lead_may_validate</code></td></tr><tr><td>the lead is neither the assignee nor the approver</td><td>403</td><td><code>rules::lead_may_validate</code></td></tr><tr><td>the card is in <code>review</code> and <code>approved</code></td><td>409</td><td><code>rules::lead_may_validate</code></td></tr><tr><td>the approval is the user&#x27;s, or an agent&#x27;s that satisfies <code>review.cross_harness</code> as it is now</td><td>403</td><td><code>rules::lead_may_validate</code></td></tr><tr><td>the card is not frozen</td><td>409</td><td>the move (<code>check_delegation</code>)</td></tr><tr><td>no run is active on it</td><td>409</td><td>the move (<code>check_delegation</code>)</td></tr><tr><td>its branch has not moved since the approval</td><td>409</td><td>the move (<code>check_delegation</code>) alone</td></tr><tr><td>every sub-card is <code>done</code> or archived</td><td>409</td><td>the move: it holds the user as well</td></tr></tbody></table></div>
+<p><strong>One rule, and every reader of it.</strong> The first four conditions are one function of the card and the
+settings, <code>rules::lead_may_validate</code>; the refusal of the move calls it first, in this order, and keeps the
+three of the moment. Nobody else reads the setting to say who validates: the reason of a card
+(<code>wzdr why</code>, <code>GET /api/cards/{id}/why</code>) is <code>awaiting_validation</code>, and its <code>delegation</code> says whether the lead
+may validate <strong>this card</strong> — not only whether the setting is on —; the home page lists a card whose
+<code>delegation</code> is false as the user&#x27;s and counts it; the lead&#x27;s notice « approved: validate it » is told only
+for a card the rule accepts; the card&#x27;s panel offers the lead « Validate » and the move to <code>done</code> only when
+the reason says so, and nothing while it loads. The reason does not see the branch&#x27;s tip (the seventh
+condition: git&#x27;s to say): a card approved on a commit its branch has since left stays the lead&#x27;s, and its
+move is refused with « needs its review again » — having it reviewed again is the lead&#x27;s work, and the user
+may validate it meanwhile.</p>
+<p>The validation is journaled as delegated. Only the user switches <code>delegation</code>. The user may validate a card
+whose branch moved: the merge then takes exactly the commit that was validated.</p>
+<h2 id="freeze">Freeze</h2>
+<p>A frozen card stays in its column with a reason (1 to 300 characters), who froze it, since when, and
+optionally what thaws it: a list of cards, a request, or both. Nothing is launched on it; a run already going
+is told, not killed — « The card was frozen by &lt;who&gt;: &lt;reason&gt;. Commit what is sound and end your turn. », on
+its input or, for a harness told through a file, in its run&#x27;s inbox. <strong>What a frozen run becomes</strong>: when the session ends its turn, or its process
+leaves, with nothing handed over and the card still frozen, it is not nudged and its run ends <code>stopped</code> /
+<code>frozen</code> — not a failure, not counted, the lead is told nothing of that end; its commits and its worktree stay.
+The thaw gives the card a new run, which resumes the session. A session that goes on working under a freeze
+is not stopped by it — a freeze orders work, it does not take it back —: what it hands over ends <code>delivered</code>.
+A turn the harness reports as failed ends by the harness&#x27;s own cause, frozen or not. (A freeze the agent
+asked itself, with a request or a gesture, ends its run <code>asked</code> and brings it back at the answer.) It thaws by hand (user, lead, or the agent on its own card), or by itself once every
+card of the list is <code>done</code> and merged (a gesture: <code>done</code> is enough, « Gestures »), and the request is answered
+or withdrawn. Freezing a card for something that already happened is refused (409). Freezing a frozen card
+replaces its reason and triggers. A request or a gesture asked with a freeze from a card that is already
+frozen on a trigger <strong>joins</strong> it instead: the card waits for the cards of both and for the request, thaws
+once every fact has happened, and the answer gives it its new entry. Two requests asked with a freeze keep
+the last one (a freeze holds one request); a freeze that waits for a hand has no trigger to join and is
+replaced. The reasons are joined with <code>; </code> (300 characters at most).
+Reopening a merged card freezes nothing again: what its merge thawed stays thawed, and a freeze set after the
+reopening waits for the next merge. A card reopened while it was being merged is not marked merged by that
+run: <code>card.merged</code> is journaled, and what waits for the card waits for its next merge.</p>
+<h2 id="requests">Requests</h2>
+<p>A request is what somebody waits for from the user: a <code>decision</code> (2 to 5 options, exactly one recommended), a
+<code>trial</code> (steps to follow) or a <code>validation</code> (something to look at). It is a question of one line and a form
+(<code>RequestForm</code>): the context in Markdown, the options with what each implies, why one is recommended, the steps
+and the criteria, the fields the user fills, links. Every part but the question may be left out; a form is
+checked when the request is asked, and refused once with all its problems (400).</p>
+<p>The user alone answers it, with a <code>choice</code> — the id of an option or <code>none</code> for a decision, <code>passed</code> or
+<code>failed</code> for a trial, <code>approved</code> or <code>changes</code> for a validation —, the values of its fields keyed by field id,
+and words. A missing <code>choice</code> is refused: words alone do not answer a choice. <code>none</code>, <code>failed</code> and <code>changes</code>
+need words, a required field needs a value unless the choice is <code>none</code>, and an id the form does not have is a
+400. A closed request takes no answer.</p>
+<p>Whoever asked may withdraw it. A card frozen on a request thaws <strong>at the answer</strong> (the user&#x27;s word of
+12/12/2026), with a new entry: its agent is launched again and told the answer. <strong>Somebody then says what was
+done with it</strong> (<code>wzdr request applied</code>): the user, the lead, or an agent of the request&#x27;s card. Until then
+the answer is « to apply »; the mark is a trace and a reminder, and moves no card. An answer asked on a card
+worked by a role is the role&#x27;s own session to apply — the answer carries <code>agent_applies</code> true, and a page
+offers the marking only when no agent is the one to do it.</p>
+<p>A request an agent asked outlives the run that asked it, whatever that run&#x27;s end: it stays open and its freeze
+stays, until somebody answers or withdraws it.</p>
+<h2 id="mentions">Mentions</h2>
+<p>A comment may name <code>@user</code> or <code>@lead</code>; nothing else is a mention (a role, an instance&#x27;s label, an unknown
+word are text). The parser (<code>mentions::parse</code>, a pure function) is applied wherever a person or an agent
+writes a comment — a comment, and the comment of a verdict; the system&#x27;s comments (a return by the merge
+queue) are not parsed. It reads line by line and ignores the lines of a fenced block (three backticks or
+tildes; an unclosed one runs to the end), a line indented by four spaces or a tab, a line whose first
+character after spaces is <code>&gt;</code>, and what stands between two backticks. In what is left <code>@name</code> counts when the
+<code>@</code> opens the line or follows a character that is none of letters, digits, <code>_</code>, <code>.</code>, <code>-</code> and <code>@</code> (so
+<code>me@lead.example</code> names nobody), the name is exactly <code>user</code> or <code>lead</code> in lower case, and what follows is the
+end or a character that is none of letters, digits, <code>_</code> and <code>-</code> (so <code>@leader</code> and <code>@lead-2</code> name nobody,
+<code>@lead.</code> does). Each name counts once, and <strong>the author is never named by their own comment</strong>.</p>
+<p><code>@user</code> writes a row the user reads (it waits on the home page until the user opens the card or reads them
+all); <code>@lead</code> is a notice of the lead&#x27;s digest, which wakes its watch. The journal&#x27;s event holds the names
+(<code>mentions</code>), never more of the comment.</p>
+<h2 id="the-home-page">The home page</h2>
+<p>What waits for the user is one projection of the board as the dispatcher sees it (<code>home::awaiting</code>; the page
+and <code>wzdr awaiting</code> print the same): the open requests on a card that is not archived; the cards to validate
+(the reason <code>awaiting_validation</code>); the cards the user reviews; the gestures and the cards the user took; the
+cards whose entry had its run and it was stopped (<code>already_ran</code> with a cause of the operator&#x27;s, <code>by_human</code>
+or <code>recalled</code>): nothing starts on its own again, the tile says so, and someone has to relaunch them; the
+unread mentions. A card is in one list at most — to validate before to review before gestures — and a
+frozen card, whose reason is <code>frozen</code>, is in none. The number the page and the navigation show counts the
+requests, the cards to validate, the cards to review, the gestures, the cards waiting to be relaunched, and
+the cards with an unread mention.
+A card the lead may validate (<code>delegation</code> true in the reason) waits for the lead <strong>while a lead session is
+present</strong> — listed apart, not counted; without one, nobody else will validate it: it is the user&#x27;s, counted,
+and the page offers its validation on the spot. <code>Home.lead_present</code> says which it is. The sessions are the
+active runs (work, then reviews, then merges, oldest
+first). The answers given are those not applied yet, then those applied in the last 7 days, 10 at most, each
+saying whether an agent is the one that will apply it.</p>
+<p>On the page, a request offers « Answer » to the user; a validation asked from the home page is followed there
+(validation under way, merge in progress, merged, sent back with its cause, or refused), in a live region that
+links to the card; a board that holds no card offers to create the first one, and a block that holds nothing
+draws no frame.</p>
+<p>The logbook (<code>GET /api/logbook?hours=12|24|72</code>) is the runs that overlap the window and the marks of the five
+events that deserve one (a request asked or answered, a card validated, merged or returned); beyond 2 000 of
+either the oldest are dropped and the reply says so. The user&#x27;s notepad is <code>wzdr note</code> and <code>/api/notes</code>: the
+user and the lead read and write it, an agent&#x27;s token is refused; a note becomes a card of the backlog or is
+discarded, and a closed note is refused (409).</p>
+<p>The lead&#x27;s inbox also lists the answers still to apply: one reminder line each after every digest the lead
+receives — <code>wzdr inbox</code>, <code>wzdr wait</code>, and the one its stop hook hands over when it comes back —, until
+somebody says what was done (<code>wzdr request applied</code>). They are not notices: acknowledging the inbox does not
+silence them, and they never wake the lead by themselves.</p>
+<h2 id="gestures">Gestures</h2>
+<p>A gesture is what only a human can do: install a library, log a harness in, plug a device. It is a <strong>card</strong>,
+assigned to <code>user</code> and put in <code>todo</code>, with <code>gesture_for</code> naming the card that asked — it is done or not,
+may take a day, and another card can wait for it. The user, the lead, or an agent <strong>from its own card</strong> asks one
+(<code>wzdr gesture</code>); this is the one case where an agent creates a card that is not a proposal, and its rule
+(<code>rules::check_gesture</code>) is narrow. A gesture is <strong>not a sub-card</strong> of its asker: an open sub-card holds its
+parent&#x27;s validation, and a gesture meant for after the merge would hold the merge it waits for.</p>
+<p>With <code>--freeze</code> the asking card waits for it (<code>until_cards</code>, the reason is the title). A gesture is met the
+moment the user moves it to <code>done</code>: it has nothing to merge, and no merge runs on a machine without a sandbox,
+so the freeze lifts in the call that validates it. The lead cannot close it (it was never approved in review).
+The card and the freeze stay whatever the end of the run that asked. The user&#x27;s own cards, gestures
+included, are <code>wzdr board --mine</code> (<code>GET /api/cards?holder=user</code>).</p>
+<p>A run that ends its turn on a gesture its card waits for ends <code>asked</code>, as it does on an open request: the board
+reads « the run left something the user must do » in the journal (the gesture&#x27;s creation by that run), not only in
+the open requests. And the thaw of a gesture gives the asking card a new entry, as an answer does: the user&#x27;s
+move to <code>done</code> thaws the card and asks for a run again, which resumes the session and is told « The gesture
+« … » is done. » (<code>wzdr card relaunch</code> is for the rest). A gesture asked without a freeze changes none of this:
+the card was never held and the run&#x27;s end is its own.</p>
+<h2 id="how-a-run-ends">How a run ends</h2>
+<p>A run ends in one of three ways, <code>succeeded</code>, <code>failed</code> or <code>stopped</code>, with one cause. The end moves the run
+alone, never the card.</p>
+<div class="table"><table><thead><tr><th>End</th><th>Class</th><th>Causes</th></tr></thead><tbody><tr><td><code>succeeded</code></td><td><code>ok</code></td><td><code>delivered</code> (the card reached <code>review</code>, or a verdict was given), <code>asked</code> (the agent asked a request, or a frozen gesture, and stopped), <code>merged</code>, <code>nothing_to_merge</code>, <code>pull_request_opened</code></td></tr><tr><td><code>failed</code></td><td><code>harness_wide</code></td><td><code>harness_auth</code>, <code>harness_limit</code></td></tr><tr><td><code>failed</code></td><td><code>machine</code></td><td><code>harness_error</code>, <code>sandbox_unavailable</code>, <code>workspace</code>, <code>launch</code>, <code>timeout</code>, <code>main_moved</code>, <code>internal</code></td></tr><tr><td><code>failed</code></td><td><code>agent</code></td><td><code>no_delivery</code> (the session ended, the card neither moved nor asks), <code>blocked</code> (a tool the session needed was refused; the run&#x27;s note names it), <code>rebase_conflict</code>, <code>verify_failed</code>, <code>dirty_worktree</code>, <code>sha_mismatch</code>, <code>pull_request_closed</code></td></tr><tr><td><code>stopped</code></td><td><code>operator</code></td><td><code>by_human</code> (a stop asked for), <code>recalled</code> (the card left the state the run was for)</td></tr><tr><td><code>stopped</code></td><td><code>machine</code></td><td><code>server_shutdown</code>, <code>frozen</code> (the card was frozen under its agent), <code>forge_unavailable</code> (a pull request could not be opened)</td></tr></tbody></table></div>
+<p><code>harness_auth</code>, <code>harness_limit</code>, <code>server_shutdown</code>, <code>frozen</code> and <code>forge_unavailable</code> are not charged to the card.</p>
+<p>What each end leaves behind, and what happens next:</p>
+<div class="table"><table><thead><tr><th></th><th><code>succeeded</code></th><th><code>failed</code></th><th><code>stopped</code></th></tr></thead><tbody><tr><td>The card</td><td>where the agent put it</td><td>where it was</td><td>where it was</td></tr><tr><td>The branch and the worktree</td><td>kept, cleaned only after the merge</td><td>kept, uncommitted files included</td><td>kept, uncommitted files included</td></tr><tr><td>The harness&#x27;s session</td><td>its id stays on the run: the next run of the card resumes it</td><td>kept</td><td>kept</td></tr><tr><td>What was under way (a commit, a comment, a merge&#x27;s check)</td><td>finished</td><td>not rolled back; a merge&#x27;s check command is killed and the main branch is untouched unless the fast-forward had happened</td><td>as for <code>failed</code></td></tr><tr><td>Next</td><td>nothing: the card&#x27;s new state decides</td><td><code>machine</code>: tried once more for this entry, resuming the session; <code>harness_wide</code>: the harness is suspended; <code>agent</code>: nothing starts and the lead is told, but a merge sends the card back to its author</td><td><code>server_shutdown</code>: resumed at the next start; <code>frozen</code>: resumed once the card is thawed; <code>forge_unavailable</code>: tried again after five minutes; <code>by_human</code> and <code>recalled</code>: nothing until a relaunch or a new entry</td></tr></tbody></table></div>
+<p>The fast-forward of the main branch is the only atomic point of a merge.</p>
+<h3 id="a-run-that-handed-over">A run that handed over</h3>
+<p>A run that handed over — the card in <code>review</code>, the verdict given, a request or a gesture asked — ends when its
+session&#x27;s turn or its process does. A process that stays, on a command that never returns, has five minutes
+(<code>HANDOVER_GRACE_MS</code>) from the moment the board shows the hand-over: its process group is then stopped and the
+run ends <code>succeeded</code> with that cause, <code>delivered</code> or <code>asked</code>. What comes next, a review for one, starts then.</p>
+<p><strong>A question is a hand-over even without a freeze.</strong> An agent that asks with no <code>--freeze</code> and goes on working has
+those five minutes and no more, an answer in the meantime included: its run then ends <code>asked</code>, its commits and its
+worktree stay, and once the request is answered the card waits for <code>wzdr card relaunch</code>. An agent that must go on
+asks nothing, or freezes its card and is brought back at the answer.</p>
+<h3 id="a-message-to-a-run">A message to a run</h3>
+<p><code>wzdr run message</code> (and <code>POST /api/runs/{id}/messages</code>) keeps the words as a comment on the card, then hands them to
+the run&#x27;s session, and says <strong>what became of them</strong> in one of three words:</p>
+<div class="table"><table><thead><tr><th><code>delivery</code></th><th>When</th><th>The command says</th></tr></thead><tbody><tr><td><code>written</code></td><td>the session reads its input, and the line was written and acknowledged</td><td>« written to the session »</td></tr><tr><td><code>queued</code></td><td>the harness is told through a file, and the line is in the run&#x27;s inbox</td><td>« queued: the session takes it at its next step »</td></tr><tr><td><code>none</code></td><td>no live session, a merge, a harness with no transport, a write that failed, or a run that is over</td><td>« not delivered: kept as a comment »</td></tr></tbody></table></div>
+<p><code>delivered</code>, in the answer and in the <code>run.message</code> event, is true for <code>written</code> alone: a <code>queued</code> line is in the
+inbox, which is not the session having read it. What the engine cannot know — that a queued line <em>was</em> taken — it does
+not say: the inbox emptied is the proof, and the run&#x27;s end with no later <code>run.message</code> for it is its trace. A line
+still in the inbox when the run ends is journaled at that end as not delivered.</p>
+<h3 id="what-a-merge-removes">What a merge removes</h3>
+<p>After a merge, and at every start, the card&#x27;s worktree, its store and its branch are removed. One rule comes
+first: <strong>nothing is removed that was not seen committed and taken by the merge</strong>. The worktree was clean when
+the merge started, but the project&#x27;s check takes a while and somebody may write there meanwhile; so just
+before the removal <code>git status</code> is asked again, in a sandbox, and the branch must hold no commit but those
+that were merged. Otherwise the card stays merged, its worktree, branch and store stay, a comment on the card
+says so and the lead is told (once). The same holds for the clean-up that a start finishes. Once what is to
+be kept is taken out, nothing there is uncommitted and the branch has no commit of its own, the next merge or
+start removes them. Files that git ignores are not looked at.</p>
+<p>An <strong>archived</strong> card&#x27;s worktree and store go by the same rule, and its branch always stays. The clean-up runs
+when the card is archived (the engine reads the <code>card.archived</code> event), at every merge and at every start. When
+the worktree may not go — it holds uncommitted work, or git could not say that it holds none (the card has no
+run to look from, or no sandbox can run git) — a comment of the system on the card says where it is, the journal
+gets <code>card.worktree_kept</code> with <code>archived: true</code>, and the lead is told; once for each archiving.</p>
+<p><strong>A removal that fails</strong> — the repository&#x27;s objects in the card&#x27;s store cannot be packed, or a file cannot be
+deleted — removes nothing that holds commits. A comment of the system on the card gives the error, the journal
+gets <code>card.cleanup_failed</code> and the lead is told, once for the merge or the archiving; every merge and every
+start tries again.</p>
+<h3 id="a-merge-that-fails">A merge that fails</h3>
+<p>A cause that is the branch&#x27;s returns the card to its author: back to <code>in_progress</code>, validation and review
+cleared, one more rework round, a comment that says the cause&#x27;s sentence once then the facts in a code block (whatever they hold, none of it is read as Markdown) (the
+files of a conflict, the command, its exit code and the last 40 lines of the check&#x27;s output). The run keeps
+the check&#x27;s facts as data in its <code>verify</code> field, and the page says them in its own language. A cause that
+is the machine&#x27;s leaves the card <code>done</code> and the merge is tried again by itself. Neither moves the main
+branch.</p>
+<div class="table"><table><thead><tr><th>Cause</th><th>Why</th><th>The card</th><th>The merge</th></tr></thead><tbody><tr><td><code>dirty_worktree</code></td><td>the author&#x27;s worktree has uncommitted changes, even with nothing committed: it is kept</td><td>returned</td><td>after the card is validated again</td></tr><tr><td><code>sha_mismatch</code></td><td>the branch is not at the validated commit</td><td>returned</td><td>after the card is validated again</td></tr><tr><td><code>rebase_conflict</code></td><td>the branch conflicts with the main branch</td><td>returned</td><td>after the card is validated again</td></tr><tr><td><code>verify_failed</code></td><td>the project&#x27;s check command failed</td><td>returned</td><td>after the card is validated again</td></tr><tr><td><code>timeout</code></td><td>the check passed <code>merge.verify_max_secs</code></td><td>stays <code>done</code></td><td>tried once more</td></tr><tr><td><code>main_moved</code></td><td>the main branch moved twice during the check</td><td>stays <code>done</code></td><td>tried once more</td></tr><tr><td><code>workspace</code></td><td>the repository cannot be used as it is: an uncommitted change of yours in a file the card touches, a <code>git status</code> that fails</td><td>stays <code>done</code></td><td>tried once more</td></tr><tr><td><code>sandbox_unavailable</code></td><td>the machine has no sandbox</td><td>stays <code>done</code></td><td>waits until there is one</td></tr><tr><td><code>internal</code></td><td>anything else of the tool&#x27;s</td><td>stays <code>done</code></td><td>tried once more</td></tr><tr><td><code>server_shutdown</code></td><td>the server stopped</td><td>stays <code>done</code></td><td>replayed from the first step at the next start</td></tr><tr><td><code>by_human</code> · <code>recalled</code></td><td>a stop asked for; the card reopened during the check</td><td>stays where it is</td><td>nothing until a relaunch or a new entry</td></tr><tr><td><code>forge_unavailable</code></td><td>by pull request only: see below</td><td>stays <code>done</code></td><td>tried again after five minutes, as often as it takes</td></tr><tr><td><code>pull_request_closed</code></td><td>by pull request only: it was closed on the forge without a merge</td><td>returned</td><td>after the card is validated again</td></tr></tbody></table></div>
+<p>A machine&#x27;s cause that comes back at the second try holds the card: <code>already_ran</code>, until a relaunch.</p>
+<h3 id="a-merge-by-pull-request">A merge by pull request</h3>
+<p>For a project of <code>merge_mode</code> <code>pull_request</code>. The forge is reached with two things only: git, on the remote
+<code>origin</code>, and the forge&#x27;s program — <code>gh</code> 2.45.0 or newer, the one <code>[forge] program</code> of <code>config.toml</code> names,
+else the one on the <code>PATH</code> —, with your own login. The tool holds no credential of a forge.</p>
+<p><strong>Opening it</strong> is the merge run, in this order:</p>
+<ol>
+<li>the program, the remote <code>origin</code>, and a local main branch that holds nothing <code>origin</code> lacks;</li>
+<li>the main branch follows <code>origin</code> (fetch, then fast-forward only);</li>
+<li>the first steps of a local merge, unchanged: clean worktree, validated commit, rebase, the project&#x27;s check;</li>
+<li>the rebased commit is pushed to <code>card/&lt;id&gt;-&lt;the first eight of its sha&gt;</code>, never forced;</li>
+<li><code>gh pr create</code> on the address of <code>origin</code>, with the card&#x27;s title and description.</li>
+</ol>
+<p>The run ends <code>pull_request_opened</code>. The card stays <code>done</code> and not merged, keeps its worktree and branch, and
+carries the address (<code>pull_request</code>); the project&#x27;s next merge may start. A card with nothing ahead of the
+main branch ends <code>nothing_to_merge</code>, as a local one does, and nothing is pushed.</p>
+<p><strong>What holds it</strong> costs the card nothing. Known without the network — no remote <code>origin</code>, no program or one
+too old, a main branch ahead of <code>origin</code> as of the last fetch or push —, no run starts and the card says
+<code>project_not_ready</code> with what is missing. Found by the run — the fetch, the push or the program that fails,
+files of yours in the way, commits of the main branch that <code>origin</code> lacks —, the run ends
+<code>forge_unavailable</code> and is tried again after five minutes; meanwhile the card says <code>project_not_ready</code> with
+the error&#x27;s first line. A push the forge <strong>refuses</strong> (a protected branch, a hook) is not the forge being away:
+the run ends <code>workspace</code>, and a second refusal holds the card until a relaunch.</p>
+<p><strong>Trying again</strong> finds the same commit: the rebase takes its committer date from the validated commit, so
+two tries on the same main branch push one branch, and a pull request that was opened before the tool could
+record it (a crash, a lost answer) is found again (« already exists ») and kept. Two cases leave something
+behind, which you may delete on the forge:</p>
+<ul>
+<li>the main branch moved between two tries: the commit changes, so does the branch&#x27;s name, and the branch of
+the earlier try stays — if its pull request had been opened, a second one is opened beside it;</li>
+<li>your git signs commits with a key whose signatures carry the time (GPG): each try makes a new commit.</li>
+</ul>
+<p>A card reopened while its pull request was being opened does not take it: a comment gives the address, and
+says it can still be merged.</p>
+<p><strong>Following it.</strong> Every five minutes each waiting pull request is read (<code>gh pr view</code>), ten seconds each; a
+round stops at the first that does not answer. The card says <code>awaiting_pull_request</code> with the address, and
+what is in the way when something is: a conflict with the main branch, a forge silent for three reads.</p>
+<div class="table"><table><thead><tr><th>The forge says</th><th>Then</th></tr></thead><tbody><tr><td>open</td><td>the card waits</td></tr><tr><td>merged</td><td>the main branch follows <code>origin</code>; once it holds the merge&#x27;s commit, the card is merged as that commit and cleaned as after a local merge. Files of yours in the way, or a merge into another branch, are said on the card, which waits</td></tr><tr><td>closed without a merge</td><td>the card returns to its author: <code>pull_request_closed</code>, one more rework round</td></tr></tbody></table></div>
+<p>Reopening a card that waits takes the address off it; the pull request stays open on the forge.</p>
+<h2 id="the-operations">The operations</h2>
+<p>The pages of the settings that look at the board&#x27;s health — the harnesses, the incidents, the consumption, the
+performance, the diagnostic — and the time line are <strong>computed when they are read</strong>. Each is one function of the
+state at that moment (<code>wzdr_core::ops</code>) over what the store and the engine see; nothing is acknowledged, dismissed or
+cached, and reading one writes nothing. The only thing kept for them is the last reading of a quota window, because a
+window cannot be computed again. Only the user and the lead read them (<code>docs/api.md</code>, <code>wzdr ops</code>, <code>wzdr events</code>).</p>
+<p>What a page says it does not know, it says: a cost a harness did not give is « unknown », never 0; a sum that mixes
+known and unknown says how many runs gave none; a read cut at its cap says so (<code>truncated</code>). An incident is open
+while its cause holds — a card waiting for somebody after a run that failed, a card sent back as often as it may be, a
+project whose repository does not open, a harness an active role needs that is not available, a harness held by a
+limit or another loss, a sandbox that fails — and goes when it is mended; a run a person, a freeze or the server
+stopped is not one.</p>
+<h2 id="why-a-card-starts-or-does-not">Why a card starts, or does not</h2>
+<p>Every card has exactly one reason.</p>
+<div class="table"><table><thead><tr><th>Reason</th><th>The card</th></tr></thead><tbody><tr><td><code>will_launch</code></td><td>starts at the next tick</td></tr><tr><td><code>backlog</code></td><td>waits in the backlog</td></tr><tr><td><code>proposal</code></td><td>was proposed by an agent and not yet accepted</td></tr><tr><td><code>paused</code></td><td>waits: dispatching is paused</td></tr><tr><td><code>merged</code></td><td>is merged</td></tr><tr><td><code>nothing_to_merge</code></td><td>is done and had nothing to merge</td></tr><tr><td><code>frozen</code></td><td>is frozen</td></tr><tr><td><code>running</code></td><td>has a run</td></tr><tr><td><code>awaiting_answer</code></td><td>waits for the answer to a request</td></tr><tr><td><code>no_assignee</code></td><td>has nobody to work on it</td></tr><tr><td><code>assignee_acts</code></td><td>is the user&#x27;s or the lead&#x27;s to work on</td></tr><tr><td><code>role_unknown</code></td><td>names a role that does not exist</td></tr><tr><td><code>role_inactive</code></td><td>names a role that is disabled</td></tr><tr><td><code>no_reviewer</code></td><td>has nobody to review it</td></tr><tr><td><code>no_independent_reviewer</code></td><td>has no reviewer of another harness, which is required</td></tr><tr><td><code>reviewer_acts</code></td><td>is the user&#x27;s or the lead&#x27;s to review</td></tr><tr><td><code>harness_unavailable</code></td><td>needs a harness that is not usable</td></tr><tr><td><code>harness_suspended</code></td><td>needs a harness that is suspended</td></tr><tr><td><code>sandbox_unavailable</code></td><td>needs a sandbox the machine does not give</td></tr><tr><td><code>network_rule</code></td><td>has a role with no network on a harness that needs it</td></tr><tr><td><code>role_at_cap</code></td><td>waits for an instance of its role</td></tr><tr><td><code>board_at_cap</code></td><td>waits for a slot of the board</td></tr><tr><td><code>retry_scheduled</code></td><td>is tried again after a failure of the machine</td></tr><tr><td><code>already_ran</code></td><td>had its run for this entry, which did not move it</td></tr><tr><td><code>rework_cap_reached</code></td><td>was sent back too many times: a human looks</td></tr><tr><td><code>awaiting_validation</code></td><td>is approved and waits to be validated</td></tr><tr><td><code>merge_queued</code></td><td>waits behind another merge of its project</td></tr><tr><td><code>awaiting_pull_request</code></td><td>waits for its pull request to be merged</td></tr><tr><td><code>project_not_ready</code></td><td>belongs to a project whose repository cannot be used, or cannot open a <a href="#a-merge-by-pull-request">pull request</a> now</td></tr></tbody></table></div>
+<h2 id="the-dispatcher">The dispatcher</h2>
+<p>One pure function, <code>dispatch::plan</code> (<code>crates/wzdr-core/src/dispatch.rs</code>), decides at each tick which cards
+start, and gives every card its reason. The claim checks the rules again: the plan proposes, the claim
+disposes. A tick comes at every event of the board (half a second after the first of a burst), when the
+retry of a machine failure falls due, and every 30 s.</p>
+<h3 id="when-a-card-asks-for-a-run">When a card asks for a run</h3>
+<p>A card asks for a run when it has no active run, is not frozen and not archived, and the runs of its current
+entry leave room for one.</p>
+<div class="table"><table><thead><tr><th>Column</th><th>Run</th><th>Who runs it</th></tr></thead><tbody><tr><td><code>todo</code>, <code>in_progress</code></td><td>work</td><td>the assignee, an active role of duty work; none after the third « changes »</td></tr><tr><td><code>review</code>, not yet approved</td><td>review</td><td>the card&#x27;s reviewer, else the role picked for it</td></tr><tr><td><code>done</code>, not yet merged</td><td>merge</td><td>no role. Also when the branch has nothing ahead: the merge&#x27;s first step records it. None while its pull request is open</td></tr></tbody></table></div>
+<p>A card that names no reviewer gets the first active review role by name that <code>review.cross_harness</code> allows:
+<code>off</code>, any; <code>prefer</code>, one of another harness than the author&#x27;s if its harness is available, else any
+available; <code>require</code>, only one of another harness. A reviewer the card names is refused by the same rule
+under <code>require</code>.</p>
+<h3 id="retries">Retries</h3>
+<p>For the runs of this kind in the current entry, from the last one:</p>
+<div class="table"><table><thead><tr><th>The last one ended</th><th>Then</th></tr></thead><tbody><tr><td><code>succeeded</code></td><td>nothing; if its cause is <code>asked</code> and the request is still open, the card waits for the answer</td></tr><tr><td><code>failed</code>, <code>machine</code></td><td>once more, 30 s after the end; a second failure of the machine in the entry: nothing</td></tr><tr><td><code>failed</code>, <code>harness_wide</code></td><td>again, not counted: the suspension below holds it</td></tr><tr><td><code>failed</code>, <code>agent</code></td><td>nothing</td></tr><tr><td><code>stopped</code>, <code>server_shutdown</code>, <code>frozen</code> or <code>forge_unavailable</code></td><td>again, not counted (a card still frozen starts nothing; after <code>forge_unavailable</code>, five minutes later)</td></tr><tr><td><code>stopped</code>, <code>by_human</code> or <code>recalled</code></td><td>nothing until a relaunch or a new entry</td></tr></tbody></table></div>
+<p>A new run resumes the session of the card&#x27;s last ended run of the same kind, role and harness.</p>
+<h3 id="suspension-of-a-harness">Suspension of a harness</h3>
+<p>Derived from the harness&#x27;s ended runs, never stored. A loss is a run ended <code>harness_auth</code>, <code>harness_limit</code> or
+<code>harness_error</code>. A loss is lifted by any other run that <strong>started</strong> after it ended, or by the user; a
+<code>stopped</code> run counts for nothing. The harness is held when the newest loss left is <code>harness_auth</code> or
+<code>harness_limit</code>, or when the three newest are <code>harness_error</code>.</p>
+<p>While held, one trial run at a time starts, 600 s after the last loss, the delay doubling at each further loss
+up to 3 600 s; or 60 s after the provider&#x27;s reset instant, when that instant was still to come at the loss. The
+trial goes to a card that lost its last run to the outage, else to the first in order, among those no other
+gate holds. It starts at the first tick after its instant — the next event of the board, or up to 30 s
+later: nothing wakes the dispatcher at the instant itself. Merges are never held.</p>
+<h3 id="gates">Gates</h3>
+<p>A card that asks is held by the first of these that applies, in this order:</p>
+<div class="table"><table><thead><tr><th>Gate</th><th>Reason</th><th>Merges</th></tr></thead><tbody><tr><td>dispatching is paused</td><td><code>paused</code></td><td>held</td></tr><tr><td>the project&#x27;s repository cannot be used; for a card that is to open a pull request, its forge cannot</td><td><code>project_not_ready</code></td><td>held</td></tr><tr><td>the harness is not available</td><td><code>harness_unavailable</code></td><td>no harness</td></tr><tr><td>the harness is suspended, and this card has no trial</td><td><code>harness_suspended</code></td><td>no harness</td></tr><tr><td>the sandbox is unavailable while the role enforces it, and for a merge always</td><td><code>sandbox_unavailable</code></td><td>held</td></tr><tr><td>the role has no network and its harness needs one</td><td><code>network_rule</code></td><td>no role</td></tr><tr><td>the role runs <code>max_instances</code> runs</td><td><code>role_at_cap</code></td><td>no role</td></tr><tr><td>the board runs <code>dispatcher.max_runs</code> work and review runs</td><td><code>board_at_cap</code></td><td>outside the cap</td></tr><tr><td>another merge runs, or starts, in the project</td><td><code>merge_queued</code></td><td>one at a time</td></tr></tbody></table></div>
+<h3 id="order">Order</h3>
+<p>Candidates are served merges first, then reviews, then work runs that resume or retry, then new work runs;
+within each, by priority (<code>urgent</code> first), position and id. A held card keeps its place and takes no slot. A
+launch takes the lowest free instance of its role.</p></div></article></div></body></html>

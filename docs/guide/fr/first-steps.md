@@ -1,95 +1,100 @@
 # Premiers pas
 
-Cette page vous accompagne d’un binaire `wzdr` compilé jusqu’à la fusion de votre première carte sur `main`. Elle s’appuie sur `wzdr setup` pour préparer le dossier personnel, puis détaille la création, la relecture et la validation d’une carte.
+Cette page mène d’une machine sans wzdr à une première carte fusionnée sur votre branche principale.
 
-## Avant de commencer
+```figure
+install-schema
+```
 
-Vous avez besoin de `git`, de Node 24 ou plus récent (pour compiler l’interface) et, sous Linux, de `bubblewrap` (`bwrap`) pour le bac à sable. Assurez-vous que `wzdr` est dans votre `PATH`, ou appelez directement le binaire compilé.
+## Ce qu’il faut
 
-## Configurer avec `wzdr setup`
+| Il faut | Pour |
+|---|---|
+| Rust, par `rustup` | compiler `wzdr` (la version épinglée par le dépôt est récupérée au premier usage) |
+| Node 24 ou plus, avec npm | construire la page |
+| `git` | les worktrees et les fusions |
+| `bubblewrap` (`bwrap`), Linux | le bac à sable des agents |
+| au moins un harnais en ligne de commande, avec un compte ou une clé | les agents : `claude-code`, `hermes` ou `agy` ([versions](harnesses.md)) |
 
-Lancez l’assistant de configuration dans un dépôt git que vous souhaitez enregistrer comme projet :
+## Installer
+
+Depuis un clone du dépôt de wzdr :
+
+```sh
+make build
+cargo install --path crates/wzdr --locked
+```
+
+La première construit la page puis le programme ; la seconde met `wzdr` dans votre `PATH` (`~/.cargo/bin`).
+
+## Préparer avec `wzdr setup`
+
+Lancez l’assistant dans un dépôt git à vous, celui où les agents travailleront. Il lui faut au moins un commit.
 
 ```sh
 wzdr setup
 ```
 
-`wzdr setup` démarre le serveur local sur `127.0.0.1` s’il n’en tourne aucun sur ce dossier, puis enchaîne six étapes dans l’ordre :
+Il démarre le serveur local s’il n’en tourne aucun, puis passe six étapes :
 
-1. **Bac à sable** — vérifie que `bwrap` s’exécute (ou qu’aucun rôle actif n’exige de bac à sable).
-2. **Git** — vérifie que `git` est disponible.
-3. **Lead** — choisit votre harnais interactif et écrit `[lead] harness` dans `config.toml` (en redémarrant le serveur si besoin).
-4. **Agents** — lance `wzdr harness login <id>` pour au moins un harnais dédié aux agents autonomes.
-5. **Rôles** — associe un harnais aux rôles actifs de travail et de relecture, et règle `review.cross_harness` sur `require` lorsque deux harnais sont disponibles.
-6. **Projet** — enregistre le dépôt git courant (ou un autre chemin de votre choix), et demande un nom et une adresse de commit lorsque git n’en a pas pour lui.
+1. **Bac à sable** — `bwrap` fonctionne.
+2. **Git** — `git` est là.
+3. **Lead** — votre harnais interactif, inscrit comme `[lead] harness` dans `config.toml`.
+4. **Agents** — `wzdr harness login <id>`, une connexion propre aux agents, à part de la vôtre.
+5. **Rôles** — quel harnais chaque rôle utilise ; avec deux harnais, il propose que l’un relise l’autre.
+6. **Projet** — enregistre votre dépôt et demande un nom et un courriel de commit si git n’en a pas.
 
-Quand le bac à sable ne fonctionne pas, l’assistant s’arrête à la première étape : il dit pourquoi et ce qui le répare (le paquet, un réglage du noyau ; `sandbox-exec` sur macOS), et ne propose rien d’autre. Relancez `wzdr setup` après la réparation : il reprend à cet endroit.
+Si le bac à sable ne marche pas, l’assistant s’arrête à la première étape, dit pourquoi et ce qui le répare ; relancez-le après. Il propose un port libre quand l’habituel est pris, et de monter en lecture seule les outils de votre dossier personnel (`~/.cargo/bin`…) que le bac à sable cacherait. Si vous avez donné à l’outil son propre dossier, lancez d’abord l’`export WZDR_HOME=…` qu’il affiche.
 
-Il vous prévient aussi lorsque le port est déjà pris par un autre serveur et en propose un libre, et propose de monter en lecture seule les outils de développement trouvés dans votre dossier personnel (`~/.cargo/bin`, par exemple), que le bac à sable cacherait sinon aux agents. Il se termine sur l’adresse de la page et propose de l’ouvrir, déjà connecté. Si vous avez donné à l’outil un dossier à lui, lancez l’`export WZDR_HOME=…` qu’il affiche avant toute autre commande dans ce terminal.
-
-Pour consulter les six étapes sans rien modifier :
+Pour regarder sans rien changer :
 
 ```sh
 wzdr setup --status
 ```
 
-Pour une configuration non interactive avec les valeurs par défaut, passez `--yes` avec `--lead` et `--agents` (ou configurez les rôles à la main après `wzdr serve --detach` et `wzdr init`).
+Sans questions, `--yes` prend les valeurs par défaut ; il ne connecte que les harnais nommés par `--agents`.
 
 ## Ouvrir l’application
-
-Ouvrez la page dans votre navigateur, déjà connecté (aucun jeton ne passe dans une adresse) :
 
 ```sh
 wzdr open
 ```
 
-L’application de bureau — la même page, avec le terminal du lead intégré — n’a pas encore d’installeur : construisez-la depuis un clone du dépôt, avec Node et, sur Linux, les bibliothèques système de Tauri (voir le CONTRIBUTING du dépôt). `make app` installe `wzdr` et, à côté, l’application `wzdr-app` ; puis lancez-la :
+La page s’ouvre dans votre navigateur, connectée ; aucun jeton n’est jamais dans l’adresse. L’application de bureau, qui ajoute le terminal du lead, se construit depuis le clone avec `make app`, puis se lance par `wzdr-app` (sur Linux il lui faut les bibliothèques système de Tauri, listées dans le CONTRIBUTING du dépôt).
 
-```sh
-make app
-wzdr-app
-```
+## Votre première carte
 
-L’application s’ouvre sur **Accueil**, qui affiche ce qui vous attend (demandes ouvertes, cartes à valider, cartes à relire, gestes et mentions non lues). L’onglet **Tableau** présente la ligne de votre projet et ses cinq colonnes.
-
-## Créer et exécuter une carte
-
-Depuis le dossier du dépôt, créez une carte dans `À faire` assignée à `worker` :
+Depuis le dossier de votre dépôt :
 
 ```sh
 wzdr card create "Say hello" -d "Add hello.txt with a greeting." --assignee worker --status todo
-```
-
-Consultez le tableau et la raison pour laquelle une carte tourne ou attend :
-
-```sh
 wzdr board
 wzdr why 1
 ```
 
-Le dispatcher prend la carte, la passe en `En cours`, crée `.worktrees/card-1` sur la branche `card/1` et lance une exécution `worker` dans un bac à sable. Une fois le travail terminé, l’agent valide ses commits et déplace la carte vers `En relecture`.
+```figure
+install-graph
+```
 
-## Relecture et validation
+Le répartiteur prend la carte, la passe en `in_progress`, crée `.worktrees/card-1` sur la branche `card/1` et lance un run `worker` dans le bac à sable. L’agent commite et remet la carte en `review`, où un rôle de relecture la lit. `wzdr run log 1` montre ce qu’un run a dit.
 
-En `En relecture`, le dispatcher lance un rôle de relecture (sur un autre harnais lorsque `review.cross_harness` vaut `require` ou `prefer` avec un second harnais disponible). Si le relecteur approuve, la carte reste en `En relecture` avec le statut `Approuvée`.
+## Valider
 
-Validez la carte (dans l’interface avec **Valider**, ou en ligne de commande) pour la passer en `Fait` :
+Quand le relecteur approuve, la carte reste en `review`, marquée approuvée. Lisez les changements dans la fiche de la carte, puis validez là ou avec :
 
 ```sh
 wzdr card move 1 done
 ```
 
-Lorsque `delegation` est activé, le lead peut valider les cartes approuvées à votre place tant que la branche n’a pas bougé depuis l’approbation.
-
-Une fois la carte en `Fait`, la file de fusion rebase `card/1` sur `main`, exécute la commande de vérification du projet dans un bac à sable, avance `main` en avance rapide et nettoie le worktree et la branche. Vérifiez l’état final et arrêtez le serveur :
+La file de fusion rebase `card/1` sur votre branche principale, lance votre commande de vérification si vous en avez mis une (`wzdr project set <slug> --verify "make test"`), fait avancer la branche et nettoie. `hello.txt` est maintenant dans votre dépôt.
 
 ```sh
 wzdr board
 wzdr stop
 ```
 
-## Pour aller plus loin
+## À lire ensuite
 
-- [Concepts](concepts.md) — fonctionnement des colonnes, gels, demandes, gestes et file de fusion.
-- [Harnais](harnesses.md) — connexion et comparaison entre Claude Code, Hermes et `agy`.
-- [Référence CLI](../../cli.md) — toutes les commandes et options de `wzdr`.
+- [Concepts](concepts.md) — ce que vous venez de voir, nommé.
+- [Quand il a besoin de vous](asking-you.md) — que faire quand un agent demande.
+- [Les commandes](commands.md) — chaque commande.

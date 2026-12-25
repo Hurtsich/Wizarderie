@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Data model · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../style.css"/></head><body><header><a class="brand" href="../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#conventions">Conventions</a></li><li><a href="#tables">Tables</a></li><li><a href="#events-1">Events</a></li><li><a href="#migrations">Migrations</a></li></ul><h2>Guide</h2><ul><li><a href="../en/index.html">wzdr guide</a></li><li><a href="../en/first-steps.html">First steps</a></li><li><a href="../en/concepts.html">Concepts</a></li><li><a href="../en/roles-and-review.html">Roles and review</a></li><li><a href="../en/runs.html">Runs</a></li><li><a href="../en/asking-you.html">When it needs you</a></li><li><a href="../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../en/projects.html">Projects</a></li><li><a href="../en/screens.html">Screens</a></li><li><a href="../en/commands.html">Commands</a></li><li><a href="../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../en/configuration.html">Configuration</a></li><li><a href="../en/harnesses.html">Harnesses</a></li><li><a href="../en/security.html">Security</a></li><li><a href="../en/extending.html">Extending wzdr</a></li><li><a href="../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="workflow.html">Workflow</a></li><li><a href="cli.html">Command line</a></li><li><a href="deliverables.html">Deliverables</a></li><li><a href="security.html">Security</a></li><li><a href="upgrading.html">Upgrading</a></li><li><a href="macos.html">macOS: what to run on a Mac</a></li><li><a href="harnesses/claude-code.html">The Claude Code adapter</a></li><li><a href="harnesses/hermes.html">The Hermes adapter</a></li><li><a href="harnesses/agy.html">The Antigravity (agy) adapter</a></li><li><a href="harnesses/README.html">Harness adapters</a></li><li><a href="README.html">Documentation</a></li><li><a href="api.html">API</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="data-model.html" aria-current="page">Data model</a></li><li><a href="inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="data-model">Data model</h1>
+<p>The board is one SQLite database, <code>&lt;home&gt;/wzdr.db</code>, in WAL mode. Only <code>wzdr-store</code> opens it. The schema is
+<a href="../../../crates/wzdr-store/migrations"><code>crates/wzdr-store/migrations/</code></a>, applied in order from
+<a href="../../../crates/wzdr-store/migrations/0001_kernel.sql"><code>0001_kernel.sql</code></a>.</p>
+<h2 id="conventions">Conventions</h2>
+<ul>
+<li>Timestamps are integers: Unix milliseconds, UTC.</li>
+<li>Enumerations are text in snake_case, spelled as in the API, guarded by a <code>CHECK</code>.</li>
+<li>Lists and small objects are text holding JSON.</li>
+<li>An <strong>actor label</strong> names who did something: <code>user</code>, <code>lead</code>, <code>system</code>, or <code>&lt;role&gt;-&lt;instance&gt;</code> for an agent
+(<code>worker-2</code>). The run that did it is beside it (<code>run_id</code>) when there is one.</li>
+<li>Nothing is deleted: a card is archived, a role is deactivated, a request is withdrawn.</li>
+</ul>
+<h2 id="tables">Tables</h2>
+<p>Each change is one write transaction: the rule of <code>wzdr_core::rules</code>, the write, the event. A read uses a
+read-only connection and sees one state of the database.</p>
+<h3 id="projects"><code>projects</code></h3>
+<p>A git repository the cards are about — an app, a lane of the board: <code>slug</code> (a-z, 0-9, <code>-</code>; it names the
+project&#x27;s folder and never changes), <code>name</code>, <code>repo</code> (<code>UNIQUE</code>: a repository is one project&#x27;s), <code>main_branch</code>,
+<code>verify_cmd</code> (the merge queue&#x27;s check; NULL: none), <code>created_at</code>, <code>archived_at</code>, and, from migration 5,
+<code>description</code> (one line, 200 characters at most; empty by default), <code>status</code> (<code>scoping</code>, <code>active</code>, <code>done</code>;
+<code>active</code> by default; the dispatcher never reads it) and <code>spec_version</code> (the current version of the
+specification, 0 for none; set by <code>Store::save_spec</code>) and, from migration 9, <code>merge_mode</code> (<code>local</code>, the default,
+or <code>pull_request</code>).</p>
+<h3 id="project-links"><code>project_links</code></h3>
+<p><code>from_id</code>, <code>to_id</code>, <code>created_by</code>, <code>created_at</code>; the key is <code>(from_id, to_id)</code>, and a project never links to
+itself. A row says « <code>from</code> builds on <code>to</code> »: <code>Project::builds_on</code> lists the slugs a project builds on and
+<code>Project::used_by</code> those that build on it — the second is never stored, both are filled at each read.</p>
+<h3 id="project-repos"><code>project_repos</code></h3>
+<p>A repository more of a project, for an app made of several services (migration 7): <code>project_id</code>, <code>name</code>
+(unique in its project; a-z, 0-9 and <code>-</code>, 40 characters at most — what a card says after <code>--repo</code>), <code>path</code>
+(<code>UNIQUE</code>; the absolute path of the repository&#x27;s main checkout, resolved as <code>projects.repo</code> is),
+<code>main_branch</code>, <code>verify_cmd</code> (NULL: none), <code>created_at</code>. The project&#x27;s own repository stays in <code>projects</code>.
+<strong>A repository is one project&#x27;s, whichever table holds it</strong>: the store looks in both in its transaction and
+answers the sentence that names the holder; two triggers (<code>project_repos_one_owner</code>, <code>projects_one_owner</code>)
+are a net behind it, and never the first to speak. At most 16 a project. A name and a path never change.</p>
+<h3 id="project-specs"><code>project_specs</code></h3>
+<p>Every version of a project&#x27;s specification, whole (migration 6): <code>project_id</code>, <code>version</code> (from 1), <code>text</code>
+(Markdown, its end trimmed), <code>note</code> (one line, may be empty), <code>author</code> (<code>user</code> or <code>lead</code>), <code>created_at</code>; the
+key is <code>(project_id, version)</code>. The current text is the row whose <code>version</code> is <code>projects.spec_version</code>: no
+text is kept twice. A project with no row reads as version 0, empty, at its creation instant. Nothing is
+updated or deleted: a restoration is a new version on top (<code>docs/workflow.md</code>, « The specification »).</p>
+<h3 id="roles"><code>roles</code></h3>
+<p><code>name</code>, <code>duty</code> (<code>work</code> / <code>review</code>), <code>harness</code>, <code>model</code>, <code>effort</code>, <code>prompt</code>, <code>skills</code>, <code>max_instances</code>,
+<code>network</code> (<code>host</code> / <code>none</code>), <code>sandbox</code> (<code>enforced</code> / <code>off</code>), <code>builtin</code>, <code>active</code>, <code>updated_at</code>.</p>
+<p>Seeded: <code>worker</code> (work, 2 instances), <code>researcher</code> (work, 1), <code>qc</code> (review, 2), all on <code>claude-code</code>, with an
+empty prompt.</p>
+<h3 id="cards"><code>cards</code></h3>
+<div class="table"><table><thead><tr><th>Columns</th><th></th></tr></thead><tbody><tr><td><code>id</code>, <code>project_id</code>, <code>parent_id</code></td><td>the parent is of the same project; the chain of parents has no cycle</td></tr><tr><td><code>title</code>, <code>description</code>, <code>status</code>, <code>position</code>, <code>priority</code></td><td>a new card goes 1024 under the last of its column</td></tr><tr><td><code>assignee</code>, <code>reviewer</code></td><td>a role, <code>user</code> or <code>lead</code></td></tr><tr><td><code>review_state</code>, <code>reviewed_by</code>, <code>reviewed_harness</code>, <code>approved_sha</code></td><td>the verdict in force, and the commit that was read</td></tr><tr><td><code>validated_by</code>, <code>validated_at</code>, <code>validated_sha</code>, <code>delegated</code></td><td>the validation, and the commit the merge accepts</td></tr><tr><td><code>returned_cause</code></td><td>why the merge queue sent the card back; cleared by the next validation</td></tr><tr><td><code>frozen_at</code>, <code>frozen_by</code>, <code>frozen_reason</code>, <code>frozen_until_cards</code>, <code>frozen_until_request</code></td><td>the freeze</td></tr><tr><td><code>proposal</code></td><td><code>open</code>, <code>accepted</code> or <code>dismissed</code>; NULL: not a proposal</td></tr><tr><td><code>gesture_for</code></td><td>the card that asked this one as a <a href="workflow.html#gestures">gesture</a>; NULL: an ordinary card</td></tr><tr><td><code>repo_id</code></td><td>the card&#x27;s repository when it is one more of its project (<code>project_repos</code>); NULL: the project&#x27;s own — every card of a project of one repository. <code>Card::repo</code> is its name</td></tr><tr><td><code>entry_seq</code>, <code>entered_at</code></td><td>one more each time the card asks for a run again</td></tr><tr><td><code>rework_rounds</code></td><td>« changes » and returns since the last relaunch</td></tr><tr><td><code>merged_sha</code>, <code>merged_at</code></td><td>the integration branch after the merge; empty when there was nothing to merge. NULL again once the card is reopened</td></tr><tr><td><code>pull_request</code></td><td>the address of the pull request the card waits for, or was merged by; NULL: none. Taken off when the card is reopened or the pull request is closed</td></tr><tr><td><code>created_by</code>, <code>created_at</code>, <code>updated_at</code>, <code>archived_at</code></td><td></td></tr></tbody></table></div>
+<p>A freeze with <code>until_cards</code> and/or <code>until_request</code> lifts inside the mutation that meets the last of them
+(<code>mark_merged</code>, <code>answer</code>, <code>withdraw</code>); one with neither lifts by hand, or when the user validates the card.</p>
+<h3 id="comments"><code>comments</code></h3>
+<p><code>card_id</code>, <code>author</code> (actor label), <code>run_id</code>, <code>body</code>, <code>created_at</code>.</p>
+<h3 id="requests"><code>requests</code></h3>
+<p>What somebody waits for from the user: <code>card_id</code>, <code>kind</code> (<code>decision</code> / <code>trial</code> / <code>validation</code>), <code>text</code> (the
+question, one line), <code>form</code> (JSON, a <code>RequestForm</code>: <code>context</code>, <code>options</code>, <code>why</code>, <code>steps</code>, <code>criteria</code>, <code>fields</code>,
+<code>links</code>; every part may be empty), <code>asked_by</code>, <code>run_id</code>, <code>asked_at</code>, <code>answer</code> (JSON, <code>{choice, values, text}</code>:
+the id of an option, <code>none</code> or a verdict; the fields&#x27; values keyed by field id; words), <code>answered_by</code>,
+<code>answered_at</code>, <code>withdrawn_at</code>, <code>applied_by</code>, <code>applied_at</code>, <code>applied_note</code> (who said what was done with the
+answer). Open: neither answered nor withdrawn; to apply: answered, not withdrawn, not applied. Migration 3
+(<code>0003_requests.sql</code>) gave I1&#x27;s <code>options</code> labels the ids <code>o1</code>, <code>o2</code>… and turned an answer&#x27;s positions into a
+<code>choice</code>; what was answered before it is marked applied by <code>system</code>.</p>
+<h3 id="mentions"><code>mentions</code></h3>
+<p>A comment that names the user, until the user has read it: <code>comment_id</code>, <code>card_id</code>, <code>created_at</code>,
+<code>read_at</code> (NULL: unread). Only a mention of the user is a row, because only it has a state; a mention of
+the lead is a notice of its digest, read from the journal. Migration 4 (<code>0004_home.sql</code>).</p>
+<h3 id="notes"><code>notes</code></h3>
+<p>The user&#x27;s notepad: <code>text</code>, <code>created_by</code> (<code>user</code> or <code>lead</code>), <code>created_at</code>, <code>card_id</code> (the card it became),
+<code>closed_at</code> (when it became a card or was discarded; NULL: open). A note&#x27;s text is in no event: the events of
+a note carry its id.</p>
+<h3 id="runs"><code>runs</code></h3>
+<p>One row per run: <code>card_id</code>, <code>kind</code> (<code>work</code> / <code>review</code> / <code>merge</code>), <code>role</code>, <code>instance</code>, <code>harness</code> (all three
+NULL for a merge), <code>entry_seq</code> (the entry of the card it answers), <code>session</code>, <code>resumed_from</code>, <code>sandboxed</code>,
+<code>trial</code>, <code>started_at</code>, <code>ended_at</code>, <code>outcome</code>, <code>cause</code>, <code>note</code>, <code>reset_at</code>, <code>head_sha</code>, <code>input_tokens</code>,
+<code>output_tokens</code>, <code>cache_read_tokens</code>, <code>cache_write_tokens</code>, <code>cost_usd</code>, and, from migration 10, <code>verify</code>
+(JSON, NULL unless the project&#x27;s check failed this run: <code>{command, exit_code, output}</code> — the command as
+the project asked for it, the code it ended with (NULL when a signal killed it), and the end of what it
+said; the note holds the same as lines, for a reader of the command line and the agent that gets the card
+back, and a page says the facts in its own language).</p>
+<p>Two unique indexes are the locks of the system: one active run for a card, one for an instance of a role.</p>
+<h3 id="quota-windows"><code>quota_windows</code></h3>
+<p>The last reading of each quota window a harness tells of (migration 8): <code>harness</code>, <code>name</code> (the harness&#x27;s own,
+the key is <code>(harness, name)</code>), <code>label</code>, <code>used</code> (the share used, 0 to 1; NULL: not told), <code>reset_at</code>, <code>status</code>,
+<code>source</code> (<code>stream</code>, the output of a run, or <code>status</code>, a status command), <code>read_at</code>. A row is replaced when a
+reading is kept: the first of its window, another <code>status</code>, another <code>reset_at</code>, or <code>used</code> given on one side
+only or moved by a point (0.01). It is the one thing an operations page reads that is kept for it: every
+other figure is computed from the runs, the events and the machine.</p>
+<h3 id="tokens"><code>tokens</code></h3>
+<p><code>hash</code> (SHA-256 of the token, which is never stored), <code>kind</code> (<code>user</code> / <code>lead</code> / <code>run</code>), <code>run_id</code>,
+<code>created_at</code>, <code>revoked_at</code>. A run&#x27;s token is issued by its claim and revoked by its end; a merge has none.</p>
+<h3 id="settings"><code>settings</code></h3>
+<p><code>key</code>, <code>value</code>, <code>updated_by</code>, <code>updated_at</code>. Seeded: <code>delegation</code> = <code>on</code>, <code>review.cross_harness</code> = <code>prefer</code>,
+<code>dispatcher.max_runs</code> = <code>3</code>, <code>dispatcher.paused</code> = <code>off</code>, <code>run.max_secs</code> = <code>10800</code>,
+<code>merge.verify_max_secs</code> = <code>3600</code>, <code>runs.keep_days</code> = <code>30</code>; <code>lead.project</code>, <code>ui.language</code>, <code>ui.theme</code> and
+<code>ui.location</code> have no row until they are set. <code>ui.language</code> is the language of the page, <code>en</code> or <code>fr</code>; empty
+or unset, the system&#x27;s. <code>ui.theme</code> is <code>auto</code>, <code>light</code> or <code>dark</code> (empty: <code>auto</code>); <code>ui.location</code> is
+<code>&lt;latitude&gt;,&lt;longitude&gt;</code> in degrees, north and east positive, latitude within ±90 and longitude within ±180
+(empty: no place is assumed, the sun&#x27;s hours are 07:00 and 19:00). Only the user changes a setting.</p>
+<p>A row <code>harness.resumed.&lt;id&gt;</code> is not a setting: it holds the instant a harness&#x27;s suspension was lifted by hand.</p>
+<h3 id="lead"><code>lead</code></h3>
+<p>One row: <code>harness</code>, <code>session</code>, <code>cursor</code> (the last event the lead was told about, never backwards),
+<code>updated_at</code>.</p>
+<h3 id="deliverables"><code>deliverables</code></h3>
+<p>One row per file delivered (<a href="deliverables.html">Deliverables</a>): <code>project_id</code>, <code>domain</code>, <code>element</code>, <code>file</code> (its
+name, without a separator), <code>card_id</code>, <code>run_id</code> (NULL: the user or the lead), <code>what</code>, <code>delivered_by</code> (actor
+label), <code>delivered_at</code>, <code>replaced_at</code>. The rows with <code>replaced_at</code> NULL are the current files: one per name
+in an element.</p>
+<h3 id="events"><code>events</code></h3>
+<p>The journal: <code>id</code>, <code>at</code>, <code>actor</code> (actor label), <code>run_id</code>, <code>kind</code>, <code>project_id</code>, <code>card_id</code>, <code>data</code> (JSON).</p>
+<h3 id="schema-migrations"><code>schema_migrations</code></h3>
+<p><code>version</code>, <code>name</code>, <code>checksum</code> (SHA-256 of the file applied), <code>applied_at</code>.</p>
+<h2 id="events-1">Events</h2>
+<p>Append-only, written inside the transaction of the change it describes and by nothing else; subscribers get
+each one after the commit, in the journal&#x27;s order. A refused call writes none.</p>
+<p>A mutation writes one event, named for what was done: a validation is <code>card.validated</code> and not also a
+<code>card.moved</code>, a verdict is <code>card.reviewed</code> even when it moves the card and carries a comment, a return by
+the merge queue is <code>card.returned</code>. What a mutation does to something else has its own event: a thaw
+(<code>card.unfrozen</code>), the freeze asked with a request (<code>card.frozen</code>), the card a claim puts in progress
+(<code>card.moved</code>), a run without a sandbox (<code>run.unsandboxed</code>), a merged card&#x27;s worktree left in place
+(<code>card.worktree_kept</code>, an archived card&#x27;s too). <code>take</code> writes <code>card.updated</code> for the assignee
+and <code>card.moved</code> for the column.</p>
+<div class="table"><table><thead><tr><th>Kind</th><th>Data</th></tr></thead><tbody><tr><td><code>server.started</code></td><td><code>{version, schema}</code></td></tr><tr><td><code>server.recovered</code></td><td><code>{runs}</code> — runs found open at start and closed</td></tr><tr><td><code>skills.synced</code></td><td><code>{written, replaced, kept}</code></td></tr><tr><td><code>project.created</code></td><td><code>{slug, name}</code></td></tr><tr><td><code>project.updated</code></td><td><code>{&lt;field&gt;: {from, to}}</code>; <code>description</code> and <code>status</code> are fields too</td></tr><tr><td><code>project.archived</code></td><td><code>{slug}</code></td></tr><tr><td><code>project.unarchived</code></td><td><code>{slug}</code></td></tr><tr><td><code>project.linked</code></td><td><code>{slug, to}</code></td></tr><tr><td><code>project.unlinked</code></td><td><code>{slug, to}</code></td></tr><tr><td><code>project.spec_revised</code></td><td><code>{slug, version, note}</code> — never the text</td></tr><tr><td><code>project.repo_added</code></td><td><code>{slug, name}</code></td></tr><tr><td><code>project.repo_updated</code></td><td><code>{slug, name, &lt;field&gt;: {from, to}}</code> for <code>main_branch</code> and <code>verify_cmd</code></td></tr><tr><td><code>project.repo_removed</code></td><td><code>{slug, name}</code></td></tr><tr><td><code>role.saved</code></td><td><code>{name, changes: {&lt;field&gt;: {from, to}}, created}</code></td></tr><tr><td><code>setting.changed</code></td><td><code>{key, from, to}</code></td></tr><tr><td><code>card.created</code></td><td><code>{title, status, proposal}</code>; a gesture adds <code>gesture_for</code> (the asking card)</td></tr><tr><td><code>card.updated</code></td><td><code>{&lt;field&gt;: {from, to}}</code>; <code>description: {changed: true}</code>; <code>repo: {from, to}</code> holds names, <code>null</code> for the project&#x27;s own</td></tr><tr><td><code>card.moved</code></td><td><code>{from, to, by_claim}</code> — <code>by_claim</code> when the claim of a run put the card in progress</td></tr><tr><td><code>card.validated</code></td><td><code>{from, sha, delegated, warning}</code></td></tr><tr><td><code>card.reopened</code></td><td><code>{to, was_validated_by}</code></td></tr><tr><td><code>card.reviewed</code></td><td><code>{verdict, sha, harness}</code>; <code>mentions</code> as <code>card.commented</code> when the verdict&#x27;s comment names somebody</td></tr><tr><td><code>card.returned</code></td><td><code>{cause, run}</code></td></tr><tr><td><code>card.frozen</code></td><td><code>{reason, until_cards, until_request, replaced, joined}</code></td></tr><tr><td><code>card.unfrozen</code></td><td><code>{auto, how}</code> — <code>how</code>: <code>hand</code>, <code>validated</code>, <code>cards</code>, <code>request</code>, <code>cards_and_request</code></td></tr><tr><td><code>card.relaunched</code></td><td><code>{entry_seq}</code></td></tr><tr><td><code>card.merged</code></td><td><code>{sha, files, base}</code> — <code>base</code>: where the main branch was before it, none for a merge recorded by an earlier version. <code>GET /api/cards/{id}/changes</code> reads <code>base..sha</code> once the card&#x27;s own branch is gone</td></tr><tr><td><code>card.pull_request_opened</code></td><td><code>{url}</code></td></tr><tr><td><code>card.pull_request_closed</code></td><td><code>{url}</code> — followed by <code>card.returned</code></td></tr><tr><td><code>card.worktree_kept</code></td><td><code>{run}</code> — once for a merge; <code>{archived: true}</code> — once for an archiving: see <a href="workflow.html">Workflow</a>, « What a merge removes »</td></tr><tr><td><code>card.cleanup_failed</code></td><td><code>{error}</code> — once for a merge or an archiving: see <a href="workflow.html">Workflow</a>, « What a merge removes »</td></tr><tr><td><code>card.archived</code></td><td><code>{}</code></td></tr><tr><td><code>card.commented</code></td><td><code>{comment_id}</code>; <code>mentions: [&quot;user&quot; | &quot;lead&quot;, …]</code> when the comment names somebody</td></tr><tr><td><code>proposal.accepted</code></td><td><code>{note}</code></td></tr><tr><td><code>proposal.dismissed</code></td><td><code>{note}</code></td></tr><tr><td><code>request.asked</code></td><td><code>{id, kind, text}</code></td></tr><tr><td><code>request.answered</code></td><td><code>{id, answer}</code></td></tr><tr><td><code>request.withdrawn</code></td><td><code>{id}</code></td></tr><tr><td><code>request.applied</code></td><td><code>{id, note}</code></td></tr><tr><td><code>run.started</code></td><td><code>{run, kind, role, instance, harness, entry_seq, resumed_from, sandboxed, trial}</code></td></tr><tr><td><code>run.session</code></td><td><code>{run, session}</code></td></tr><tr><td><code>run.unsandboxed</code></td><td><code>{run, role}</code></td></tr><tr><td><code>run.message</code></td><td><code>{run, comment_id, delivered, delivery}</code> — <code>delivery</code> is <code>written</code>, <code>queued</code> or <code>none</code> (§ « A message to a run » of <a href="workflow.html">Workflow</a>); <code>delivered</code> is true for <code>written</code> alone. The note a run&#x27;s end writes for a line nobody took holds <code>{comment_id: null, delivered: false}</code> and no <code>delivery</code></td></tr><tr><td><code>run.nudged</code></td><td><code>{run}</code></td></tr><tr><td><code>run.ended</code></td><td><code>{run, kind, outcome, cause, note, reset_at}</code></td></tr><tr><td><code>harness.resumed</code></td><td><code>{harness}</code></td></tr><tr><td><code>harness.quota</code></td><td><code>{harness, name, used, reset_at, status, source}</code> — a quota reading is kept; the system&#x27;s event, no card</td></tr><tr><td><code>deliverable.delivered</code></td><td><code>{id, domain, element, file, replaced}</code> — <code>replaced</code>: the id of the row it replaced, or <code>null</code></td></tr><tr><td><code>lead.session</code></td><td><code>{harness, session}</code></td></tr><tr><td><code>mention.read</code></td><td><code>{count}</code> — only when something was read</td></tr><tr><td><code>note.added</code></td><td><code>{id}</code></td></tr><tr><td><code>note.promoted</code></td><td><code>{id, card}</code> — the card&#x27;s own <code>card.created</code> is journaled too</td></tr><tr><td><code>note.discarded</code></td><td><code>{id}</code></td></tr></tbody></table></div>
+<p>Reads, the lead&#x27;s cursor, the tokens and the usage counters are not journaled.</p>
+<h2 id="migrations">Migrations</h2>
+<p>Files <code>crates/wzdr-store/migrations/NNNN_&lt;name&gt;.sql</code>, embedded in the binary, numbered without a gap. A
+merged file is never edited: a change of schema is a new file. At start the store refuses a database whose
+applied migration differs from the embedded file, or one at a version it does not know. Before migrating a
+database that holds a schema, it writes <code>&lt;home&gt;/backups/wzdr-before-&lt;NNNN&gt;-&lt;timestamp&gt;.db</code>, then applies each
+pending file in a transaction of its own.</p></div></article></div></body></html>

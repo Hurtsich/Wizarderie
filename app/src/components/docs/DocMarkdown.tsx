@@ -3,6 +3,9 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { t, useLocale } from '../../i18n';
 import { resolveDocLink, type DocPage } from './pages';
+import './figures/figures.css';
+import { Figure } from './figures/Figure';
+import { figureIn } from './figures';
 import { slug } from './slug';
 
 function isWebAddress(url: string): boolean {
@@ -128,7 +131,10 @@ export function DocMarkdown({
             return <span>{children}</span>;
           },
           img: ({ src, alt }) => <span>{alt || src || ''}</span>,
-          pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+          pre: ({ children }) => {
+            const figure = figureIn(children);
+            return figure ? <Figure figure={figure} language={page.language} /> : <CodeBlock>{children}</CodeBlock>;
+          },
           input: ({ type, checked, ...rest }) =>
             type === 'checkbox' ? (
               <input {...rest} type="checkbox" checked={Boolean(checked)} disabled className="mr-1.5 align-middle" />

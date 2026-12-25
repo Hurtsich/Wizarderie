@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Upgrading · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../style.css"/></head><body><header><a class="brand" href="../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#from-0-3-0-to-0-4-0">From 0.3.0 to 0.4.0</a></li><li><a href="#the-database">The database</a></li><li><a href="#the-configuration">The configuration</a></li><li><a href="#the-skills">The skills</a></li><li><a href="#what-the-suite-plays">What the suite plays</a></li><li><a href="#going-back">Going back</a></li><li><a href="#what-is-not-upgraded-for-you">What is not upgraded for you</a></li></ul><h2>Guide</h2><ul><li><a href="../en/index.html">wzdr guide</a></li><li><a href="../en/first-steps.html">First steps</a></li><li><a href="../en/concepts.html">Concepts</a></li><li><a href="../en/roles-and-review.html">Roles and review</a></li><li><a href="../en/runs.html">Runs</a></li><li><a href="../en/asking-you.html">When it needs you</a></li><li><a href="../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../en/projects.html">Projects</a></li><li><a href="../en/screens.html">Screens</a></li><li><a href="../en/commands.html">Commands</a></li><li><a href="../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../en/configuration.html">Configuration</a></li><li><a href="../en/harnesses.html">Harnesses</a></li><li><a href="../en/security.html">Security</a></li><li><a href="../en/extending.html">Extending wzdr</a></li><li><a href="../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="workflow.html">Workflow</a></li><li><a href="cli.html">Command line</a></li><li><a href="deliverables.html">Deliverables</a></li><li><a href="security.html">Security</a></li><li><a href="upgrading.html" aria-current="page">Upgrading</a></li><li><a href="macos.html">macOS: what to run on a Mac</a></li><li><a href="harnesses/claude-code.html">The Claude Code adapter</a></li><li><a href="harnesses/hermes.html">The Hermes adapter</a></li><li><a href="harnesses/agy.html">The Antigravity (agy) adapter</a></li><li><a href="harnesses/README.html">Harness adapters</a></li><li><a href="README.html">Documentation</a></li><li><a href="api.html">API</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="data-model.html">Data model</a></li><li><a href="inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="upgrading">Upgrading</h1>
+<p>A new version of <code>wzdr</code> is a new binary on the same home folder. Stop the server, replace the binary, start
+it again:</p>
+<pre><code>wzdr stop
+# put the new binary in place
+wzdr serve --detach
+</code></pre>
+<p><code>wzdr stop</code> ends the runs first; the next start launches their cards again, each in the session it was in and
+in the same worktree — a run of Hermes stopped before the end of its first turn among them: Hermes prints its
+session&#x27;s id on standard error from the start, and the board keeps it as soon as it is there
+(<a href="harnesses/hermes.html#the-stream"><code>harnesses/hermes.md</code></a>); what it had written is still in the card&#x27;s worktree.
+And Hermes holds a session cut in the middle of a turn for five minutes: its run is there meanwhile, and prints
+nothing. Three things of
+your home folder (<code>WZDR_HOME</code>, else <code>~/.local/share/wzdr</code>) change shape with the versions, and each is
+upgraded at that start, before the server listens.</p>
+<h2 id="from-0-3-0-to-0-4-0">From 0.3.0 to 0.4.0</h2>
+<p><strong>One gesture is asked of you, if Hermes was logged in</strong>: run <code>wzdr harness login hermes</code> once, after the start.
+This version checks that the eight settings a run needs were set by a login of its own, and <code>0.3.0</code> left no such
+mark: until then Hermes is « unavailable », its sheet and <code>wzdr doctor</code> name the command, and the cards of its
+roles wait with it. The login keeps the provider and the key you chose; it takes some seconds and asks nothing.</p>
+<p>What else changes on the board, with nothing to do:</p>
+<ul>
+<li><strong>The version is a number.</strong> Every binary before this one said <code>0.1.0</code>; <code>wzdr status</code> now says <code>0.4.0</code>, and the
+schema goes from 7 to 9 (below).</li>
+<li><strong>Costs recorded before stay as they were recorded.</strong> Claude Code gives a session&#x27;s total, and <code>0.3.0</code> wrote it
+down as the run&#x27;s: a card resumed or sent back counts its earlier runs again. From this version on each run
+holds its own cost; the consumption page adds the old figures as they are, so a period that reaches back before
+the upgrade reads high.</li>
+<li><strong>« Delivered » says less than it did.</strong> A message to a run told through a file (Hermes, <code>agy</code>) is now <code>queued</code>
+until its session takes it. The journal&#x27;s older lines call the same thing <code>delivered</code>.</li>
+<li><strong>A run that handed over and stays</strong> is ended a success after five minutes, and <strong>a run whose card was
+frozen</strong> ends <code>frozen</code>, which is no failure (<a href="workflow.html#how-a-run-ends"><code>workflow.md</code></a>). Runs that ended
+earlier keep the cause they ended with.</li>
+<li><strong>The new pages start with what the board already knows</strong>: performance and incidents are read from the cards
+and the runs, old ones included; a harness&#x27;s quota windows appear after its next run.</li>
+</ul>
+<h2 id="the-database">The database</h2>
+<p>The schema is a numbered list of migrations inside the binary. The database remembers which ones it has,
+each with the checksum of its text.</p>
+<ul>
+<li><strong>A backup first.</strong> Before a migration is applied to a database that holds something, the whole database
+is copied to <code>&lt;home&gt;/backups/wzdr-before-&lt;number&gt;-&lt;instant&gt;.db</code>. Then each pending migration is applied,
+in one transaction each. (The server also writes <code>wzdr-daily-&lt;instant&gt;.db</code> once a day and keeps fourteen.)</li>
+<li><strong>Nothing to do by hand.</strong> <code>wzdr status</code> shows the schema&#x27;s number once the server answers.</li>
+</ul>
+<p>What the migrations of the third increment do to a board of the second (schema 4). Each only adds: no
+table is made again, no row is rewritten.</p>
+<div class="table"><table><thead><tr><th>Migration</th><th>Adds</th><th>What your board looks like after it</th></tr></thead><tbody><tr><td>5, <code>projects</code></td><td>a project&#x27;s description, its status, the number of its specification&#x27;s current version; the table of the links between projects</td><td>every project is <code>active</code>, with no description and no link; it has a lane of the board as soon as there are two</td></tr><tr><td>6, <code>specs</code></td><td>the table of the specifications&#x27; versions</td><td>no project has a specification: <code>wzdr project spec &lt;slug&gt;</code> prints nothing and « version 0 », and a first save names base 0</td></tr><tr><td>7, <code>repositories</code></td><td>the table of a project&#x27;s repositories more, and on a card the repository it names; two triggers that hold « a repository is one project&#x27;s » across the two tables</td><td>no project has a repository more, and every card is on its project&#x27;s own repository — where its branch and its worktree already are</td></tr></tbody></table></div>
+<p>Nothing of your repositories is touched, and nothing is asked of you: the cards, their runs, the requests
+and the deliverables keep their project. Scenario S28 of <code>crates/wzdr/tests/e2e_org.rs</code> plays it on a board
+of two projects, written by the binary of the second increment (« What the suite plays », below).</p>
+<p><strong>A project registered before this version keeps the path it was given.</strong> From this version on, the path of
+a repository is resolved when a project is registered — links followed, no <code>..</code>, no trailing separator —
+so that one repository cannot become two projects under two spellings. A project you registered earlier
+through a link to its repository was stored under the link&#x27;s path, and stays so: the upgrade does not
+rewrite it. Two things follow. Registering <strong>the same repository again by its real path</strong> is not refused —
+the board compares texts, and these two differ —, and would give you two projects, two merge queues, on one
+repository: do not. And one disk mounted at two places is two paths for the board, at any version. <code>wzdr project list</code> shows the path each project holds. No command changes it: a project whose path is a link&#x27;s
+works as it did, and stays the one project of that repository as long as nobody registers the repository
+under another spelling (<a href="workflow.html"><code>workflow.md</code></a>, « Projects »).</p>
+<p>The fourth increment&#x27;s two migrations also only add. Migration 8, <code>ops</code>, is the table of the last reading of
+each quota window a harness tells of: empty until a harness runs. Migration 9, <code>pull_requests</code>, adds a project&#x27;s <code>merge_mode</code> and a card&#x27;s <code>pull_request</code>: every project is
+<code>local</code> and merges as it did; nothing is sent anywhere until you switch a project
+(<a href="workflow.html#a-merge-by-pull-request"><code>workflow.md</code></a>).</p>
+<h2 id="the-configuration">The configuration</h2>
+<p><code>&lt;home&gt;/config.toml</code> starts with <code>config_version</code>. It holds how the tool is installed on this machine: the
+port, what the sandbox lets in besides its defaults, a harness&#x27;s program and how it logs in, the lead&#x27;s
+harness. What the board <em>does</em> — caps, delegation, the review rule — is not in this file: those are
+settings (<code>wzdr setting list</code>), kept in the database and upgraded with it.</p>
+<ul>
+<li>A file of an older version is read, rewritten in the current shape, and <strong>the file as it was is kept
+beside it</strong>, as <code>config.toml.v&lt;old version&gt;.bak</code>.</li>
+<li>A version the binary does not know, a key it does not know or a value it cannot use is refused at start,
+by name. Fix the file, or move it away: a start with no file writes a fresh one.</li>
+</ul>
+<p>The current version is 2, which adds <code>[forge]</code> (<code>program</code>: the <code>gh</code> to use, when it is not the one on the
+<code>PATH</code>). The first start of a new binary on a file of version 1 rewrites it and keeps it as
+<code>config.toml.v1.bak</code>. <strong>The rewritten file holds no comment</strong>: comments you had written are in the <code>.bak</code>
+only.</p>
+<h2 id="the-skills">The skills</h2>
+<p>The skills an agent is told to read are files of the tool, installed under <code>&lt;home&gt;/skills/&lt;name&gt;/SKILL.md</code>.
+You may edit them. At each start:</p>
+<div class="table"><table><thead><tr><th>The installed file</th><th>A new version of the tool</th></tr></thead><tbody><tr><td>is as the tool wrote it</td><td>replaces it</td></tr><tr><td>was edited by you</td><td>leaves it alone, writes the new text beside it as <code>SKILL.md.new</code>, and tells the lead</td></tr><tr><td>does not exist</td><td>writes it</td></tr></tbody></table></div>
+<p>So an upgrade never overwrites an edit, and never leaves an old skill in place without saying so. To take
+the new text, compare the two files, keep what you want in <code>SKILL.md</code>, and delete <code>SKILL.md.new</code>.
+<code>&lt;home&gt;/skills/manifest.json</code> is the tool&#x27;s memory of what it last offered: leave it alone.</p>
+<p><code>wzdr skills</code> shows where each stands: a line a skill, with <code>edited</code> when the installed text is not the one this
+version offers and <code>newer text beside it</code> when a <code>SKILL.md.new</code> waits. It needs no server.</p>
+<h2 id="what-the-suite-plays">What the suite plays</h2>
+<p>An upgrade is not tried on a database made for the test: it is played, at every merge, from <strong>homes the
+binaries of the earlier versions wrote</strong>. <code>crates/wzdr/tests/fixtures/homes/</code> holds one folder a version
+— <code>v0.1.0</code>, <code>v0.2.0</code>, <code>v0.3.0</code>: the three increments before this one —, each the home that version&#x27;s own
+binary left after one fixed script: two projects on two repositories, a card merged, one in review with
+its verdict, one in backlog, one an agent froze on a trial it asked, one a run was working on when the
+server was stopped, a decision answered, a deliverable, a skill the user edited; and what each version
+added (a gesture, a note, a request with a form; a specification, a link, a repository more). The page of
+that folder lists every card and every count.</p>
+<p><code>crates/wzdr/tests/e2e_upgrade.rs</code> makes each home again and starts today&#x27;s binary on it:</p>
+<div class="table"><table><thead><tr><th>From each home</th><th>What is read</th></tr></thead><tbody><tr><td>the start</td><td>one backup before the first migration that home lacks, holding the board as it was; every migration applied</td></tr><tr><td>the board</td><td>each card in its column with its comments, its runs and its verdict; the requests — those of the first version, which had labels and places, read as options with ids —; the deliverable; from the later homes the gesture, the note, the form, the projects&#x27; link, the specification and the repository more</td></tr><tr><td>the card that was at work</td><td>launched again with no gesture: its new run resumes the stopped one, in the same session, in a worktree made again</td></tr><tr><td>the skills</td><td>the edited one left alone with the new text beside it, one that version installed and this one changed replaced, one this version adds written, and the lead told</td></tr><tr><td>a card made after the upgrade</td><td>worked, reviewed and merged</td></tr><tr><td>a second start</td><td>no other backup, no skill written again, and nothing in the journal but that start — played with the dispatcher paused: the card that was at work is launched again at every start</td></tr><tr><td><code>config.toml</code></td><td>rewritten once in the current shape, with every value it had; the file as that version wrote it beside it, byte for byte; a second start writes neither</td></tr></tbody></table></div>
+<p><code>scripts/upgrade-fixture.sh &lt;commit&gt; &lt;version&gt;</code> writes such a home: it builds that commit and plays the
+script with that binary. A home that is committed is never edited — it is what that version wrote —,
+so a new version adds a folder, and a new migration adds nothing: the suite reads the schema&#x27;s number
+from the code. What it cannot play is a real session of a harness across an upgrade: that is tried by hand when a version is
+closed. For <code>0.4.0</code> it was, on Claude Code and on Hermes: a session of each, stopped at work by the binary of
+<code>0.3.0</code>, went on under this one with what it knew.</p>
+<h2 id="going-back">Going back</h2>
+<p>Every copy of the board is a file of <code>&lt;home&gt;/backups</code>:</p>
+<div class="table"><table><thead><tr><th>File</th><th>Written</th></tr></thead><tbody><tr><td><code>wzdr-before-&lt;number&gt;-&lt;instant&gt;.db</code></td><td>by a start, before the first migration it applies: the board as the older version left it</td></tr><tr><td><code>wzdr-daily-&lt;instant&gt;.db</code></td><td>once a day by the server; the last fourteen are kept</td></tr><tr><td><code>wzdr-manual-&lt;instant&gt;.db</code></td><td>by <code>wzdr backup</code>, whenever you ask, with or without a server running; never pruned</td></tr><tr><td><code>wzdr-before-restore-&lt;instant&gt;.db</code></td><td>by <code>wzdr restore</code>: the board a restore replaced</td></tr></tbody></table></div>
+<p>To put one back:</p>
+<pre><code>wzdr stop
+wzdr restore &lt;home&gt;/backups/&lt;file&gt;
+wzdr serve --detach
+</code></pre>
+<p><code>wzdr restore</code> refuses while a server runs. It first copies the board it is about to replace — so a
+restore can itself be undone, by restoring that copy —, then puts the file in its place. The file you
+named stays where it is.</p>
+<ul>
+<li><strong>Back to the version before an upgrade.</strong> Restore the <code>wzdr-before-&lt;number&gt;-…</code> that upgrade wrote, <strong>then
+put the older binary back</strong> before you start the server: the newer one would migrate the board again.
+The older versions have no <code>wzdr restore</code>: run it with the newer binary, it migrates nothing.</li>
+<li><strong>A backup of an older version, started by the current binary</strong>, is upgraded as any home is: a backup
+first, then the migrations.</li>
+<li><strong>A backup of a newer version</strong> is put in place by <code>wzdr restore</code>, and refused by the next start — « the
+database is at version &lt;n&gt;, newer than this program knows » —: put the newer binary back, or restore an
+older file.</li>
+<li><strong>What a start refuses and a restore mends.</strong> « the database lacks migration &lt;n&gt; » and « the database is
+at version &lt;n&gt;, newer than this program knows » name a database this binary cannot use: restore the
+last backup this version wrote, or run the version the database is at. « migration &lt;name&gt; differs from
+the one applied to this database » names a binary whose migrations were edited: put the binary back as
+it was released, the database is sound.</li>
+</ul>
+<p>What a restore does not do:</p>
+<ul>
+<li><strong>It takes nothing from the repositories.</strong> A commit merged after the backup stays on the main branch,
+a card&#x27;s branch and its worktree stay where they are; the restored board shows each card as it was when
+the backup was written, and a card made since is not on it.</li>
+<li><strong><code>config.toml</code> and the skills are not in a backup</strong>: they are files of the home, left as they are.</li>
+<li><strong>Never copy <code>wzdr.db</code> by hand.</strong> Beside it, <code>wzdr.db-wal</code> holds what was written and is not in the
+file yet — while the server runs, and after a kill or a crash. A clean <code>wzdr stop</code> folds it into
+<code>wzdr.db</code> and empties it, but <code>wzdr backup</code> reads both whatever happened: a copy of the one file taken
+at any other time is an older board, or none.</li>
+</ul>
+<h2 id="what-is-not-upgraded-for-you">What is not upgraded for you</h2>
+<ul>
+<li><strong>The desktop application</strong> is run from the repository: rebuild it with the binary.</li>
+<li><strong>A harness</strong> (Claude Code, Hermes, <code>agy</code>) upgrades by its own means. Each adapter was measured against
+one version of its harness, named in its page (<a href="harnesses/claude-code.html"><code>harnesses/claude-code.md</code></a>,
+<a href="harnesses/hermes.html"><code>harnesses/hermes.md</code></a>, <a href="harnesses/agy.html"><code>harnesses/agy.md</code></a>); <code>wzdr doctor</code> shows
+the one you have, and says « unavailable: needs &lt;version&gt; » of an older one. <strong>After an update of
+Hermes</strong>, send a message to a run at work (<code>wzdr run message</code>), read that it is journaled <code>queued</code> and that the session takes it (the run&#x27;s inbox empties while it works):
+the plug-in that hands a session the board&#x27;s messages reads a function of Hermes&#x27;s code, which an update
+may move — the messages are then journaled « not delivered » at the run&#x27;s end, and nothing else fails.</li>
+<li><strong>The logins made for the tool</strong> (<code>&lt;home&gt;/harness/&lt;id&gt;</code>) are yours to renew when they expire: <code>wzdr setup</code>
+says which is left, <code>wzdr harness login &lt;id&gt;</code> makes it again. A card of Hermes takes a renewed key at its
+next run.</li>
+<li><strong>The project&#x27;s repositories</strong> hold nothing of the tool but the cards&#x27; worktrees under <code>.worktrees/</code>, which
+no upgrade touches.</li>
+</ul></div></article></div></body></html>

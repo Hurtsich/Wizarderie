@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>The Antigravity (agy) adapter · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../../style.css"/></head><body><header><a class="brand" href="../../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#versions">Versions</a></li><li><a href="#state-and-login">State and login</a></li><li><a href="#the-probe">The probe</a></li><li><a href="#quota">Quota</a></li><li><a href="#the-command-and-sandbox">The command and sandbox</a></li><li><a href="#the-stream">The stream</a></li><li><a href="#a-conversation-that-is-gone">A conversation that is gone</a></li><li><a href="#a-command-left-running">A command left running</a></li><li><a href="#the-plug-in-and-steering">The plug-in and steering</a></li><li><a href="#a-run-without-a-sandbox">A run without a sandbox</a></li><li><a href="#the-lead">The lead</a></li><li><a href="#what-is-not-established">What is not established</a></li></ul><h2>Guide</h2><ul><li><a href="../../en/index.html">wzdr guide</a></li><li><a href="../../en/first-steps.html">First steps</a></li><li><a href="../../en/concepts.html">Concepts</a></li><li><a href="../../en/roles-and-review.html">Roles and review</a></li><li><a href="../../en/runs.html">Runs</a></li><li><a href="../../en/asking-you.html">When it needs you</a></li><li><a href="../../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../../en/projects.html">Projects</a></li><li><a href="../../en/screens.html">Screens</a></li><li><a href="../../en/commands.html">Commands</a></li><li><a href="../../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../../en/configuration.html">Configuration</a></li><li><a href="../../en/harnesses.html">Harnesses</a></li><li><a href="../../en/security.html">Security</a></li><li><a href="../../en/extending.html">Extending wzdr</a></li><li><a href="../../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="../workflow.html">Workflow</a></li><li><a href="../cli.html">Command line</a></li><li><a href="../deliverables.html">Deliverables</a></li><li><a href="../security.html">Security</a></li><li><a href="../upgrading.html">Upgrading</a></li><li><a href="../macos.html">macOS: what to run on a Mac</a></li><li><a href="claude-code.html">The Claude Code adapter</a></li><li><a href="hermes.html">The Hermes adapter</a></li><li><a href="agy.html" aria-current="page">The Antigravity (agy) adapter</a></li><li><a href="README.html">Harness adapters</a></li><li><a href="../README.html">Documentation</a></li><li><a href="../api.html">API</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../data-model.html">Data model</a></li><li><a href="../inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="the-antigravity-agy-adapter">The Antigravity (<code>agy</code>) adapter</h1>
+<p><code>crates/wzdr-harness/src/agy.rs</code>, harness id <code>agy</code>. The shape every adapter follows is in
+<a href="README.html">README.md</a>; the design is §10.4 of the plan of I3. What this page calls
+« measured » is the measure Q2 and the experiment X3, both run with <code>agy</code> <strong>1.5.28</strong> and bubblewrap 0.11.0; their
+reports are <a href="../../../decisions/2026-12-22-the-plans-are-not-published.md">not published</a>, what they
+showed is said here.</p>
+<h2 id="versions">Versions</h2>
+<p>The lowest version this adapter was measured on is <strong>1.5.28</strong> (<code>agy::MIN_VERSION</code>); an older one is shown
+« unavailable: needs 1.5.28 ». Every fact below is of that version (GC30). <code>wzdr doctor</code> shows the version
+found.</p>
+<h2 id="state-and-login">State and login</h2>
+<p><code>agy</code> finds its state by <code>HOME</code>. Inside the sandbox, the adapter creates three folders under
+<code>&lt;home&gt;/harness/agy/home</code> (<code>agy::STATE_DIR</code>) and binds them read-write under <code>/home/agent</code>:</p>
+<ul>
+<li><code>.gemini</code> — the only folder <code>agy</code> actually writes (credentials, conversations, transcripts, cache, logs);</li>
+<li><code>.config/antigravity</code> and <code>.cache/antigravity</code> — created by <code>run_needs</code> because bubblewrap refuses a mount
+whose host folder is missing (both stayed empty in X3).</li>
+</ul>
+<p><strong>The login is kept in a file, with no session bus.</strong> <code>wzdr harness login agy</code> creates <code>&lt;home&gt;/harness/agy/home</code>
+and runs <code>agy login --no-browser</code> with <code>HOME</code> set to that folder, <code>AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1</code>, and
+<code>AGY_CLI_DISABLE_AUTO_UPDATE=true</code>. The credential lands in <code>.gemini/antigravity-cli/antigravity-oauth-token</code>
+(mode <code>0600</code>), which <code>agy</code> refreshes in place inside the sandbox. No D-Bus session bus enters the sandbox
+(GC26): sharing the bus would expose the user&#x27;s desktop keyring and service manager.</p>
+<p>The account&#x27;s five-hour and weekly quota windows are shared with any other <code>agy</code> session signed in with the
+same Google account.</p>
+<h2 id="the-probe">The probe</h2>
+<p><code>probe</code> checks, in order:</p>
+<ol>
+<li><code>agy</code> in <code>PATH</code> (or <code>[harness.agy] program</code>).</li>
+<li><code>agy --version</code> (with <code>AGY_CLI_DISABLE_AUTO_UPDATE=true</code>), at least <code>1.5.28</code>.</li>
+<li><code>agy login --status</code> with <code>HOME=&lt;home&gt;/harness/agy/home</code>, <code>AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1</code>, and
+<code>AGY_CLI_DISABLE_AUTO_UPDATE=true</code>, bounded by the 10 s probe timeout.</li>
+</ol>
+<p><strong>The status command calls the network.</strong> On an offline machine it exits <code>1</code> just as when signed out, so any
+non-zero exit reports both possibilities: « not signed in, or the sign-in could not be verified (the check
+needs the network): run <code>wzdr harness login agy</code> ».</p>
+<h2 id="quota">Quota</h2>
+<p><code>Harness::quota</code> runs <code>agy usage --json</code> on the tool&#x27;s own login (<code>HOME=&lt;home&gt;/harness/agy/home</code>,
+<code>AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1</code>, <code>AGY_CLI_DISABLE_AUTO_UPDATE=true</code>, 10 s timeout) and passes its
+stdout to <code>agy::parse_quota</code>. Each bucket yields one <code>QuotaReading</code> named by <code>id</code>, labelled <code>&lt;family&gt; — &lt;window&gt;</code>,
+with <code>used = 1 - remaining_fraction</code> and <code>reset_at</code> parsed from <code>reset_time</code> as a UTC instant ending in <code>Z</code>
+(absent or malformed instants yield <code>None</code>). <code>agy</code>&#x27;s own stream is not used for quota windows.</p>
+<h2 id="the-command-and-sandbox">The command and sandbox</h2>
+<p>Inside the sandbox, <code>agy</code> is mounted read-only at <code>/opt/agy/agy</code> (<code>agy::GUEST_PROGRAM</code>). <code>run_needs</code> writes
+under <code>&lt;run&gt;/harness</code> (mounted read-only at its own path):</p>
+<ul>
+<li><code>.agents/plugins/wzdr-steer/plugin.json</code> (<code>{&quot;name&quot;: &quot;wzdr-steer&quot;, &quot;version&quot;: &quot;1.0.0&quot;}</code>)</li>
+<li><code>.agents/plugins/wzdr-steer/hooks.json</code> (<code>PreInvocation</code> running <code>wzdr hook steer --format agy</code>, timeout 5 s)</li>
+<li><code>bash-env</code> (sets <code>&lt; /dev/null</code> when <code>[ -t 0 ]</code> and unsets <code>BASH_ENV</code>, so shell commands do not block reading
+the PTY <code>agy</code> allocates for them)</li>
+<li><code>prompt.md</code> (the full prompt text)</li>
+</ul>
+<p>The headless command is:</p>
+<pre><code>/opt/agy/agy -p &lt;text&gt; --output-format stream-json --disable-slash-commands --add-dir &lt;run&gt;/harness \
+  [--model &lt;model&gt;] [--effort &lt;effort&gt;] [--conversation &lt;id&gt;] [--dangerously-skip-permissions]
+</code></pre>
+<ul>
+<li><code>&lt;text&gt;</code> is the role prompt, a blank line, the adapter&#x27;s sentence (warning the session to stop any
+long-running command it started), a blank line, and the message. Above <code>60_000</code> bytes (<code>agy::ARG_MAX</code>),
+<code>-p</code> receives the role prompt, the adapter&#x27;s sentence, and a sentence pointing to <code>&lt;run&gt;/harness/prompt.md</code>.</li>
+<li>No <code>--print-timeout</code> is passed (see « A command left running » below).</li>
+<li><code>stdin</code> is empty; the engine closes the pipe at once. <strong>A session started by hand</strong> (for a trial or script)
+must also be given a closed pipe on <code>stdin</code>: with <code>/dev/null</code> or an open stdin, a signed-out session waits
+60 s before exiting instead of failing in seconds.</li>
+</ul>
+<h2 id="the-stream">The stream</h2>
+<p>One JSON object per line on stdout (<code>--output-format stream-json</code>):</p>
+<div class="table"><table><thead><tr><th>Line</th><th>Read as</th></tr></thead><tbody><tr><td><code>{&quot;event&quot;:&quot;init&quot;,&quot;conversation_id&quot;:…}</code></td><td><code>Started</code> (recorded once per process; <code>permission_mode</code> is ignored)</td></tr><tr><td><code>{&quot;event&quot;:&quot;step_update&quot;,&quot;step_update&quot;:{&quot;state&quot;:&quot;ACTIVE&quot;,&quot;step_type&quot;:&quot;tool&quot;|&quot;subagent&quot;,&quot;tool_name&quot;:…}}</code></td><td><code>Step::Does</code>: a command, a file read or written, a search, a page, a sub-agent; a tool with no words of its own is named</td></tr><tr><td><code>{&quot;event&quot;:&quot;step_update&quot;,&quot;step_update&quot;:{&quot;state&quot;:&quot;DONE&quot;|&quot;ERROR&quot;,&quot;step_type&quot;:&quot;tool&quot;|&quot;subagent&quot;,…}}</code></td><td><code>Step::Answers</code>; a command failed when its output says <code>Command exited with code</code> other than 0, any other tool when it says so</td></tr><tr><td><code>{&quot;event&quot;:&quot;step_update&quot;,&quot;step_update&quot;:{&quot;step_type&quot;:&quot;agent_response&quot;,&quot;text_delta&quot;:…}}</code></td><td><code>Step::Says</code>, the words as they come</td></tr><tr><td><code>{&quot;event&quot;:&quot;step_update&quot;,&quot;step_update&quot;:{&quot;state&quot;:&quot;DONE&quot;,&quot;step_type&quot;:&quot;agent_response&quot;,&quot;usage&quot;:{…}}}</code></td><td><code>Usage</code>: summed across <code>agent_response</code> lines of this process (<code>input_tokens</code>, <code>output_tokens</code>, <code>cache_read_tokens</code>; no <code>thinking_tokens</code>, no cost)</td></tr><tr><td>Other <code>step_update</code> lines (<code>user_input</code>, <code>system_message</code>, <code>error_message</code>)</td><td>nothing</td></tr><tr><td><code>{&quot;event&quot;:&quot;result&quot;,&quot;result&quot;:{&quot;status&quot;:&quot;SUCCESS&quot;|&quot;ERROR&quot;,…}}</code></td><td><code>TurnEnded</code> (<code>ok</code> when <code>status == &quot;SUCCESS&quot;</code> and <code>denied_actions</code> is absent or empty)</td></tr></tbody></table></div>
+<p><strong>What <code>Usage</code> counts and lacks.</strong> The <code>result</code> line&#x27;s <code>usage</code> counts the <em>entire conversation</em> across resumes,
+so the adapter ignores it and sums each <code>agent_response</code> <code>DONE</code> line for the current process. A sub-agent
+appears only as a single <code>step_update</code> of type <code>subagent</code> (<code>ACTIVE</code> then <code>DONE</code>): its tool calls and model
+tokens are not emitted on stdout, so <code>Usage</code> does not include them.</p>
+<p><strong>A refused tool</strong> still exits <code>0</code> with <code>status: &quot;SUCCESS&quot;</code> and an empty response, but carries a non-empty
+<code>denied_actions</code> array on <code>result</code>. The adapter marks the turn <code>ok: false</code> and <code>end</code> classifies it as
+<code>Blocked</code> (joining distinct <code>action</code> names with <code>, </code>, reason <code>&quot;nobody was there to grant the permission&quot;</code>).</p>
+<p><strong><code>ERROR</code> results and <code>end</code> order.</strong> <code>end</code> classifies in order:</p>
+<ol>
+<li><code>AuthFailed</code> (<code>error</code> contains <code>authentication</code>, case-insensitive)</li>
+<li><code>UsageLimit</code> (<code>error</code> contains <code>quota</code>, <code>resource_exhausted</code>, or <code>429</code>; any <code>Resets in &lt;duration&gt;</code> is
+added to <code>ParseState::now</code>)</li>
+<li><code>Blocked</code> from <code>denied_actions</code></li>
+<li><code>Blocked</code> with tool <code>&quot;session&quot;</code> when <code>error</code> starts with <code>conversation</code> and no <code>init</code> was seen</li>
+<li><code>ApiError</code> (first line of <code>error</code>; <code>finished_reason: &quot;interrupted&quot;</code> sets no error)</li>
+<li><code>Completed</code> (exit <code>0</code> with <code>turns &gt; 0</code>)</li>
+<li><code>Crashed</code> otherwise</li>
+</ol>
+<h2 id="a-conversation-that-is-gone">A conversation that is gone</h2>
+<p>On <code>agy</code> <strong>1.5.28</strong>, saved conversations live at
+<code>&lt;home&gt;/harness/agy/home/.gemini/antigravity-cli/conversations/&lt;id&gt;.db</code> (a fact of 1.5.28, GC30). Passing
+<code>--conversation &lt;id&gt;</code> when the file is missing exits <code>1</code> with no <code>init</code> and <code>&quot;conversation \&quot;&lt;id&gt;\&quot; not found&quot;</code>.
+Before launching:</p>
+<ul>
+<li>In the sandbox, <code>--conversation &lt;id&gt;</code> is passed only if that <code>.db</code> file exists (and <code>&lt;id&gt;</code> contains only
+ASCII letters, digits, and <code>-</code>).</li>
+<li>Outside the sandbox, <code>--conversation &lt;id&gt;</code> is passed <em>unless</em> that <code>.db</code> file exists in the tool&#x27;s sandbox
+state.</li>
+<li>Whenever a requested resume falls back to a new session, <code>&lt;text&gt;</code> prepends
+<code>Read &lt;context_dir&gt;/prompt.md first: it is your card, as this run was told of it.</code> before the message.</li>
+</ul>
+<h2 id="a-command-left-running">A command left running</h2>
+<p>In <code>-p</code> mode without <code>--print-timeout</code>, <code>agy</code> waits indefinitely after the model finishes for any background
+command still running. Passing <code>--print-timeout</code> bounds the <em>entire</em> run, not just the idle wait. Therefore
+the adapter omits <code>--print-timeout</code> and instructs the model in every prompt to stop any long-running command
+(servers, watchers) before ending its turn.</p>
+<h2 id="the-plug-in-and-steering">The plug-in and steering</h2>
+<p><code>capabilities()</code> declares <code>Steer::InboxFile</code>, <code>resume: true</code>, <code>usage: true</code>, <code>needs_network: true</code>, and
+<code>encode_message</code> returns empty bytes. Before each model call, <code>agy</code> runs <code>wzdr hook steer --format agy</code> via
+the <code>PreInvocation</code> hook loaded from <code>--add-dir &lt;run&gt;/harness</code>. The hook drains <code>WZDR_INBOX</code> only for the
+root conversation (<code>rootConversationId</code> absent, empty, or equal to <code>conversationId</code>) and fails silently
+(exits <code>0</code> with <code>{}</code>) on any error so it never breaks the session.</p>
+<h2 id="a-run-without-a-sandbox">A run without a sandbox</h2>
+<p>When <code>RunContext::sandboxed</code> is <code>false</code>, <code>agy</code> runs directly on the host using the user&#x27;s own <code>HOME</code>, state,
+and keyring login (<code>AGY_CLI_FORCE_FILE_TOKEN_STORAGE</code> is not set, and <code>--dangerously-skip-permissions</code> is
+omitted). <code>agy</code> enters its automatic mode (even though <code>init</code> still reports <code>permission_mode: &quot;request-review&quot;</code>):
+edits in the workspace and shell commands are auto-approved, while actions outside the workspace are denied
+and end the turn as <code>Blocked</code>.</p>
+<h2 id="the-lead">The lead</h2>
+<p><code>lead</code> launches the user&#x27;s own <code>agy</code> on the host with <code>-i &lt;prompt&gt;</code>, <code>--conversation &lt;id&gt;</code> when resuming, and
+<code>--add-dir &lt;home&gt;/lead/agy</code>, writing <code>.agents/plugins/wzdr-lead/plugin.json</code> and <code>hooks.json</code> (<code>Stop</code> hook
+running <code>&lt;hook_command&gt; --format agy</code>) under <code>&lt;home&gt;/lead/agy</code>. No <code>HOME</code> override or file-token variable is set.</p>
+<h2 id="what-is-not-established">What is not established</h2>
+<div class="table"><table><thead><tr><th>What</th><th>Why</th></tr></thead><tbody><tr><td>Sub-agent token usage</td><td>Not emitted on <code>agy</code> stdout; covered in I4 consumption work</td></tr><tr><td>Automatic mode prompts outside the sandbox beyond file writes outside the workspace</td><td>Only two actions were tried in X3</td></tr><tr><td>Exact <code>Resets in &lt;duration&gt;</code> wording on 1.5.28 (including hours)</td><td>Quota exhaustion is not triggered on purpose; fixture wording is from an earlier version</td></tr><tr><td>Model-side 500 or overloaded failure shapes</td><td>None occurred during X3</td></tr></tbody></table></div></div></article></div></body></html>

@@ -26,6 +26,7 @@ wzdr setup                                   # l'assistant : lancez-le dans un d
 
 ## Documentation en français
 
+- **Toute la documentation en pages web, hors ligne :** [`docs/html/index.html`](docs/html/index.html), à ouvrir depuis votre clone.
 - **Guide complet :** [`docs/guide/fr/index.md`](docs/guide/fr/index.md) (également disponible dans l'onglet « Docs » de l'application).
 - **Détail des commandes, architecture et état des lieux :** [`README.md`](README.md) (en anglais) et [`docs/README.md`](docs/README.md).
 - **Points non encore vérifiés :** macOS est expérimental ([`docs/macos.md`](docs/macos.md)) ; la pull request bout en bout sur une vraie forge et le réveil automatique du lead sans frappe clavier n'ont pas encore été vérifiés avec un humain.

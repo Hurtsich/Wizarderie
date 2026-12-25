@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Security · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../style.css"/></head><body><header><a class="brand" href="../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#what-an-agent-sees">What an agent sees</a></li><li><a href="#what-each-harnesss-sandbox-holds-and-its-credential">What each harness&#x27;s sandbox holds, and its credential</a></li><li><a href="#without-a-sandbox">Without a sandbox</a></li><li><a href="#git-on-the-host">Git on the host</a></li><li><a href="#what-the-tool-sends-out">What the tool sends out</a></li><li><a href="#linux">Linux</a></li><li><a href="#macos">macOS</a></li><li><a href="#tokens-and-origins">Tokens and origins</a></li><li><a href="#a-delivered-file">A delivered file</a></li><li><a href="#what-an-agent-can-show-you-and-what-it-cannot-read">What an agent can show you, and what it cannot read</a></li><li><a href="#links-in-a-written-text">Links in a written text</a></li><li><a href="#the-lead">The lead</a></li></ul><h2>Guide</h2><ul><li><a href="../en/index.html">wzdr guide</a></li><li><a href="../en/first-steps.html">First steps</a></li><li><a href="../en/concepts.html">Concepts</a></li><li><a href="../en/roles-and-review.html">Roles and review</a></li><li><a href="../en/runs.html">Runs</a></li><li><a href="../en/asking-you.html">When it needs you</a></li><li><a href="../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../en/projects.html">Projects</a></li><li><a href="../en/screens.html">Screens</a></li><li><a href="../en/commands.html">Commands</a></li><li><a href="../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../en/configuration.html">Configuration</a></li><li><a href="../en/harnesses.html">Harnesses</a></li><li><a href="../en/security.html">Security</a></li><li><a href="../en/extending.html">Extending wzdr</a></li><li><a href="../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="workflow.html">Workflow</a></li><li><a href="cli.html">Command line</a></li><li><a href="deliverables.html">Deliverables</a></li><li><a href="security.html" aria-current="page">Security</a></li><li><a href="upgrading.html">Upgrading</a></li><li><a href="macos.html">macOS: what to run on a Mac</a></li><li><a href="harnesses/claude-code.html">The Claude Code adapter</a></li><li><a href="harnesses/hermes.html">The Hermes adapter</a></li><li><a href="harnesses/agy.html">The Antigravity (agy) adapter</a></li><li><a href="harnesses/README.html">Harness adapters</a></li><li><a href="README.html">Documentation</a></li><li><a href="api.html">API</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="data-model.html">Data model</a></li><li><a href="inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="security">Security</h1>
+<p>A headless agent runs in a sandbox. The sandbox is there for two things: an agent&#x27;s mistake cannot damage
+what is not its card&#x27;s — the repository, the user&#x27;s files — and an agent cannot read the user&#x27;s secrets.
+It is <strong>not</strong> a defence against a determined hostile program that has network access; « What is left open »
+below says why. The lead is not sandboxed: it runs on the host, like any interactive session of its harness.</p>
+<h2 id="what-an-agent-sees">What an agent sees</h2>
+<p>The sandbox starts from nothing and is given paths one by one. Inside, every path is the host&#x27;s own path:
+nothing is renamed, except the temporary folder, the home, and the two programs under <code>/opt</code>.</p>
+<div class="table"><table><thead><tr><th>Path</th><th>Access</th><th>Note</th></tr></thead><tbody><tr><td><code>/usr</code>, <code>/etc</code>, and <code>/bin</code> <code>/sbin</code> <code>/lib</code> <code>/lib64</code> as the host has them</td><td>read</td><td>the system, so that programs run</td></tr><tr><td><code>/proc</code>, <code>/dev</code></td><td>fresh</td><td>the sandbox&#x27;s own processes and devices, not the host&#x27;s</td></tr><tr><td>the home folder</td><td><strong>absent</strong></td><td>an empty folder at <code>/home/agent</code>, which is <code>HOME</code>; it lives in memory and is gone with the run</td></tr><tr><td>the card&#x27;s repository</td><td>read</td><td>each <code>.env*</code> file at its root reads empty (on macOS: cannot be read). <strong>A project&#x27;s other repositories are not mounted, read-only or otherwise</strong>: each mount is a root whose <code>.env*</code> files must be masked, and what an agent needs of another service is in its card or the specification</td></tr><tr><td>the card&#x27;s worktree</td><td>read-write for a work run</td><td>a review run gets a worktree of its own, thrown away after it, and cannot write the author&#x27;s</td></tr><tr><td>the card&#x27;s object store, its branch and its worktree&#x27;s entry in <code>.git</code></td><td>read-write for a work run</td><td>what a commit on the card&#x27;s branch needs, and no more</td></tr><tr><td>the other cards&#x27; object stores (<code>&lt;home&gt;/objects</code>)</td><td>read</td><td>their commits can be read, never written (below)</td></tr><tr><td>the run&#x27;s context folder</td><td>read</td><td>the prompt and the skills</td></tr><tr><td>the run&#x27;s temporary folder</td><td>read-write, as <code>/tmp</code></td><td>removed when the run ends</td></tr><tr><td>the run&#x27;s <code>steer</code> folder, for a harness that is told through a file</td><td>read-write, at its own path</td><td>the one folder of a run its session may write: the inbox the board appends to, which the session&#x27;s plug-in renames in (<code>docs/harnesses/README.md</code>)</td></tr><tr><td>the card&#x27;s work folder</td><td>read-write</td><td></td></tr><tr><td>the project&#x27;s deliverables</td><td>read</td><td></td></tr><tr><td><code>/opt/wzdr/bin/wzdr</code></td><td>read</td><td>the command line, first in <code>PATH</code></td></tr><tr><td>what the harness declares</td><td>as declared</td><td>its program and its state folder</td></tr><tr><td>what the configuration adds (<code>[[sandbox.mount]]</code>, <code>[sandbox.env]</code>)</td><td>as declared</td><td>toolchains and caches</td></tr></tbody></table></div>
+<p>Everything else of the machine is absent. A folder above a mounted path exists, empty but for the branch
+that leads to that path: an agent can learn the name of the user&#x27;s home folder, not what is in it.</p>
+<p>The environment is cleared and rebuilt: <code>PATH</code>, <code>HOME</code>, <code>LANG</code>, <code>TERM</code>, the tool&#x27;s own <code>WZDR_*</code> variables,
+git&#x27;s, the harness&#x27;s, and <code>[sandbox.env]</code>. Nothing of the server&#x27;s environment is inherited. No value of it
+is written on a command line: on the host, a command line is read by every user (<code>ps</code>,
+<code>/proc/&lt;pid&gt;/cmdline</code>), an environment by its owner alone — and this one holds the run&#x27;s token, and the
+harness&#x27;s when the harness takes it from a variable (« Linux » and « macOS » below say how it gets in).</p>
+<p>Toolchains usually live in the home folder, which the sandbox hides: the configuration names what to let
+in. A credentials file of a toolchain is never one of them.</p>
+<h3 id="what-is-left-open">What is left open</h3>
+<p>Said plainly, so that nobody finds out by accident:</p>
+<ul>
+<li><strong>The network is all or nothing.</strong> A role&#x27;s network is <code>host</code> or <code>none</code>. With <code>host</code> the agent reaches the
+internet <strong>and every service that listens on the host&#x27;s loopback</strong> — that is how it reaches the board, and
+it holds for a development database or any other local server the user runs. It can also <strong>listen</strong> there:
+a « preview » an agent links from its card is a server of its own, which your browser visits (« A page&#x27;s
+session » below says what it is sent, and why that opens nothing). With <code>none</code> it has no network
+at all, the board included: usable only with a harness that needs none — and the three real ones need it.
+There is no allow-list of hosts. This is accepted, knowingly: it is the one
+place where the sandbox is weaker than it reads. A third value — the harness&#x27;s API, the board and a list of
+hosts — was measured before anybody designed it, with the three harnesses under the sandbox
+(three candidates, one recommended), and is not built yet. Until then, do not run agents on a machine whose
+local services you would not show them.</li>
+<li><strong>A socket in a mounted folder is reachable, whatever the network.</strong> A Unix socket is a file: <code>none</code> does
+not close it. Never mount a folder that holds one (a container engine&#x27;s socket, an agent of the desktop).
+The tool itself mounts the resolver&#x27;s file alone for that reason (« Linux » below).</li>
+<li><strong>A card reads the other live cards&#x27; commits.</strong> The cards&#x27; branches share one folder, so each card&#x27;s
+private store is shown to the others, read-only: without it, <code>git log --all</code> fails on a branch whose
+objects are missing, and every git command prints an error. The repository&#x27;s alternates file names those
+stores. Nothing of another card can be written there.</li>
+<li><strong>The harness&#x27;s credential is inside the sandbox.</strong> The harness runs there, so its login is there, and the
+agent&#x27;s shell can read it. What the sandbox keeps out is everything else of the user: the home folder, the
+other credentials, the user&#x27;s own configuration and history of that harness. The tool uses a login made
+for it, never the user&#x27;s own: it can be revoked without touching the user&#x27;s.</li>
+<li><strong>The folder of the card branches is shared.</strong> An agent commits on its card&#x27;s branch, and the folder that
+holds that branch holds the other cards&#x27; branches: an agent can move or delete <em>another card&#x27;s</em> branch. It
+cannot make that reach the main branch — a merge takes only the commit that was validated — and it cannot
+remove an object of the repository. A deleted branch is restored from its reflog
+(<code>git branch card/&lt;id&gt; &lt;sha&gt;</code>); its commits are still in that card&#x27;s object store.</li>
+<li><strong>An agent with the network can send out what it can read</strong>: the repository, its worktree, the harness&#x27;s
+credential. The sandbox bounds what a mistake can touch; it does not make a hostile program harmless.</li>
+<li><strong>A project&#x27;s check command runs the branch&#x27;s code.</strong> The merge queue runs it in a sandbox — the merge&#x27;s
+own worktree to write in, the repository to read, no harness credential, no git path writable — but with
+the network: it can send out what it reads, like an agent. The command itself is a setting of the board
+that only you change; a branch cannot weaken its own gate.</li>
+<li><strong>Your repository&#x27;s git hooks run in the agent&#x27;s sandbox</strong> when the agent commits: the repository is
+mounted with its <code>.git/hooks</code>. The tool&#x27;s own git, on the host, runs no hook and no file monitor — a hook
+of yours does not run when a card is merged.</li>
+<li><strong>A run&#x27;s log holds whatever the agent printed</strong>, a secret it read included. It is the harness&#x27;s stream as
+it came, kept under <code>&lt;home&gt;/runs</code>, readable by you alone, served by the API to you and to the lead only,
+and removed after <code>runs.keep_days</code> (30 by default). The tool itself writes no harness credential anywhere —
+not in the database, an event, an error or a log line of its own.</li>
+<li><strong>A run&#x27;s processes show on the host</strong>, to the host&#x27;s other users too: their names and their command
+lines — the sandbox&#x27;s own with every path it mounts, the harness&#x27;s with its arguments, the commands an
+agent types. So a secret is never an argument: the tool passes none, and one that an adapter or the
+configuration has to hand over goes in a variable. The environment of those processes is read by the
+user who runs the tool, and by root — like the tool&#x27;s own files.</li>
+</ul>
+<h2 id="what-each-harnesss-sandbox-holds-and-its-credential">What each harness&#x27;s sandbox holds, and its credential</h2>
+<p>The table of « What an agent sees » ends on « what the harness declares ». This is that row, for the three
+harnesses the tool runs; each one&#x27;s page says how it was measured, and on which version.</p>
+<div class="table"><table><thead><tr><th></th><th>Claude Code</th><th>Hermes</th><th><code>agy</code></th></tr></thead><tbody><tr><td>The program, read-only</td><td><code>claude</code>, at <code>/opt/claude/claude</code></td><td>the three folders of the installation — the code, <code>installs</code>, <code>tools</code> — at their own paths, <strong>never the folder that holds them</strong>, which is also the user&#x27;s own home of Hermes</td><td><code>agy</code>, at <code>/opt/agy/agy</code></td></tr><tr><td>The tool&#x27;s own folder for it, read-write</td><td><code>&lt;home&gt;/harness/claude-code</code></td><td>the <strong>card&#x27;s</strong> home and install state, <code>&lt;home&gt;/harness/hermes/cards/card-&lt;id&gt;</code>: one home a card, made at its first run, removed with its worktree</td><td><code>&lt;home&gt;/harness/agy/home</code>: its three state folders, at the sandbox&#x27;s own home</td></tr><tr><td>Written for the run, read-only</td><td>nothing: its first message goes by its input</td><td><code>&lt;run&gt;/harness</code>: the prompt&#x27;s file</td><td><code>&lt;run&gt;/harness</code>: the prompt&#x27;s file, the plug-in, the shell&#x27;s start file</td></tr><tr><td>Told while it works through</td><td>its input</td><td>the run&#x27;s <code>steer</code> folder, read-write</td><td>the run&#x27;s <code>steer</code> folder, read-write</td></tr><tr><td><strong>Its credential</strong></td><td>the dedicated login&#x27;s file, <code>.credentials.json</code>, in the tool&#x27;s folder — or a long-lived token, handed in a variable</td><td>the provider&#x27;s key, <strong>a file of the card&#x27;s home</strong> (<code>.env</code>, or <code>auth.json</code>), copied from the tool&#x27;s own home of Hermes at the card&#x27;s first run and again when it changes there</td><td>the sign-in&#x27;s token, a file of the tool&#x27;s folder (<code>.gemini/antigravity-cli/antigravity-oauth-token</code>, 0600), which <code>agy</code> renews in place</td></tr><tr><td>What is it to the provider</td><td>a subscription&#x27;s login, or a token of one</td><td>a key the provider bills by the token</td><td>a sign-in whose five-hour and weekly windows are <strong>shared with every other <code>agy</code> session of that account</strong></td></tr><tr><td>Page</td><td><a href="harnesses/claude-code.html"><code>harnesses/claude-code.md</code></a></td><td><a href="harnesses/hermes.html"><code>harnesses/hermes.md</code></a></td><td><a href="harnesses/agy.html"><code>harnesses/agy.md</code></a></td></tr></tbody></table></div>
+<p>Four things hold for the three:</p>
+<ul>
+<li><strong>The credential is in the sandbox, and the agent&#x27;s shell can read it</strong> (« What is left open »). It is one
+made for the tool — <code>wzdr harness login &lt;id&gt;</code> —, never the user&#x27;s own: revoking it touches nothing of the
+user&#x27;s. For Hermes it is a provider&#x27;s key: an agent that sends it out spends on that key until it is
+revoked, so give the tool a key of its own, with a ceiling where the provider offers one.</li>
+<li><strong>Nothing of the user&#x27;s own harness is mounted</strong>: not its home, its sessions, its memory, its skills, nor —
+for Hermes — the folder its installation shares with the user&#x27;s home of it. The tool writes nothing there
+either: what a session needs switched on in the user&#x27;s own configuration is shown as lines to add (the
+lead on Hermes), never added.</li>
+<li><strong>No socket of the host enters the sandbox</strong>: no session bus, no keyring, no socket of a container engine,
+no gateway of the user&#x27;s. Hermes&#x27;s own gateway is started <strong>inside</strong> the sandbox by its client and ends
+with the run; <code>agy</code> keeps its sign-in in a file because a keyring would need the session&#x27;s bus. A harness
+that could not work without such a socket would run outside the sandbox or not at all, by your own word
+(<code>wzdr role set &lt;name&gt; --sandbox off</code>, below).</li>
+<li><strong>An agent sees the repository of its card and no other.</strong> A project&#x27;s other repositories, another
+project&#x27;s, the state another harness keeps: none is a path of its sandbox. Scenarios S21 and S27 of
+<code>crates/wzdr/tests/e2e_org.rs</code> read a run&#x27;s sandbox on the host&#x27;s own list of processes and find none of
+them there.</li>
+</ul>
+<p>Outside the sandbox (<code>--sandbox off</code>) a harness is the user&#x27;s own installation again: <code>agy</code> then runs on the
+user&#x27;s own state and sign-in, and a card&#x27;s Hermes gateway outlives its client by eleven minutes
+(<a href="harnesses/hermes.html"><code>harnesses/hermes.md</code></a>, « A run without a sandbox »).</p>
+<h2 id="without-a-sandbox">Without a sandbox</h2>
+<ul>
+<li><strong>A machine with no sandbox starts nothing that asks for one.</strong> The reason on the card says what is missing
+(<code>wzdr why &lt;id&gt;</code>, <code>wzdr doctor</code>). There is no silent fallback.</li>
+<li><strong>The escape hatch is yours alone</strong>: <code>wzdr role set &lt;name&gt; --sandbox off</code>. Every run of such a role sees
+your whole machine with your rights, like the lead. It is marked on the run, journaled (<code>run.unsandboxed</code>)
+and told to the lead; Claude Code then runs in its permission mode <code>auto</code> instead of the sandbox&#x27;s
+« anything goes ».</li>
+<li><strong>A merge has no escape hatch.</strong> It reads the author&#x27;s worktree and runs the project&#x27;s check command, and
+does both in a sandbox only. On a machine with none, validated cards stay <code>done</code> and are merged when the
+machine has one.</li>
+</ul>
+<h2 id="git-on-the-host">Git on the host</h2>
+<p>An agent can write in its worktree and in that worktree&#x27;s entry of <code>.git</code>, and can turn either into a
+repository whose configuration names a program. A git command run there by the host would run that program
+with your rights, outside any sandbox (measured). So the tool <strong>never runs
+host git in a folder an agent could write</strong>: what it needs to know of a card&#x27;s branch it reads from the
+repository&#x27;s root, by commit id; the one command that must run in an agent&#x27;s worktree — « is it clean? » —
+runs in a sandbox; the merge works in a worktree of its own; and a worktree is removed by deleting its
+folders, not by a git command that looks inside. What is left to you: <strong>do not run git yourself in
+<code>&lt;repo&gt;/.worktrees/card-&lt;id&gt;</code></strong> while you do not trust what the agent did there. Read a card&#x27;s work from the
+repository&#x27;s root instead (<code>git log card/&lt;id&gt;</code>, <code>git diff main...card/&lt;id&gt;</code>).</p>
+<h2 id="what-the-tool-sends-out">What the tool sends out</h2>
+<p>A project that merges <code>local</code>, the default, sends nothing anywhere. One that the user switched to
+<code>pull_request</code> (<a href="workflow.html#a-merge-by-pull-request">the merge queue</a>) sends, with your own git access and
+your own login of <code>gh</code>, the tool holding neither:</p>
+<ul>
+<li><strong>the card&#x27;s commits</strong>, pushed to <code>origin</code> in a branch <code>card/&lt;id&gt;-…</code>; the branch stays on the forge after
+the merge unless the forge is set to delete it;</li>
+<li><strong>the card&#x27;s title and description</strong>, as the title and body of the pull request — anybody who reads the
+repository reads them. A <code>#12</code> or an <code>@name</code> in them means on the forge what the forge makes of it: a link,
+a notification.</li>
+</ul>
+<p>The check command ran on the branch as rebased when the pull request was opened, not on what the forge merges
+later. A squash done by the forge is signed with the account&#x27;s address, as the forge is set. A user name or a
+token written in the address of an <code>https</code> remote is not passed to <code>gh</code>, whose command line other users of the
+machine could read.</p>
+<h2 id="linux">Linux</h2>
+<p>The sandbox is <a href="https://github.com/containers/bubblewrap">bubblewrap</a> (<code>bwrap</code>), which needs no privilege:
+it relies on unprivileged user namespaces. The tool looks for <code>bwrap</code> in <code>PATH</code> — never in the current
+folder — and then proves that it runs by starting <code>true</code> in a minimal sandbox: some distributions install
+the program and forbid the namespaces. With no sandbox that runs, a role that asks for one starts nothing,
+and the reason says what is missing; there is no silent fallback. <code>wzdr setup</code> stops there and gives the
+repair: the package, or the setting of <code>/proc/sys</code> that is in the way (<code>kernel.unprivileged_userns_clone</code>,
+<code>user.max_user_namespaces</code>, <code>kernel.apparmor_restrict_unprivileged_userns</code> — the last one lifted for every
+program, where an AppArmor profile for <code>bwrap</code> alone is narrower).</p>
+<p>The command, built by <code>wzdr-sandbox</code> from a specification:</p>
+<pre><code>bwrap --unshare-all [--share-net] --die-with-parent --new-session --clearenv --args &lt;fd&gt; \
+  --proc /proc --dev /dev --tmpfs /home/agent --bind &lt;run tmp&gt; /tmp \
+  &lt;read-only mounts, the system first&gt; &lt;read-write mounts&gt; &lt;masked files&gt; \
+  --chdir &lt;worktree&gt; -- &lt;program&gt; &lt;arguments&gt;
+</code></pre>
+<div class="table"><table><thead><tr><th>Part</th><th>What it gives</th></tr></thead><tbody><tr><td><code>--unshare-all</code></td><td>namespaces of its own: mounts, processes, users, IPC, host name, and the network unless <code>--share-net</code> follows</td></tr><tr><td><code>--die-with-parent</code>, the process namespace</td><td>the whole tree of a run dies with what started it — nothing an agent launched outlives its run. « What started it » is a thread: a sandbox whose spawning thread ends is killed, the process still alive (measured). <strong>But for a window at the sandbox&#x27;s own start</strong> (below)</td></tr><tr><td><code>--new-session</code></td><td>no terminal to push keystrokes into</td></tr><tr><td><code>--clearenv</code>, <code>--args &lt;fd&gt;</code></td><td>the environment is the specification&#x27;s, plus <code>PWD</code>, which bubblewrap sets to the working directory. Its variables are not on the command line: bubblewrap reads one <code>--setenv</code> for each from the descriptor <code>&lt;fd&gt;</code> (below)</td></tr><tr><td><code>--tmpfs /home/agent</code></td><td>the empty home</td></tr><tr><td><code>--ro-bind</code>, <code>--bind</code></td><td>a read-only mount, a read-write one</td></tr><tr><td><code>--symlink</code></td><td>a path already visible, shown at a second place (below)</td></tr><tr><td><code>--ro-bind &lt;an empty file&gt; &lt;file&gt;</code></td><td>a file that reads empty: the empty file is written beside the run before it starts</td></tr></tbody></table></div>
+<p>Three rules of the builder are worth knowing when a mount is added:</p>
+<ul>
+<li><strong>Order.</strong> Read-only mounts are applied before read-write ones, each group in the order given: a
+read-write folder inside a read-only one works (the worktree inside the repository). A mount that would
+cover one applied before it is refused, with the two paths: the same place twice, a parent listed after
+its child, a read-only folder inside a read-write one, anything over <code>/proc</code>, <code>/dev</code>, <code>/tmp</code> or the home.</li>
+<li><strong>One view of a file, where it can be.</strong> A read-only mount whose host path already shows at that same
+path in the sandbox becomes a link to it instead of a second mount. That is how <code>/bin</code> is the link to
+<code>/usr/bin</code> it is on most hosts. It is not a guarantee: a mask covers a path, not a file, and a folder
+mounted at a second place that is not such a link — read-write, or listed before the first — shows its
+files unmasked there.</li>
+<li><strong>Paths are checked first.</strong> A relative path, a path with <code>..</code>, a host path that does not exist: refused
+before anything starts.</li>
+</ul>
+<p><strong>A sandbox whose launcher dies at the instant it starts it is not killed.</strong> bubblewrap sets
+<code>--die-with-parent</code> in each of its processes as that process starts; set when the parent is already dead, it
+kills nothing. Measured: of twenty sandboxes whose launcher ended at once after starting them, twenty were still
+running; of twenty whose launcher ended half a second later, none. The window is the few milliseconds
+bubblewrap takes to start, and what would have to die in it is the server itself, killed outright — a
+<code>wzdr stop</code> ends its runs first, and a run&#x27;s own end signals its whole process group. What such a death
+would leave is read from the code, not measured: a sandbox that runs until its program ends, held to no run
+any more, whose token stays good until the next start closes the run, and which shows among the host&#x27;s
+processes with the run&#x27;s folder in its command line. How wide the window is exactly, and what would close
+it, is not measured either.</p>
+<p><strong>The environment goes in through a descriptor.</strong> Written as <code>--setenv &lt;name&gt; &lt;value&gt;</code> on the command
+line, each value — the run&#x27;s token among them — was readable by any user of the host for as long as the run
+lasted (measured: <code>/proc/&lt;pid&gt;/cmdline</code> has mode 444, <code>/proc/&lt;pid&gt;/environ</code> 400). So the variables are
+written to a file that exists in memory only, and bubblewrap is given its descriptor by number: <code>--args &lt;fd&gt;</code>, placed after <code>--clearenv</code>. That descriptor is open in the one bubblewrap it was made for — closed in
+every other program the server starts — and bubblewrap closes it once read, before it starts the program
+(measured with 0.11.0). <code>wzdr-sandbox</code> builds the command itself (<code>Wrapped::command</code>); the bare argument
+list holds <code>&lt;fd&gt;</code> in place of the number, and bubblewrap refuses to start on it (« Invalid fd »): a
+launcher that skipped that step starts nothing, rather than a sandbox without its environment.</p>
+<p>The system&#x27;s part is read from the host: <code>/usr</code> and <code>/etc</code>; <code>/bin</code>, <code>/sbin</code>, <code>/lib</code>, <code>/lib32</code>, <code>/lib64</code>,
+<code>/libx32</code> as links or as folders, whichever the host has; and, when <code>/etc/resolv.conf</code> is a link that
+leads out of <code>/etc</code> (systemd-resolved keeps it under <code>/run</code>), <strong>the file it leads to, alone</strong>. Its folder
+also holds the resolver&#x27;s socket: with the folder mounted, a sandbox without network still had names
+resolved by the host — measured, and a way out for data. The price: a resolver&#x27;s file replaced while a run
+lasts is seen by the next run only. A host that keeps its system elsewhere (<code>/nix</code>, <code>/gnu</code>) names it in
+<code>[[sandbox.mount]]</code>.</p>
+<h2 id="macos">macOS</h2>
+<p><strong>Experimental, not verified.</strong> The profile below is generated and compared with a reference file; no Mac
+ran it while this was written. <code>wzdr doctor</code> says so on a Mac (<code>sandbox.experimental</code> in <code>--json</code>).</p>
+<p>The sandbox is seatbelt: <code>sandbox-exec -f &lt;profile&gt;</code>, the same specification written as a profile —
+<code>(deny default)</code>, a read rule for each read-only path, a read and write rule for each read-write path, the
+temporary folder and the home, a denial for each masked file, <code>(allow network*)</code> or <code>(deny network*)</code>.</p>
+<p>macOS has no mount namespace, and four things follow:</p>
+<ul>
+<li><strong>A path is where the host has it.</strong> A mount at another path than its own is refused; the command line
+and the harness&#x27;s program are used where they are installed.</li>
+<li><strong>What must be absent is denied, not hidden</strong>, and only its content. Any path&#x27;s metadata — that it
+exists, its size, its dates — can be read: reaching a file takes the right to look at each folder above it.</li>
+<li><strong>The temporary folder is named by <code>TMPDIR</code></strong>, and the home is a real folder made for the run.</li>
+<li><strong><code>sandbox-exec</code> neither clears the environment nor changes directory.</strong> A shell moves to the working
+directory; the environment is the one <code>sandbox-exec</code> is started with — the specification&#x27;s variables and
+nothing else, set on its process, never written on its command line (as on Linux, and for the same
+reason). Unverified, like the rest: macOS may drop the <code>DYLD_*</code> variables on the way, since
+<code>sandbox-exec</code> and the shell are protected programs of the system.</li>
+</ul>
+<p>Two more things are weaker on macOS than on Linux, and unverified like the rest:</p>
+<ul>
+<li><strong>A delivery checks its source in two steps.</strong> <code>wzdr deliver</code> copies a file of the card&#x27;s folders with
+your rights, into a folder agents read. On Linux the server checks the file it has opened, by the path
+the kernel gives for it. macOS has no such path within the tool&#x27;s rules: the server checks the path,
+opens the file, then checks that the path still leads to the same file. A folder swapped for a link in
+the instant between could have a file from outside the card copied. The window is narrow, not closed.</li>
+<li><strong>Where Claude Code keeps a login on macOS is not measured.</strong> The dedicated login may live in the
+system&#x27;s keychain rather than in the tool&#x27;s folder, out of a sandbox&#x27;s reach; the long-lived token
+(<code>token_file</code>) is the mode to try first there (<a href="harnesses/claude-code.html"><code>harnesses/claude-code.md</code></a>).</li>
+</ul>
+<p>The checklist to run on a Mac is <a href="macos.html"><code>macos.md</code></a>. Until it has been run, a Mac counts as a machine
+whose sandbox is not proven.</p>
+<h2 id="tokens-and-origins">Tokens and origins</h2>
+<p>The server binds <code>127.0.0.1</code> only (<code>bind</code> refuses any other address). All HTTP routes carry two guards:</p>
+<ul>
+<li><strong>Bearer tokens, or a page&#x27;s session.</strong> Every route under <code>/api</code> except <code>GET /api/health</code> and
+<code>POST /api/session</code> (the sign-in) requires <code>Authorization: Bearer &lt;token&gt;</code> — or, from a browser page, the
+<strong>two halves</strong> of the session that route gives it (« A page&#x27;s session », below) — missing, unknown, or
+revoked credentials answer <code>401 unauthorized</code>. Each token is 32 random bytes encoded as hex and stored
+only as its SHA-256 digest in <code>tokens</code>:
+<ul>
+<li><strong>user</strong> (<code>&lt;home&gt;/token</code>, mode <code>0600</code>) resolves to <code>Actor::Human</code>;</li>
+<li><strong>lead</strong> (<code>&lt;home&gt;/lead.token</code>, mode <code>0600</code>) resolves to <code>Actor::Lead</code>;</li>
+<li><strong>run</strong> (<code>WZDR_TOKEN</code> in the agent&#x27;s environment — never on a command line, « What an agent sees ») is
+issued when a run is claimed, resolves to <code>Actor::Agent</code> for that run and card, and is revoked when the
+run ends.
+Because the sandbox hides the user&#x27;s home folder, an agent cannot read <code>&lt;home&gt;/token</code> or <code>&lt;home&gt;/lead.token</code>.
+The lead runs on the host as the user&#x27;s own interactive session, so separation between lead and user is a
+journaled rule rather than a filesystem boundary: the lead <em>could</em> read your token file, and what it does
+under its own name — a validation by delegation, for one — is in the journal with that name.
+In a plain browser the page is signed in by <code>wzdr open</code>, or by what you type (the code it shows, or
+your token): it receives a session and never the token itself.</li>
+</ul>
+</li>
+<li><strong>No token in an address.</strong> An address ends up in a history, a process list, a screenshot. <code>wzdr open</code>
+asks the server (<code>POST /api/session/codes</code>, the user alone) for a code of 50 random bits that stands for
+your token; the browser is handed <code>#code=…</code>, the page removes it from the address at once and trades it
+(<code>POST /api/session</code>, no token) for a session. The code works once, for two minutes, and lives in
+the server&#x27;s memory only: nothing is written, and a restart forgets it. Nothing the tool prints carries a
+token in an address. What remains: on a shared machine, another user who reads the browser&#x27;s command line
+in the instant before the page spends the code could spend it first — the page then says the code was
+refused.</li>
+<li><strong>Origin, Host, and CORS checks.</strong> Every request — including <code>GET /api/health</code> and the embedded web UI — is
+rejected with <code>403 forbidden</code> if its <code>Host</code> header is not <code>127.0.0.1:&lt;port&gt;</code> or <code>localhost:&lt;port&gt;</code>, or if
+an <code>Origin</code> header is present and is not one of <code>http://127.0.0.1:&lt;port&gt;</code>, <code>http://localhost:&lt;port&gt;</code>,
+<code>tauri://localhost</code>, <code>http://tauri.localhost</code>, or (in debug builds only, never release) <code>http://localhost:5173</code>.
+Preflight <code>OPTIONS</code> requests from an allowed origin are answered (<code>204</code>) without a bearer token, echoing
+the exact <code>Origin</code> in <code>Access-Control-Allow-Origin</code> (never <code>*</code>) along with <code>Vary: Origin</code>. This blocks
+cross-origin requests from browser tabs and DNS rebinding while letting the desktop shell reach the API.</li>
+</ul>
+<h3 id="a-pages-session">A page&#x27;s session</h3>
+<p>A browser page is signed in by a <strong>session</strong>, which every tab of that browser shares
+(<a href="../../decisions/2026-12-24-a-session-cookie-shared-by-the-tabs.md">decision</a>). <code>POST /api/session</code> (a code of
+<code>wzdr open</code>, spent, or a token typed by hand) opens it in the server&#x27;s memory and gives the browser two
+secrets of 32 random bytes, neither of them the token:</p>
+<ul>
+<li><strong>the cookie</strong>, <code>wzdr_session_&lt;port&gt;</code>: <code>HttpOnly</code> (no script reads it — <code>document.cookie</code> is empty),
+<code>SameSite=Strict</code> (no other site sends it), <code>Path=/</code>, no <code>Domain</code> (host-only), no <code>Max-Age</code> (the browser
+forgets it when closed). Its name carries the port so that two boards of <code>127.0.0.1</code> keep separate sessions;</li>
+<li><strong>the proof</strong>, in the answer&#x27;s body: the page keeps it in <code>localStorage</code> and sends it in the header
+<code>Wzdr-Proof</code> of every request, the live stream included. It is never in an address.</li>
+</ul>
+<p><strong>A request that has one without the other is refused, <code>401</code>, on every route that asks for a credential</strong>
+(<code>GET /api/health</code> and the sign-in itself, <code>POST /api/session</code>, stay public). The server keeps the SHA-256
+of both; a restart forgets every session and the page asks to sign in again. At most 64 are open at once: past
+that the oldest gives way — those of the same token first — and its streams stop with it.</p>
+<p><strong>What the cookie does not protect, and why there is a second half.</strong> A cookie belongs to a host, not to a
+port: the browser sends it to <strong>any server of <code>127.0.0.1</code></strong>, on any port, that a link or an address leads to.
+<code>HttpOnly</code> and <code>SameSite</code> change nothing to that. Such a server is not only yours: <strong>an agent whose role has
+the network can listen on the host&#x27;s loopback</strong> (« What is left open », above), serve a « preview », and link it
+from its card. It receives the cookie, and no guard on <code>Origin</code> stops a program that sends no <code>Origin</code>. The
+proof is what it lacks: <code>localStorage</code> belongs to one origin, port included. <code>app/e2e/session.spec.ts</code> plays it
+in a browser — a click on the link, the address typed — and sends back all that server received: a read, a
+write, the stream and the sign-out answer <code>401</code>.</p>
+<p><strong>What the proof does not protect.</strong> A script that ran in the page would read it, and act as you while the
+page is open; it would not get the cookie, so what it carried away would open nothing elsewhere. The next
+section says why no script of an agent runs there.</p>
+<p>Four rules keep the two halves apart, and yours:</p>
+<ul>
+<li><strong>Another origin reads and writes nothing.</strong> Another port of <code>127.0.0.1</code> is another <em>origin</em> and the same
+<em>site</em>: a page of it does have the cookie sent with its requests, and gets <code>403 forbidden</code> with no
+<code>Access-Control-Allow-Origin</code> when the browser names its origin, <code>401</code> for want of the proof when it does not.</li>
+<li><strong>The page has one address</strong>, <code>http://127.0.0.1:&lt;port&gt;</code>; <code>localhost</code> is redirected there. A browser tries
+<code>localhost</code> on <code>[::1]</code> first, where another program can listen on the same port while the board runs: a
+session kept for that name would be that program&#x27;s to take.</li>
+<li><strong>No page shows the board in a frame</strong>: the page&#x27;s files answer <code>Content-Security-Policy: frame-ancestors &#x27;none&#x27;</code> and <code>X-Frame-Options: DENY</code>. In a frame of another port the board would be signed in, under a page
+that chooses what you believe you click on.</li>
+<li><strong>Nothing opens by the cookie alone, a file included.</strong> The page fetches all it shows, header and all; it
+opens no image, no download and no deliverable by a bare address. The one route that needs it, a
+delivered file&#x27;s, takes a ticket good once (below), not the cookie.</li>
+</ul>
+<h2 id="a-delivered-file">A delivered file</h2>
+<p>A deliverable was written by an agent and is served by the origin of the page and of the API: opened as an
+ordinary page, an HTML one would read the session&#x27;s proof and act as you. <code>GET /api/deliverables/{id}/file</code>
+answers, refusals included, with</p>
+<pre><code class="language-text">Content-Security-Policy: sandbox; default-src &#x27;none&#x27;; style-src &#x27;unsafe-inline&#x27;; img-src data:; font-src data:
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Cache-Control: no-store
+</code></pre>
+<p><code>sandbox</code> with no allowance makes the document one of an opaque origin: no script, no form, no window of its
+own, nothing of the board&#x27;s storage. <code>default-src &#x27;none&#x27;</code> lets it load nothing: it shows its own styles and the
+pictures and fonts written inside it, so a page that links a picture beside it shows without that picture.
+HTML, PDF, raster images, and text and Markdown (as <code>text/plain</code>) are shown; everything else, SVG included,
+is downloaded (<code>Content-Disposition: attachment</code>).</p>
+<ul>
+<li><strong>What may be opened.</strong> The route takes the number of a row of the record, never a path. The file must be a
+regular file inside the project&#x27;s <code>deliverables/</code>, links followed: otherwise <code>404</code>. A replaced version is
+looked for in the <code>versions/</code> folder it was moved to; when the folders there do not match the record (a file
+removed by hand), it is <code>404</code> rather than another version.</li>
+<li><strong>Who.</strong> You and the lead. An agent reads its project&#x27;s deliverables where its sandbox shows them.</li>
+<li><strong>A tab of its own.</strong> A navigation sends no header, so the page first asks <code>POST /api/deliverables/{id}/ticket</code>
+with its credential and opens the address it is given: a ticket of 32 random bytes, for that one file, good
+once and for 60 seconds, kept in memory. No token is ever in an address. The desktop application hands that
+address to your browser; as for a code of <code>wzdr open</code>, another user of a shared machine who reads the
+browser&#x27;s command line first could spend it, and see that one file.</li>
+<li><strong>What is left open.</strong> A link you click inside a delivered page goes where it says.</li>
+</ul>
+<p><strong>Signing out</strong> (<code>DELETE /api/session</code>) closes the session in the server&#x27;s memory, clears the cookie and the
+proof, and stops the streams at once: every tab of that browser lands on the sign-in screen. A browser has one
+session: signing in again closes the one it replaces. The desktop shell is untouched: its token travels over
+Tauri IPC.</p>
+<p><strong>What remains.</strong> A program of yours, outside any sandbox, can read <code>&lt;home&gt;/token</code>: none of this is against it.
+One that takes the board&#x27;s port while the server is <strong>stopped</strong> is the page&#x27;s origin for the browser, and gets
+both halves of a session that no server knows any more. A session has no rights of its own: it stands for the
+token that asked for it, and a revoked token (a run&#x27;s) stops it at the next request. The <code>#token=…</code> hash the
+test rigs use is for them alone; nothing the tool prints writes such an address.</p>
+<p>A server of another port can also <strong>set</strong> a cookie of the board&#x27;s name, over yours: that opens nothing, and asks
+you to sign in again (measured). It is a nuisance, not a way in.</p>
+<h2 id="what-an-agent-can-show-you-and-what-it-cannot-read">What an agent can show you, and what it cannot read</h2>
+<p>The page acts for you, and what it draws comes in part from agents: a card&#x27;s comments, a request&#x27;s form.
+Two rules keep the first from the second.</p>
+<p><strong>No page is written by an agent.</strong> What an agent or the lead sends is data — a comment, a request&#x27;s form —
+and the application draws it. Nobody writes HTML, and nothing an agent wrote runs in the page: a page of its
+own served by the board would run where your session is kept, and one shown in a frame could not be given the
+header the session&#x27;s proof travels in. So a request&#x27;s page is the same component for every request, drawn from the
+stored form.</p>
+<p>What a form may hold (<code>RequestForm</code>, checked when the request is asked, refused once with every problem):</p>
+<div class="table"><table><thead><tr><th>Part</th><th>What it is</th><th>Limits</th></tr></thead><tbody><tr><td>the question</td><td>one line of text</td><td>300 characters</td></tr><tr><td>the context, the reason of a recommendation</td><td>Markdown</td><td>20 000 characters each</td></tr><tr><td>options of a decision</td><td>an id, a label, what it implies, pros, cons, « recommended »</td><td>2 to 5, exactly one recommended; the id <code>none</code> is the board&#x27;s</td></tr><tr><td>steps, criteria, pros, cons</td><td>lists of text</td><td>12 items a list, 500 characters an item</td></tr><tr><td>fields</td><td>an id, a label and a kind: <code>text</code>, <code>long</code>, <code>number</code>, <code>check</code>, <code>choice</code> (2 to 8 options)</td><td>12 fields</td></tr><tr><td>links</td><td>a text and an address that starts with <code>http://</code> or <code>https://</code></td><td>8 links</td></tr></tbody></table></div>
+<p>No file, no image, no script, no style. Markdown — a form&#x27;s context, a card&#x27;s description, a comment — is
+drawn without raw HTML (a tag is shown as text), a <code>javascript:</code> address is dropped, and an image is shown as
+a link: the page fetches nothing an agent named. Every link — a form&#x27;s <code>links</code> or one written in Markdown — opens outside the page,
+with no referrer, and only an <code>http</code> or <code>https</code> address is one (« Links in a written text », below). An answer names the form&#x27;s own ids:
+an option or a field the form does not have is refused (400), never ignored.</p>
+<p><strong>What is yours is not served to an agent.</strong> A run&#x27;s token reads the board — cards, comments, requests, runs,
+the journal of events — and is refused (403) what is the user&#x27;s and the lead&#x27;s alone:</p>
+<div class="table"><table><thead><tr><th></th><th>A run&#x27;s token</th></tr></thead><tbody><tr><td>the home page&#x27;s data (<code>GET /api/home</code>): what waits for you, the answers given, the sessions</td><td>403</td></tr><tr><td>the logbook (<code>GET /api/logbook</code>)</td><td>403</td></tr><tr><td>the notepad (<code>/api/notes</code>): reading, writing, making a card of a note, discarding</td><td>403</td></tr><tr><td>marking mentions read (<code>POST /api/mentions/read</code>)</td><td>403: the user alone</td></tr><tr><td>answering a request</td><td>403: the user alone, the agent that asked it included</td></tr><tr><td>marking an answer applied</td><td>its own card&#x27;s requests only</td></tr><tr><td>asking a request or a gesture</td><td>from its own card only</td></tr><tr><td>a run&#x27;s log, its own included; the lead&#x27;s inbox</td><td>403</td></tr><tr><td>a project&#x27;s specification</td><td>reads it (the current text is a file of its run&#x27;s context too); saving a version is 403</td></tr><tr><td>a project: archiving it, linking it, adding a repository to it, changing its description or status</td><td>403</td></tr><tr><td>the repository of a card, its own included</td><td>403: the user or the lead, and only while the card has not run</td></tr><tr><td>the state of the installation (<code>GET /api/setup</code>)</td><td>403, before any harness&#x27;s status command is run</td></tr></tbody></table></div>
+<p><strong>A note is never in the journal.</strong> Agents may read the journal (<code>GET /api/events</code>), so an event about a note
+carries the note&#x27;s id and no word of it; the page reads the notes again instead of patching them from the
+stream. One thing follows from what a note is for: <strong>a note you make a card of becomes that card&#x27;s title and
+description</strong>, which every agent reads like any card&#x27;s. A comment that names you (<code>@user</code>) leaves a row with
+its first 200 characters for the home page; the comment itself was already readable by every agent.</p>
+<p>Scenario S16 of <code>crates/wzdr/tests/e2e_human.rs</code> plays the refusals with the token of a run at work, and
+scenario S27 of <code>crates/wzdr/tests/e2e_org.rs</code> the last four rows. Adding a repository names a path of the
+machine: the route judges the actor before it reads the disk, so an agent&#x27;s 403 says nothing of what the
+path holds.</p>
+<h2 id="links-in-a-written-text">Links in a written text</h2>
+<p>What a card changes is read by the user and the lead alone (an agent&#x27;s token is a 403: it would read another
+project&#x27;s code), with git&#x27;s own external programs off, and drawn as text: a file&#x27;s name, a commit&#x27;s subject or a
+line holding a tag shows the tag. The characters that draw nothing or turn a text around (controls, bidirectional
+marks, spaces of no width) are written as their code, <code>⟨U+202E⟩</code>, in the changes and in a run&#x27;s thread.</p>
+<p>A link written in Markdown (<code>MarkdownText</code>) or in a form (<code>RequestView</code>) opens outside the page
+(<code>target=&quot;_blank&quot;</code>, <code>rel=&quot;noreferrer noopener&quot;</code>) and only an <code>http</code> or <code>https</code> address is one (GC19): a <code>mailto:</code>,
+a <code>file:</code>, a relative path or any other scheme is drawn as plain text, so a click never makes the desktop
+shell&#x27;s window leave the application. In the desktop shell, <code>target=&quot;_blank&quot;</code> alone does nothing: the page hands the click of such a link to the shell&#x27;s <code>open_external</code> command, which re-checks the address (<code>http</code>/<code>https</code>, no space or control character) and gives it to the system&#x27;s opener (<code>docs/decisions/2026-12-21-a-link-opens-through-the-shell.md</code>). An image is drawn as such a link, never fetched.</p>
+<h2 id="the-lead">The lead</h2>
+<p>The lead&#x27;s terminal lives inside the desktop shell (<code>wzdr-app</code> + <code>wzdr-pty</code>), never on a network socket or
+local WebSocket: PTY bytes and keystrokes travel exclusively over Tauri IPC (<code>lead_start</code> channel,
+<code>lead_write</code>, <code>lead_resize</code>, <code>lead_stop</code>).</p>
+<ul>
+<li><strong>Capabilities.</strong> <code>app/src-tauri/capabilities/default.json</code> grants the <code>main</code> window only the six
+application commands (<code>server_info</code>, <code>open_external</code>, <code>lead_start</code>, <code>lead_write</code>, <code>lead_resize</code>, <code>lead_stop</code>), with no
+filesystem, shell, or HTTP plugin permissions.</li>
+<li><strong>CSP and token delivery.</strong> The user token from <code>&lt;home&gt;/token</code> is passed to the page over IPC by
+<code>server_info</code>; <code>app/src-tauri/tauri.conf.json</code> restricts <code>connect-src</code> to <code>&#x27;self&#x27;</code>, Tauri IPC, and
+<code>http://127.0.0.1:*</code>.</li>
+<li><strong>The environment of the terminal.</strong> The terminal is a terminal of the user&#x27;s session: its command starts
+in the application&#x27;s own environment — the user&#x27;s <code>PATH</code>, <code>HOME</code>, and the harnesses&#x27; own variables —,
+with the launch&#x27;s variables set over it (<code>launch_env</code>, <code>app/src-tauri/src/lead.rs</code>). A variable whose
+name or value is not text is left out. <strong>The only token there is the launch&#x27;s</strong>: <code>WZDR_TOKEN</code> is never
+inherited from the application&#x27;s environment, so the lead&#x27;s session carries the lead&#x27;s token and the
+assistant none — the assistant is the user&#x27;s command and reads the user&#x27;s token in the tool&#x27;s home, as
+any command typed in a terminal does. <code>wzdr-pty</code> still gives its child exactly what it is handed; what it
+is handed is built in the shell, by that one function, and nothing of it crosses the API.</li>
+<li><strong>Reading the installation.</strong> <code>GET /api/setup</code> runs each harness&#x27;s own status command (an exit code, never
+a credential), so the route judges the actor first: an agent gets a 403 and no probe starts.</li>
+</ul></div></article></div></body></html>

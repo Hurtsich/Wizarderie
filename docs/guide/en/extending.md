@@ -2,6 +2,10 @@
 
 This page shows how to add a role or a skill on your own board, and where to contribute a new harness adapter or application page in the repository.
 
+```figure
+extending-schema
+```
+
 ## A role of your own
 
 Roles live in the database and can be created or edited from **Settings -> Roles** or with `wzdr role set`. A new role needs `--duty` (`work` or `review`) and `--harness`:
@@ -16,6 +20,10 @@ To stop launching a role without losing history on past runs, disable it:
 
 ```sh
 wzdr role disable reviewer-fast
+```
+
+```figure
+extending-graph
 ```
 
 ## A skill of your own

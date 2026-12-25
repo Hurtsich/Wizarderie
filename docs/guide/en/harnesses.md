@@ -2,6 +2,10 @@
 
 This page compares the three harness adapters shipped with wzdr — `claude-code`, `hermes`, and `agy` — and links to each adapter's reference page. Each runs inside the sandbox on a login dedicated to the tool, separate from your personal sessions.
 
+```figure
+harnesses-schema
+```
+
 ## The three, side by side
 
 | | `claude-code` | `hermes` | `agy` |
@@ -21,6 +25,10 @@ Check which harnesses are installed, recent enough, and logged in on your machin
 ```sh
 wzdr doctor
 wzdr harness list
+```
+
+```figure
+harnesses-graph
 ```
 
 ## What each can and cannot do

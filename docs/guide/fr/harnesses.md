@@ -2,6 +2,10 @@
 
 Cette page compare les trois adaptateurs de harnais fournis avec wzdr — `claude-code`, `hermes` et `agy` — et renvoie vers la page de référence de chacun. Tous s’exécutent dans le bac à sable avec une connexion dédiée à l’outil, distincte de vos sessions personnelles.
 
+```figure
+harnesses-schema
+```
+
 ## Les trois, côte à côte
 
 | | `claude-code` | `hermes` | `agy` |
@@ -21,6 +25,10 @@ Vérifiez quels harnais sont installés, assez récents et connectés sur votre 
 ```sh
 wzdr doctor
 wzdr harness list
+```
+
+```figure
+harnesses-graph
 ```
 
 ## Ce que chacun peut et ne peut pas faire

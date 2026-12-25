@@ -83,7 +83,8 @@ The tool has no final name yet: its command line is `wzdr`.
 
 | | |
 |---|---|
-| [`docs/guide/en/`](docs/guide/en/index.md), [`docs/guide/fr/`](docs/guide/fr/index.md) | **the guide** (also in the app's « Docs » tab): first steps, concepts, settings, operations, harnesses, security, extending, upgrading |
+| [`docs/html/index.html`](docs/html/index.html) | **the whole documentation as web pages**, English and French: open it from your clone, no server and no network needed |
+| [`docs/guide/en/`](docs/guide/en/index.md), [`docs/guide/fr/`](docs/guide/fr/index.md) | **the guide**, its source (also in the app's « Docs » tab): install, concepts, every screen and command, settings, harnesses, security, extending, upgrading |
 | [`docs/workflow.md`](docs/workflow.md) | card lifecycle, runs, requests, gestures, mentions |
 | [`docs/cli.md`](docs/cli.md) | every command |
 | [`docs/security.md`](docs/security.md) | what an agent sees, what the sandbox leaves open |

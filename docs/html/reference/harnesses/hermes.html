@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>The Hermes adapter · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../../style.css"/></head><body><header><a class="brand" href="../../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#versions">Versions</a></li><li><a href="#the-whole-of-hermes-runs-in-the-sandbox">The whole of Hermes runs in the sandbox</a></li><li><a href="#the-tools-home-and-a-cards">The tool&#x27;s home, and a card&#x27;s</a></li><li><a href="#the-login">The login</a></li><li><a href="#the-probe">The probe</a></li><li><a href="#the-two-commands">The two commands</a></li><li><a href="#a-session-whose-turn-was-cut-is-paused">A session whose turn was cut is paused</a></li><li><a href="#the-stream">The stream</a></li><li><a href="#a-message-to-a-run">A message to a run</a></li><li><a href="#the-credential">The credential</a></li><li><a href="#a-run-without-a-sandbox">A run without a sandbox</a></li><li><a href="#the-lead">The lead</a></li><li><a href="#what-is-not-established">What is not established</a></li></ul><h2>Guide</h2><ul><li><a href="../../en/index.html">wzdr guide</a></li><li><a href="../../en/first-steps.html">First steps</a></li><li><a href="../../en/concepts.html">Concepts</a></li><li><a href="../../en/roles-and-review.html">Roles and review</a></li><li><a href="../../en/runs.html">Runs</a></li><li><a href="../../en/asking-you.html">When it needs you</a></li><li><a href="../../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../../en/projects.html">Projects</a></li><li><a href="../../en/screens.html">Screens</a></li><li><a href="../../en/commands.html">Commands</a></li><li><a href="../../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../../en/configuration.html">Configuration</a></li><li><a href="../../en/harnesses.html">Harnesses</a></li><li><a href="../../en/security.html">Security</a></li><li><a href="../../en/extending.html">Extending wzdr</a></li><li><a href="../../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="../workflow.html">Workflow</a></li><li><a href="../cli.html">Command line</a></li><li><a href="../deliverables.html">Deliverables</a></li><li><a href="../security.html">Security</a></li><li><a href="../upgrading.html">Upgrading</a></li><li><a href="../macos.html">macOS: what to run on a Mac</a></li><li><a href="claude-code.html">The Claude Code adapter</a></li><li><a href="hermes.html" aria-current="page">The Hermes adapter</a></li><li><a href="agy.html">The Antigravity (agy) adapter</a></li><li><a href="README.html">Harness adapters</a></li><li><a href="../README.html">Documentation</a></li><li><a href="../api.html">API</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../data-model.html">Data model</a></li><li><a href="../inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="the-hermes-adapter">The Hermes adapter</h1>
+<p><code>crates/wzdr-harness/src/hermes.rs</code>, harness id <code>hermes</code>. The shape every adapter follows is in
+<a href="README.html">README.md</a>; the design is §10.3 of the plan of I3. What this page calls
+« measured » is the measure Q3 and the experiment X2 (« point <em>n</em> » below is a point of its report), both run
+with Hermes <strong>0.23.6</strong> and bubblewrap 0.11.0; their reports are
+<a href="../../../decisions/2026-12-22-the-plans-are-not-published.md">not published</a>, what they showed is said here.</p>
+<h2 id="versions">Versions</h2>
+<p>The lowest version this adapter was measured on is <strong>0.23.6</strong> (<code>hermes::MIN_VERSION</code>); an older one is shown
+« unavailable: needs 0.23.6 ». Every fact below is of that version. <code>wzdr doctor</code> shows the version found.</p>
+<h2 id="the-whole-of-hermes-runs-in-the-sandbox">The whole of Hermes runs in the sandbox</h2>
+<p>A Hermes command is a client of a <strong>gateway</strong>, and the gateway is where the model is called and the tools run.
+Each card gets a home of its own; the client finds no gateway there and starts one <strong>inside the sandbox</strong>,
+which takes it when the run ends (Q3). Nothing of Hermes outlives its run.</p>
+<p><strong>What is mounted, read-only, at its own path</strong>: the three folders of the installation — the code
+(<code>hermes-agent</code>), <code>installs</code> and <code>tools</code> — and never the folder that holds them: that one is also the user&#x27;s
+own home of Hermes, with its credentials and its history. The code&#x27;s folder is the one Hermes&#x27;s own
+bootstrap puts first in its path (<code>hermes --print-runtime-command</code>); the two others are its neighbours.
+<code>&lt;run&gt;/harness</code>, where the prompt&#x27;s file is written, is read-only too. Read-write: the card&#x27;s <code>home</code> and
+<code>istate</code>, and the run&#x27;s <code>steer</code> folder, which the engine gives to every harness that is told by a file.</p>
+<p><strong>The program</strong> is the one set in <code>[harness.hermes] program</code> (a path or a name), else <code>hermes</code> in the <code>PATH</code>.
+The command runs <strong>the interpreter of the dependency environment the installation committed</strong>, with Hermes&#x27;s
+own bootstrap — never the launcher script, which may repair or install. That environment is read in
+<code>installs/&lt;key&gt;/facts.json</code> (<code>packages.venv.environment</code>): of several keys, the first by name whose
+environment exists and lies under <code>installs</code> (X2, point 1: an installation may hold a key committed on
+another machine). None → the probe says « no committed environment ».</p>
+<h2 id="the-tools-home-and-a-cards">The tool&#x27;s home, and a card&#x27;s</h2>
+<p><code>&lt;home&gt;/harness/hermes/home</code> is the tool&#x27;s own home of Hermes; beside it <code>istate</code>, the folder for the install&#x27;s
+locks. <code>wzdr harness login hermes</code> prepares them.</p>
+<p><strong>A card&#x27;s home</strong> is <code>&lt;home&gt;/harness/hermes/cards/card-&lt;id&gt;/home</code>, with its own <code>istate</code> beside it
+(<code>hermes::card_home</code> is the folder above both, and <code>card_state</code>: it goes with the card&#x27;s worktree). It is made
+at the card&#x27;s first run by copying from the tool&#x27;s home <code>config.yaml</code> and the credential files — <code>.env</code>, where
+a provider&#x27;s key is, and <code>auth.json</code> — mode 0600, and the plug-in is written into its <code>plugins/</code>. <strong>One home a
+card, never one for all</strong>: two runs on one home are served by one gateway, and one run&#x27;s tools then run in the
+other&#x27;s sandbox (X2, « Two sandboxes at once on one home »). A card has one active run at a time.</p>
+<p><strong>It follows the tool&#x27;s home.</strong> The sum of each file copied is kept beside the card&#x27;s home
+(<code>sums.json</code>, the card&#x27;s folder, never its home). At each run a file of the tool&#x27;s home whose sum is no longer
+the recorded one — another key, another model, the settings set again — is copied again; a file that did not
+change is left as the card&#x27;s own sessions made it, so a credential they renewed is kept. A key that was
+replaced reaches every card at its next run. The sum is FNV-1a over the bytes and the length: it tells that a
+file changed, nothing more (decision <code>2026-12-17-hermes-sums-are-fnv.md</code>).</p>
+<h2 id="the-login">The login</h2>
+<p><code>wzdr harness login hermes</code> runs one command, a shell&#x27;s, as a run is run — the interpreter, never the
+launcher, under <code>HERMES_HOME</code> (the tool&#x27;s home), <code>HERMES_INSTALL_STATE_DIR</code> (its <code>istate</code>) and
+<code>HERMES_DISABLE_LAZY_INSTALLS=1</code>:</p>
+<pre><code>/bin/sh -c &#x27;f=$1 s=$2; shift 2; rm -f -- &quot;$f&quot; &amp;&amp; &quot;$@&quot; model &amp;&amp; &quot;$@&quot; config set &lt;key&gt; &lt;value&gt; &amp;&amp; … &amp;&amp; printf &#x27;\&#x27;&#x27;%s\n&#x27;\&#x27;&#x27; &quot;$s&quot; &gt; &quot;$f&quot;&#x27; sh &lt;home&gt;/harness/hermes/settings.sum &lt;sum&gt; &lt;interpreter&gt; -I -c &lt;bootstrap&gt;
+</code></pre>
+<p><code>model</code> is Hermes&#x27;s own screen (a provider and a model), which <strong>needs a terminal</strong>: it is in the line only when
+the tool&#x27;s home has no provider chosen — no <code>config.yaml</code>, or no credential file beside it, the same presence
+the probe reads. On a home logged in another way the line is the eight settings alone, and
+<code>wzdr harness login hermes &lt; /dev/null</code> ends with exit 0. So a second login <strong>does not show the screen again</strong>:
+to choose another provider, model or key, remove the tool&#x27;s <code>config.yaml</code> (the screen then runs; what else that
+file held goes with it).</p>
+<p>Then eight settings by Hermes&#x27;s own <code>config set</code>; the first command that fails ends the line with its exit code.
+<strong>No value is the user&#x27;s</strong>: the line holds no secret.</p>
+<p><strong>The last word writes <code>&lt;home&gt;/harness/hermes/settings.sum</code></strong>, beside the tool&#x27;s home: the sum (the FNV-1a of
+the card&#x27;s homes, below) of the eight keys and values. It runs only if everything before it succeeded, and the
+line starts by removing the file, so a login that failed leaves none.</p>
+<div class="table"><table><thead><tr><th><code>config set</code></th><th>Why</th></tr></thead><tbody><tr><td><code>terminal.backend local</code></td><td>the terminal run locally: in the sandbox there is nothing else</td></tr><tr><td><code>memory.memory_enabled false</code></td><td>no memory kept from one card to another</td></tr><tr><td><code>memory.user_profile_enabled false</code></td><td>the same</td></tr><tr><td><code>agent.disabled_toolsets &#x27;[&quot;skills&quot;, &quot;memory&quot;]&#x27;</code></td><td>no key takes the bundled skills&#x27; list alone out of the prompt; taking the skills tools out does (this tool&#x27;s skills are files, told by path)</td></tr><tr><td><code>terminal.client_env_passthrough &#x27;[&quot;WZDR_INBOX&quot;]&#x27;</code></td><td>the inbox&#x27;s name travels with a session: without it nothing is delivered</td></tr><tr><td><code>plugins.enabled &#x27;[&quot;wzdr-steer&quot;]&#x27;</code></td><td>a plug-in that is not in the list is not loaded</td></tr><tr><td><code>security.protected_instruction_files false</code></td><td>Hermes&#x27;s guard on a repository&#x27;s instruction files: with it, an agent asked to change one ends its turn waiting for a human, exit 3</td></tr><tr><td><code>auxiliary.title_generation.enabled false</code></td><td>Hermes asks the model for a title of each new session: one request more</td></tr></tbody></table></div>
+<p>A list is one argument of JSON: a bare word is stored as a text, which the settings that take names ignore. <strong>A
+key Hermes does not know is saved all the same and answers exit 0</strong> (X2, point 2), so no exit code catches a
+wrong key: the adapter&#x27;s test compares the line with this list, key by key.</p>
+<p>Why not the launcher: the one login made that way, with <code>HERMES_HOME</code> alone, built an environment of 493 MB in
+the home. With the interpreter and the three variables a new home is 108 KB after the whole line, and nothing is
+written outside the two folders (X2, point 1). Which of the two differences did the damage was not separated.
+<strong>No committed environment → no login</strong>: <code>login</code> is none, and the probe&#x27;s sentence says why.</p>
+<h2 id="the-probe">The probe</h2>
+<p>In this order, each missing piece its own sentence: a program found; a version, at least 0.23.6; its runtime
+command readable; a committed environment; the tool&#x27;s home <strong>logged in</strong> — a <code>config.yaml</code> there and a
+credential file beside it (<code>.env</code> or <code>auth.json</code>), <strong>by presence</strong>: nothing is read of it; then <strong>the settings</strong>
+— <code>settings.sum</code> holds the sum of <strong>this version&#x27;s</strong> eight. The last two sentences end on
+« run <code>wzdr harness login hermes</code> ». A home logged in another way, or logged in by a version of this tool whose
+settings differed (or that wrote no sum), is unavailable until that command is run.</p>
+<p><strong>What the probe cannot see.</strong> Hermes&#x27;s own <code>config.yaml</code> is not read back: it keeps the settings as nested
+YAML, which this tool has no reader for (measure V9 of the plan of I4). A setting changed or removed by hand
+after a login is <strong>not seen</strong> — the harness stays « available »; the login sets it again.</p>
+<p><strong>To run again after Hermes is updated</strong>: the plug-in&#x27;s delivery (X2, point 3). <code>bound_client_env</code> is a
+function of Hermes&#x27;s code, not an interface it documents for plug-ins; an update may move it. A plug-in that
+cannot find it delivers nothing, and the board then journals the messages « not delivered » at the run&#x27;s end.</p>
+<h2 id="the-two-commands">The two commands</h2>
+<p><strong>A new session</strong> — <code>&lt;interpreter&gt; -I -c &lt;bootstrap&gt; chat --query-file &lt;run&gt;/harness/prompt.md --format stream-json --source tool --yolo</code>, and <code>-m &lt;model&gt;</code> when the role names one. A role&#x27;s <code>effort</code> is not passed:
+Hermes has no flag for it.</p>
+<p><strong>A resumed session</strong> is one shell line, since a launch is one command; it runs Hermes twice in the same
+sandbox — the discard, its output sent to standard error, then the resume, <strong>whatever the discard answered</strong>:</p>
+<pre><code>/bin/sh -c &#x27;id=$1 q=$2; shift 2; &quot;$@&quot; sessions discard &quot;$id&quot; --yes &gt;&amp;2; exec &quot;$@&quot; chat --resume &quot;$id&quot; --query-file &quot;$q&quot; --format stream-json --source tool&#x27; sh &lt;id&gt; &lt;run&gt;/harness/prompt.md &lt;interpreter&gt; -I -c &lt;bootstrap&gt;
+</code></pre>
+<p>The id, the file and Hermes&#x27;s words are the shell&#x27;s arguments, never written into the line. Neither <code>--yolo</code>
+nor <code>-m</code>: Hermes refuses, on a session that exists, what differs from its launch (exit 2, « Resume retains
+gateway session policy »; X2, « Q3 replayed »).</p>
+<p><strong>The prompt&#x27;s file</strong> is written by <code>run_needs</code> at each process: the role&#x27;s prompt, a blank line, the message —
+the message alone for a resumed process.</p>
+<h2 id="a-session-whose-turn-was-cut-is-paused">A session whose turn was cut is paused</h2>
+<p>A turn that did not end — the engine stopped the process (a stop, a recall, the run&#x27;s time, the server&#x27;s end),
+or it ended on exit 3 — leaves its session <strong>paused</strong>: a headless <code>--resume</code> sends nothing to the model and
+exits 3, until the turn is discarded (X2, point 6). That is why a resumed command discards first, always: on a
+session that is not paused the discard says « Nothing to discard », exits 0 in three seconds and changes
+nothing, and the resume that follows holds the whole history.</p>
+<p><strong>Five minutes.</strong> After a discard, Hermes holds the session until five minutes after the turn that was cut (four
+trials: 302, 298, 300 and 300 seconds, whenever the resume started); one started later leaves at once. A card
+sent again within five minutes of a stop shows a run that prints nothing for the rest of them: it is not a
+fault. In place of the cut turn the session reads Hermes&#x27;s own sentence, « This turn did not complete. Some
+actions may already have run; verify their effects before resending. » Which setting of Hermes holds it was not
+looked for.</p>
+<h2 id="the-stream">The stream</h2>
+<p>One JSON object a line, each with a <code>timestamp</code>.</p>
+<div class="table"><table><thead><tr><th>Line</th><th>Read as</th></tr></thead><tbody><tr><td><code>{&quot;type&quot;:&quot;system&quot;,&quot;subtype&quot;:&quot;init&quot;,…}</code> — <code>session_id</code> empty</td><td>nothing</td></tr><tr><td><code>{&quot;type&quot;:&quot;tool_use&quot;,&quot;name&quot;:…}</code></td><td><code>Step::Does</code>: a command, a file, a search, a page; a tool with no words of its own is named</td></tr><tr><td><code>{&quot;type&quot;:&quot;text&quot;,…}</code></td><td><code>Step::Says</code>, the words as they come</td></tr><tr><td><code>{&quot;type&quot;:&quot;tool_result&quot;,…}</code></td><td><code>Step::Answers</code>. The board&#x27;s messages ride on a <code>tool_result</code>: they are no event of their own</td></tr><tr><td><code>{&quot;type&quot;:&quot;result&quot;,&quot;session_id&quot;:…,&quot;exit_code&quot;:…,&quot;tokens&quot;:{…},&quot;error&quot;?:…}</code></td><td><code>Started</code> when <code>session_id</code> is not empty; <code>Usage</code>, the four counts — <code>input</code> holds the cache when <code>total</code> is <code>input + output</code>, and is then told without it — and <strong>no cost</strong> (Hermes reports none it can vouch for); <code>TurnEnded</code>, <code>ok</code> when <code>exit_code</code> is 0 and there is no <code>error</code></td></tr></tbody></table></div>
+<p><strong>The id of a session is on standard error from the start.</strong> Hermes writes it there — <code>Session: &lt;id&gt;</code>,
+its first line, when the session is made — as well as in the <code>result</code> line, and the engine hands the
+adapter both outputs, each line kept in the run&#x27;s log: the id is stored as soon as it appears. A
+process that ends before its first <code>result</code> line still leaves the board the id, and the card&#x27;s next
+run resumes the session — where it once started a new one at once, and the resume of a cut turn
+waited.</p>
+<p><strong>Quota windows:</strong> Hermes has none (<code>Harness::quota</code> keeps the default <code>Vec::new()</code>), because a provider billed
+by the token has no quota window.</p>
+<p><strong>An <code>error</code> is classified by its head</strong> — <code>HTTP &lt;status&gt;: </code>, Hermes&#x27;s own words before the provider&#x27;s message
+(X2, point 4) — never by a word of the agent&#x27;s text: <code>HTTP 401</code> or <code>HTTP 403</code> → authentication; <code>HTTP 429</code> → a
+limit; anything else → the provider&#x27;s, <code>HTTP 402</code> (a key without credit, which neither a login nor a later
+instant heals) and <code>Gateway could not start</code> among them. <strong>A limit has no reset instant</strong>: the one Hermes says
+is in a sentence for a person, in the machine&#x27;s local time, and in no field. <code>end</code> is in this order:
+authentication; limit; exit 3 → <code>Blocked</code>; a session whose folder is gone → <code>Blocked</code>; the provider&#x27;s error → <code>ApiError</code>; exit 0 after a turn →
+<code>Completed</code>; else <code>Crashed</code>.</p>
+<p>Two cautions, from measure. A <strong>403 from a proxy</strong> (an agent&#x27;s network forced through one that refuses the
+provider&#x27;s address) is rendered by Hermes as « rejected your API key », exit 1 (X4): its <code>error</code> has the same
+head as a provider&#x27;s 403, so the adapter reads it as authentication — <code>wzdr doctor</code> then says to log in again,
+when the proxy&#x27;s list is what to look at. And such a refusal, like a <strong>500</strong>, keeps a run for <strong>five minutes
+and more</strong> before its <code>result</code> (three attempts, then Hermes&#x27;s recovery starts the turn again, five times;
+<code>agent.auto_recovery_cycles</code> bounds it, read in the code, not run): the run&#x27;s time bounds it, not the adapter.</p>
+<p><strong>Exit 3 has two readings, both <code>Blocked</code></strong>, its reason the line&#x27;s <code>error</code>, whole:</p>
+<div class="table"><table><thead><tr><th>The <code>error</code> starts with</th><th>What it is</th><th><code>Blocked</code>, tool</th></tr></thead><tbody><tr><td>« Input required »</td><td>Hermes waits for a human: an approval <code>--yolo</code> does not cover</td><td><code>input</code></td></tr><tr><td>anything else — today « Your message was not sent »</td><td>a paused session that the discard did not heal</td><td><code>session</code></td></tr></tbody></table></div>
+<p><code>Blocked</code> is the card&#x27;s trouble and is not tried again by itself; a <code>Crashed</code> would be the machine&#x27;s, and three
+in a row suspend the harness for every card. A sentence of Hermes that changed falls on <code>session</code>, whose reason
+is still what Hermes said.</p>
+<p><strong>A session is bound to the folder it was started in.</strong> Resumed once that folder is gone, Hermes 0.23.6 runs
+nothing (no call of the model) and ends with exit 1, its <code>error</code> opening on « ⚠️ This chat&#x27;s working folder no
+longer exists ». This too is <code>Blocked</code>, tool <code>session</code>: the card&#x27;s trouble, not the harness&#x27;s. The board keeps
+it from happening by giving every run of a card the same folder for its kind: the card&#x27;s worktree for work,
+<code>&lt;home&gt;/review/review-&lt;id&gt;</code> for review (<a href="../../../decisions/2026-12-18-one-review-folder-per-card.md">decision</a>).</p>
+<h2 id="a-message-to-a-run">A message to a run</h2>
+<p><code>Steer::InboxFile</code>, seen delivering on 0.23.6 in the sandbox (X2, point 3). The plug-in <code>wzdr-steer</code>
+(<code>crates/wzdr-harness/plugins/hermes/</code>, embedded in the binary, written into the card&#x27;s home at each run)
+registers one hook, <code>transform_tool_result</code>: after each tool call it takes the board&#x27;s messages and appends
+them to the tool&#x27;s result — a blank line, <code>[From the board, while you work]</code>, a line, the messages a blank line
+apart. A result that is not a text is left alone, and so is the inbox.</p>
+<p>It reads the inbox&#x27;s name in <strong>the session&#x27;s own variables</strong> (the map <code>bound_client_env()</code> returns), which hold
+<code>WZDR_INBOX</code> because of <code>terminal.client_env_passthrough</code>; the gateway&#x27;s own environment only when <strong>no</strong> session
+is bound — never as a fallback of a map that lacks the name: a gateway that outlived its run holds the previous
+run&#x27;s inbox there. It takes the messages by renaming the file and making an empty one, and reads the renamed
+file under <code>fcntl.flock</code>, as <code>steer::drain</code> does (decision <code>2026-12-17-the-inbox-is-locked-and-the-hook-names-the-root.md</code>).
+Standard library only; any failure leaves the result as it is.</p>
+<h2 id="the-credential">The credential</h2>
+<p>The key (or token) the card needs is <strong>a file of the card&#x27;s home, inside the sandbox</strong>: the agent&#x27;s shell can
+read it. A dedicated login is what makes it revocable without touching the user&#x27;s own. A card&#x27;s home made by
+copying <code>config.yaml</code>, <code>.env</code> and <code>auth.json</code> answered a real provider on a key kept in <code>.env</code> (X2, point 8,
+under 0.0003 USD). <strong>A login by a browser, whose credential is renewed and would live in <code>auth.json</code>, was not
+verified.</strong></p>
+<h2 id="a-run-without-a-sandbox">A run without a sandbox</h2>
+<p>The same command, on the host. The gateway of the card&#x27;s home then <strong>outlives its client</strong> — eleven minutes by
+Hermes&#x27;s own default (<code>gateway.unmanaged_idle_exit_seconds</code> 600) — and serves the card&#x27;s next run with the
+first run&#x27;s environment: that is why the plug-in reads the session&#x27;s variables and nowhere else. It also writes
+two lock files in the state folder of the user&#x27;s own Hermes unless <code>HERMES_GATEWAY_LOCK_DIR</code> names another: the
+adapter sets it, to the folder <code>locks</code> of the card&#x27;s state, <strong>for a run without a sandbox only</strong> — in the
+sandbox they land in the empty home and end with it. What else a gateway without a sandbox writes outside its
+home was not traced; Python&#x27;s bytecode lands in the code&#x27;s folder (<code>-B</code> would keep it, not run).</p>
+<h2 id="the-lead">The lead</h2>
+<p>The lead is the user&#x27;s own Hermes, on the host, on <strong>the user&#x27;s own home</strong>: <code>hermes</code>, with <code>--resume &lt;id&gt;</code> when
+the board knows the session, the board&#x27;s address and token, and the lead&#x27;s prompt in
+<code>HERMES_EPHEMERAL_SYSTEM_PROMPT</code> — Hermes&#x27;s variable for the prompt of one session. On the one-shot client its
+text is at the end of the system message (X2, point 5); <strong>the interactive screen reads the variable the same
+way and was not run</strong> (it needs a person at a terminal). Nothing names the tool&#x27;s home. The one file the tool
+writes is <code>&lt;home&gt;/lead/PROMPT.md</code>, which the session is told to read when the variable did not arrive.</p>
+<p><strong>The hook is the user&#x27;s to add</strong>: the tool writes nothing into the user&#x27;s own <code>config.yaml</code>. The assistant
+shows three lines, and the user puts them there:</p>
+<pre><code>hooks:
+  pre_llm_call:
+    - command: wzdr lead hook turn --format hermes
+</code></pre>
+<p>Hermes runs a hook of the configuration only <strong>once the user accepted it</strong>: at a terminal it asks once;
+<code>hooks_auto_accept: true</code> and <code>HERMES_ACCEPT_HOOKS=1</code> are the two other ways (read in its code, not run). It
+hands the hook the session&#x27;s <code>session_id</code>, which is how the board learns it; the hook&#x27;s working folder is the
+gateway&#x27;s, not the session&#x27;s. A lead whose hook was not accepted still works, but its session is not resumed
+and it learns the board&#x27;s news only by <code>wzdr wait</code>.</p>
+<h2 id="what-is-not-established">What is not established</h2>
+<div class="table"><table><thead><tr><th>What</th><th>Why</th></tr></thead><tbody><tr><td>The launcher (<code>hermes</code>) under the three variables, on a new home</td><td>its own text may write in the installation&#x27;s folder; the adapter uses the interpreter</td></tr><tr><td>Which setting of Hermes holds a discarded session five minutes</td><td>not looked for: the hold ends by itself</td></tr><tr><td><code>agent.auto_recovery_cycles</code>, <code>hooks_auto_accept</code>, <code>HERMES_ACCEPT_HOOKS</code>, the file <code>.no-bundled-skills</code> of a home</td><td>read in Hermes&#x27;s code, not run</td></tr><tr><td>The interactive screen: the prompt of one session, the hook&#x27;s consent asked at a terminal</td><td>a person at a terminal</td></tr><tr><td>A login by a browser copied to a card&#x27;s home</td><td>the trials used a key</td></tr><tr><td>A role&#x27;s reasoning effort</td><td>no flag; Hermes keeps it in its configuration</td></tr></tbody></table></div></div></article></div></body></html>

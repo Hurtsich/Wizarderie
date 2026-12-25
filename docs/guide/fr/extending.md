@@ -2,6 +2,10 @@
 
 Cette page explique comment ajouter un rôle ou une compétence sur votre propre tableau, et où contribuer un nouvel adaptateur de harnais ou une nouvelle page dans le dépôt.
 
+```figure
+extending-schema
+```
+
 ## Un rôle à vous
 
 Les rôles sont enregistrés dans la base de données et peuvent être créés ou modifiés depuis **Paramètres -> Rôles** ou avec `wzdr role set`. Un nouveau rôle exige `--duty` (`work` ou `review`) et `--harness` :
@@ -16,6 +20,10 @@ Pour cesser de lancer un rôle sans perdre l’historique des exécutions passé
 
 ```sh
 wzdr role disable reviewer-fast
+```
+
+```figure
+extending-graph
 ```
 
 ## Une compétence à vous

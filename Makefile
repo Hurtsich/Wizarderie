@@ -19,9 +19,9 @@ NPM_STAMP := app/node_modules/.package-lock.json
 types_into = cargo run -q -p wzdr-server --example openapi > $(1) && \
 	app/node_modules/.bin/openapi-typescript $(1) -o $(2)
 
-.PHONY: check build e2e e2e-families e2e-suites e2e-core e2e-ui check-app check-app-if-possible app deps types types-check web fmt
+.PHONY: docs docs-check check build e2e e2e-families e2e-suites e2e-core e2e-ui check-app check-app-if-possible app deps types types-check web fmt
 
-check: ## every file in git, fmt, clippy, tests, desktop shell (if its libraries are there), front dependencies, generated types, front, public
+check: ## every file in git, fmt, clippy, tests, desktop shell (if its libraries are there), front dependencies, generated types, front, docs/html, public
 	@scripts/logged.sh check \
 	  files='scripts/untracked-check.sh' \
 	  fmt='cargo fmt --all --check' \
@@ -31,6 +31,7 @@ check: ## every file in git, fmt, clippy, tests, desktop shell (if its libraries
 	  deps='$(MAKE) --no-print-directory deps' \
 	  types='$(MAKE) --no-print-directory types-check' \
 	  web='$(MAKE) --no-print-directory web' \
+	  docs='$(MAKE) --no-print-directory docs-check' \
 	  public='scripts/public-check.sh'
 
 build: ## the page into app/dist, then the release binary
@@ -122,6 +123,14 @@ types-check: deps
 
 web: deps ## type check, lint and tests of the front
 	cd app && npm run --silent typecheck && npm run --silent lint && npm run --silent test
+
+# docs/html is made from docs/*.md and the figures of app/src, and committed: it opens from the disk.
+docs: deps ## writes docs/html
+	node app/scripts/docs-html.mjs
+
+# Fails on a stale page, a page of the guide without its schema or its graph, a dead link.
+docs-check: deps
+	node app/scripts/docs-html.mjs --check
 
 fmt: ## formats the Rust code
 	cargo fmt --all
