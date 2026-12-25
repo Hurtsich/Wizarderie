@@ -1,6 +1,7 @@
 // Takes the guide's pictures of the application (`npm run screens`, after `make build`): a demo project, in
 // English and in French, on a throwaway board, written to docs/html/images. Nothing else writes them, and
 // no check plays this: a picture changes when somebody takes it again, and looks at it before committing it.
+/* global Buffer, document, Image, setTimeout, window */
 import { chromium } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
