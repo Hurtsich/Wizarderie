@@ -38,6 +38,12 @@ describe('docs/html', () => {
     }
   });
 
+  it('names the column of each cell of a wide table, for a phone', () => {
+    const page = buildSite(SOURCES).files.get('en/harnesses.html') ?? '';
+    expect(page).toContain('<table class="stack">');
+    expect(page).toContain('<td data-th="hermes">');
+  });
+
   it('gives a figure words for who does not see its arrows', () => {
     const page = buildSite(SOURCES).files.get('fr/concepts.html') ?? '';
     expect(page).toContain('review → in_progress: changes');

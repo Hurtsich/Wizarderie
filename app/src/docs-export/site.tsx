@@ -142,7 +142,20 @@ function render(page: SourcePage, known: Set<string>, figures: Record<string, Fi
   );
 
   const first = /^#\s+(.+?)\s*$/m.exec(page.text);
-  return { body, title: first ? stripInlineMarkdown(first[1]) : page.path, headings, ids, figures: used, links };
+  return { body: stackable(body), title: first ? stripInlineMarkdown(first[1]) : page.path, headings, ids, figures: used, links };
+}
+
+/** Marks the tables of three columns or more, each cell with its column's name, for a narrow screen. */
+function stackable(body: string): string {
+  return body.replace(/<table>[\s\S]*?<\/table>/g, (table) => {
+    const names = [...table.matchAll(/<th(?: [^>]*)?>([\s\S]*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]*>/g, ''));
+    if (names.length < 3) return table;
+    const rows = table.replace(/<tr>[\s\S]*?<\/tr>/g, (row) => {
+      let column = 0;
+      return row.replace(/<td/g, () => `<td data-th="${names[column++]}"`);
+    });
+    return rows.replace('<table>', '<table class="stack">');
+  });
 }
 
 /** The order of the sidebar: the listed ids first, the others by name. */
