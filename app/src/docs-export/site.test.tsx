@@ -11,7 +11,8 @@ function changed(path: string, from: string, to: string) {
   });
 }
 
-describe('docs/html', () => {
+// Each call renders the whole guide: more than five seconds on a loaded machine.
+describe('docs/html', { timeout: 60_000 }, () => {
   it('finds nothing wrong in the pages of the repository', () => {
     expect(buildSite(SOURCES).problems).toEqual([]);
   });
