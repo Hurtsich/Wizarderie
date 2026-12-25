@@ -27,6 +27,9 @@ graph.
   browser does not draw the same bytes twice: `make check` only says that each picture shown exists, each one
   kept is shown, and `docs/html/` stays under 5 MB. A change of a screen comes with its pictures taken again.
   They are bundled in the application too, for the « Docs » tab.
+  This narrows « an image renders as its words » ([remark-gfm](2026-12-18-remark-gfm.md)) for these files alone:
+  any other address still renders as words and is never fetched, and `crates/wzdr/tests/guide.rs` refuses it in
+  the guide.
 - **No new dependency**: the generator renders React with `react-dom/server` through Vite, which the page already
   uses. A diagram library (Mermaid) would add a large one, a script in every page, and layouts that shrink to
   nothing at 390 px.

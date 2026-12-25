@@ -84,6 +84,15 @@ describe('DocMarkdown', () => {
     expect(screen.getByText('diagram').tagName).toBe('SPAN');
   });
 
+  it('shows a picture of the guide, and no other', () => {
+    const md = '![board](../../html/images/en/board.webp)\n\n![gone](../../html/images/en/gone.webp)';
+    const { container } = render(<DocMarkdown page={makePage(md)} onNavigate={vi.fn()} />);
+    const pictures = container.querySelectorAll('img');
+    expect(pictures).toHaveLength(1);
+    expect(pictures[0].getAttribute('alt')).toBe('board');
+    expect(screen.getByText('gone').tagName).toBe('SPAN');
+  });
+
   it('keeps_inline_code_inside_the_rendered_page_heading', () => {
     const md = '# The Antigravity (`agy`) adapter';
     const { container } = render(

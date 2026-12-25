@@ -314,6 +314,24 @@ fn check_size(page_path: &Path, markdown: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// `![words](../../html/images/<en|fr>/<name>.webp)`, alone on its line.
+fn is_guide_picture(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix("![").and_then(|rest| rest.strip_suffix(".webp)")) else {
+        return false;
+    };
+    let Some((words, path)) = rest.split_once("](../../html/images/") else {
+        return false;
+    };
+    let Some((language, name)) = path.split_once('/') else {
+        return false;
+    };
+    !words.is_empty()
+        && !words.contains(['[', ']', '<'])
+        && ["en", "fr"].contains(&language)
+        && !name.is_empty()
+        && name.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+}
+
 fn check_no_html_or_images(markdown: &str) -> Result<(), String> {
     let mut in_fence = false;
     for line in markdown.lines() {
@@ -329,8 +347,12 @@ fn check_no_html_or_images(markdown: &str) -> Result<(), String> {
         // Strip inline code spans before checking for images or raw HTML tags.
         let outside_code: String = line.split('`').step_by(2).collect::<Vec<_>>().join(" ");
 
+        // The one picture a page may show is a line of its own, a committed picture of the application.
         if outside_code.contains("![") {
-            return Err(format!("image found in line: {line}"));
+            if !is_guide_picture(line) {
+                return Err(format!("image found in line: {line}"));
+            }
+            continue;
         }
 
         let bytes = outside_code.as_bytes();
@@ -446,6 +468,17 @@ fn t07_6_no_raw_html_or_image_in_guide_pages() {
 
     assert!(check_no_html_or_images("# H\n<script>alert(1)</script>\n").is_err());
     assert!(check_no_html_or_images("# H\n![img](a.png)\n").is_err());
+    let picture = "![The board](../../html/images/en/board.webp)";
+    assert!(check_no_html_or_images(picture).is_ok());
+    for refused in [
+        "![x](https://example.com/a.webp)",
+        "![x](../../html/images/de/board.webp)",
+        "![x](../../html/images/en/../board.webp)",
+        "![](../../html/images/en/board.webp)",
+        "![x](../../html/images/en/board.webp) ![y](https://example.com/a.webp)",
+    ] {
+        assert!(check_no_html_or_images(refused).is_err(), "{refused}");
+    }
 }
 
 /// One row of `docs/inventory.md`: its kind, the item, the guide's page, and the words that find it there.
