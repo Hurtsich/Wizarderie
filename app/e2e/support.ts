@@ -204,7 +204,9 @@ export function attachPageGuards(page: Page): PageGuards {
     // A page that is left (a full navigation) cuts the requests it still has in flight, the live stream
     // and the home page's reads alike: the browser calls it ERR_ABORTED, and that is not a failure. Any
     // other error text, and any 4xx/5xx answer (below), stays red.
-    if (req.url().includes('/api/') && req.failure()?.errorText === 'net::ERR_ABORTED') return;
+    // The same for a picture still on its way. A missing one answers 4xx, or does not decode where a spec looks.
+    const cut = req.url().includes('/api/') || req.resourceType() === 'image';
+    if (cut && req.failure()?.errorText === 'net::ERR_ABORTED') return;
     failedRequests.push(`${req.method()} ${req.url()}: ${req.failure()?.errorText ?? 'failed'}`);
   });
   page.on('response', (res) => {

@@ -322,6 +322,16 @@ test('s37_the_documentation_is_whole_offline_in_two_languages', async ({ page })
       await drawn(`${id}.md`);
     }
 
+    // The pictures of the guide are part of the application: each one of the screens' page arrives.
+    await page.goto(rig.url('/docs/screens', false));
+    await drawn('guide/fr/screens.md');
+    const pictures = article.locator('img');
+    await expect(pictures).toHaveCount(12);
+    for (const picture of await pictures.all()) {
+      await picture.scrollIntoViewIfNeeded();
+      await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    }
+
     // The language switched on a page keeps the page.
     await page.goto(rig.url('/docs/upgrading', false));
     await drawn('guide/fr/upgrading.md');
