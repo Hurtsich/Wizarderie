@@ -17,7 +17,7 @@ upgraded at that start, before the server listens.</p>
 <h2 id="from-0-3-0-to-0-4-0">From 0.3.0 to 0.4.0</h2>
 <p><strong>One gesture is asked of you, if Hermes was logged in</strong>: run <code>wzdr harness login hermes</code> once, after the start.
 This version checks that the eight settings a run needs were set by a login of its own, and <code>0.3.0</code> left no such
-mark: until then Hermes is « unavailable », its sheet and <code>wzdr doctor</code> name the command, and the cards of its
+mark: until then Hermes is « unavailable », its sheet and <code>wzdr doctor</code> name the command, and the cards of its
 roles wait with it. The login keeps the provider and the key you chose; it takes some seconds and asks nothing.</p>
 <p>What else changes on the board, with nothing to do:</p>
 <ul>
@@ -27,7 +27,7 @@ schema goes from 7 to 9 (below).</li>
 down as the run&#x27;s: a card resumed or sent back counts its earlier runs again. From this version on each run
 holds its own cost; the consumption page adds the old figures as they are, so a period that reaches back before
 the upgrade reads high.</li>
-<li><strong>« Delivered » says less than it did.</strong> A message to a run told through a file (Hermes, <code>agy</code>) is now <code>queued</code>
+<li><strong>« Delivered » says less than it did.</strong> A message to a run told through a file (Hermes, <code>agy</code>) is now <code>queued</code>
 until its session takes it. The journal&#x27;s older lines call the same thing <code>delivered</code>.</li>
 <li><strong>A run that handed over and stays</strong> is ended a success after five minutes, and <strong>a run whose card was
 frozen</strong> ends <code>frozen</code>, which is no failure (<a href="workflow.html#how-a-run-ends"><code>workflow.md</code></a>). Runs that ended
@@ -46,10 +46,10 @@ in one transaction each. (The server also writes <code>wzdr-daily-&lt;instant&gt
 </ul>
 <p>What the migrations of the third increment do to a board of the second (schema 4). Each only adds: no
 table is made again, no row is rewritten.</p>
-<div class="table"><table class="stack"><thead><tr><th>Migration</th><th>Adds</th><th>What your board looks like after it</th></tr></thead><tbody><tr><td data-th="Migration">5, <code>projects</code></td><td data-th="Adds">a project&#x27;s description, its status, the number of its specification&#x27;s current version; the table of the links between projects</td><td data-th="What your board looks like after it">every project is <code>active</code>, with no description and no link; it has a lane of the board as soon as there are two</td></tr><tr><td data-th="Migration">6, <code>specs</code></td><td data-th="Adds">the table of the specifications&#x27; versions</td><td data-th="What your board looks like after it">no project has a specification: <code>wzdr project spec &lt;slug&gt;</code> prints nothing and « version 0 », and a first save names base 0</td></tr><tr><td data-th="Migration">7, <code>repositories</code></td><td data-th="Adds">the table of a project&#x27;s repositories more, and on a card the repository it names; two triggers that hold « a repository is one project&#x27;s » across the two tables</td><td data-th="What your board looks like after it">no project has a repository more, and every card is on its project&#x27;s own repository — where its branch and its worktree already are</td></tr></tbody></table></div>
+<div class="table"><table class="stack"><thead><tr><th>Migration</th><th>Adds</th><th>What your board looks like after it</th></tr></thead><tbody><tr><td data-th="Migration">5, <code>projects</code></td><td data-th="Adds">a project&#x27;s description, its status, the number of its specification&#x27;s current version; the table of the links between projects</td><td data-th="What your board looks like after it">every project is <code>active</code>, with no description and no link; it has a lane of the board as soon as there are two</td></tr><tr><td data-th="Migration">6, <code>specs</code></td><td data-th="Adds">the table of the specifications&#x27; versions</td><td data-th="What your board looks like after it">no project has a specification: <code>wzdr project spec &lt;slug&gt;</code> prints nothing and « version 0 », and a first save names base 0</td></tr><tr><td data-th="Migration">7, <code>repositories</code></td><td data-th="Adds">the table of a project&#x27;s repositories more, and on a card the repository it names; two triggers that hold « a repository is one project&#x27;s » across the two tables</td><td data-th="What your board looks like after it">no project has a repository more, and every card is on its project&#x27;s own repository — where its branch and its worktree already are</td></tr></tbody></table></div>
 <p>Nothing of your repositories is touched, and nothing is asked of you: the cards, their runs, the requests
 and the deliverables keep their project. Scenario S28 of <code>crates/wzdr/tests/e2e_org.rs</code> plays it on a board
-of two projects, written by the binary of the second increment (« What the suite plays », below).</p>
+of two projects, written by the binary of the second increment (« What the suite plays », below).</p>
 <p><strong>A project registered before this version keeps the path it was given.</strong> From this version on, the path of
 a repository is resolved when a project is registered — links followed, no <code>..</code>, no trailing separator —
 so that one repository cannot become two projects under two spellings. A project you registered earlier
@@ -58,7 +58,7 @@ rewrite it. Two things follow. Registering <strong>the same repository again by 
 the board compares texts, and these two differ —, and would give you two projects, two merge queues, on one
 repository: do not. And one disk mounted at two places is two paths for the board, at any version. <code>wzdr project list</code> shows the path each project holds. No command changes it: a project whose path is a link&#x27;s
 works as it did, and stays the one project of that repository as long as nobody registers the repository
-under another spelling (<a href="workflow.html"><code>workflow.md</code></a>, « Projects »).</p>
+under another spelling (<a href="workflow.html"><code>workflow.md</code></a>, « Projects »).</p>
 <p>The fourth increment&#x27;s two migrations also only add. Migration 8, <code>ops</code>, is the table of the last reading of
 each quota window a harness tells of: empty until a harness runs. Migration 9, <code>pull_requests</code>, adds a project&#x27;s <code>merge_mode</code> and a card&#x27;s <code>pull_request</code>: every project is
 <code>local</code> and merges as it did; nothing is sent anywhere until you switch a project
@@ -121,13 +121,13 @@ put the older binary back</strong> before you start the server: the newer one wo
 The older versions have no <code>wzdr restore</code>: run it with the newer binary, it migrates nothing.</li>
 <li><strong>A backup of an older version, started by the current binary</strong>, is upgraded as any home is: a backup
 first, then the migrations.</li>
-<li><strong>A backup of a newer version</strong> is put in place by <code>wzdr restore</code>, and refused by the next start — « the
-database is at version &lt;n&gt;, newer than this program knows » —: put the newer binary back, or restore an
+<li><strong>A backup of a newer version</strong> is put in place by <code>wzdr restore</code>, and refused by the next start — « the
+database is at version &lt;n&gt;, newer than this program knows » —: put the newer binary back, or restore an
 older file.</li>
-<li><strong>What a start refuses and a restore mends.</strong> « the database lacks migration &lt;n&gt; » and « the database is
-at version &lt;n&gt;, newer than this program knows » name a database this binary cannot use: restore the
-last backup this version wrote, or run the version the database is at. « migration &lt;name&gt; differs from
-the one applied to this database » names a binary whose migrations were edited: put the binary back as
+<li><strong>What a start refuses and a restore mends.</strong> « the database lacks migration &lt;n&gt; » and « the database is
+at version &lt;n&gt;, newer than this program knows » name a database this binary cannot use: restore the
+last backup this version wrote, or run the version the database is at. « migration &lt;name&gt; differs from
+the one applied to this database » names a binary whose migrations were edited: put the binary back as
 it was released, the database is sound.</li>
 </ul>
 <p>What a restore does not do:</p>
@@ -147,10 +147,10 @@ at any other time is an older board, or none.</li>
 <li><strong>A harness</strong> (Claude Code, Hermes, <code>agy</code>) upgrades by its own means. Each adapter was measured against
 one version of its harness, named in its page (<a href="harnesses/claude-code.html"><code>harnesses/claude-code.md</code></a>,
 <a href="harnesses/hermes.html"><code>harnesses/hermes.md</code></a>, <a href="harnesses/agy.html"><code>harnesses/agy.md</code></a>); <code>wzdr doctor</code> shows
-the one you have, and says « unavailable: needs &lt;version&gt; » of an older one. <strong>After an update of
+the one you have, and says « unavailable: needs &lt;version&gt; » of an older one. <strong>After an update of
 Hermes</strong>, send a message to a run at work (<code>wzdr run message</code>), read that it is journaled <code>queued</code> and that the session takes it (the run&#x27;s inbox empties while it works):
 the plug-in that hands a session the board&#x27;s messages reads a function of Hermes&#x27;s code, which an update
-may move — the messages are then journaled « not delivered » at the run&#x27;s end, and nothing else fails.</li>
+may move — the messages are then journaled « not delivered » at the run&#x27;s end, and nothing else fails.</li>
 <li><strong>The logins made for the tool</strong> (<code>&lt;home&gt;/harness/&lt;id&gt;</code>) are yours to renew when they expire: <code>wzdr setup</code>
 says which is left, <code>wzdr harness login &lt;id&gt;</code> makes it again. A card of Hermes takes a renewed key at its
 next run.</li>

@@ -2,12 +2,12 @@
 <html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>The Hermes adapter · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../../style.css"/></head><body><header><a class="brand" href="../../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#versions">Versions</a></li><li><a href="#the-whole-of-hermes-runs-in-the-sandbox">The whole of Hermes runs in the sandbox</a></li><li><a href="#the-tools-home-and-a-cards">The tool&#x27;s home, and a card&#x27;s</a></li><li><a href="#the-login">The login</a></li><li><a href="#the-probe">The probe</a></li><li><a href="#the-two-commands">The two commands</a></li><li><a href="#a-session-whose-turn-was-cut-is-paused">A session whose turn was cut is paused</a></li><li><a href="#the-stream">The stream</a></li><li><a href="#a-message-to-a-run">A message to a run</a></li><li><a href="#the-credential">The credential</a></li><li><a href="#a-run-without-a-sandbox">A run without a sandbox</a></li><li><a href="#the-lead">The lead</a></li><li><a href="#what-is-not-established">What is not established</a></li></ul><h2>Guide</h2><ul><li><a href="../../en/index.html">wzdr guide</a></li><li><a href="../../en/first-steps.html">First steps</a></li><li><a href="../../en/concepts.html">Concepts</a></li><li><a href="../../en/roles-and-review.html">Roles and review</a></li><li><a href="../../en/runs.html">Runs</a></li><li><a href="../../en/asking-you.html">When it needs you</a></li><li><a href="../../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../../en/projects.html">Projects</a></li><li><a href="../../en/screens.html">Screens</a></li><li><a href="../../en/commands.html">Commands</a></li><li><a href="../../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../../en/configuration.html">Configuration</a></li><li><a href="../../en/harnesses.html">Harnesses</a></li><li><a href="../../en/security.html">Security</a></li><li><a href="../../en/extending.html">Extending wzdr</a></li><li><a href="../../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="../workflow.html">Workflow</a></li><li><a href="../cli.html">Command line</a></li><li><a href="../deliverables.html">Deliverables</a></li><li><a href="../security.html">Security</a></li><li><a href="../upgrading.html">Upgrading</a></li><li><a href="../macos.html">macOS: what to run on a Mac</a></li><li><a href="claude-code.html">The Claude Code adapter</a></li><li><a href="hermes.html" aria-current="page">The Hermes adapter</a></li><li><a href="agy.html">The Antigravity (agy) adapter</a></li><li><a href="README.html">Harness adapters</a></li><li><a href="../README.html">Documentation</a></li><li><a href="../api.html">API</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../data-model.html">Data model</a></li><li><a href="../inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="the-hermes-adapter">The Hermes adapter</h1>
 <p><code>crates/wzdr-harness/src/hermes.rs</code>, harness id <code>hermes</code>. The shape every adapter follows is in
 <a href="README.html">README.md</a>; the design is §10.3 of the plan of I3. What this page calls
-« measured » is the measure Q3 and the experiment X2 (« point <em>n</em> » below is a point of its report), both run
+« measured » is the measure Q3 and the experiment X2 (« point <em>n</em> » below is a point of its report), both run
 with Hermes <strong>0.23.6</strong> and bubblewrap 0.11.0; their reports are
 <a href="../../../decisions/2026-12-22-the-plans-are-not-published.md">not published</a>, what they showed is said here.</p>
 <h2 id="versions">Versions</h2>
 <p>The lowest version this adapter was measured on is <strong>0.23.6</strong> (<code>hermes::MIN_VERSION</code>); an older one is shown
-« unavailable: needs 0.23.6 ». Every fact below is of that version. <code>wzdr doctor</code> shows the version found.</p>
+« unavailable: needs 0.23.6 ». Every fact below is of that version. <code>wzdr doctor</code> shows the version found.</p>
 <h2 id="the-whole-of-hermes-runs-in-the-sandbox">The whole of Hermes runs in the sandbox</h2>
 <p>A Hermes command is a client of a <strong>gateway</strong>, and the gateway is where the model is called and the tools run.
 Each card gets a home of its own; the client finds no gateway there and starts one <strong>inside the sandbox</strong>,
@@ -23,7 +23,7 @@ The command runs <strong>the interpreter of the dependency environment the insta
 own bootstrap — never the launcher script, which may repair or install. That environment is read in
 <code>installs/&lt;key&gt;/facts.json</code> (<code>packages.venv.environment</code>): of several keys, the first by name whose
 environment exists and lies under <code>installs</code> (X2, point 1: an installation may hold a key committed on
-another machine). None → the probe says « no committed environment ».</p>
+another machine). None → the probe says « no committed environment ».</p>
 <h2 id="the-tools-home-and-a-cards">The tool&#x27;s home, and a card&#x27;s</h2>
 <p><code>&lt;home&gt;/harness/hermes/home</code> is the tool&#x27;s own home of Hermes; beside it <code>istate</code>, the folder for the install&#x27;s
 locks. <code>wzdr harness login hermes</code> prepares them.</p>
@@ -32,7 +32,7 @@ locks. <code>wzdr harness login hermes</code> prepares them.</p>
 at the card&#x27;s first run by copying from the tool&#x27;s home <code>config.yaml</code> and the credential files — <code>.env</code>, where
 a provider&#x27;s key is, and <code>auth.json</code> — mode 0600, and the plug-in is written into its <code>plugins/</code>. <strong>One home a
 card, never one for all</strong>: two runs on one home are served by one gateway, and one run&#x27;s tools then run in the
-other&#x27;s sandbox (X2, « Two sandboxes at once on one home »). A card has one active run at a time.</p>
+other&#x27;s sandbox (X2, « Two sandboxes at once on one home »). A card has one active run at a time.</p>
 <p><strong>It follows the tool&#x27;s home.</strong> The sum of each file copied is kept beside the card&#x27;s home
 (<code>sums.json</code>, the card&#x27;s folder, never its home). At each run a file of the tool&#x27;s home whose sum is no longer
 the recorded one — another key, another model, the settings set again — is copied again; a file that did not
@@ -69,14 +69,14 @@ written outside the two folders (X2, point 1). Which of the two differences did 
 command readable; a committed environment; the tool&#x27;s home <strong>logged in</strong> — a <code>config.yaml</code> there and a
 credential file beside it (<code>.env</code> or <code>auth.json</code>), <strong>by presence</strong>: nothing is read of it; then <strong>the settings</strong>
 — <code>settings.sum</code> holds the sum of <strong>this version&#x27;s</strong> eight. The last two sentences end on
-« run <code>wzdr harness login hermes</code> ». A home logged in another way, or logged in by a version of this tool whose
+« run <code>wzdr harness login hermes</code> ». A home logged in another way, or logged in by a version of this tool whose
 settings differed (or that wrote no sum), is unavailable until that command is run.</p>
 <p><strong>What the probe cannot see.</strong> Hermes&#x27;s own <code>config.yaml</code> is not read back: it keeps the settings as nested
 YAML, which this tool has no reader for (measure V9 of the plan of I4). A setting changed or removed by hand
-after a login is <strong>not seen</strong> — the harness stays « available »; the login sets it again.</p>
+after a login is <strong>not seen</strong> — the harness stays « available »; the login sets it again.</p>
 <p><strong>To run again after Hermes is updated</strong>: the plug-in&#x27;s delivery (X2, point 3). <code>bound_client_env</code> is a
 function of Hermes&#x27;s code, not an interface it documents for plug-ins; an update may move it. A plug-in that
-cannot find it delivers nothing, and the board then journals the messages « not delivered » at the run&#x27;s end.</p>
+cannot find it delivers nothing, and the board then journals the messages « not delivered » at the run&#x27;s end.</p>
 <h2 id="the-two-commands">The two commands</h2>
 <p><strong>A new session</strong> — <code>&lt;interpreter&gt; -I -c &lt;bootstrap&gt; chat --query-file &lt;run&gt;/harness/prompt.md --format stream-json --source tool --yolo</code>, and <code>-m &lt;model&gt;</code> when the role names one. A role&#x27;s <code>effort</code> is not passed:
 Hermes has no flag for it.</p>
@@ -85,21 +85,21 @@ sandbox — the discard, its output sent to standard error, then the resume, <st
 <pre><code>/bin/sh -c &#x27;id=$1 q=$2; shift 2; &quot;$@&quot; sessions discard &quot;$id&quot; --yes &gt;&amp;2; exec &quot;$@&quot; chat --resume &quot;$id&quot; --query-file &quot;$q&quot; --format stream-json --source tool&#x27; sh &lt;id&gt; &lt;run&gt;/harness/prompt.md &lt;interpreter&gt; -I -c &lt;bootstrap&gt;
 </code></pre>
 <p>The id, the file and Hermes&#x27;s words are the shell&#x27;s arguments, never written into the line. Neither <code>--yolo</code>
-nor <code>-m</code>: Hermes refuses, on a session that exists, what differs from its launch (exit 2, « Resume retains
-gateway session policy »; X2, « Q3 replayed »).</p>
+nor <code>-m</code>: Hermes refuses, on a session that exists, what differs from its launch (exit 2, « Resume retains
+gateway session policy »; X2, « Q3 replayed »).</p>
 <p><strong>The prompt&#x27;s file</strong> is written by <code>run_needs</code> at each process: the role&#x27;s prompt, a blank line, the message —
 the message alone for a resumed process.</p>
 <h2 id="a-session-whose-turn-was-cut-is-paused">A session whose turn was cut is paused</h2>
 <p>A turn that did not end — the engine stopped the process (a stop, a recall, the run&#x27;s time, the server&#x27;s end),
 or it ended on exit 3 — leaves its session <strong>paused</strong>: a headless <code>--resume</code> sends nothing to the model and
 exits 3, until the turn is discarded (X2, point 6). That is why a resumed command discards first, always: on a
-session that is not paused the discard says « Nothing to discard », exits 0 in three seconds and changes
+session that is not paused the discard says « Nothing to discard », exits 0 in three seconds and changes
 nothing, and the resume that follows holds the whole history.</p>
 <p><strong>Five minutes.</strong> After a discard, Hermes holds the session until five minutes after the turn that was cut (four
 trials: 302, 298, 300 and 300 seconds, whenever the resume started); one started later leaves at once. A card
 sent again within five minutes of a stop shows a run that prints nothing for the rest of them: it is not a
-fault. In place of the cut turn the session reads Hermes&#x27;s own sentence, « This turn did not complete. Some
-actions may already have run; verify their effects before resending. » Which setting of Hermes holds it was not
+fault. In place of the cut turn the session reads Hermes&#x27;s own sentence, « This turn did not complete. Some
+actions may already have run; verify their effects before resending. » Which setting of Hermes holds it was not
 looked for.</p>
 <h2 id="the-stream">The stream</h2>
 <p>One JSON object a line, each with a <code>timestamp</code>.</p>
@@ -120,19 +120,19 @@ is in a sentence for a person, in the machine&#x27;s local time, and in no field
 authentication; limit; exit 3 → <code>Blocked</code>; a session whose folder is gone → <code>Blocked</code>; the provider&#x27;s error → <code>ApiError</code>; exit 0 after a turn →
 <code>Completed</code>; else <code>Crashed</code>.</p>
 <p>Two cautions, from measure. A <strong>403 from a proxy</strong> (an agent&#x27;s network forced through one that refuses the
-provider&#x27;s address) is rendered by Hermes as « rejected your API key », exit 1 (X4): its <code>error</code> has the same
+provider&#x27;s address) is rendered by Hermes as « rejected your API key », exit 1 (X4): its <code>error</code> has the same
 head as a provider&#x27;s 403, so the adapter reads it as authentication — <code>wzdr doctor</code> then says to log in again,
 when the proxy&#x27;s list is what to look at. And such a refusal, like a <strong>500</strong>, keeps a run for <strong>five minutes
 and more</strong> before its <code>result</code> (three attempts, then Hermes&#x27;s recovery starts the turn again, five times;
 <code>agent.auto_recovery_cycles</code> bounds it, read in the code, not run): the run&#x27;s time bounds it, not the adapter.</p>
 <p><strong>Exit 3 has two readings, both <code>Blocked</code></strong>, its reason the line&#x27;s <code>error</code>, whole:</p>
-<div class="table"><table class="stack"><thead><tr><th>The <code>error</code> starts with</th><th>What it is</th><th><code>Blocked</code>, tool</th></tr></thead><tbody><tr><td data-th="The error starts with">« Input required »</td><td data-th="What it is">Hermes waits for a human: an approval <code>--yolo</code> does not cover</td><td data-th="Blocked, tool"><code>input</code></td></tr><tr><td data-th="The error starts with">anything else — today « Your message was not sent »</td><td data-th="What it is">a paused session that the discard did not heal</td><td data-th="Blocked, tool"><code>session</code></td></tr></tbody></table></div>
+<div class="table"><table class="stack"><thead><tr><th>The <code>error</code> starts with</th><th>What it is</th><th><code>Blocked</code>, tool</th></tr></thead><tbody><tr><td data-th="The error starts with">« Input required »</td><td data-th="What it is">Hermes waits for a human: an approval <code>--yolo</code> does not cover</td><td data-th="Blocked, tool"><code>input</code></td></tr><tr><td data-th="The error starts with">anything else — today « Your message was not sent »</td><td data-th="What it is">a paused session that the discard did not heal</td><td data-th="Blocked, tool"><code>session</code></td></tr></tbody></table></div>
 <p><code>Blocked</code> is the card&#x27;s trouble and is not tried again by itself; a <code>Crashed</code> would be the machine&#x27;s, and three
 in a row suspend the harness for every card. A sentence of Hermes that changed falls on <code>session</code>, whose reason
 is still what Hermes said.</p>
 <p><strong>A session is bound to the folder it was started in.</strong> Resumed once that folder is gone, Hermes 0.23.6 runs
-nothing (no call of the model) and ends with exit 1, its <code>error</code> opening on « ⚠️ This chat&#x27;s working folder no
-longer exists ». This too is <code>Blocked</code>, tool <code>session</code>: the card&#x27;s trouble, not the harness&#x27;s. The board keeps
+nothing (no call of the model) and ends with exit 1, its <code>error</code> opening on « ⚠️ This chat&#x27;s working folder no
+longer exists ». This too is <code>Blocked</code>, tool <code>session</code>: the card&#x27;s trouble, not the harness&#x27;s. The board keeps
 it from happening by giving every run of a card the same folder for its kind: the card&#x27;s worktree for work,
 <code>&lt;home&gt;/review/review-&lt;id&gt;</code> for review (<a href="../../../decisions/2026-12-18-one-review-folder-per-card.md">decision</a>).</p>
 <h2 id="a-message-to-a-run">A message to a run</h2>

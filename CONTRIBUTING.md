@@ -27,7 +27,7 @@ On Linux, the `core` suite also opens the board in a real WebKitGTK view with no
 test is skipped and `make e2e` says so in a note.
 
 Each of the three writes its whole output to `.tmp/<name>.log`. `make types` regenerates `openapi.json` and
-`app/src/api/schema.d.ts`; `make docs` rewrites `docs/html/` after a change under `docs/` or to a figure; `npm run screens` in `app/`, after `make build`, takes the guide's pictures of the application again; `make fmt` formats; `make e2e-families` reads changed paths on its input and says
+`app/src/api/schema.d.ts`; `make docs` rewrites `docs/html/` after a change under `docs/` or to a figure; `npm run screens` in `app/`, after `make build`, takes the guide's pictures of the application again (then `make docs`, which reads their sizes into `app/src/components/docs/pictures.json`); `make fmt` formats; `make e2e-families` reads changed paths on its input and says
 which suites they call for. The build folder is whatever `CARGO_TARGET_DIR` says.
 
 ## The desktop application

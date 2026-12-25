@@ -27,6 +27,10 @@ graph.
   browser does not draw the same bytes twice: `make check` only says that each picture shown exists, each one
   kept is shown, and `docs/html/` stays under 5 MB. A change of a screen comes with its pictures taken again.
   They are bundled in the application too, for the « Docs » tab.
+  Both write each picture's `width` and `height`, which `make docs` reads in the files (into `pictures.json`):
+  pictures load late, and a page that grew after a jump left a link to a section above the wrong heading.
+- **French quotes hold their words** (`guillemets.ts`): the space just inside « and » is made unbreakable when a
+  page is rendered, not in the sources, and never in code.
   This narrows « an image renders as its words » ([remark-gfm](2026-12-18-remark-gfm.md)) for these files alone:
   any other address still renders as words and is never fetched, and `crates/wzdr/tests/guide.rs` refuses it in
   the guide.

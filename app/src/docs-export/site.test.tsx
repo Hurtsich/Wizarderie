@@ -55,6 +55,22 @@ describe('docs/html', { timeout: 60_000 }, () => {
     expect(page).toContain('<td data-th="hermes">');
   });
 
+  it('keeps the room of each picture, so that a link to a section lands on it', () => {
+    const { files } = buildSite(SOURCES);
+    const pictures = [...files.values()].flatMap((text) => text.match(/<img [^>]*>/g) ?? []);
+    expect(pictures.length).toBeGreaterThan(0);
+    for (const picture of pictures) expect(picture).toMatch(/ width="\d+" height="\d+"/);
+  });
+
+  it('never breaks a line just inside French quotes, and leaves code as written', () => {
+    const { files } = buildSite(changed('docs/guide/fr/configuration.md', '\n## ', '\n`echo « a »`\n\n## '));
+    expect(files.get('fr/configuration.html')).toContain('<code>echo « a »</code>');
+    for (const [name, text] of files) {
+      if (!/^(index\.fr|fr\/)/.test(name)) continue;
+      expect(text.replace(/<(pre|code)[\s>][\s\S]*?<\/\1>/g, ''), name).not.toMatch(/«[ \n]|[ \n]»/);
+    }
+  });
+
   it('gives a figure words for who does not see its arrows', () => {
     const page = buildSite(SOURCES).files.get('fr/concepts.html') ?? '';
     expect(page).toContain('En relecture → En cours: corrections');

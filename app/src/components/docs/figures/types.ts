@@ -27,6 +27,8 @@ export interface SchemaFigure {
   kind: 'schema';
   title: Words;
   rows: ReadonlyArray<ReadonlyArray<Box>>;
+  /** What the arrows with no name mean, written under the drawing. */
+  legend?: Words;
   links: ReadonlyArray<Link>;
   /**
    * `[name, first row, last row, where its name is written]`: what is inside, as against what is not. The name

@@ -1,5 +1,6 @@
 import type { BranchesFigure, FigureDef, FlowFigure, SchemaFigure, SequenceFigure, Words } from './types';
 import { wrap } from './layout';
+import { glued } from '../guillemets';
 
 /** Every drawing is this wide in its own units: about one unit a pixel on a phone, so its text stays readable. */
 const WIDTH = 360;
@@ -399,7 +400,7 @@ function told(figure: FigureDef, say: Say): string[] {
 }
 
 export function Figure({ figure, language }: { figure: FigureDef; language: 'en' | 'fr' }) {
-  const say: Say = (words) => words[language === 'fr' ? 1 : 0];
+  const say: Say = (words) => glued(words[language === 'fr' ? 1 : 0]);
   const title = say(figure.title);
   const schema = figure.kind === 'schema' || figure.kind === 'branches';
   const name = language === 'fr' ? (schema ? 'Schéma' : 'Graphe') : schema ? 'Schema' : 'Graph';
@@ -412,6 +413,7 @@ export function Figure({ figure, language }: { figure: FigureDef; language: 'en'
       {figure.kind === 'branches' ? <Branches figure={figure} say={say} label={title} /> : null}
       {figure.kind === 'flow' ? <Flow figure={figure} say={say} label={title} /> : null}
       {figure.kind === 'sequence' ? <Sequence figure={figure} say={say} label={title} /> : null}
+      {figure.kind === 'schema' && figure.legend ? <p className="wz-fig-legend">{say(figure.legend)}</p> : null}
       <ol className="wz-fig-told">
         {told(figure, say).map((row, i) => (
           <li key={i}>{row}</li>

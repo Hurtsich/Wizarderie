@@ -130,7 +130,6 @@ article .wz-fig {
 .shot img {
   display: block;
   max-width: 100%;
-  max-height: 40rem;
   height: auto;
   margin: 0 auto;
   border: 1px solid var(--wz-border-strong);

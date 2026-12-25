@@ -2,12 +2,12 @@
 <html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>The Antigravity (agy) adapter · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../../style.css"/></head><body><header><a class="brand" href="../../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#versions">Versions</a></li><li><a href="#state-and-login">State and login</a></li><li><a href="#the-probe">The probe</a></li><li><a href="#quota">Quota</a></li><li><a href="#the-command-and-sandbox">The command and sandbox</a></li><li><a href="#the-stream">The stream</a></li><li><a href="#a-conversation-that-is-gone">A conversation that is gone</a></li><li><a href="#a-command-left-running">A command left running</a></li><li><a href="#the-plug-in-and-steering">The plug-in and steering</a></li><li><a href="#a-run-without-a-sandbox">A run without a sandbox</a></li><li><a href="#the-lead">The lead</a></li><li><a href="#what-is-not-established">What is not established</a></li></ul><h2>Guide</h2><ul><li><a href="../../en/index.html">wzdr guide</a></li><li><a href="../../en/first-steps.html">First steps</a></li><li><a href="../../en/concepts.html">Concepts</a></li><li><a href="../../en/roles-and-review.html">Roles and review</a></li><li><a href="../../en/runs.html">Runs</a></li><li><a href="../../en/asking-you.html">When it needs you</a></li><li><a href="../../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../../en/projects.html">Projects</a></li><li><a href="../../en/screens.html">Screens</a></li><li><a href="../../en/commands.html">Commands</a></li><li><a href="../../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../../en/configuration.html">Configuration</a></li><li><a href="../../en/harnesses.html">Harnesses</a></li><li><a href="../../en/security.html">Security</a></li><li><a href="../../en/extending.html">Extending wzdr</a></li><li><a href="../../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="../workflow.html">Workflow</a></li><li><a href="../cli.html">Command line</a></li><li><a href="../deliverables.html">Deliverables</a></li><li><a href="../security.html">Security</a></li><li><a href="../upgrading.html">Upgrading</a></li><li><a href="../macos.html">macOS: what to run on a Mac</a></li><li><a href="claude-code.html">The Claude Code adapter</a></li><li><a href="hermes.html">The Hermes adapter</a></li><li><a href="agy.html" aria-current="page">The Antigravity (agy) adapter</a></li><li><a href="README.html">Harness adapters</a></li><li><a href="../README.html">Documentation</a></li><li><a href="../api.html">API</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../data-model.html">Data model</a></li><li><a href="../inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="the-antigravity-agy-adapter">The Antigravity (<code>agy</code>) adapter</h1>
 <p><code>crates/wzdr-harness/src/agy.rs</code>, harness id <code>agy</code>. The shape every adapter follows is in
 <a href="README.html">README.md</a>; the design is §10.4 of the plan of I3. What this page calls
-« measured » is the measure Q2 and the experiment X3, both run with <code>agy</code> <strong>1.5.28</strong> and bubblewrap 0.11.0; their
+« measured » is the measure Q2 and the experiment X3, both run with <code>agy</code> <strong>1.5.28</strong> and bubblewrap 0.11.0; their
 reports are <a href="../../../decisions/2026-12-22-the-plans-are-not-published.md">not published</a>, what they
 showed is said here.</p>
 <h2 id="versions">Versions</h2>
 <p>The lowest version this adapter was measured on is <strong>1.5.28</strong> (<code>agy::MIN_VERSION</code>); an older one is shown
-« unavailable: needs 1.5.28 ». Every fact below is of that version (GC30). <code>wzdr doctor</code> shows the version
+« unavailable: needs 1.5.28 ». Every fact below is of that version (GC30). <code>wzdr doctor</code> shows the version
 found.</p>
 <h2 id="state-and-login">State and login</h2>
 <p><code>agy</code> finds its state by <code>HOME</code>. Inside the sandbox, the adapter creates three folders under
@@ -33,8 +33,8 @@ same Google account.</p>
 <code>AGY_CLI_DISABLE_AUTO_UPDATE=true</code>, bounded by the 10 s probe timeout.</li>
 </ol>
 <p><strong>The status command calls the network.</strong> On an offline machine it exits <code>1</code> just as when signed out, so any
-non-zero exit reports both possibilities: « not signed in, or the sign-in could not be verified (the check
-needs the network): run <code>wzdr harness login agy</code> ».</p>
+non-zero exit reports both possibilities: « not signed in, or the sign-in could not be verified (the check
+needs the network): run <code>wzdr harness login agy</code> ».</p>
 <h2 id="quota">Quota</h2>
 <p><code>Harness::quota</code> runs <code>agy usage --json</code> on the tool&#x27;s own login (<code>HOME=&lt;home&gt;/harness/agy/home</code>,
 <code>AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1</code>, <code>AGY_CLI_DISABLE_AUTO_UPDATE=true</code>, 10 s timeout) and passes its
@@ -59,7 +59,7 @@ the PTY <code>agy</code> allocates for them)</li>
 <li><code>&lt;text&gt;</code> is the role prompt, a blank line, the adapter&#x27;s sentence (warning the session to stop any
 long-running command it started), a blank line, and the message. Above <code>60_000</code> bytes (<code>agy::ARG_MAX</code>),
 <code>-p</code> receives the role prompt, the adapter&#x27;s sentence, and a sentence pointing to <code>&lt;run&gt;/harness/prompt.md</code>.</li>
-<li>No <code>--print-timeout</code> is passed (see « A command left running » below).</li>
+<li>No <code>--print-timeout</code> is passed (see « A command left running » below).</li>
 <li><code>stdin</code> is empty; the engine closes the pipe at once. <strong>A session started by hand</strong> (for a trial or script)
 must also be given a closed pipe on <code>stdin</code>: with <code>/dev/null</code> or an open stdin, a signed-out session waits
 60 s before exiting instead of failing in seconds.</li>

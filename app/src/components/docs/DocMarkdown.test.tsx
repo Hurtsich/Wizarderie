@@ -90,7 +90,14 @@ describe('DocMarkdown', () => {
     const pictures = container.querySelectorAll('img');
     expect(pictures).toHaveLength(1);
     expect(pictures[0].getAttribute('alt')).toBe('board');
+    expect([pictures[0].getAttribute('width'), pictures[0].getAttribute('height')]).toEqual(['1100', '760']);
     expect(screen.getByText('gone').tagName).toBe('SPAN');
+  });
+
+  it('holds the words of French quotes, outside code', () => {
+    const { container } = render(<DocMarkdown page={makePage('La colonne « En cours » : `« a »`.')} onNavigate={vi.fn()} />);
+    expect(container.textContent).toContain('«\u00a0En cours\u00a0»');
+    expect(container.querySelector('code')?.textContent).toBe('« a »');
   });
 
   it('keeps_inline_code_inside_the_rendered_page_heading', () => {

@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Security · wzdr</title><link rel="icon" href="data:,"/><link rel="stylesheet" href="../style.css"/></head><body><header><a class="brand" href="../index.html">wzdr guide</a></header><div class="layout"><div><input class="menu-switch" type="checkbox" id="menu"/><label class="menu-label" for="menu">Pages</label><nav class="pages" aria-label="Pages"><h2>On this page</h2><ul><li><a href="#what-an-agent-sees">What an agent sees</a></li><li><a href="#what-each-harnesss-sandbox-holds-and-its-credential">What each harness&#x27;s sandbox holds, and its credential</a></li><li><a href="#without-a-sandbox">Without a sandbox</a></li><li><a href="#git-on-the-host">Git on the host</a></li><li><a href="#what-the-tool-sends-out">What the tool sends out</a></li><li><a href="#linux">Linux</a></li><li><a href="#macos">macOS</a></li><li><a href="#tokens-and-origins">Tokens and origins</a></li><li><a href="#a-delivered-file">A delivered file</a></li><li><a href="#what-an-agent-can-show-you-and-what-it-cannot-read">What an agent can show you, and what it cannot read</a></li><li><a href="#links-in-a-written-text">Links in a written text</a></li><li><a href="#the-lead">The lead</a></li></ul><h2>Guide</h2><ul><li><a href="../en/index.html">wzdr guide</a></li><li><a href="../en/first-steps.html">First steps</a></li><li><a href="../en/concepts.html">Concepts</a></li><li><a href="../en/roles-and-review.html">Roles and review</a></li><li><a href="../en/runs.html">Runs</a></li><li><a href="../en/asking-you.html">When it needs you</a></li><li><a href="../en/worktrees-and-merge.html">Worktrees and merge</a></li><li><a href="../en/projects.html">Projects</a></li><li><a href="../en/screens.html">Screens</a></li><li><a href="../en/commands.html">Commands</a></li><li><a href="../en/settings-and-operations.html">Settings and operations</a></li><li><a href="../en/configuration.html">Configuration</a></li><li><a href="../en/harnesses.html">Harnesses</a></li><li><a href="../en/security.html">Security</a></li><li><a href="../en/extending.html">Extending wzdr</a></li><li><a href="../en/upgrading.html">Upgrading</a></li></ul><h2>Reference (English)</h2><ul><li><a href="workflow.html">Workflow</a></li><li><a href="cli.html">Command line</a></li><li><a href="deliverables.html">Deliverables</a></li><li><a href="security.html" aria-current="page">Security</a></li><li><a href="upgrading.html">Upgrading</a></li><li><a href="macos.html">macOS: what to run on a Mac</a></li><li><a href="harnesses/claude-code.html">The Claude Code adapter</a></li><li><a href="harnesses/hermes.html">The Hermes adapter</a></li><li><a href="harnesses/agy.html">The Antigravity (agy) adapter</a></li><li><a href="harnesses/README.html">Harness adapters</a></li><li><a href="README.html">Documentation</a></li><li><a href="api.html">API</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="data-model.html">Data model</a></li><li><a href="inventory.html">Inventory</a></li></ul></nav></div><article><p class="notice">Reference pages are in English.</p><div><h1 id="security">Security</h1>
 <p>A headless agent runs in a sandbox. The sandbox is there for two things: an agent&#x27;s mistake cannot damage
 what is not its card&#x27;s — the repository, the user&#x27;s files — and an agent cannot read the user&#x27;s secrets.
-It is <strong>not</strong> a defence against a determined hostile program that has network access; « What is left open »
+It is <strong>not</strong> a defence against a determined hostile program that has network access; « What is left open »
 below says why. The lead is not sandboxed: it runs on the host, like any interactive session of its harness.</p>
 <h2 id="what-an-agent-sees">What an agent sees</h2>
 <p>The sandbox starts from nothing and is given paths one by one. Inside, every path is the host&#x27;s own path:
@@ -14,7 +14,7 @@ that leads to that path: an agent can learn the name of the user&#x27;s home fol
 git&#x27;s, the harness&#x27;s, and <code>[sandbox.env]</code>. Nothing of the server&#x27;s environment is inherited. No value of it
 is written on a command line: on the host, a command line is read by every user (<code>ps</code>,
 <code>/proc/&lt;pid&gt;/cmdline</code>), an environment by its owner alone — and this one holds the run&#x27;s token, and the
-harness&#x27;s when the harness takes it from a variable (« Linux » and « macOS » below say how it gets in).</p>
+harness&#x27;s when the harness takes it from a variable (« Linux » and « macOS » below say how it gets in).</p>
 <p>Toolchains usually live in the home folder, which the sandbox hides: the configuration names what to let
 in. A credentials file of a toolchain is never one of them.</p>
 <h3 id="what-is-left-open">What is left open</h3>
@@ -23,8 +23,8 @@ in. A credentials file of a toolchain is never one of them.</p>
 <li><strong>The network is all or nothing.</strong> A role&#x27;s network is <code>host</code> or <code>none</code>. With <code>host</code> the agent reaches the
 internet <strong>and every service that listens on the host&#x27;s loopback</strong> — that is how it reaches the board, and
 it holds for a development database or any other local server the user runs. It can also <strong>listen</strong> there:
-a « preview » an agent links from its card is a server of its own, which your browser visits (« A page&#x27;s
-session » below says what it is sent, and why that opens nothing). With <code>none</code> it has no network
+a « preview » an agent links from its card is a server of its own, which your browser visits (« A page&#x27;s
+session » below says what it is sent, and why that opens nothing). With <code>none</code> it has no network
 at all, the board included: usable only with a harness that needs none — and the three real ones need it.
 There is no allow-list of hosts. This is accepted, knowingly: it is the one
 place where the sandbox is weaker than it reads. A third value — the harness&#x27;s API, the board and a list of
@@ -33,7 +33,7 @@ hosts — was measured before anybody designed it, with the three harnesses unde
 local services you would not show them.</li>
 <li><strong>A socket in a mounted folder is reachable, whatever the network.</strong> A Unix socket is a file: <code>none</code> does
 not close it. Never mount a folder that holds one (a container engine&#x27;s socket, an agent of the desktop).
-The tool itself mounts the resolver&#x27;s file alone for that reason (« Linux » below).</li>
+The tool itself mounts the resolver&#x27;s file alone for that reason (« Linux » below).</li>
 <li><strong>A card reads the other live cards&#x27; commits.</strong> The cards&#x27; branches share one folder, so each card&#x27;s
 private store is shown to the others, read-only: without it, <code>git log --all</code> fails on a branch whose
 objects are missing, and every git command prints an error. The repository&#x27;s alternates file names those
@@ -67,12 +67,12 @@ configuration has to hand over goes in a variable. The environment of those proc
 user who runs the tool, and by root — like the tool&#x27;s own files.</li>
 </ul>
 <h2 id="what-each-harnesss-sandbox-holds-and-its-credential">What each harness&#x27;s sandbox holds, and its credential</h2>
-<p>The table of « What an agent sees » ends on « what the harness declares ». This is that row, for the three
+<p>The table of « What an agent sees » ends on « what the harness declares ». This is that row, for the three
 harnesses the tool runs; each one&#x27;s page says how it was measured, and on which version.</p>
 <div class="table"><table class="stack"><thead><tr><th></th><th>Claude Code</th><th>Hermes</th><th><code>agy</code></th></tr></thead><tbody><tr><td data-th="">The program, read-only</td><td data-th="Claude Code"><code>claude</code>, at <code>/opt/claude/claude</code></td><td data-th="Hermes">the three folders of the installation — the code, <code>installs</code>, <code>tools</code> — at their own paths, <strong>never the folder that holds them</strong>, which is also the user&#x27;s own home of Hermes</td><td data-th="agy"><code>agy</code>, at <code>/opt/agy/agy</code></td></tr><tr><td data-th="">The tool&#x27;s own folder for it, read-write</td><td data-th="Claude Code"><code>&lt;home&gt;/harness/claude-code</code></td><td data-th="Hermes">the <strong>card&#x27;s</strong> home and install state, <code>&lt;home&gt;/harness/hermes/cards/card-&lt;id&gt;</code>: one home a card, made at its first run, removed with its worktree</td><td data-th="agy"><code>&lt;home&gt;/harness/agy/home</code>: its three state folders, at the sandbox&#x27;s own home</td></tr><tr><td data-th="">Written for the run, read-only</td><td data-th="Claude Code">nothing: its first message goes by its input</td><td data-th="Hermes"><code>&lt;run&gt;/harness</code>: the prompt&#x27;s file</td><td data-th="agy"><code>&lt;run&gt;/harness</code>: the prompt&#x27;s file, the plug-in, the shell&#x27;s start file</td></tr><tr><td data-th="">Told while it works through</td><td data-th="Claude Code">its input</td><td data-th="Hermes">the run&#x27;s <code>steer</code> folder, read-write</td><td data-th="agy">the run&#x27;s <code>steer</code> folder, read-write</td></tr><tr><td data-th=""><strong>Its credential</strong></td><td data-th="Claude Code">the dedicated login&#x27;s file, <code>.credentials.json</code>, in the tool&#x27;s folder — or a long-lived token, handed in a variable</td><td data-th="Hermes">the provider&#x27;s key, <strong>a file of the card&#x27;s home</strong> (<code>.env</code>, or <code>auth.json</code>), copied from the tool&#x27;s own home of Hermes at the card&#x27;s first run and again when it changes there</td><td data-th="agy">the sign-in&#x27;s token, a file of the tool&#x27;s folder (<code>.gemini/antigravity-cli/antigravity-oauth-token</code>, 0600), which <code>agy</code> renews in place</td></tr><tr><td data-th="">What is it to the provider</td><td data-th="Claude Code">a subscription&#x27;s login, or a token of one</td><td data-th="Hermes">a key the provider bills by the token</td><td data-th="agy">a sign-in whose five-hour and weekly windows are <strong>shared with every other <code>agy</code> session of that account</strong></td></tr><tr><td data-th="">Page</td><td data-th="Claude Code"><a href="harnesses/claude-code.html"><code>harnesses/claude-code.md</code></a></td><td data-th="Hermes"><a href="harnesses/hermes.html"><code>harnesses/hermes.md</code></a></td><td data-th="agy"><a href="harnesses/agy.html"><code>harnesses/agy.md</code></a></td></tr></tbody></table></div>
 <p>Four things hold for the three:</p>
 <ul>
-<li><strong>The credential is in the sandbox, and the agent&#x27;s shell can read it</strong> (« What is left open »). It is one
+<li><strong>The credential is in the sandbox, and the agent&#x27;s shell can read it</strong> (« What is left open »). It is one
 made for the tool — <code>wzdr harness login &lt;id&gt;</code> —, never the user&#x27;s own: revoking it touches nothing of the
 user&#x27;s. For Hermes it is a provider&#x27;s key: an agent that sends it out spends on that key until it is
 revoked, so give the tool a key of its own, with a ceiling where the provider offers one.</li>
@@ -92,7 +92,7 @@ them there.</li>
 </ul>
 <p>Outside the sandbox (<code>--sandbox off</code>) a harness is the user&#x27;s own installation again: <code>agy</code> then runs on the
 user&#x27;s own state and sign-in, and a card&#x27;s Hermes gateway outlives its client by eleven minutes
-(<a href="harnesses/hermes.html"><code>harnesses/hermes.md</code></a>, « A run without a sandbox »).</p>
+(<a href="harnesses/hermes.html"><code>harnesses/hermes.md</code></a>, « A run without a sandbox »).</p>
 <h2 id="without-a-sandbox">Without a sandbox</h2>
 <ul>
 <li><strong>A machine with no sandbox starts nothing that asks for one.</strong> The reason on the card says what is missing
@@ -100,7 +100,7 @@ user&#x27;s own state and sign-in, and a card&#x27;s Hermes gateway outlives its
 <li><strong>The escape hatch is yours alone</strong>: <code>wzdr role set &lt;name&gt; --sandbox off</code>. Every run of such a role sees
 your whole machine with your rights, like the lead. It is marked on the run, journaled (<code>run.unsandboxed</code>)
 and told to the lead; Claude Code then runs in its permission mode <code>auto</code> instead of the sandbox&#x27;s
-« anything goes ».</li>
+« anything goes ».</li>
 <li><strong>A merge has no escape hatch.</strong> It reads the author&#x27;s worktree and runs the project&#x27;s check command, and
 does both in a sandbox only. On a machine with none, validated cards stay <code>done</code> and are merged when the
 machine has one.</li>
@@ -110,7 +110,7 @@ machine has one.</li>
 repository whose configuration names a program. A git command run there by the host would run that program
 with your rights, outside any sandbox (measured). So the tool <strong>never runs
 host git in a folder an agent could write</strong>: what it needs to know of a card&#x27;s branch it reads from the
-repository&#x27;s root, by commit id; the one command that must run in an agent&#x27;s worktree — « is it clean? » —
+repository&#x27;s root, by commit id; the one command that must run in an agent&#x27;s worktree — « is it clean? » —
 runs in a sandbox; the merge works in a worktree of its own; and a worktree is removed by deleting its
 folders, not by a git command that looks inside. What is left to you: <strong>do not run git yourself in
 <code>&lt;repo&gt;/.worktrees/card-&lt;id&gt;</code></strong> while you do not trust what the agent did there. Read a card&#x27;s work from the
@@ -145,7 +145,7 @@ program, where an AppArmor profile for <code>bwrap</code> alone is narrower).</p
   &lt;read-only mounts, the system first&gt; &lt;read-write mounts&gt; &lt;masked files&gt; \
   --chdir &lt;worktree&gt; -- &lt;program&gt; &lt;arguments&gt;
 </code></pre>
-<div class="table"><table><thead><tr><th>Part</th><th>What it gives</th></tr></thead><tbody><tr><td><code>--unshare-all</code></td><td>namespaces of its own: mounts, processes, users, IPC, host name, and the network unless <code>--share-net</code> follows</td></tr><tr><td><code>--die-with-parent</code>, the process namespace</td><td>the whole tree of a run dies with what started it — nothing an agent launched outlives its run. « What started it » is a thread: a sandbox whose spawning thread ends is killed, the process still alive (measured). <strong>But for a window at the sandbox&#x27;s own start</strong> (below)</td></tr><tr><td><code>--new-session</code></td><td>no terminal to push keystrokes into</td></tr><tr><td><code>--clearenv</code>, <code>--args &lt;fd&gt;</code></td><td>the environment is the specification&#x27;s, plus <code>PWD</code>, which bubblewrap sets to the working directory. Its variables are not on the command line: bubblewrap reads one <code>--setenv</code> for each from the descriptor <code>&lt;fd&gt;</code> (below)</td></tr><tr><td><code>--tmpfs /home/agent</code></td><td>the empty home</td></tr><tr><td><code>--ro-bind</code>, <code>--bind</code></td><td>a read-only mount, a read-write one</td></tr><tr><td><code>--symlink</code></td><td>a path already visible, shown at a second place (below)</td></tr><tr><td><code>--ro-bind &lt;an empty file&gt; &lt;file&gt;</code></td><td>a file that reads empty: the empty file is written beside the run before it starts</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Part</th><th>What it gives</th></tr></thead><tbody><tr><td><code>--unshare-all</code></td><td>namespaces of its own: mounts, processes, users, IPC, host name, and the network unless <code>--share-net</code> follows</td></tr><tr><td><code>--die-with-parent</code>, the process namespace</td><td>the whole tree of a run dies with what started it — nothing an agent launched outlives its run. « What started it » is a thread: a sandbox whose spawning thread ends is killed, the process still alive (measured). <strong>But for a window at the sandbox&#x27;s own start</strong> (below)</td></tr><tr><td><code>--new-session</code></td><td>no terminal to push keystrokes into</td></tr><tr><td><code>--clearenv</code>, <code>--args &lt;fd&gt;</code></td><td>the environment is the specification&#x27;s, plus <code>PWD</code>, which bubblewrap sets to the working directory. Its variables are not on the command line: bubblewrap reads one <code>--setenv</code> for each from the descriptor <code>&lt;fd&gt;</code> (below)</td></tr><tr><td><code>--tmpfs /home/agent</code></td><td>the empty home</td></tr><tr><td><code>--ro-bind</code>, <code>--bind</code></td><td>a read-only mount, a read-write one</td></tr><tr><td><code>--symlink</code></td><td>a path already visible, shown at a second place (below)</td></tr><tr><td><code>--ro-bind &lt;an empty file&gt; &lt;file&gt;</code></td><td>a file that reads empty: the empty file is written beside the run before it starts</td></tr></tbody></table></div>
 <p>Three rules of the builder are worth knowing when a mount is added:</p>
 <ul>
 <li><strong>Order.</strong> Read-only mounts are applied before read-write ones, each group in the order given: a
@@ -176,7 +176,7 @@ lasted (measured: <code>/proc/&lt;pid&gt;/cmdline</code> has mode 444, <code>/pr
 written to a file that exists in memory only, and bubblewrap is given its descriptor by number: <code>--args &lt;fd&gt;</code>, placed after <code>--clearenv</code>. That descriptor is open in the one bubblewrap it was made for — closed in
 every other program the server starts — and bubblewrap closes it once read, before it starts the program
 (measured with 0.11.0). <code>wzdr-sandbox</code> builds the command itself (<code>Wrapped::command</code>); the bare argument
-list holds <code>&lt;fd&gt;</code> in place of the number, and bubblewrap refuses to start on it (« Invalid fd »): a
+list holds <code>&lt;fd&gt;</code> in place of the number, and bubblewrap refuses to start on it (« Invalid fd »): a
 launcher that skipped that step starts nothing, rather than a sandbox without its environment.</p>
 <p>The system&#x27;s part is read from the host: <code>/usr</code> and <code>/etc</code>; <code>/bin</code>, <code>/sbin</code>, <code>/lib</code>, <code>/lib32</code>, <code>/lib64</code>,
 <code>/libx32</code> as links or as folders, whichever the host has; and, when <code>/etc/resolv.conf</code> is a link that
@@ -222,13 +222,13 @@ whose sandbox is not proven.</p>
 <ul>
 <li><strong>Bearer tokens, or a page&#x27;s session.</strong> Every route under <code>/api</code> except <code>GET /api/health</code> and
 <code>POST /api/session</code> (the sign-in) requires <code>Authorization: Bearer &lt;token&gt;</code> — or, from a browser page, the
-<strong>two halves</strong> of the session that route gives it (« A page&#x27;s session », below) — missing, unknown, or
+<strong>two halves</strong> of the session that route gives it (« A page&#x27;s session », below) — missing, unknown, or
 revoked credentials answer <code>401 unauthorized</code>. Each token is 32 random bytes encoded as hex and stored
 only as its SHA-256 digest in <code>tokens</code>:
 <ul>
 <li><strong>user</strong> (<code>&lt;home&gt;/token</code>, mode <code>0600</code>) resolves to <code>Actor::Human</code>;</li>
 <li><strong>lead</strong> (<code>&lt;home&gt;/lead.token</code>, mode <code>0600</code>) resolves to <code>Actor::Lead</code>;</li>
-<li><strong>run</strong> (<code>WZDR_TOKEN</code> in the agent&#x27;s environment — never on a command line, « What an agent sees ») is
+<li><strong>run</strong> (<code>WZDR_TOKEN</code> in the agent&#x27;s environment — never on a command line, « What an agent sees ») is
 issued when a run is claimed, resolves to <code>Actor::Agent</code> for that run and card, and is revoked when the
 run ends.
 Because the sandbox hides the user&#x27;s home folder, an agent cannot read <code>&lt;home&gt;/token</code> or <code>&lt;home&gt;/lead.token</code>.
@@ -274,7 +274,7 @@ that the oldest gives way — those of the same token first — and its streams 
 <p><strong>What the cookie does not protect, and why there is a second half.</strong> A cookie belongs to a host, not to a
 port: the browser sends it to <strong>any server of <code>127.0.0.1</code></strong>, on any port, that a link or an address leads to.
 <code>HttpOnly</code> and <code>SameSite</code> change nothing to that. Such a server is not only yours: <strong>an agent whose role has
-the network can listen on the host&#x27;s loopback</strong> (« What is left open », above), serve a « preview », and link it
+the network can listen on the host&#x27;s loopback</strong> (« What is left open », above), serve a « preview », and link it
 from its card. It receives the cookie, and no guard on <code>Origin</code> stops a program that sends no <code>Origin</code>. The
 proof is what it lacks: <code>localStorage</code> belongs to one origin, port included. <code>app/e2e/session.spec.ts</code> plays it
 in a browser — a click on the link, the address typed — and sends back all that server received: a read, a
@@ -343,11 +343,11 @@ own served by the board would run where your session is kept, and one shown in a
 header the session&#x27;s proof travels in. So a request&#x27;s page is the same component for every request, drawn from the
 stored form.</p>
 <p>What a form may hold (<code>RequestForm</code>, checked when the request is asked, refused once with every problem):</p>
-<div class="table"><table class="stack"><thead><tr><th>Part</th><th>What it is</th><th>Limits</th></tr></thead><tbody><tr><td data-th="Part">the question</td><td data-th="What it is">one line of text</td><td data-th="Limits">300 characters</td></tr><tr><td data-th="Part">the context, the reason of a recommendation</td><td data-th="What it is">Markdown</td><td data-th="Limits">20 000 characters each</td></tr><tr><td data-th="Part">options of a decision</td><td data-th="What it is">an id, a label, what it implies, pros, cons, « recommended »</td><td data-th="Limits">2 to 5, exactly one recommended; the id <code>none</code> is the board&#x27;s</td></tr><tr><td data-th="Part">steps, criteria, pros, cons</td><td data-th="What it is">lists of text</td><td data-th="Limits">12 items a list, 500 characters an item</td></tr><tr><td data-th="Part">fields</td><td data-th="What it is">an id, a label and a kind: <code>text</code>, <code>long</code>, <code>number</code>, <code>check</code>, <code>choice</code> (2 to 8 options)</td><td data-th="Limits">12 fields</td></tr><tr><td data-th="Part">links</td><td data-th="What it is">a text and an address that starts with <code>http://</code> or <code>https://</code></td><td data-th="Limits">8 links</td></tr></tbody></table></div>
+<div class="table"><table class="stack"><thead><tr><th>Part</th><th>What it is</th><th>Limits</th></tr></thead><tbody><tr><td data-th="Part">the question</td><td data-th="What it is">one line of text</td><td data-th="Limits">300 characters</td></tr><tr><td data-th="Part">the context, the reason of a recommendation</td><td data-th="What it is">Markdown</td><td data-th="Limits">20 000 characters each</td></tr><tr><td data-th="Part">options of a decision</td><td data-th="What it is">an id, a label, what it implies, pros, cons, « recommended »</td><td data-th="Limits">2 to 5, exactly one recommended; the id <code>none</code> is the board&#x27;s</td></tr><tr><td data-th="Part">steps, criteria, pros, cons</td><td data-th="What it is">lists of text</td><td data-th="Limits">12 items a list, 500 characters an item</td></tr><tr><td data-th="Part">fields</td><td data-th="What it is">an id, a label and a kind: <code>text</code>, <code>long</code>, <code>number</code>, <code>check</code>, <code>choice</code> (2 to 8 options)</td><td data-th="Limits">12 fields</td></tr><tr><td data-th="Part">links</td><td data-th="What it is">a text and an address that starts with <code>http://</code> or <code>https://</code></td><td data-th="Limits">8 links</td></tr></tbody></table></div>
 <p>No file, no image, no script, no style. Markdown — a form&#x27;s context, a card&#x27;s description, a comment — is
 drawn without raw HTML (a tag is shown as text), a <code>javascript:</code> address is dropped, and an image is shown as
 a link: the page fetches nothing an agent named. Every link — a form&#x27;s <code>links</code> or one written in Markdown — opens outside the page,
-with no referrer, and only an <code>http</code> or <code>https</code> address is one (« Links in a written text », below). An answer names the form&#x27;s own ids:
+with no referrer, and only an <code>http</code> or <code>https</code> address is one (« Links in a written text », below). An answer names the form&#x27;s own ids:
 an option or a field the form does not have is refused (400), never ignored.</p>
 <p><strong>What is yours is not served to an agent.</strong> A run&#x27;s token reads the board — cards, comments, requests, runs,
 the journal of events — and is refused (403) what is the user&#x27;s and the lead&#x27;s alone:</p>

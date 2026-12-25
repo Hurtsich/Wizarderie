@@ -11,6 +11,8 @@ import { FIGURES } from '../components/docs/figures';
 import type { FigureDef } from '../components/docs/figures/types';
 import { GUIDE_ORDER, REFERENCE_ORDER, stripInlineMarkdown } from '../components/docs/pages';
 import { slug } from '../components/docs/slug';
+import { glued, remarkGuillemets } from '../components/docs/guillemets';
+import { sizeOfPicture } from '../components/docs/pictureSizes';
 import type { SourcePage } from './sources';
 
 export { SOURCES } from './sources';
@@ -124,7 +126,7 @@ function render(page: SourcePage, known: Set<string>, figures: Record<string, Fi
     seen.set(base, count + 1);
     const id = count === 0 ? base : `${base}-${count}`;
     ids.add(id);
-    headings.push({ level, id, text: plain(props.children) });
+    headings.push({ level, id, text: glued(plain(props.children)) });
     return <Tag id={id}>{props.children}</Tag>;
   };
 
@@ -141,7 +143,7 @@ function render(page: SourcePage, known: Set<string>, figures: Record<string, Fi
 
   const body = renderToStaticMarkup(
     <Markdown
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={[remarkGfm, remarkGuillemets]}
       components={{
         h1: heading(1),
         h2: heading(2),
@@ -157,7 +159,7 @@ function render(page: SourcePage, known: Set<string>, figures: Record<string, Fi
           const written = relative(`docs/html/${out}`, target);
           return (
             <a className="shot" href={written}>
-              <img src={written} alt={alt ?? ''} loading="lazy" />
+              <img src={written} alt={alt ?? ''} {...sizeOfPicture(images[images.length - 1])} loading="lazy" />
             </a>
           );
         },
@@ -182,7 +184,7 @@ function render(page: SourcePage, known: Set<string>, figures: Record<string, Fi
   );
 
   const first = /^#\s+(.+?)\s*$/m.exec(page.text);
-  return { body: stackable(body), title: first ? stripInlineMarkdown(first[1]) : page.path, headings, ids, figures: used, links, images };
+  return { body: stackable(body), title: first ? glued(stripInlineMarkdown(first[1])) : page.path, headings, ids, figures: used, links, images };
 }
 
 /** Marks the tables of three columns or more, each cell with its column's name, for a narrow screen. */
@@ -395,7 +397,7 @@ export function buildSite(sources: SourcePage[], figures: Record<string, FigureD
     const sentences = new Map<string, string>([['index', words.start]]);
     for (const [, id, sentence] of first.matchAll(/^- \[[^\]]+\]\(([a-z-]+)\.md\) — (.+)$/gm)) {
       const text = stripInlineMarkdown(sentence);
-      sentences.set(id, text.charAt(0).toUpperCase() + text.slice(1));
+      sentences.set(id, glued(text.charAt(0).toUpperCase() + text.slice(1)));
     }
     const ids = guideIds(language);
     for (const id of ids) {
@@ -414,7 +416,7 @@ export function buildSite(sources: SourcePage[], figures: Record<string, FigureD
           nav={navigation(out, language)}
         >
           <h1>{words.home}</h1>
-          <p className="lead">{words.lead.join(' ')}</p>
+          <p className="lead">{glued(words.lead.join(' '))}</p>
           {figures['index-schema'] ? <Figure figure={figures['index-schema']} language={language} /> : null}
           <div className="entries">
             {ENTRIES.map((entry, i) => (

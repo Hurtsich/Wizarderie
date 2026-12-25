@@ -7,6 +7,8 @@ import './figures/figures.css';
 import { Figure } from './figures/Figure';
 import { figureIn } from './figures';
 import { slug } from './slug';
+import { remarkGuillemets } from './guillemets';
+import { sizeOfPicture } from './pictureSizes';
 
 /** The guide's pictures, where docs/html keeps them: the pages there and this tab show the same files. */
 const PICTURES = import.meta.glob('../../../../docs/html/images/*/*.webp', {
@@ -111,7 +113,7 @@ export function DocMarkdown({
   return (
     <div className="wz-markdown wz-doc-markdown">
       <Markdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkGuillemets]}
         components={{
           h1: ({ children }) => renderHeading('h1', children),
           h2: ({ children }) => renderHeading('h2', children),
@@ -145,7 +147,13 @@ export function DocMarkdown({
           img: ({ src, alt }) => {
             const url = typeof src === 'string' ? pictureOf(src) : undefined;
             return url ? (
-              <img src={url} alt={alt ?? ''} loading="lazy" className="wz-doc-picture" />
+              <img
+                src={url}
+                alt={alt ?? ''}
+                {...sizeOfPicture(String(src).replace(/^\.\.\/\.\.\/html\//, ''))}
+                loading="lazy"
+                className="wz-doc-picture"
+              />
             ) : (
               <span>{alt || src || ''}</span>
             );

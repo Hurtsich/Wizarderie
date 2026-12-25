@@ -390,6 +390,7 @@ export const FIGURES: Record<string, FigureDef> = {
   'screens-schema': {
     kind: 'schema',
     title: ['Which screen opens which', 'Quel écran ouvre lequel'],
+    legend: ['An arrow with no name: one click.', 'Flèche sans nom : un clic.'],
     rows: [
       [{ id: 'lead', label: ['Lead', 'Lead'] }, { id: 'settings', label: ['Settings', 'Paramètres'], note: ['9 pages', '9 pages'] }, { id: 'docs', label: ['Docs', 'Docs'] }],
       [{ id: 'bar', label: ['Top bar', 'Barre du haut'], note: ['on every screen', 'sur chaque écran'] }],

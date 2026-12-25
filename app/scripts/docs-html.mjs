@@ -11,6 +11,26 @@ const out = path.join(root, 'docs/html');
 const check = process.argv.includes('--check');
 const MAX_BYTES = 5 * 1024 * 1024;
 
+// The size of each picture, read in the file: with it a page keeps the room of a picture that has not arrived,
+// and a link to a section lands on it. Written before the pages are made, which read it, as the Docs tab does.
+function sizeOf(file) {
+  const bytes = fs.readFileSync(file);
+  if (bytes.toString('latin1', 12, 16) !== 'VP8X') return undefined;
+  return [bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1];
+}
+
+const unread = [];
+const sizes = {};
+for (const file of fs.readdirSync(path.join(out, 'images'), { recursive: true }).filter((f) => f.endsWith('.webp')).sort()) {
+  const size = sizeOf(path.join(out, 'images', file));
+  if (size) sizes[`images/${file}`] = size;
+  else unread.push(`docs/html/images/${file}: no size read (not an extended WebP)`);
+}
+const sizesFile = path.join(app, 'src/components/docs/pictures.json');
+const sizesText = `${JSON.stringify(sizes, null, 2)}\n`;
+const sizesStale = !fs.existsSync(sizesFile) || fs.readFileSync(sizesFile, 'utf8') !== sizesText;
+if (!check && sizesStale) fs.writeFileSync(sizesFile, sizesText);
+
 const { module } = await runnerImport(path.join(app, 'src/docs-export/site.tsx'), {
   root: app,
   configFile: false,
@@ -44,7 +64,10 @@ for (const file of present) {
   if (file.startsWith('images/') && !images.has(file)) problems.push(`docs/html/${file} is on no page`);
 }
 
+problems.push(...unread);
+
 if (check) {
+  if (sizesStale) problems.push('app/src/components/docs/pictures.json differs from the pictures: run « make docs »');
   const differs = [...files].filter(([file, text]) => {
     const at = path.join(out, file);
     return !fs.existsSync(at) || fs.readFileSync(at, 'utf8') !== text;
