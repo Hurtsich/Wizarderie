@@ -29,7 +29,7 @@ La première construit la page puis le programme ; la seconde met `wzdr` dans vo
 
 ## Préparer avec `wzdr setup`
 
-Lancez l’assistant dans un dépôt git à vous, celui où les agents travailleront. Il lui faut au moins un commit.
+Lancez l’assistant dans un dépôt git à vous, celui où les agents travailleront. Il lui faut au moins un commit, car la branche d’une carte part de votre branche principale.
 
 ```sh
 wzdr setup

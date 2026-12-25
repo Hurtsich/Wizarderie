@@ -20,7 +20,7 @@ Ce qui vous attend, bloc par bloc : demandes, cartes à valider, à relire, gest
 
 ## Le tableau
 
-Les cinq colonnes, un couloir par projet (repliable). Glissez une carte pour la déplacer ; **Nouvelle carte** en crée une (ou la propose, pour un agent). Une vignette montre la priorité, qui tient la carte, si elle est gelée, approuvée, en cours ou fusionnée.
+Les cinq colonnes, un couloir par projet (repliable). Glissez une carte pour la déplacer ; **Nouvelle carte** en crée une. Une vignette montre la priorité, qui tient la carte, si elle est gelée, approuvée, en cours ou fusionnée.
 
 Un clic ouvre la **fiche** : description, pourquoi elle avance ou non, les changements de sa branche, la relecture, la validation, le gel, les sous-cartes, les commentaires, les runs avec leurs journaux, les demandes et gestes, et les fichiers livrés.
 

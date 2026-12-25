@@ -1183,7 +1183,7 @@ fn s37_every_command_the_guide_names_is_on_the_binary() {
     let guide = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/guide"));
     let pages = names(&guide.join("en"));
     assert_eq!(names(&guide.join("fr")), pages);
-    assert_eq!(pages.len(), 8, "{pages:?}");
+    assert_eq!(pages.len(), 16, "{pages:?}");
     let help = |words: &[&str]| -> Option<String> {
         let ran = Command::new(support::WZDR).args(words).arg("--help").output().unwrap();
         ran.status.success().then(|| String::from_utf8(ran.stdout).unwrap())

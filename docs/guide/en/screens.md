@@ -20,7 +20,7 @@ What waits for you, block by block: requests, cards to validate, to review, gest
 
 ## Board
 
-The five columns, one lane per project (fold or unfold a lane). Drag a card to move it; **New card** creates one (or proposes one, for an agent). A tile shows the priority, who holds the card, whether it is frozen, approved, running or merged.
+The five columns, one lane per project (fold or unfold a lane). Drag a card to move it; **New card** creates one. A tile shows the priority, who holds the card, whether it is frozen, approved, running or merged.
 
 A click opens the **card panel**: description, why it moves or not, the changes of its branch, review buttons, validation, freeze, sub-cards, comments, runs with their logs, requests and gestures, and delivered files.
 

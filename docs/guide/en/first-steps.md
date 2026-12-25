@@ -29,7 +29,7 @@ The first builds the page, then the binary; the second puts `wzdr` on your `PATH
 
 ## Set up with `wzdr setup`
 
-Run the assistant inside a git repository of yours, the one the agents will work on. It needs at least one commit.
+Run the assistant inside a git repository of yours, the one the agents will work on. It needs at least one commit, since a card's branch starts from your main branch.
 
 ```sh
 wzdr setup
