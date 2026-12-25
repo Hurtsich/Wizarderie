@@ -44,6 +44,10 @@ wzdr card freeze 1 -m "waits for the new API" --until-card 2
 wzdr card unfreeze 1
 ```
 
+```figure
+freeze-graph
+```
+
 ## Suivre une exécution
 
 La fiche d’une carte montre ce que fait son agent, et **Voir le journal** ouvre le fil : ce qu’il dit, ses commandes avec leurs résultats repliés, les fichiers écrits, la fin ; le journal brut montre les lignes du harnais telles quelles. Vous pouvez aussi lui écrire, ou l’arrêter :

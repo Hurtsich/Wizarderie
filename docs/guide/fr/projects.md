@@ -49,6 +49,10 @@ Ce qu’une carte produit pour quelqu’un va dans `<home>/projects/<slug>/deliv
 wzdr deliver 1 guide.md --element docs/guide --what "The user guide"
 ```
 
+```figure
+deliver-graph
+```
+
 ## À lire ensuite
 
 - [Les écrans](screens.md) — la page du projet.

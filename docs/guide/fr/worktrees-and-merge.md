@@ -32,6 +32,10 @@ wzdr project set demo --verify "make test"
 
 Un projet peut proposer ses cartes à sa forge : **Fusions : par une pull request** dans l’en-tête du projet, ou `wzdr project set <slug> --merge pull_request` (à vous de le choisir). Une carte validée est poussée sur `origin` et sa pull request est ouverte avec votre connexion `gh` (2.45.0 ou plus). Elle atterrit quand la pull request est fusionnée sur la forge ; fermée sans fusion, elle revient à son auteur.
 
+```figure
+pr-graph
+```
+
 Avant de basculer : le titre et la description partent sur la forge, où `#12` et `@nom` lient et notifient ; les branches y restent sauf si la forge les supprime ; un squash est signé par le compte de la forge ; la vérification a tourné à l’ouverture, pas sur ce que la forge fusionnera plus tard. Chaque étape est dans [la référence du flux](../../workflow.md#a-merge-by-pull-request).
 
 ## À lire ensuite

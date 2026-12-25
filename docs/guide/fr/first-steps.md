@@ -46,6 +46,10 @@ Il démarre le serveur local s’il n’en tourne aucun, puis passe six étapes 
 5. **Rôles** — quel harnais chaque rôle utilise ; avec deux harnais, il propose que l’un relise l’autre.
 6. **Projet** — enregistre votre dépôt et demande un nom et un courriel de commit si git n’en a pas.
 
+```figure
+setup-graph
+```
+
 Si le bac à sable ne marche pas, l’assistant s’arrête à la première étape, dit pourquoi et ce qui le répare ; relancez-le après. Il propose un port libre quand l’habituel est pris, et de monter en lecture seule les outils de votre dossier personnel (`~/.cargo/bin`…) que le bac à sable cacherait. Si vous avez donné à l’outil son propre dossier, lancez d’abord l’`export WZDR_HOME=…` qu’il affiche.
 
 Pour regarder sans rien changer :
@@ -69,7 +73,9 @@ La page s’ouvre dans votre navigateur, connectée ; aucun jeton n’est jamais
 Depuis le dossier de votre dépôt :
 
 ```sh
-wzdr card create "Say hello" -d "Add hello.txt with a greeting." --assignee worker --status todo
+wzdr card create "Say hello" \
+  -d "Add hello.txt with a greeting." \
+  --assignee worker --status todo
 wzdr board
 wzdr why 1
 ```

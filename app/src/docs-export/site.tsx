@@ -25,12 +25,40 @@ export interface Site {
   problems: string[];
   /** Links to files of the repository that are not pages: `[page, file]`, for the caller to look for. */
   repoLinks: Array<[string, string]>;
+  /** The pictures the pages show, under docs/html: taken by `npm run screens`, not made here. */
+  images: Set<string>;
 }
 
 const WORDS = {
-  en: { guide: 'Guide', reference: 'Reference (English)', pages: 'Pages', here: 'On this page', previous: 'Previous', next: 'Next', title: 'wzdr guide', other: 'Français', notice: 'Reference pages are in English.' },
-  fr: { guide: 'Guide', reference: 'Référence (en anglais)', pages: 'Pages', here: 'Sur cette page', previous: 'Précédent', next: 'Suivant', title: 'Guide wzdr', other: 'English', notice: 'Les pages de référence sont en anglais.' },
+  en: {
+    lead: [
+      'wzdr is a local board where your lead session writes cards and headless agents carry them out, each in its own git worktree and sandbox.',
+      'Another agent reads the work, you validate it, and a merge queue is the only way into your branch.',
+    ],
+    entries: ['I am discovering it', 'I am using it', 'I am setting it up'],
+    start: 'What wzdr is, and what it is not.',
+    home: 'wzdr documentation',
+    guide: 'Guide', reference: 'Reference (English)', pages: 'Pages', here: 'On this page', previous: 'Previous', next: 'Next', title: 'wzdr guide', other: 'Français', notice: 'Reference pages are in English.' },
+  fr: {
+    lead: [
+      'wzdr est un tableau local : votre session « lead » y écrit des cartes, et des agents sans écran les réalisent, chacun dans son worktree git et son bac à sable.',
+      'Un autre agent relit le travail, vous le validez, et une file de fusion est le seul chemin vers votre branche.',
+    ],
+    entries: ['Je découvre', 'Je m’en sers', 'Je règle'],
+    start: 'Ce qu’est wzdr, et ce qu’il n’est pas.',
+    home: 'Documentation de wzdr',
+    guide: 'Guide', reference: 'Référence (en anglais)', pages: 'Pages', here: 'Sur cette page', previous: 'Précédent', next: 'Suivant', title: 'Guide wzdr', other: 'English', notice: 'Les pages de référence sont en anglais.' },
 } as const;
+
+/** The three ways into the guide from its front page: every page stands under one of them. */
+const ENTRIES: ReadonlyArray<ReadonlyArray<string>> = [
+  ['index', 'first-steps', 'concepts'],
+  ['roles-and-review', 'runs', 'asking-you', 'worktrees-and-merge', 'projects', 'screens', 'commands'],
+  ['settings-and-operations', 'configuration', 'harnesses', 'security', 'extending', 'upgrading'],
+];
+
+/** The front page of a language under docs/html. */
+const front = (language: Language) => (language === 'en' ? 'index.html' : 'index.fr.html');
 
 const GUIDE = /^docs\/guide\/(en|fr)\/([^/]+)\.md$/;
 
@@ -76,6 +104,7 @@ interface Rendered {
   ids: Set<string>;
   figures: string[];
   links: Array<{ file: string; anchor: string }>;
+  images: string[];
 }
 
 function render(page: SourcePage, known: Set<string>, figures: Record<string, FigureDef>): Rendered {
@@ -86,6 +115,7 @@ function render(page: SourcePage, known: Set<string>, figures: Record<string, Fi
   const ids = new Set<string>();
   const used: string[] = [];
   const links: Rendered['links'] = [];
+  const images: string[] = [];
 
   const heading = (level: number) => (props: { children?: ReactNode }) => {
     const Tag = `h${level}` as 'h1';
@@ -120,7 +150,17 @@ function render(page: SourcePage, known: Set<string>, figures: Record<string, Fi
         h5: heading(5),
         h6: heading(6),
         a: ({ href, children }) => (href ? <a href={link(href)}>{children}</a> : <span>{children}</span>),
-        img: ({ alt }) => <span>{alt}</span>,
+        img: ({ src, alt }) => {
+          const target = resolve(page.path, String(src ?? ''));
+          if (!target.startsWith('docs/html/images/')) return <span>{alt}</span>;
+          images.push(target.slice('docs/html/'.length));
+          const written = relative(`docs/html/${out}`, target);
+          return (
+            <a className="shot" href={written}>
+              <img src={written} alt={alt ?? ''} loading="lazy" />
+            </a>
+          );
+        },
         table: ({ children }) => (
           <div className="table">
             <table>{children}</table>
@@ -142,7 +182,7 @@ function render(page: SourcePage, known: Set<string>, figures: Record<string, Fi
   );
 
   const first = /^#\s+(.+?)\s*$/m.exec(page.text);
-  return { body: stackable(body), title: first ? stripInlineMarkdown(first[1]) : page.path, headings, ids, figures: used, links };
+  return { body: stackable(body), title: first ? stripInlineMarkdown(first[1]) : page.path, headings, ids, figures: used, links, images };
 }
 
 /** Marks the tables of three columns or more, each cell with its column's name, for a narrow screen. */
@@ -211,7 +251,7 @@ function Shell({ out, language, title, other, nav, children }: {
       </head>
       <body>
         <header>
-          <a className="brand" href={relative(out, 'index.html')}>
+          <a className="brand" href={relative(out, front(language))}>
             {words.title}
           </a>
           {other ? (
@@ -266,7 +306,7 @@ export function buildSite(sources: SourcePage[], figures: Record<string, FigureD
     }
     if (!GUIDE.test(source.path)) continue;
     const kinds = ids.map((id) => figures[id]?.kind);
-    if (!kinds.includes('schema')) problems.push(`${source.path}: no schema`);
+    if (!kinds.includes('schema') && !kinds.includes('branches')) problems.push(`${source.path}: no schema`);
     if (!kinds.includes('flow') && !kinds.includes('sequence')) problems.push(`${source.path}: no graph`);
   }
   for (const id of Object.keys(figures)) if (!used.has(id)) problems.push(`figure « ${id} » is on no page`);
@@ -348,27 +388,55 @@ export function buildSite(sources: SourcePage[], figures: Record<string, FigureD
     );
   }
 
-  const contents = (language: Language) => (
-    <section lang={language}>
-      <h2>{language === 'en' ? 'Contents' : 'Sommaire'}</h2>
-      <ol>
-        {guideIds(language).map((id) => (
-          <li key={id}>
-            <a href={`${language}/${id}.html`}>{pages.get(`${language}/${id}.html`)?.title}</a>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-  files.set(
-    'index.html',
-    html(
-      <Shell out="index.html" language="en" title="Documentation" nav={navigation('index.html', 'en')}>
-        <h1>wzdr documentation · documentation de wzdr</h1>
-        {contents('en')}
-        {contents('fr')}
-      </Shell>,
-    ),
-  );
-  return { files, problems, repoLinks };
+  // Each page's sentence is the one the guide's first page gives it: one source.
+  for (const language of ['en', 'fr'] as const) {
+    const words = WORDS[language];
+    const first = sources.find((page) => page.path === `docs/guide/${language}/index.md`)?.text ?? '';
+    const sentences = new Map<string, string>([['index', words.start]]);
+    for (const [, id, sentence] of first.matchAll(/^- \[[^\]]+\]\(([a-z-]+)\.md\) — (.+)$/gm)) {
+      const text = stripInlineMarkdown(sentence);
+      sentences.set(id, text.charAt(0).toUpperCase() + text.slice(1));
+    }
+    const ids = guideIds(language);
+    for (const id of ids) {
+      if (!ENTRIES.some((entry) => entry.includes(id))) problems.push(`docs/guide/${language}/${id}.md: under no entry of the front page`);
+      else if (!sentences.has(id)) problems.push(`docs/guide/${language}/index.md: no sentence for « ${id} »`);
+    }
+    const out = front(language);
+    files.set(
+      out,
+      html(
+        <Shell
+          out={out}
+          language={language}
+          title={words.home}
+          other={front(language === 'en' ? 'fr' : 'en')}
+          nav={navigation(out, language)}
+        >
+          <h1>{words.home}</h1>
+          <p className="lead">{words.lead.join(' ')}</p>
+          {figures['index-schema'] ? <Figure figure={figures['index-schema']} language={language} /> : null}
+          <div className="entries">
+            {ENTRIES.map((entry, i) => (
+              <section key={words.entries[i]}>
+                <h2>{words.entries[i]}</h2>
+                <ul>
+                  {entry
+                    .filter((id) => ids.includes(id))
+                    .map((id) => (
+                      <li key={id}>
+                        <a href={`${language}/${id}.html`}>{pages.get(`${language}/${id}.html`)?.title}</a>
+                        <span>{sentences.get(id)}</span>
+                      </li>
+                    ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </Shell>,
+      ),
+    );
+  }
+  const images = new Set([...pages.values()].flatMap((page) => page.images));
+  return { files, problems, repoLinks, images };
 }

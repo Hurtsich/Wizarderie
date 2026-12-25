@@ -44,6 +44,10 @@ wzdr card freeze 1 -m "waits for the new API" --until-card 2
 wzdr card unfreeze 1
 ```
 
+```figure
+freeze-graph
+```
+
 ## Follow a run
 
 A card's panel shows a line of what its agent is doing, and **Show log** opens the thread: what it says, its commands with their results folded, the files it wrote, the end; **Show the raw log** shows the harness's own lines. You can also write to it, or stop it:

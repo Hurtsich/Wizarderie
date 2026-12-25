@@ -42,6 +42,10 @@ roles-graph
 
 `approve` does not finish the card: it stays in `review`, marked approved, until someone moves it to `done`. That is you, or the lead when `delegation` is on, the card was approved by someone else than the lead, it is not frozen, nothing is running on it and its branch has not moved since the approval ([delegation](../../workflow.md#validation-by-delegation)).
 
+```figure
+delegation-graph
+```
+
 Change a role's harness or model in **Settings → Roles** or with `wzdr role set` ([Extending](extending.md)).
 
 ## Read next

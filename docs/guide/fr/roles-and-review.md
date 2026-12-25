@@ -42,6 +42,10 @@ roles-graph
 
 `approve` ne termine pas la carte : elle reste en `review`, marquée approuvée, jusqu’à ce que quelqu’un la passe en `done`. C’est vous, ou le lead quand `delegation` est activée, que la carte a été approuvée par un autre que lui, qu’elle n’est pas gelée, que rien n’y tourne et que sa branche n’a pas bougé depuis l’approbation ([délégation](../../workflow.md#validation-by-delegation)).
 
+```figure
+delegation-graph
+```
+
 Le harnais ou le modèle d’un rôle se change dans **Paramètres → Rôles** ou avec `wzdr role set` ([Étendre wzdr](extending.md)).
 
 ## À lire ensuite

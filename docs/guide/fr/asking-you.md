@@ -32,6 +32,10 @@ wzdr gesture 1 "Install the library" -d "sudo apt install libfoo-dev" --freeze
 wzdr board --mine
 ```
 
+```figure
+gesture-graph
+```
+
 ## Mentions et notes
 
 Un commentaire peut nommer `@user` ou `@lead` ; rien d’autre n’est une mention. Une mention de vous attend sur l’accueil jusqu’à ce que vous ouvriez la carte. Une **note** est une ligne pour vous et le lead ; elle peut devenir une carte du backlog.

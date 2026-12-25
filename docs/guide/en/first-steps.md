@@ -46,6 +46,10 @@ It starts the local server if none is running, then goes through six steps:
 5. **Roles** — which harness each role uses; with two harnesses it offers to have one review the other.
 6. **Project** — registers your repository, and asks for a commit name and e-mail when git has none.
 
+```figure
+setup-graph
+```
+
 When the sandbox does not run, the assistant stops at the first step, says why and what repairs it; run it again after the repair. It offers a free port when the usual one is taken, and offers to mount read-only the toolchains of your home folder (`~/.cargo/bin`…) that the sandbox would otherwise hide. If you gave the tool a home folder of its own, run the `export WZDR_HOME=…` it prints first.
 
 To look without changing anything:
@@ -69,7 +73,9 @@ It opens the page in your browser, signed in; no token is ever in the address. T
 From the folder of your repository:
 
 ```sh
-wzdr card create "Say hello" -d "Add hello.txt with a greeting." --assignee worker --status todo
+wzdr card create "Say hello" \
+  -d "Add hello.txt with a greeting." \
+  --assignee worker --status todo
 wzdr board
 wzdr why 1
 ```

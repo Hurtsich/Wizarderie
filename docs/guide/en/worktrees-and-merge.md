@@ -32,6 +32,10 @@ wzdr project set demo --verify "make test"
 
 A project can propose its cards to its forge: **Merges: by a pull request** in the project's header, or `wzdr project set <slug> --merge pull_request` (yours to choose). A validated card is pushed to `origin` and its pull request is opened with your `gh` login (2.45.0 or later). It lands when the pull request is merged on the forge; closed without merge, it goes back to its author.
 
+```figure
+pr-graph
+```
+
 Before switching: the title and description leave for the forge, where `#12` and `@name` link and notify; the branches stay there unless the forge deletes them; a squash is signed by the forge's account; the check ran when the pull request was opened, not on what the forge merges later. Every step is in [the workflow reference](../../workflow.md#a-merge-by-pull-request).
 
 ## Read next

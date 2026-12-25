@@ -4,93 +4,128 @@ import type { FigureDef } from './types';
 export const FIGURES: Record<string, FigureDef> = {
   'index-schema': {
     kind: 'schema',
-    title: ['One machine, one server', 'Une machine, un serveur'],
-    boxes: [
-      { label: ['You', 'Vous'], note: ['decide, answer, validate', 'décidez, répondez, validez'] },
-      { label: ['The lead', 'Le lead'], note: ['your interactive session, on the host', 'votre session interactive, sur la machine'] },
-      {
-        label: ['wzdr server, 127.0.0.1', 'Serveur wzdr, 127.0.0.1'],
-        focus: true,
-        items: [
-          { label: ['Board', 'Tableau'], note: ['cards, comments, requests', 'cartes, commentaires, demandes'] },
-          { label: ['Dispatcher', 'Dispatcher'], note: ['starts the runs', 'lance les exécutions'] },
-          { label: ['Merge queue', 'File de fusion'], note: ['the only way to your branch', 'seul chemin vers votre branche'] },
-        ],
-      },
-      { label: ['Headless agents', 'Agents sans écran'], note: ['one sandbox and one worktree per card', 'un bac à sable et un worktree par carte'] },
-      { label: ['Your repository', 'Votre dépôt'], note: ['main branch', 'branche principale'] },
+    title: ['Who does what, from your idea to your branch', 'Qui fait quoi, de votre idée à votre branche'],
+    rows: [
+      [{ id: 'you', label: ['You', 'Vous'], note: ['the only human', 'le seul humain'] }],
+      [{ id: 'lead', label: ['The lead', 'Le lead'], note: ['your interactive session', 'votre session interactive'] }],
+      [{ id: 'board', label: ['wzdr: the board', 'wzdr : le tableau'], note: ['one local server', 'un serveur local'], focus: true }],
+      [{ id: 'worker', label: ['Agent at work', 'Agent au travail'], note: ['its card’s worktree', 'le worktree de sa carte'] }, { id: 'qc', label: ['Reviewing agent', 'Agent relecteur'], note: ['reads the commits', 'lit les commits'] }],
+      [{ id: 'queue', label: ['Merge queue', 'File de fusion'], note: ['rebase, check', 'rebase, vérification'] }],
+      [{ id: 'main', label: ['Your main branch', 'Votre branche principale'], note: ['in your repository', 'dans votre dépôt'] }],
     ],
+    links: [
+      ['you', 'lead', ['talk to it', 'vous lui parlez']],
+      ['lead', 'board', ['writes the cards', 'écrit les cartes']],
+      ['you', 'board', ['you answer and validate', 'vous répondez et validez'], { via: 'left' }],
+      ['board', 'worker', ['starts', 'lance']],
+      ['worker', 'board', ['hands over', 'rend'], { at: 0.72 }],
+      ['board', 'qc', ['has it read', 'fait relire'], { at: 0.28 }],
+      ['qc', 'board', ['verdict', 'verdict']],
+      ['board', 'queue', ['validated card', 'carte validée'], { via: 'right' }],
+      ['queue', 'main', ['the only way in', 'seul chemin']],
+    ],
+    zones: [[['In sandboxes', 'En bacs à sable'], 3, 3, 'bottom']],
   },
   'index-graph': {
     kind: 'sequence',
     title: ['From an idea to your branch', 'D’une idée à votre branche'],
     actors: [['You', 'Vous'], ['wzdr', 'wzdr'], ['Agents', 'Agents']],
     messages: [
-      [0, 1, ['a card in todo', 'une carte dans todo']],
+      [0, 1, ['a card in todo', 'une carte « À faire »']],
       [1, 2, ['starts a run', 'lance une exécution']],
       [2, 1, ['commits, asks for review', 'commite, demande relecture']],
       [1, 2, ['starts a reviewer', 'lance un relecteur']],
-      [2, 1, ['approve', 'approve']],
+      [2, 1, ['approve', 'approuve']],
       [0, 1, ['validate', 'valide']],
       [1, 1, ['merges', 'fusionne']],
     ],
   },
   'install-schema': {
     kind: 'schema',
-    title: ['What you install, and where', 'Ce qu’on installe, et où'],
-    boxes: [
-      { label: ['Tools', 'Outils'], note: ['rustup, Node 24, git, bwrap', 'rustup, Node 24, git, bwrap'] },
-      { label: ['Harness CLI', 'Harnais'], note: ['claude-code, hermes or agy', 'claude-code, hermes ou agy'] },
-      { label: ['wzdr', 'wzdr'], note: ['one program, in ~/.cargo/bin', 'un programme, dans ~/.cargo/bin'], focus: true },
-      { label: ['<home>', '<home>'], note: ['board, config, logins', 'tableau, configuration, connexions'] },
-      { label: ['Your repository', 'Votre dépôt'], note: ['registered as a project', 'enregistré comme projet'] },
+    title: ['What you install, and what talks to what', 'Ce qu’on installe, et ce qui parle à quoi'],
+    rows: [
+      [{ id: 'src', label: ['Clone of wzdr', 'Clone de wzdr'], note: ['needs rustup, Node 24', 'avec rustup, Node 24'] }],
+      [{ id: 'bin', label: ['wzdr', 'wzdr'], note: ['in ~/.cargo/bin', 'dans ~/.cargo/bin'], focus: true }],
+      [{ id: 'harness', label: ['Harness CLI', 'CLI du harnais'], note: ['claude-code, hermes or agy', 'claude-code, hermes ou agy'] }, { id: 'home', label: ['<home>', '<home>'], note: ['board, config, logins', 'tableau, réglages, connexions'] }],
+      [{ id: 'repo', label: ['Your repository', 'Votre dépôt'], note: ['git, one commit at least', 'git, au moins un commit'] }],
+    ],
+    links: [
+      ['src', 'bin', ['make build, cargo install', 'make build, cargo install']],
+      ['bin', 'harness', ['starts', 'lance']],
+      ['bin', 'home', ['writes', 'écrit']],
+      ['bin', 'repo', ['setup registers it', 'setup l’enregistre'], { via: 'right' }],
+      ['harness', 'repo', ['agents commit', 'les agents commitent']],
+    ],
+  },
+  'setup-graph': {
+    kind: 'flow',
+    title: ['The six steps of setup', 'Les six étapes de setup'],
+    nodes: {
+      sandbox: ['1. Sandbox works?', '1. Le bac à sable marche ?'],
+      git: ['2. Git is there', '2. Git est là'],
+      lead: ['3. Your lead’s harness', '3. Le harnais du lead'],
+      agents: ['4. Agents’ logins', '4. Connexions des agents'],
+      roles: ['5. A harness for each role', '5. Un harnais par rôle'],
+      project: ['6. Your repository', '6. Votre dépôt'],
+      stop: ['setup stops and says why', 'setup s’arrête et dit pourquoi'],
+    },
+    edges: [
+      ['sandbox', 'stop', ['no', 'non']],
+      ['stop', 'sandbox', ['mend it, rerun', 'réparez, relancez']],
+      ['sandbox', 'git', ['yes', 'oui']],
+      ['git', 'lead'],
+      ['lead', 'agents'],
+      ['agents', 'roles'],
+      ['roles', 'project'],
     ],
   },
   'install-graph': {
     kind: 'flow',
     title: ['Your first card', 'Votre première carte'],
     nodes: {
-      create: ['card create … todo', 'card create … todo'],
-      run: ['in_progress: the agent works', 'in_progress : l’agent travaille'],
-      review: ['review: another role reads', 'review : un autre rôle lit'],
+      create: ['card create … todo', 'carte créée « À faire »'],
+      run: ['in_progress: the agent works', 'En cours : l’agent travaille'],
+      review: ['review: another role reads', 'En relecture : un autre rôle lit'],
       ok: ['approved', 'approuvée'],
-      done: ['done: you validate', 'done : vous validez'],
+      done: ['done: you validate', 'Fait : vous validez'],
       main: ['merged into main', 'fusionnée dans main'],
     },
     edges: [
       ['create', 'run', ['dispatcher', 'dispatcher']],
       ['run', 'review', ['commits', 'commits']],
-      ['review', 'ok', ['approve', 'approve']],
-      ['ok', 'done', ['card move 1 done', 'card move 1 done']],
+      ['review', 'ok', ['approve', 'approuve']],
+      ['ok', 'done', ['card move 1 done', 'vous validez']],
       ['done', 'main', ['merge queue', 'file de fusion']],
-      ['review', 'run', ['changes', 'changes']],
+      ['review', 'run', ['changes', 'corrections']],
     ],
   },
   'concepts-schema': {
     kind: 'schema',
-    title: ['Who holds what', 'Qui tient quoi'],
-    boxes: [
-      { label: ['Project', 'Projet'], note: ['one repository or several', 'un ou plusieurs dépôts'], focus: true, items: [
-        { label: ['Card', 'Carte'], note: ['plan, assignee, reviewer, priority', 'plan, responsable, relecteur, priorité'], items: [
-          { label: ['Comments', 'Commentaires'] },
-          { label: ['Sub-cards', 'Sous-cartes'] },
-          { label: ['Runs', 'Exécutions'] },
-          { label: ['Branch card/<id>', 'Branche card/<id>'] },
-        ] },
-      ] },
-      { label: ['Lead', 'Lead'], note: ['writes and follows the cards', 'écrit et suit les cartes'] },
-      { label: ['You', 'Vous'], note: ['validate', 'validez'] },
+    title: ['Who acts on a card', 'Qui agit sur une carte'],
+    rows: [
+      [{ id: 'you', label: ['You', 'Vous'] }, { id: 'lead', label: ['Lead', 'Lead'] }],
+      [{ id: 'card', label: ['Card', 'Carte'], note: ['plan, assignee, reviewer', 'plan, responsable, relecteur'], focus: true }],
+      [{ id: 'project', label: ['Project', 'Projet'], note: ['repositories, lane', 'dépôts, couloir'] }, { id: 'run', label: ['Run', 'Exécution'], note: ['one agent session', 'une session d’agent'] }],
+      [{ id: 'talk', label: ['Comments, sub-cards', 'Commentaires, sous-cartes'] }, { id: 'branch', label: ['Branch card/<id>', 'Branche card/<id>'], note: ['and its worktree', 'et son worktree'] }],
+    ],
+    links: [
+      ['you', 'card', ['validate', 'validez']],
+      ['lead', 'card', ['writes, follows', 'écrit, suit']],
+      ['card', 'project', ['belongs to', 'rangée dans']],
+      ['run', 'card', ['works on', 'travaille sur']],
+      ['run', 'branch', ['commits to', 'commite sur']],
+      ['card', 'talk', ['holds', 'porte'], { via: 'left' }],
     ],
   },
   'concepts-graph': {
     kind: 'flow',
     title: ['The states of a card', 'Les états d’une carte'],
     nodes: {
-      backlog: ['backlog', 'backlog'],
-      todo: ['todo', 'todo'],
-      progress: ['in_progress', 'in_progress'],
-      review: ['review', 'review'],
-      done: ['done', 'done'],
+      backlog: ['backlog', 'Backlog'],
+      todo: ['todo', 'À faire'],
+      progress: ['in_progress', 'En cours'],
+      review: ['review', 'En relecture'],
+      done: ['done', 'Fait'],
       merged: ['merged', 'fusionnée'],
     },
     edges: [
@@ -99,24 +134,40 @@ export const FIGURES: Record<string, FigureDef> = {
       ['progress', 'review', ['work handed over', 'travail remis']],
       ['review', 'done', ['validated', 'validée']],
       ['done', 'merged', ['merge queue', 'file de fusion']],
-      ['review', 'progress', ['changes', 'changes']],
+      ['review', 'progress', ['changes', 'corrections']],
       ['done', 'progress', ['merge failed', 'fusion en échec']],
+    ],
+  },
+  'proposal-graph': {
+    kind: 'flow',
+    title: ['A proposed card', 'Une carte proposée'],
+    nodes: {
+      propose: ['an agent proposes a card', 'un agent propose une carte'],
+      backlog: ['it waits in the backlog', 'elle attend au Backlog'],
+      accept: ['a card like the others', 'une carte comme les autres'],
+      drop: ['dismissed', 'écartée'],
+    },
+    edges: [
+      ['propose', 'backlog', ['card propose', 'card propose']],
+      ['backlog', 'accept', ['accept', 'acceptée']],
+      ['backlog', 'drop', ['dismiss', 'écartée']],
     ],
   },
   'roles-schema': {
     kind: 'schema',
-    title: ['Roles by duty', 'Les rôles par devoir'],
-    boxes: [
-      { label: ['Work', 'Travail'], items: [
-        { label: ['worker', 'worker'], note: ['2 instances', '2 instances'] },
-        { label: ['researcher', 'researcher'], note: ['1 instance', '1 instance'] },
-      ] },
-      { label: ['Review', 'Relecture'], items: [{ label: ['qc', 'qc'], note: ['2 instances', '2 instances'] }] },
-      { label: ['A role is', 'Un rôle, c’est'], focus: true, items: [
-        { label: ['Harness, model', 'Harnais, modèle'] },
-        { label: ['Prompt, skills', 'Prompt, compétences'] },
-        { label: ['Network, sandbox', 'Réseau, bac à sable'] },
-      ] },
+    title: ['Who starts, works, reads and validates', 'Qui lance, travaille, relit et valide'],
+    rows: [
+      [{ id: 'disp', label: ['Dispatcher', 'Dispatcher'], note: ['starts the runs', 'lance les exécutions'] }],
+      [{ id: 'work', label: ['Work roles', 'Rôles de travail'], note: ['worker ×2, researcher ×1', 'worker ×2, researcher ×1'] }, { id: 'qc', label: ['Review role', 'Rôle de relecture'], note: ['qc ×2', 'qc ×2'] }],
+      [{ id: 'card', label: ['The card', 'La carte'], focus: true }],
+      [{ id: 'you', label: ['You, or the lead', 'Vous, ou le lead'] }],
+    ],
+    links: [
+      ['disp', 'work', ['card in todo', 'carte « À faire »']],
+      ['disp', 'qc', ['card in review', 'carte « En relecture »']],
+      ['work', 'card', ['commits, hands over', 'commite, rend']],
+      ['qc', 'card', ['approves or sends back', 'approuve ou renvoie']],
+      ['you', 'card', ['validate', 'validez']],
     ],
   },
   'roles-graph': {
@@ -124,28 +175,49 @@ export const FIGURES: Record<string, FigureDef> = {
     title: ['Work, review, validation', 'Travail, relecture, validation'],
     actors: [['Worker', 'Worker'], ['Board', 'Tableau'], ['Reviewer', 'Relecteur'], ['You', 'Vous']],
     messages: [
-      [0, 1, ['review', 'review']],
+      [0, 1, ['review', 'En relecture']],
       [1, 2, ['reads the commit', 'lit le commit']],
-      [2, 1, ['changes', 'changes']],
+      [2, 1, ['changes', 'corrections']],
       [1, 0, ['back to work', 'retour au travail']],
       [0, 1, ['review again', 'à relire']],
-      [2, 1, ['approve', 'approve']],
-      [3, 1, ['done', 'done']],
+      [2, 1, ['approve', 'approuve']],
+      [3, 1, ['done', 'valide : Fait']],
+    ],
+  },
+  'delegation-graph': {
+    kind: 'flow',
+    title: ['When the lead may validate', 'Quand le lead peut valider'],
+    nodes: {
+      ok: ['card approved in review', 'carte approuvée en relecture'],
+      rules: ['delegation on, the lead neither author nor approver', 'délégation active, le lead ni auteur ni approbateur'],
+      now: ['not frozen, nothing running, branch unmoved', 'pas gelée, rien en cours, branche inchangée'],
+      lead: ['the lead validates', 'le lead valide'],
+      you: ['it waits for you, or a new review', 'elle vous attend, ou une relecture'],
+    },
+    edges: [
+      ['ok', 'rules'],
+      ['rules', 'now', ['yes', 'oui']],
+      ['now', 'lead', ['yes', 'oui']],
+      ['rules', 'you', ['no', 'non']],
+      ['now', 'you', ['no', 'non']],
     ],
   },
   'runs-schema': {
     kind: 'schema',
-    title: ['What a run sees', 'Ce que voit une exécution'],
-    boxes: [
-      { label: ['Sandbox', 'Bac à sable'], focus: true, items: [
-        { label: ['Worktree', 'Worktree'], note: ['read and write', 'lecture et écriture'] },
-        { label: ['Repository', 'Dépôt'], note: ['read only, .env masked', 'lecture seule, .env masqués'] },
-        { label: ['Context', 'Contexte'], note: ['card, spec, skills', 'carte, cahier des charges, compétences'] },
-        { label: ['Its token', 'Son jeton'], note: ['this card only', 'cette carte seulement'] },
-        { label: ['Harness', 'Harnais'], note: ['its own login', 'sa propre connexion'] },
-      ] },
-      { label: ['Outside', 'Dehors'], note: ['your home, other projects, your token', 'votre dossier, les autres projets, votre jeton'] },
+    title: ['What a run may touch', 'Ce qu’une exécution peut toucher'],
+    rows: [
+      [{ id: 'disp', label: ['Dispatcher', 'Dispatcher'] }, { id: 'board', label: ['Board', 'Tableau'] }],
+      [{ id: 'agent', label: ['The agent’s harness', 'Le harnais de l’agent'], note: ['its own login', 'sa propre connexion'], focus: true }],
+      [{ id: 'wt', label: ['Card’s worktree', 'Worktree de la carte'] }, { id: 'repo', label: ['Repository', 'Dépôt'], note: ['.env masked', '.env masqués'] }],
+      [{ id: 'out', label: ['Your home, other projects, your token', 'Votre dossier, les autres projets, votre jeton'], note: ['never mounted', 'jamais montés'] }],
     ],
+    links: [
+      ['disp', 'agent', ['starts', 'lance']],
+      ['agent', 'board', ['comments, its card only', 'commente, sa carte seule']],
+      ['agent', 'wt', ['reads, writes', 'lit, écrit']],
+      ['agent', 'repo', ['reads only', 'lit seulement']],
+    ],
+    zones: [[['Sandbox', 'Bac à sable'], 1, 2, 'bottom']],
   },
   'runs-graph': {
     kind: 'flow',
@@ -163,15 +235,36 @@ export const FIGURES: Record<string, FigureDef> = {
       ['end', 'wait', ['retry or relaunch', 'nouvel essai ou relance']],
     ],
   },
+  'freeze-graph': {
+    kind: 'flow',
+    title: ['A freeze and its end', 'Un gel et sa fin'],
+    nodes: {
+      freeze: ['the card is frozen', 'la carte est gelée'],
+      end: ['its session commits and ends', 'sa session commite et finit'],
+      held: ['held in its column', 'retenue dans sa colonne'],
+      thaw: ['thawed: a run may start', 'dégelée : une exécution peut partir'],
+    },
+    edges: [
+      ['freeze', 'end', ['asked to', 'on le lui demande']],
+      ['end', 'held'],
+      ['held', 'thaw', ['by hand, cards merged, or answer', 'à la main, cartes fusionnées, ou réponse']],
+    ],
+  },
   'asking-schema': {
     kind: 'schema',
-    title: ['What waits on Home', 'Ce qui attend sur l’accueil'],
-    boxes: [
-      { label: ['Requests', 'Demandes'], note: ['decision, trial, validation', 'décision, essai, validation'] },
-      { label: ['Gestures', 'Gestes'], note: ['a card for you', 'une carte pour vous'] },
-      { label: ['Cards', 'Cartes'], note: ['to validate, review, relaunch', 'à valider, relire, relancer'] },
-      { label: ['Mentions', 'Mentions'], note: ['@user in a comment', '@user dans un commentaire'] },
-      { label: ['Notes, sessions, logbook', 'Notes, sessions, journal'], note: ['to read, nothing counted', 'à lire, rien de compté'] },
+    title: ['How a question reaches you', 'Comment une question vous arrive'],
+    rows: [
+      [{ id: 'agent', label: ['Agent, or lead', 'Agent, ou lead'] }],
+      [{ id: 'request', label: ['Request', 'Demande'], note: ['decision, trial, validation', 'décision, essai, validation'] }, { id: 'gesture', label: ['Gesture', 'Geste'], note: ['a card for you', 'une carte pour vous'] }],
+      [{ id: 'home', label: ['Home page', 'Page Accueil'], note: ['counts what waits', 'compte ce qui attend'], focus: true }],
+      [{ id: 'you', label: ['You', 'Vous'] }],
+    ],
+    links: [
+      ['agent', 'request', ['asks', 'demande']],
+      ['agent', 'gesture', ['asks for', 'réclame']],
+      ['request', 'home', ['shown on', 'affichée sur']],
+      ['gesture', 'home', ['shown on', 'affiché sur']],
+      ['you', 'home', ['answer, or do it', 'répondez, ou faites']],
     ],
   },
   'asking-graph': {
@@ -187,26 +280,47 @@ export const FIGURES: Record<string, FigureDef> = {
       [0, 1, ['request applied', 'request applied']],
     ],
   },
+  'gesture-graph': {
+    kind: 'flow',
+    title: ['A gesture', 'Un geste'],
+    nodes: {
+      ask: ['an agent needs a human hand', 'un agent a besoin d’une main humaine'],
+      card: ['a card for you, « To do »', 'une carte pour vous, « À faire »'],
+      do: ['you do it', 'vous le faites'],
+      done: ['the card is done, nothing to merge', 'la carte est Faite, rien à fusionner'],
+      thaw: ['the waiting card resumes', 'la carte qui attendait repart'],
+    },
+    edges: [
+      ['ask', 'card', ['wzdr gesture', 'wzdr gesture']],
+      ['card', 'do'],
+      ['do', 'done', ['move to done', 'passez-la en Fait']],
+      ['done', 'thaw'],
+    ],
+  },
   'merge-schema': {
-    kind: 'schema',
-    title: ['Folders of a repository', 'Les dossiers d’un dépôt'],
-    boxes: [
-      { label: ['Your checkout', 'Votre copie'], note: ['main branch: moved by the queue only', 'branche principale : déplacée par la file seule'] },
-      { label: ['.worktrees/card-1', '.worktrees/card-1'], note: ['branch card/1', 'branche card/1'], focus: true },
-      { label: ['.worktrees/card-2', '.worktrees/card-2'], note: ['branch card/2', 'branche card/2'] },
-      { label: ['Merge worktree', 'Worktree de fusion'], note: ['rebase and check', 'rebase et vérification'] },
+    kind: 'branches',
+    title: ['Branches leave main and come back through the queue', 'Les branches partent de main et y reviennent par la file'],
+    lanes: [['main', 'main'], ['card/1', 'card/1'], ['card/2', 'card/2']],
+    steps: [
+      { on: 0, label: ['your branch, in your checkout', 'votre branche, dans votre copie'] },
+      { on: 1, label: ['starts from main, in .worktrees/card-1', 'part de main, dans .worktrees/card-1'], from: 0 },
+      { on: 2, label: ['starts from main, in .worktrees/card-2', 'part de main, dans .worktrees/card-2'], from: 0 },
+      { on: 1, label: ['the agent commits', 'l’agent commite'] },
+      { on: 2, label: ['the agent commits', 'l’agent commite'] },
+      { on: 0, label: ['card/1 validated: rebased, checked, merged', 'card/1 validée : rebase, vérification, fusion'], into: 1 },
+      { on: 0, label: ['card/2 validated: rebased onto the new main, checked, merged', 'card/2 validée : rebase sur le nouveau main, vérification, fusion'], into: 2 },
     ],
   },
   'merge-graph': {
     kind: 'flow',
     title: ['A local merge', 'Une fusion locale'],
     nodes: {
-      done: ['card done', 'carte done'],
+      done: ['card done', 'carte « Fait »'],
       rebase: ['rebase onto main', 'rebase sur main'],
       check: ['check command, in a sandbox', 'vérification, en bac à sable'],
       ff: ['main moves forward', 'main avance'],
       clean: ['worktree and branch removed', 'worktree et branche supprimés'],
-      back: ['back to in_progress', 'retour en in_progress'],
+      back: ['back to in_progress', 'retour « En cours »'],
     },
     edges: [
       ['done', 'rebase'],
@@ -217,17 +331,38 @@ export const FIGURES: Record<string, FigureDef> = {
       ['check', 'back', ['fails', 'en échec']],
     ],
   },
+  'pr-graph': {
+    kind: 'flow',
+    title: ['A merge by pull request', 'Une fusion par pull request'],
+    nodes: {
+      done: ['validated card', 'carte validée'],
+      check: ['rebase and check', 'rebase et vérification'],
+      open: ['pull request open on the forge', 'pull request ouverte sur la forge'],
+      landed: ['landed: card merged', 'arrivée : carte fusionnée'],
+      back: ['back to its author', 'retour à son auteur'],
+    },
+    edges: [
+      ['done', 'check'],
+      ['check', 'open', ['pushed to origin', 'poussée sur origin']],
+      ['open', 'landed', ['merged there', 'fusionnée là-bas']],
+      ['check', 'back', ['fails', 'échec']],
+      ['open', 'back', ['closed unmerged', 'fermée']],
+    ],
+  },
   'projects-schema': {
     kind: 'schema',
-    title: ['What a project holds', 'Ce que porte un projet'],
-    boxes: [
-      { label: ['Project', 'Projet'], focus: true, items: [
-        { label: ['Repositories', 'Dépôts'], note: ['its own, and others', 'le sien, et d’autres'] },
-        { label: ['Lane of cards', 'Couloir de cartes'] },
-        { label: ['Specification', 'Cahier des charges'], note: ['versioned', 'versionné'] },
-        { label: ['Deliverables', 'Livrables'], note: ['finals only', 'les versions finales'] },
-        { label: ['Links', 'Liens'], note: ['builds on another', 's’appuie sur un autre'] },
-      ] },
+    title: ['What a project holds, and who uses it', 'Ce que porte un projet, et qui s’en sert'],
+    rows: [
+      [{ id: 'project', label: ['Project', 'Projet'], focus: true }],
+      [{ id: 'spec', label: ['Specification', 'Cahier des charges'], note: ['versioned', 'versionné'] }, { id: 'cards', label: ['Its cards', 'Ses cartes'], note: ['one lane', 'un couloir'] }],
+      [{ id: 'repos', label: ['Repositories', 'Dépôts'], note: ['one or several', 'un ou plusieurs'] }, { id: 'deliv', label: ['Deliverables', 'Livrables'], note: ['final versions', 'versions finales'] }],
+    ],
+    links: [
+      ['project', 'spec', ['keeps', 'garde']],
+      ['project', 'cards', ['groups', 'regroupe']],
+      ['cards', 'spec', ['read it', 'le lisent']],
+      ['cards', 'repos', ['one each', 'un par carte'], { at: 0.2, side: 'left' }],
+      ['cards', 'deliv', ['hand files to', 'y remettent'], { at: 0.85 }],
     ],
   },
   'projects-graph': {
@@ -242,25 +377,39 @@ export const FIGURES: Record<string, FigureDef> = {
       [1, 0, ['refused: carry it over', 'refusé : reportez']],
     ],
   },
+  'deliver-graph': {
+    kind: 'flow',
+    title: ['A delivered file', 'Un fichier livré'],
+    nodes: {
+      work: ['draft in work/', 'brouillon dans work/'],
+      deliv: ['in deliverables/', 'dans deliverables/'],
+      old: ['the former one in versions/', 'l’ancien dans versions/'],
+    },
+    edges: [
+      ['work', 'deliv', ['wzdr deliver', 'wzdr deliver']],
+      ['deliv', 'old', ['same name again', 'même nom à nouveau']],
+    ],
+  },
   'screens-schema': {
     kind: 'schema',
-    title: ['The screens', 'Les écrans'],
-    boxes: [
-      { label: ['Every day', 'Chaque jour'], items: [
-        { label: ['Home', 'Accueil'], note: ['what waits', 'ce qui attend'], focus: true },
-        { label: ['Board', 'Tableau'], note: ['cards, card panel', 'cartes, fiche'] },
-        { label: ['Mine', 'Mes cartes'] },
-        { label: ['Request', 'Demande'] },
-      ] },
-      { label: ['The work', 'Le travail'], items: [
-        { label: ['Projects', 'Projets'] },
-        { label: ['Deliverables', 'Livrables'] },
-        { label: ['Lead', 'Lead'], note: ['terminal', 'terminal'] },
-      ] },
-      { label: ['Running it', 'L’exploitation'], items: [
-        { label: ['Settings', 'Paramètres'], note: ['9 pages', '9 pages'] },
-        { label: ['Docs', 'Docs'] },
-      ] },
+    title: ['Which screen opens which', 'Quel écran ouvre lequel'],
+    rows: [
+      [{ id: 'lead', label: ['Lead', 'Lead'] }, { id: 'settings', label: ['Settings', 'Paramètres'], note: ['9 pages', '9 pages'] }, { id: 'docs', label: ['Docs', 'Docs'] }],
+      [{ id: 'bar', label: ['Top bar', 'Barre du haut'], note: ['on every screen', 'sur chaque écran'] }],
+      [{ id: 'home', label: ['Home', 'Accueil'], focus: true }, { id: 'board', label: ['Board, Mine', 'Tableau, Mes cartes'] }, { id: 'projects', label: ['Projects', 'Projets'] }],
+      [{ id: 'request', label: ['Request', 'Demande'] }, { id: 'card', label: ['Card panel', 'Fiche de carte'] }, { id: 'deliv', label: ['Project page, Deliverables', 'Page projet, Livrables'] }],
+    ],
+    links: [
+      ['bar', 'lead'],
+      ['bar', 'settings'],
+      ['bar', 'docs'],
+      ['bar', 'home'],
+      ['bar', 'board'],
+      ['bar', 'projects'],
+      ['home', 'request', ['opens', 'ouvre']],
+      ['home', 'card'],
+      ['board', 'card', ['click', 'clic']],
+      ['projects', 'deliv', ['opens', 'ouvre']],
     ],
   },
   'screens-graph': {
@@ -281,13 +430,20 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'commands-schema': {
     kind: 'schema',
-    title: ['Families of commands', 'Les familles de commandes'],
-    boxes: [
-      { label: ['Server', 'Serveur'], note: ['serve, setup, doctor, backup', 'serve, setup, doctor, backup'] },
-      { label: ['Board', 'Tableau'], note: ['card, board, why, deliver', 'card, board, why, deliver'], focus: true },
-      { label: ['Asking', 'Demandes'], note: ['request, gesture, note', 'request, gesture, note'] },
-      { label: ['Runs and lead', 'Exécutions et lead'], note: ['run, wait, inbox, lead', 'run, wait, inbox, lead'] },
-      { label: ['Administration', 'Administration'], note: ['project, role, setting, harness, ops', 'project, role, setting, harness, ops'] },
+    title: ['From a command to the board', 'D’une commande au tableau'],
+    rows: [
+      [{ id: 'you', label: ['You', 'Vous'] }, { id: 'agents', label: ['Lead and agents', 'Lead et agents'] }],
+      [{ id: 'app', label: ['Application', 'Application'], note: ['in a browser or desktop', 'navigateur ou bureau'] }, { id: 'cli', label: ['wzdr <command>', 'wzdr <commande>'], note: ['card, request, run, project, role, ops…', 'card, request, run, project, role, ops…'], focus: true }],
+      [{ id: 'server', label: ['wzdr serve', 'wzdr serve'], note: ['checks who may', 'vérifie qui peut'] }],
+      [{ id: 'db', label: ['Board and journal', 'Tableau et journal'], note: ['SQLite in <home>', 'SQLite dans <home>'] }],
+    ],
+    links: [
+      ['you', 'app', ['click', 'cliquez']],
+      ['you', 'cli', ['type', 'tapez']],
+      ['agents', 'cli', ['run', 'lancent']],
+      ['app', 'server', ['same API', 'même API']],
+      ['cli', 'server', ['token', 'jeton']],
+      ['server', 'db', ['writes', 'écrit']],
     ],
   },
   'commands-graph': {
@@ -303,21 +459,17 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'ops-schema': {
     kind: 'schema',
-    title: ['The settings pages', 'Les pages de paramètres'],
-    boxes: [
-      { label: ['To change', 'Pour changer'], items: [
-        { label: ['General', 'Général'] },
-        { label: ['Roles', 'Rôles'] },
-        { label: ['Harnesses', 'Harnais'] },
-        { label: ['Configuration', 'Configuration'], note: ['read only', 'lecture seule'] },
-      ] },
-      { label: ['To look', 'Pour regarder'], focus: true, items: [
-        { label: ['Incidents', 'Incidents'] },
-        { label: ['Diagnostic', 'Diagnostic'] },
-        { label: ['Consumption', 'Consommation'] },
-        { label: ['Performance', 'Performance'] },
-        { label: ['Time line', 'Chronologie'] },
-      ] },
+    title: ['What the settings pages change and read', 'Ce que les paramètres modifient et lisent'],
+    rows: [
+      [{ id: 'you', label: ['You', 'Vous'] }, { id: 'lead', label: ['Lead', 'Lead'], note: ['read only', 'lecture seule'] }],
+      [{ id: 'change', label: ['To change', 'Pour changer'], note: ['General, Roles, Harnesses', 'Général, Rôles, Harnais'] }, { id: 'look', label: ['To look', 'Pour regarder'], note: ['Configuration, Incidents, Diagnostic, Consumption, Performance, Time line', 'Configuration, Incidents, Diagnostic, Consommation, Performance, Chronologie'], focus: true }],
+      [{ id: 'db', label: ['Board’s database', 'Base du tableau'], note: ['settings, roles, events', 'réglages, rôles, événements'] }, { id: 'state', label: ['Server and machine', 'Serveur et machine'], note: ['config.toml, sandbox, git', 'config.toml, bac à sable, git'] }],
+    ],
+    links: [
+      ['you', 'change', ['save', 'enregistrez']],
+      ['lead', 'look', ['reads', 'consulte']],
+      ['change', 'db', ['writes', 'écrivent']],
+      ['look', 'state', ['computed from', 'calculées depuis']],
     ],
   },
   'ops-graph': {
@@ -337,18 +489,20 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'config-schema': {
     kind: 'schema',
-    title: ['The home folder', 'Le dossier <home>'],
-    boxes: [
-      { label: ['<home>', '<home>'], focus: true, items: [
-        { label: ['wzdr.db', 'wzdr.db'], note: ['board and settings', 'tableau et réglages'] },
-        { label: ['config.toml', 'config.toml'], note: ['port, sandbox, harnesses', 'port, bac à sable, harnais'] },
-        { label: ['token, lead.token', 'token, lead.token'] },
-        { label: ['harness/', 'harness/'], note: ['logins of the agents', 'connexions des agents'] },
-        { label: ['skills/', 'skills/'] },
-        { label: ['projects/', 'projects/'], note: ['deliverables', 'livrables'] },
-        { label: ['runs/, backups/', 'runs/, backups/'] },
-      ] },
+    title: ['Who writes and who reads <home>', 'Qui écrit et qui lit <home>'],
+    rows: [
+      [{ id: 'server', label: ['wzdr serve', 'wzdr serve'] }],
+      [{ id: 'db', label: ['wzdr.db', 'wzdr.db'], note: ['board, settings', 'tableau, réglages'], focus: true }, { id: 'cfg', label: ['config.toml', 'config.toml'], note: ['port, sandbox', 'port, bac à sable'] }, { id: 'files', label: ['Other files', 'Autres fichiers'], note: ['tokens, harness/, skills/, projects/, runs/, backups/', 'jetons, harness/, skills/, projects/, runs/, backups/'] }],
+      [{ id: 'you', label: ['You', 'Vous'] }],
     ],
+    links: [
+      ['server', 'db', ['live', 'en direct']],
+      ['server', 'cfg', ['at start', 'au début']],
+      ['server', 'files', ['writes', 'écrit']],
+      ['you', 'db', ['setting set', 'setting set']],
+      ['you', 'cfg', ['edit', 'éditez']],
+    ],
+    zones: [[['<home>', '<home>'], 1, 1]],
   },
   'config-graph': {
     kind: 'sequence',
@@ -364,14 +518,19 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'harnesses-schema': {
     kind: 'schema',
-    title: ['One interface, three adapters', 'Une interface, trois adaptateurs'],
-    boxes: [
-      { label: ['Engine', 'Moteur'], note: ['launch, message, resume, count', 'lancer, écrire, reprendre, compter'] },
-      { label: ['Adapters', 'Adaptateurs'], focus: true, items: [
-        { label: ['claude-code', 'claude-code'], note: ['messages on stdin, tokens and cost', 'messages sur stdin, jetons et coût'] },
-        { label: ['hermes', 'hermes'], note: ['inbox file, tokens', 'fichier de boîte, jetons'] },
-        { label: ['agy', 'agy'], note: ['inbox file, tokens, quotas', 'fichier de boîte, jetons, quotas'] },
-      ] },
+    title: ['One engine, three adapters', 'Un moteur, trois adaptateurs'],
+    rows: [
+      [{ id: 'engine', label: ['wzdr engine', 'Moteur de wzdr'], note: ['launch, resume, count', 'lancer, reprendre, compter'] }],
+      [{ id: 'cc', label: ['claude-code', 'claude-code'], note: ['tokens, cost', 'jetons, coût'] }, { id: 'hermes', label: ['hermes', 'hermes'], note: ['tokens', 'jetons'] }, { id: 'agy', label: ['agy', 'agy'], note: ['tokens, quotas', 'jetons, quotas'] }],
+      [{ id: 'sandbox', label: ['Each CLI, in a sandbox, with its own login', 'Chaque CLI, en bac à sable, avec sa connexion'], focus: true }],
+    ],
+    links: [
+      ['engine', 'cc', ['stdin', 'stdin']],
+      ['engine', 'hermes', ['inbox file', 'fichier']],
+      ['engine', 'agy', ['inbox file', 'fichier']],
+      ['cc', 'sandbox', ['drives', 'pilote']],
+      ['hermes', 'sandbox', ['drives', 'pilote']],
+      ['agy', 'sandbox', ['drives', 'pilote']],
     ],
   },
   'harnesses-graph': {
@@ -388,15 +547,22 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'security-schema': {
     kind: 'schema',
-    title: ['Three levels of trust', 'Trois niveaux de confiance'],
-    boxes: [
-      { label: ['You', 'Vous'], note: ['user token, everything', 'jeton user, tout'] },
-      { label: ['Lead', 'Lead'], note: ['on the host, lead token', 'sur la machine, jeton lead'] },
-      { label: ['Agent in a sandbox', 'Agent en bac à sable'], focus: true, note: ['run token, one card', 'jeton d’exécution, une carte'], items: [
-        { label: ['Sees its harness login', 'Voit la connexion du harnais'] },
-        { label: ['Network: all or nothing', 'Réseau : tout ou rien'] },
-      ] },
+    title: ['Inside the sandbox, and outside', 'Dans le bac à sable, et dehors'],
+    rows: [
+      [{ id: 'you', label: ['You', 'Vous'], note: ['user token', 'jeton user'] }, { id: 'lead', label: ['Lead', 'Lead'], note: ['lead token', 'jeton lead'] }],
+      [{ id: 'server', label: ['wzdr server', 'Serveur wzdr'] }, { id: 'net', label: ['Internet and 127.0.0.1', 'Internet et 127.0.0.1'] }],
+      [{ id: 'agent', label: ['Agent', 'Agent'], note: ['one run token', 'un jeton d’exécution'], focus: true }],
+      [{ id: 'wt', label: ['Card’s worktree', 'Worktree de la carte'] }, { id: 'login', label: ['Harness login', 'Connexion du harnais'], note: ['the tool’s own', 'propre à l’outil'] }],
     ],
+    links: [
+      ['you', 'server', ['everything', 'tout']],
+      ['lead', 'server', ['almost all', 'presque tout']],
+      ['agent', 'server', ['one card only', 'une carte']],
+      ['agent', 'net', ['network host: open', 'réseau host : ouvert']],
+      ['agent', 'wt', ['writes', 'écrit']],
+      ['agent', 'login', ['can read', 'peut lire']],
+    ],
+    zones: [[['Outside: your home and tokens', 'Dehors : votre dossier, vos jetons'], 0, 1], [['Sandbox', 'Bac à sable'], 2, 3, 'bottom']],
   },
   'security-graph': {
     kind: 'sequence',
@@ -411,16 +577,20 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'extending-schema': {
     kind: 'schema',
-    title: ['What can be extended', 'Ce qu’on peut étendre'],
-    boxes: [
-      { label: ['On your board', 'Sur votre tableau'], focus: true, items: [
-        { label: ['Roles', 'Rôles'] },
-        { label: ['Skills', 'Compétences'], note: ['<home>/skills', '<home>/skills'] },
-      ] },
-      { label: ['In the code', 'Dans le code'], items: [
-        { label: ['Harness adapter', 'Adaptateur de harnais'] },
-        { label: ['Page of the application', 'Page de l’application'] },
-      ] },
+    title: ['What you add, and where it acts', 'Ce qu’on ajoute, et où cela agit'],
+    rows: [
+      [{ id: 'you', label: ['You', 'Vous'] }],
+      [{ id: 'role', label: ['A role', 'Un rôle'], note: ['on your board', 'sur votre tableau'] }, { id: 'skill', label: ['A skill', 'Une compétence'], note: ['<home>/skills', '<home>/skills'] }],
+      [{ id: 'run', label: ['A run', 'Une exécution'], focus: true }],
+      [{ id: 'adapter', label: ['Harness adapter', 'Adaptateur de harnais'], note: ['in the code', 'dans le code'] }, { id: 'page', label: ['App page', 'Page de l’application'], note: ['in the code', 'dans le code'] }],
+    ],
+    links: [
+      ['you', 'role', ['role set', 'role set']],
+      ['you', 'skill', ['write', 'écrivez']],
+      ['role', 'run', ['defines', 'définit']],
+      ['skill', 'run', ['guides', 'guide']],
+      ['adapter', 'run', ['launches', 'lance']],
+      ['you', 'page', ['you code', 'vous codez'], { via: 'right' }],
     ],
   },
   'extending-graph': {
@@ -440,17 +610,19 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'upgrade-schema': {
     kind: 'schema',
-    title: ['What an upgrade touches', 'Ce que touche une mise à jour'],
-    boxes: [
-      { label: ['Upgraded for you', 'Mis à jour pour vous'], focus: true, items: [
-        { label: ['Database', 'Base'], note: ['copied first', 'copiée d’abord'] },
-        { label: ['config.toml', 'config.toml'], note: ['old kept', 'ancien gardé'] },
-        { label: ['Skills', 'Compétences'], note: ['yours kept', 'les vôtres gardées'] },
-      ] },
-      { label: ['Left to you', 'À vous'], items: [
-        { label: ['Desktop application', 'Application de bureau'] },
-        { label: ['Harnesses and logins', 'Harnais et connexions'] },
-      ] },
+    title: ['Who updates what', 'Qui met à jour quoi'],
+    rows: [
+      [{ id: 'bin', label: ['New wzdr program', 'Nouveau programme wzdr'], note: ['at its first start', 'à son premier démarrage'], focus: true }],
+      [{ id: 'db', label: ['Database', 'Base'], note: ['copied first', 'copiée d’abord'] }, { id: 'cfg', label: ['config.toml', 'config.toml'], note: ['old one kept', 'ancien gardé'] }, { id: 'skills', label: ['Skills', 'Compétences'], note: ['yours kept', 'les vôtres restent'] }],
+      [{ id: 'desk', label: ['Desktop app', 'App de bureau'] }, { id: 'harness', label: ['Harnesses, logins', 'Harnais, connexions'] }],
+      [{ id: 'you', label: ['You', 'Vous'] }],
+    ],
+    links: [
+      ['bin', 'db', ['migrates', 'migre']],
+      ['bin', 'cfg', ['migrates', 'migre']],
+      ['bin', 'skills', ['replaces', 'remplace']],
+      ['you', 'desk', ['rebuild', 'recompilez']],
+      ['you', 'harness', ['update', 'mettez à jour']],
     ],
   },
   'upgrade-graph': {

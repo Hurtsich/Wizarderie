@@ -49,6 +49,10 @@ What a card makes for somebody to use goes in `<home>/projects/<slug>/deliverabl
 wzdr deliver 1 guide.md --element docs/guide --what "The user guide"
 ```
 
+```figure
+deliver-graph
+```
+
 ## Read next
 
 - [Screens](screens.md) — the project's page.

@@ -17,9 +17,9 @@ describe('docs/html', () => {
   });
 
   it('fails on a page of the guide without its schema, or without its graph', () => {
-    const without = (id: string) => buildSite(changed('docs/guide/fr/runs.md', `\`\`\`figure\n${id}\n\`\`\``, '')).problems;
-    expect(without('runs-schema')).toContain('docs/guide/fr/runs.md: no schema');
-    expect(without('runs-graph')).toContain('docs/guide/fr/runs.md: no graph');
+    const without = (id: string) => buildSite(changed('docs/guide/fr/configuration.md', `\`\`\`figure\n${id}\n\`\`\``, '')).problems;
+    expect(without('config-schema')).toContain('docs/guide/fr/configuration.md: no schema');
+    expect(without('config-graph')).toContain('docs/guide/fr/configuration.md: no graph');
   });
 
   it('fails on an unknown figure, a figure no page shows and a dead anchor', () => {
@@ -29,6 +29,16 @@ describe('docs/html', () => {
     expect(unused.problems).toEqual(['figure « orphan » is on no page']);
     const dead = buildSite(changed('docs/guide/en/runs.md', '#why-a-card-starts-or-does-not', '#gone'));
     expect(dead.problems).toEqual(['en/runs.html: no anchor « gone » in reference/workflow.html']);
+  });
+
+  it('opens on a front page of its language, and fails on a page with no sentence there', () => {
+    const { files } = buildSite(SOURCES);
+    expect(files.get('index.fr.html')).toContain('<html lang="fr">');
+    expect(files.get('index.fr.html')).toContain('Je découvre');
+    expect(files.get('index.fr.html')).not.toContain('I am discovering it');
+    expect(files.get('fr/runs.html')).toContain('href="../index.fr.html"');
+    const without = buildSite(changed('docs/guide/en/index.md', '[Harnesses](harnesses.md) —', '[Harnesses](harnesses.md):'));
+    expect(without.problems).toEqual(['docs/guide/en/index.md: no sentence for « harnesses »']);
   });
 
   it('writes pages that need no script and nothing from a network', () => {
@@ -46,6 +56,6 @@ describe('docs/html', () => {
 
   it('gives a figure words for who does not see its arrows', () => {
     const page = buildSite(SOURCES).files.get('fr/concepts.html') ?? '';
-    expect(page).toContain('review → in_progress: changes');
+    expect(page).toContain('En relecture → En cours: corrections');
   });
 });

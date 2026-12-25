@@ -36,6 +36,10 @@ Un verdict `changes` renvoie la carte en `in_progress` et compte un tour ; aprè
 
 Un agent ne crée pas de carte : il en **propose** une (`wzdr card propose`). Elle arrive dans `backlog` jusqu’à ce que vous ou le lead l’acceptiez ou l’écartiez (`wzdr card triage <id> accept`). Une carte dont une sous-carte n’est ni `done` ni archivée ne peut pas être validée.
 
+```figure
+proposal-graph
+```
+
 ## À lire ensuite
 
 - [Rôles et relecture](roles-and-review.md) — qui prend une carte.

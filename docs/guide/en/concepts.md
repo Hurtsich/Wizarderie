@@ -36,6 +36,10 @@ A `changes` verdict sends the card back to `in_progress` and counts one round; a
 
 An agent cannot create a card: it **proposes** one (`wzdr card propose`). It lands in `backlog` until you or the lead accept or dismiss it (`wzdr card triage <id> accept`). A card with a sub-card that is neither `done` nor archived cannot be validated.
 
+```figure
+proposal-graph
+```
+
 ## Read next
 
 - [Roles and review](roles-and-review.md) — who takes a card.
