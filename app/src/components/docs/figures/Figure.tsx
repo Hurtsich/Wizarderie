@@ -325,7 +325,7 @@ function Schema({ figure, say, label }: { figure: SchemaFigure; say: Say; label:
       })}
       {routes.map((route, i) =>
         route.lines.length === 0 ? null : route.turned ? (
-          <text key={i} transform={`translate(${route.x} ${route.y}) rotate(${route.turned})`} textAnchor="middle" dy={-3} className="wz-fig-label wz-fig-halo">
+          <text key={i} transform={`translate(${route.x} ${route.y}) rotate(${route.turned})`} textAnchor="middle" dy={-6} className="wz-fig-label">
             {route.lines.join(' ')}
           </text>
         ) : (

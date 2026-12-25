@@ -68,6 +68,8 @@ wzdr open
 
 La page s’ouvre dans votre navigateur, connectée ; aucun jeton n’est jamais dans l’adresse. L’application de bureau, qui ajoute le terminal du lead, se construit depuis le clone avec `make app`, puis se lance par `wzdr-app` (sur Linux il lui faut les bibliothèques système de Tauri, listées dans le CONTRIBUTING du dépôt).
 
+Les captures de ce guide montrent un projet de démonstration : vos cartes seront différentes.
+
 ![La page Accueil : ce qui vous attend](../../html/images/fr/home.webp)
 
 ## Votre première carte
@@ -90,13 +92,13 @@ Le dispatcher prend la carte, la passe « En cours » (`in_progress`), crée `.w
 
 ## Valider
 
+![La fiche d’une carte : raison, changements, validation, exécutions](../../html/images/fr/card.webp)
+
 Quand le relecteur approuve, la carte reste « En relecture », marquée « Approuvée ». Lisez les changements dans la fiche de la carte, puis validez là ou avec :
 
 ```sh
 wzdr card move 1 done
 ```
-
-![La fiche d’une carte : raison, changements, validation, exécutions](../../html/images/fr/card.webp)
 
 La file de fusion rebase `card/1` sur votre branche principale, lance votre commande de vérification si vous en avez mis une (`wzdr project set <slug> --verify "make test"`), fait avancer la branche et nettoie. `hello.txt` est maintenant dans votre dépôt.
 
