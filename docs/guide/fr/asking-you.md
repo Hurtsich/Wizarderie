@@ -11,7 +11,8 @@ asking-schema
 Une **demande** est une question avec un formulaire : une décision (`decision`, 2 à 5 options, une recommandée), un essai (`trial`, des étapes à suivre) ou une validation (`validation`, quelque chose à regarder). Vous seul y répondez. Avec un gel, la carte attend et repart à votre réponse.
 
 ```sh
-wzdr request ask 1 "Which greeting?" --kind decision --option "Hello" --option "Hi" --recommend 1 --freeze
+wzdr request ask 1 "Which greeting?" --kind decision \
+  --option "Hello" --option "Hi" --recommend 1 --freeze
 wzdr request list --open
 wzdr request answer 1 --choice o1
 wzdr request applied 1 -m "done"
@@ -25,7 +26,7 @@ asking-graph
 
 ## Les gestes
 
-Un **geste** est ce que seul un humain peut faire : installer un paquet, se connecter, brancher un appareil. C’est une carte confiée à `user`, dans `todo`. Passez-la en `done` quand c’est fait : il n’y a rien à fusionner, et la carte gelée sur lui repart.
+Un **geste** est ce que seul un humain peut faire : installer un paquet, se connecter, brancher un appareil. C’est une carte confiée à `user`, dans « À faire » (`todo`). Passez-la en « Fait » (`done`) quand c’est fait : il n’y a rien à fusionner, et la carte gelée sur lui repart.
 
 ```sh
 wzdr gesture 1 "Install the library" -d "sudo apt install libfoo-dev" --freeze
@@ -38,7 +39,7 @@ gesture-graph
 
 ## Mentions et notes
 
-Un commentaire peut nommer `@user` ou `@lead` ; rien d’autre n’est une mention. Une mention de vous attend sur l’accueil jusqu’à ce que vous ouvriez la carte. Une **note** est une ligne pour vous et le lead ; elle peut devenir une carte du backlog.
+Un commentaire peut nommer `@user` ou `@lead` ; rien d’autre n’est une mention. Une mention de vous attend sur l’accueil jusqu’à ce que vous ouvriez la carte. Une **note** est une ligne pour vous et le lead ; elle peut devenir une carte du « Backlog ».
 
 ```sh
 wzdr card comment 1 "@user the logo is ready to look at"

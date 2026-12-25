@@ -7,6 +7,8 @@ export interface Box {
   note?: Words;
   /** The part the page is about. */
   focus?: boolean;
+  /** Alone in its row, it takes the whole width: its arrows to the boxes below stand further apart. */
+  wide?: boolean;
 }
 
 /**

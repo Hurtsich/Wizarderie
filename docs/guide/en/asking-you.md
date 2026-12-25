@@ -11,7 +11,8 @@ asking-schema
 A **request** is a question with a form: a `decision` (2 to 5 options, one recommended), a `trial` (steps to follow) or a `validation` (something to look at). Only you answer it. With a freeze, the card waits and starts again at your answer.
 
 ```sh
-wzdr request ask 1 "Which greeting?" --kind decision --option "Hello" --option "Hi" --recommend 1 --freeze
+wzdr request ask 1 "Which greeting?" --kind decision \
+  --option "Hello" --option "Hi" --recommend 1 --freeze
 wzdr request list --open
 wzdr request answer 1 --choice o1
 wzdr request applied 1 -m "done"

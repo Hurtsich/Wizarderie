@@ -28,7 +28,7 @@ Une carte sans relecteur nommé reçoit le premier rôle de relecture actif que 
 | `prefer` (défaut) | un autre harnais est choisi quand il y en a un de disponible |
 | `require` | la relecture par le harnais de l’auteur est refusée |
 
-Le verdict est `approve` ou `changes` (`changes` exige un commentaire) :
+Le verdict est « Approuver » (`approve`) ou « Corrections demandées » (`changes`, qui exige un commentaire) :
 
 ```sh
 wzdr card review 1 changes -m "The greeting is misspelled."
@@ -40,7 +40,7 @@ roles-graph
 
 ## Qui valide
 
-`approve` ne termine pas la carte : elle reste en `review`, marquée approuvée, jusqu’à ce que quelqu’un la passe en `done`. C’est vous, ou le lead quand `delegation` est activée, que la carte a été approuvée par un autre que lui, qu’elle n’est pas gelée, que rien n’y tourne et que sa branche n’a pas bougé depuis l’approbation ([délégation](../../workflow.md#validation-by-delegation)).
+Une approbation ne termine pas la carte : elle reste « En relecture » (`review`), marquée « Approuvée », jusqu’à ce que quelqu’un la passe « Fait » (`done`). C’est vous, ou le lead quand `delegation` est activée, que la carte a été approuvée par un autre que lui, qu’elle n’est pas gelée, que rien n’y tourne et que sa branche n’a pas bougé depuis l’approbation ([délégation](../../workflow.md#validation-by-delegation)).
 
 ```figure
 delegation-graph

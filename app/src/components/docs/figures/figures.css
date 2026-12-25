@@ -112,3 +112,13 @@
 .wz-fig-told li {
   margin: 0;
 }
+
+/* A picture of the application in a page of the Docs tab. */
+.wz-doc-picture {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem 0;
+  border: 1px solid var(--wz-border-strong);
+  border-radius: var(--wz-radius);
+}

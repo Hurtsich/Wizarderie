@@ -8,7 +8,7 @@ merge-schema
 
 ## Un worktree par carte
 
-Un **worktree** est un second dossier du même dépôt sur une autre branche : `.worktrees/card-<id>` sur `card/<id>`. Un agent ne peut pas passer sa carte en `review` tant que ce dossier a des fichiers non commités : le refus les liste.
+Un **worktree** est un second dossier du même dépôt sur une autre branche : `.worktrees/card-<id>` sur `card/<id>`. Un agent ne peut pas passer sa carte « En relecture » (`review`) tant que ce dossier a des fichiers non commités : le refus les liste.
 
 ## Lire avant de valider
 
@@ -16,13 +16,13 @@ La fiche de la carte a une section **Changements**, au-dessus de ses boutons : l
 
 ## La file de fusion
 
-Quand une carte est `done`, la file traite une fusion à la fois par projet :
+Quand une carte passe « Fait » (`done`), la file traite une fusion à la fois par projet :
 
 ```figure
 merge-graph
 ```
 
-Un conflit, des fichiers non commités ou une vérification en échec renvoient la carte en `in_progress` avec le détail ; votre branche principale ne bouge pas. Sans commande de vérification, les cartes sont fusionnées sans contrôle. Un fichier écrit dans le worktree pendant la vérification garde le worktree et la branche, avec un commentaire qui le dit.
+Un conflit, des fichiers non commités ou une vérification en échec renvoient la carte « En cours » (`in_progress`) avec le détail ; votre branche principale ne bouge pas. Sans commande de vérification, les cartes sont fusionnées sans contrôle. Un fichier écrit dans le worktree pendant la vérification garde le worktree et la branche, avec un commentaire qui le dit.
 
 ```sh
 wzdr project set demo --verify "make test"

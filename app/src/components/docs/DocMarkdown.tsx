@@ -8,6 +8,18 @@ import { Figure } from './figures/Figure';
 import { figureIn } from './figures';
 import { slug } from './slug';
 
+/** The guide's pictures, where docs/html keeps them: the pages there and this tab show the same files. */
+const PICTURES = import.meta.glob('../../../../docs/html/images/*/*.webp', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+/** The address of the picture a page of the guide writes as `../../html/images/<language>/<name>.webp`. */
+function pictureOf(src: string): string | undefined {
+  return PICTURES[`../../../../docs/html/images/${src.replace(/^\.\.\/\.\.\/html\/images\//, '')}`];
+}
+
 function isWebAddress(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
@@ -130,7 +142,14 @@ export function DocMarkdown({
             }
             return <span>{children}</span>;
           },
-          img: ({ src, alt }) => <span>{alt || src || ''}</span>,
+          img: ({ src, alt }) => {
+            const url = typeof src === 'string' ? pictureOf(src) : undefined;
+            return url ? (
+              <img src={url} alt={alt ?? ''} loading="lazy" className="wz-doc-picture" />
+            ) : (
+              <span>{alt || src || ''}</span>
+            );
+          },
           pre: ({ children }) => {
             const figure = figureIn(children);
             return figure ? <Figure figure={figure} language={page.language} /> : <CodeBlock>{children}</CodeBlock>;

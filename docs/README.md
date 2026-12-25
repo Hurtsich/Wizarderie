@@ -41,6 +41,7 @@ A change updates the page that owns what it changes, in the same commit.
 | what an upgrade does | [`upgrading.md`](upgrading.md) | `crates/wzdr/tests/e2e_upgrade.rs`, from the homes of the earlier versions; `crates/wzdr/tests/e2e_ops.rs` (scenarios S30 and S41) |
 | what a user does with it | the guide's page, **in its two languages** (`guide/en/`, `guide/fr/`) | `crates/wzdr/tests/guide.rs`: the same headings and code blocks in both, every command on the binary, every link, and the [inventory](inventory.md) |
 | a screen, a command, a settings page, a setting, a `config.toml` key, a notion | a row of [`inventory.md`](inventory.md), and the guide's page it names | `crates/wzdr/tests/guide.rs` |
+| a screen of the application | `make build`, then `npm run screens` in `app/`; look at each picture before committing it | a person ([decision](decisions/2026-12-25-the-documentation-as-pages.md)) |
 | a page under `docs/` or a figure | `make docs`, and commit `docs/html/` | `make check` (`make docs-check`): stale pages, a page of the guide without its schema or its graph, a dead link ([decision](decisions/2026-12-25-the-documentation-as-pages.md)) |
 | a choice | `decisions/<date>-<slug>.md` | review |
 

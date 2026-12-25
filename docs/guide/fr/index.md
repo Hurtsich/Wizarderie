@@ -14,8 +14,8 @@ wzdr est un seul programme (`wzdr`) : il fait tourner un serveur local sur `127.
 |---|---|
 | **Vous (`user`)** | Le seul humain : vous décidez, répondez et validez. |
 | **Le lead** | Une session interactive sur votre propre harnais (`claude-code`, `hermes` ou `agy`). Il cadre le travail, écrit les cartes, répond aux avis et valide par délégation les cartes approuvées. |
-| **Les agents sans écran** | Des exécutions d’arrière-plan lancées par le dispatcher quand une carte entre dans `todo` ou `review`. Chaque exécution travaille dans son worktree git et son bac à sable. |
-| **Le tableau** | Cinq colonnes (`backlog`, `todo`, `in_progress`, `review`, `done`), une file de fusion qui fait avancer votre branche principale, et un accueil qui montre ce qui vous attend. |
+| **Les agents sans écran** | Des exécutions d’arrière-plan lancées par le dispatcher quand une carte entre dans « À faire » ou « En relecture ». Chaque exécution travaille dans son worktree git et son bac à sable. |
+| **Le tableau** | Cinq colonnes : Backlog (`backlog`), À faire (`todo`), En cours (`in_progress`), En relecture (`review`) et Fait (`done`), une file de fusion qui fait avancer votre branche principale, et un accueil qui montre ce qui vous attend. |
 
 Un **harnais** est le programme qui fait tourner un modèle : Claude Code, Hermes ou Antigravity (`agy`).
 

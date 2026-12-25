@@ -24,17 +24,17 @@ concepts-graph
 
 | Colonne | Ce qu’elle veut dire |
 |---|---|
-| `backlog` | travail prévu ; le dispatcher n’y lance rien |
-| `todo` | prête : le dispatcher la prend pour son responsable |
-| `in_progress` | en cours dans `.worktrees/card-<id>`, branche `card/<id>` |
-| `review` | attend un verdict (`approve` ou `changes`) |
-| `done` | validée ; la file de fusion la prend |
+| **Backlog** (`backlog`) | travail prévu ; le dispatcher n’y lance rien |
+| **À faire** (`todo`) | prête : le dispatcher la prend pour son responsable |
+| **En cours** (`in_progress`) | en cours dans `.worktrees/card-<id>`, branche `card/<id>` |
+| **En relecture** (`review`) | attend un verdict : approuver (`approve`) ou demander des corrections (`changes`) |
+| **Fait** (`done`) | validée ; la file de fusion la prend |
 
-Un verdict `changes` renvoie la carte en `in_progress` et compte un tour ; après deux tours, le troisième ne lance rien et une personne regarde. Rouvrir une carte `done` efface sa validation, son verdict et la trace de sa fusion.
+Un verdict « Corrections demandées » (`changes`) renvoie la carte « En cours » et compte un tour ; après deux tours, le troisième ne lance rien et une personne regarde. Rouvrir une carte « Fait » efface sa validation, son verdict et la trace de sa fusion.
 
 ## Propositions et sous-cartes
 
-Un agent ne crée pas de carte : il en **propose** une (`wzdr card propose`). Elle arrive dans `backlog` jusqu’à ce que vous ou le lead l’acceptiez ou l’écartiez (`wzdr card triage <id> accept`). Une carte dont une sous-carte n’est ni `done` ni archivée ne peut pas être validée.
+Un agent ne crée pas de carte : il en **propose** une (`wzdr card propose`). Elle arrive au « Backlog » et y reste jusqu’à ce que vous ou le lead l’acceptiez ou l’écartiez (`wzdr card triage <id> accept`). Une carte dont une sous-carte n’est ni « Fait » ni archivée ne peut pas être validée.
 
 ```figure
 proposal-graph

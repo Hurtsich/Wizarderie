@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "screens": "node scripts/screens.mjs",
     "e2e": "playwright test",
     "tauri": "tauri"
   },

@@ -68,6 +68,8 @@ wzdr open
 
 It opens the page in your browser, signed in; no token is ever in the address. The desktop application, which adds the lead's terminal, is built from the clone with `make app`, then started as `wzdr-app` (on Linux it needs Tauri's system libraries, listed in the repository's CONTRIBUTING).
 
+![The Home page: what waits for you](../../html/images/en/home.webp)
+
 ## Your first card
 
 From the folder of your repository:
@@ -93,6 +95,8 @@ When the reviewer approves, the card stays in `review`, marked approved. Read th
 ```sh
 wzdr card move 1 done
 ```
+
+![The card panel: reason, changes, validation, runs](../../html/images/en/card.webp)
 
 The merge queue rebases `card/1` onto your main branch, runs your check command if you set one (`wzdr project set <slug> --verify "make test"`), moves the branch forward and cleans up. `hello.txt` is now in your repository.
 

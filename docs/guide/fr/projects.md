@@ -16,7 +16,7 @@ wzdr project list
 wzdr project show demo
 ```
 
-Un projet a un statut (`scoping`, `active`, `done` — vous seul posez `done`), une description, une branche principale et une commande de vérification. Il peut être archivé quand aucune de ses cartes n’est ouverte (`wzdr project archive demo`, puis `unarchive`), et déclarer qu’il s’appuie sur un autre (`wzdr project link`).
+Un projet a un état : Cadrage (`scoping`), Actif (`active`) ou Terminé (`done`), que vous seul posez, une description, une branche principale et une commande de vérification. Il peut être archivé quand aucune de ses cartes n’est ouverte (`wzdr project archive demo`, puis `unarchive`), et déclarer qu’il s’appuie sur un autre (`wzdr project link`).
 
 ## Plusieurs dépôts
 

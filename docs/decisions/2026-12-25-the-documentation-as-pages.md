@@ -15,8 +15,18 @@ graph.
 - **A figure is named, not drawn, in the Markdown**: a ```` ```figure ```` block holds an id, so the two languages
   keep the same code blocks. The figure is data (`app/src/components/docs/figures/defs.ts`), its words in both
   languages, drawn by one renderer for the « Docs » tab and for the pages.
-- **A schema** is boxes inside boxes, in HTML. **A graph** is a flow of states or a sequence of exchanges, in SVG
-  360 units wide, so its text stays readable on a phone.
+- **A schema shows links**: boxes in rows, named arrows that say who acts on what, zones for what is inside and
+  outside — and, for the worktrees, branches leaving the main one and coming back. Boxes merely laid side by side
+  were tried and explained nothing on their own. **A graph** is a flow of states or a sequence of exchanges. All
+  are SVG, 360 units wide, so their text stays readable on a phone. Rows and arrows are placed by the data, not by
+  a layout engine: a new figure is looked at, in both languages.
+- **A front page per language** (`index.html`, `index.fr.html`): the main drawing, then three ways in, each page
+  with the sentence the guide's first page gives it.
+- **The pictures of the application are files**, in `docs/html/images/{en,fr}/`, taken by `npm run screens` (in
+  `app/`, after `make build`) on a demonstration project in `/tmp/demo`. No check takes them again, since a
+  browser does not draw the same bytes twice: `make check` only says that each picture shown exists, each one
+  kept is shown, and `docs/html/` stays under 5 MB. A change of a screen comes with its pictures taken again.
+  They are bundled in the application too, for the « Docs » tab.
 - **No new dependency**: the generator renders React with `react-dom/server` through Vite, which the page already
   uses. A diagram library (Mermaid) would add a large one, a script in every page, and layouts that shrink to
   nothing at 390 px.

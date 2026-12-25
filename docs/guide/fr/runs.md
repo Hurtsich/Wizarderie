@@ -14,7 +14,7 @@ Chaque carte a exactement une raison de démarrer ou non. Demandez-la :
 wzdr why 1
 ```
 
-Elle peut être dans le backlog, gelée, attendre une réponse, une place libre (`dispatcher.max_runs`, le `max_instances` d’un rôle), un harnais indisponible ou suspendu, un bac à sable, ou votre validation. La liste complète est dans [la référence du flux](../../workflow.md#why-a-card-starts-or-does-not).
+Elle peut être dans le « Backlog », gelée, attendre une réponse, une place libre (`dispatcher.max_runs`, le `max_instances` d’un rôle), un harnais indisponible ou suspendu, un bac à sable, ou votre validation. La liste complète est dans [la référence du flux](../../workflow.md#why-a-card-starts-or-does-not).
 
 ## Comment finit une exécution
 

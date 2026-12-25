@@ -8,7 +8,7 @@ export const FIGURES: Record<string, FigureDef> = {
     rows: [
       [{ id: 'you', label: ['You', 'Vous'], note: ['the only human', 'le seul humain'] }],
       [{ id: 'lead', label: ['The lead', 'Le lead'], note: ['your interactive session', 'votre session interactive'] }],
-      [{ id: 'board', label: ['wzdr: the board', 'wzdr : le tableau'], note: ['one local server', 'un serveur local'], focus: true }],
+      [{ id: 'board', label: ['wzdr: the board', 'wzdr : le tableau'], note: ['one local server', 'un serveur local'], focus: true, wide: true }],
       [{ id: 'worker', label: ['Agent at work', 'Agent au travail'], note: ['its card’s worktree', 'le worktree de sa carte'] }, { id: 'qc', label: ['Reviewing agent', 'Agent relecteur'], note: ['reads the commits', 'lit les commits'] }],
       [{ id: 'queue', label: ['Merge queue', 'File de fusion'], note: ['rebase, check', 'rebase, vérification'] }],
       [{ id: 'main', label: ['Your main branch', 'Votre branche principale'], note: ['in your repository', 'dans votre dépôt'] }],
@@ -61,17 +61,14 @@ export const FIGURES: Record<string, FigureDef> = {
     kind: 'flow',
     title: ['The six steps of setup', 'Les six étapes de setup'],
     nodes: {
-      sandbox: ['1. Sandbox works?', '1. Le bac à sable marche ?'],
+      sandbox: ['1. Sandbox works? If not, setup stops: mend it, rerun', '1. Le bac à sable marche ? Sinon setup s’arrête : réparez, relancez'],
       git: ['2. Git is there', '2. Git est là'],
       lead: ['3. Your lead’s harness', '3. Le harnais du lead'],
       agents: ['4. Agents’ logins', '4. Connexions des agents'],
       roles: ['5. A harness for each role', '5. Un harnais par rôle'],
       project: ['6. Your repository', '6. Votre dépôt'],
-      stop: ['setup stops and says why', 'setup s’arrête et dit pourquoi'],
     },
     edges: [
-      ['sandbox', 'stop', ['no', 'non']],
-      ['stop', 'sandbox', ['mend it, rerun', 'réparez, relancez']],
       ['sandbox', 'git', ['yes', 'oui']],
       ['git', 'lead'],
       ['lead', 'agents'],

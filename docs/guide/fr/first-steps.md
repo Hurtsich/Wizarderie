@@ -68,6 +68,8 @@ wzdr open
 
 La page s’ouvre dans votre navigateur, connectée ; aucun jeton n’est jamais dans l’adresse. L’application de bureau, qui ajoute le terminal du lead, se construit depuis le clone avec `make app`, puis se lance par `wzdr-app` (sur Linux il lui faut les bibliothèques système de Tauri, listées dans le CONTRIBUTING du dépôt).
 
+![La page Accueil : ce qui vous attend](../../html/images/fr/home.webp)
+
 ## Votre première carte
 
 Depuis le dossier de votre dépôt :
@@ -84,15 +86,17 @@ wzdr why 1
 install-graph
 ```
 
-Le dispatcher prend la carte, la passe en `in_progress`, crée `.worktrees/card-1` sur la branche `card/1` et lance une exécution `worker` dans le bac à sable. L’agent commite et remet la carte en `review`, où un rôle de relecture la lit. `wzdr run log 1` montre ce qu’une exécution a dit.
+Le dispatcher prend la carte, la passe « En cours » (`in_progress`), crée `.worktrees/card-1` sur la branche `card/1` et lance une exécution `worker` dans le bac à sable. L’agent commite et remet la carte « En relecture » (`review`), où un rôle de relecture la lit. `wzdr run log 1` montre ce qu’une exécution a dit.
 
 ## Valider
 
-Quand le relecteur approuve, la carte reste en `review`, marquée approuvée. Lisez les changements dans la fiche de la carte, puis validez là ou avec :
+Quand le relecteur approuve, la carte reste « En relecture », marquée « Approuvée ». Lisez les changements dans la fiche de la carte, puis validez là ou avec :
 
 ```sh
 wzdr card move 1 done
 ```
+
+![La fiche d’une carte : raison, changements, validation, exécutions](../../html/images/fr/card.webp)
 
 La file de fusion rebase `card/1` sur votre branche principale, lance votre commande de vérification si vous en avez mis une (`wzdr project set <slug> --verify "make test"`), fait avancer la branche et nettoie. `hello.txt` est maintenant dans votre dépôt.
 

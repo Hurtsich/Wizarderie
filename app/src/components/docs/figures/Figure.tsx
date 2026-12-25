@@ -229,7 +229,7 @@ function Schema({ figure, say, label }: { figure: SchemaFigure; say: Say; label:
     const gap = beside(i) ? 92 : 12;
     const span = edge.right - edge.left - inset * 2;
     // A box alone in its row does not take the whole width: what it is linked to stays readable beside it.
-    const width = row.length === 1 ? Math.min(span, 220) : (span - gap * (row.length - 1)) / row.length;
+    const width = row.length === 1 ? (row[0].wide ? span : Math.min(span, 220)) : (span - gap * (row.length - 1)) / row.length;
     const left = edge.left + inset + (span - width * row.length - gap * (row.length - 1)) / 2;
     const chars = Math.floor((width - 12) / 7.4);
     const boxes = row.map((box) => ({ name: wrap(say(box.label), chars), note: box.note ? wrap(say(box.note), Math.floor((width - 12) / 6.3)) : [] }));

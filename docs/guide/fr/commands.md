@@ -60,7 +60,7 @@ commands-graph
 | `wzdr card show` | en montrer une |
 | `wzdr card edit` | la modifier |
 | `wzdr card take` | se l’attribuer |
-| `wzdr card move` | la déplacer ; `done` valide |
+| `wzdr card move` | la déplacer ; vers « Fait » (`done`), elle est validée |
 | `wzdr card comment` | ajouter un commentaire |
 | `wzdr card comments` | lire les commentaires |
 | `wzdr card review` | donner un verdict |

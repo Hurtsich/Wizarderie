@@ -8,7 +8,7 @@
 wzdr project list
 wzdr project show demo
 </code></pre>
-<p>Un projet a un statut (<code>scoping</code>, <code>active</code>, <code>done</code> — vous seul posez <code>done</code>), une description, une branche principale et une commande de vérification. Il peut être archivé quand aucune de ses cartes n’est ouverte (<code>wzdr project archive demo</code>, puis <code>unarchive</code>), et déclarer qu’il s’appuie sur un autre (<code>wzdr project link</code>).</p>
+<p>Un projet a un état : Cadrage (<code>scoping</code>), Actif (<code>active</code>) ou Terminé (<code>done</code>), que vous seul posez, une description, une branche principale et une commande de vérification. Il peut être archivé quand aucune de ses cartes n’est ouverte (<code>wzdr project archive demo</code>, puis <code>unarchive</code>), et déclarer qu’il s’appuie sur un autre (<code>wzdr project link</code>).</p>
 <h2 id="plusieurs-depots">Plusieurs dépôts</h2>
 <p>Un projet dont les services vivent à part peut en porter plusieurs. Chaque carte en vise un.</p>
 <pre><code class="language-sh">wzdr project repo add demo --path ../demo-api --name api
