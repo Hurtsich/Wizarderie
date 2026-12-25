@@ -18,9 +18,11 @@ install-schema
 
 ## Install
 
-From a clone of the wzdr repository:
+Clone the repository, then build from it:
 
 ```sh
+git clone https://github.com/Hurtsich/Wizarderie.git
+cd Wizarderie
 make build
 cargo install --path crates/wzdr --locked
 ```

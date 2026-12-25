@@ -43,7 +43,7 @@ wzdr note add "Think about a dark logo"
 
 ## L’accueil
 
-Il liste ce qui vous attend : demandes, cartes à valider et à relire, gestes, cartes à relancer et mentions non lues — le nombre à côté d’**Accueil** les compte. Les cartes que le lead peut valider sont à part tant qu’une session de lead est présente. Il montre aussi les réponses données, vos notes, les runs en cours et le **journal de bord** des 12, 24 ou 72 dernières heures.
+Il liste ce qui vous attend : demandes, cartes à valider et à relire, gestes, cartes à relancer et mentions non lues — le nombre à côté d’**Accueil** les compte. Les cartes que le lead peut valider sont à part tant qu’une session de lead est présente. Il montre aussi les réponses données, vos notes, les exécutions en cours et le **journal de bord** des 12, 24 ou 72 dernières heures.
 
 ```sh
 wzdr awaiting
@@ -53,4 +53,4 @@ wzdr logbook --hours 72
 ## À lire ensuite
 
 - [Les écrans](screens.md) — les pages où répondre.
-- [Les runs](runs.md) — le gel.
+- [Les exécutions](runs.md) — le gel.

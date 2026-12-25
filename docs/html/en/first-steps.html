@@ -5,8 +5,10 @@
 <h2 id="what-you-need">What you need</h2>
 <div class="table"><table><thead><tr><th>Need</th><th>For</th></tr></thead><tbody><tr><td>Rust, through <code>rustup</code></td><td>building <code>wzdr</code> (the toolchain the repository pins is fetched on first use)</td></tr><tr><td>Node 24 or later, with npm</td><td>building the page</td></tr><tr><td><code>git</code></td><td>the worktrees and the merges</td></tr><tr><td><code>bubblewrap</code> (<code>bwrap</code>), Linux</td><td>the sandbox of the agents</td></tr><tr><td>at least one harness CLI, with an account or a key</td><td>the agents: <code>claude-code</code>, <code>hermes</code> or <code>agy</code> (<a href="harnesses.html">versions</a>)</td></tr></tbody></table></div>
 <h2 id="install">Install</h2>
-<p>From a clone of the wzdr repository:</p>
-<pre><code class="language-sh">make build
+<p>Clone the repository, then build from it:</p>
+<pre><code class="language-sh">git clone https://github.com/Hurtsich/Wizarderie.git
+cd Wizarderie
+make build
 cargo install --path crates/wzdr --locked
 </code></pre>
 <p>The first builds the page, then the binary; the second puts <code>wzdr</code> on your <code>PATH</code> (<code>~/.cargo/bin</code>).</p>

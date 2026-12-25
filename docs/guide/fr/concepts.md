@@ -24,8 +24,8 @@ concepts-graph
 
 | Colonne | Ce qu’elle veut dire |
 |---|---|
-| `backlog` | travail prévu ; le répartiteur n’y lance rien |
-| `todo` | prête : le répartiteur la prend pour son responsable |
+| `backlog` | travail prévu ; le dispatcher n’y lance rien |
+| `todo` | prête : le dispatcher la prend pour son responsable |
 | `in_progress` | en cours dans `.worktrees/card-<id>`, branche `card/<id>` |
 | `review` | attend un verdict (`approve` ou `changes`) |
 | `done` | validée ; la file de fusion la prend |
@@ -39,4 +39,4 @@ Un agent ne crée pas de carte : il en **propose** une (`wzdr card propose`). El
 ## À lire ensuite
 
 - [Rôles et relecture](roles-and-review.md) — qui prend une carte.
-- [Les runs](runs.md) — ce qui se passe une fois prise.
+- [Les exécutions](runs.md) — ce qui se passe une fois prise.

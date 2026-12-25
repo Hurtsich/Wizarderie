@@ -15,8 +15,8 @@ commands-graph
 | Commande | Ce qu’elle fait |
 |---|---|
 | `wzdr serve` | lancer le serveur (`--detach` en arrière-plan) |
-| `wzdr stop` | l’arrêter ; les runs finissent d’abord |
-| `wzdr status` | santé et répartiteur |
+| `wzdr stop` | l’arrêter ; les exécutions finissent d’abord |
+| `wzdr status` | santé et dispatcher |
 | `wzdr doctor` | vérifier le bac à sable, git, les harnais |
 | `wzdr setup` | l’assistant d’installation |
 | `wzdr open` | ouvrir la page, connecté |
@@ -73,7 +73,7 @@ commands-graph
 | `wzdr why` | pourquoi une carte avance ou non |
 | `wzdr deliver` | remettre un fichier fini |
 
-## Les runs
+## Les exécutions
 
 | Commande | Ce qu’elle fait |
 |---|---|

@@ -8,7 +8,7 @@ roles-schema
 
 ## Rôles et instances
 
-Un **rôle** a un devoir (`work` ou `review`), un harnais, éventuellement un modèle et un effort, un prompt, des skills, un plafond `max_instances`, un mode réseau (`host` ou `none`) et un réglage de bac à sable (`enforced` ou `off`). Trois sont fournis :
+Un **rôle** a un devoir (`work` ou `review`), un harnais, éventuellement un modèle et un effort, un prompt, des compétences, un plafond `max_instances`, un mode réseau (`host` ou `none`) et un réglage de bac à sable (`enforced` ou `off`). Trois sont fournis :
 
 | Rôle | Devoir | Instances à la fois |
 |---|---|---|
@@ -16,11 +16,11 @@ Un **rôle** a un devoir (`work` ou `review`), un harnais, éventuellement un mo
 | `researcher` | travail | 1 |
 | `qc` | relecture | 2 |
 
-Chaque run prend le plus petit numéro d’instance libre de son rôle (`worker-1`). Une carte peut aussi être confiée à `user` ou `lead` ; le répartiteur ne lance alors personne.
+Chaque exécution prend le plus petit numéro d’instance libre de son rôle (`worker-1`). Une carte peut aussi être confiée à `user` ou `lead` ; le dispatcher ne lance alors personne.
 
 ## Qui relit
 
-Une carte sans relecteur nommé reçoit le premier rôle de relecture actif que `review.cross_harness` autorise. Le **harnais de l’auteur** est celui du dernier run de travail de la carte.
+Une carte sans relecteur nommé reçoit le premier rôle de relecture actif que `review.cross_harness` autorise. Le **harnais de l’auteur** est celui de la dernière exécution de travail de la carte.
 
 | Valeur | Effet |
 |---|---|
@@ -46,5 +46,5 @@ Le harnais ou le modèle d’un rôle se change dans **Paramètres → Rôles** 
 
 ## À lire ensuite
 
-- [Les runs](runs.md) — ce que fait un run.
+- [Les exécutions](runs.md) — ce que fait une exécution.
 - [Worktrees et fusion](worktrees-and-merge.md) — après la validation.

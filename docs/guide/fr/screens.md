@@ -10,7 +10,7 @@ screens-schema
 
 - **La barre** : Accueil (avec le nombre de choses qui vous attendent), Tableau, Projets, Mes cartes, Livrables, Lead, Paramètres (un point quand un incident est ouvert) et Docs.
 - **Affichage** : la langue (anglais ou français), le thème (auto, clair, sombre ; auto suit le soleil au lieu que vous donnez), qui est connecté, et **Se déconnecter** (navigateur seulement ; il déconnecte tous les onglets).
-- **La barre d’état** : le répartiteur (actif ou en pause, runs sur le plafond), les harnais (un suspendu peut être repris), le bac à sable et le lead.
+- **La barre d’état** : le dispatcher (actif ou en pause, exécutions sur le plafond), les harnais (un suspendu peut être repris), le bac à sable et le lead.
 - **La connexion** : `wzdr open` vous connecte ; sinon l’écran demande le code qu’il affiche, ou votre jeton.
 - **Pas de serveur** (application de bureau) : elle dit s’il a été arrêté ou ne peut pas démarrer, et propose de réessayer.
 
@@ -22,7 +22,7 @@ Ce qui vous attend, bloc par bloc : demandes, cartes à valider, à relire, gest
 
 Les cinq colonnes, un couloir par projet (repliable). Glissez une carte pour la déplacer ; **Nouvelle carte** en crée une. Une vignette montre la priorité, qui tient la carte, si elle est gelée, approuvée, en cours ou fusionnée.
 
-Un clic ouvre la **fiche** : description, pourquoi elle avance ou non, les changements de sa branche, la relecture, la validation, le gel, les sous-cartes, les commentaires, les runs avec leurs journaux, les demandes et gestes, et les fichiers livrés.
+Un clic ouvre la **fiche** : description, pourquoi elle avance ou non, les changements de sa branche, la relecture, la validation, le gel, les sous-cartes, les commentaires, les exécutions avec leurs journaux, les demandes et gestes, et les fichiers livrés.
 
 ```figure
 screens-graph

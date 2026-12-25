@@ -29,7 +29,8 @@ runs-graph
 | `succeeded` | delivered, asked, merged | the card's new state decides |
 | `failed`, the machine | time limit, sandbox, launch | tried once more |
 | `failed`, the harness | login refused, usage limit | the harness is suspended, then tried again |
-| `failed`, the agent | no delivery, a refused tool, the check failed | nothing starts; the lead is told |
+| `failed`, the agent | no delivery, a refused tool | nothing starts; the lead is told |
+| `failed`, a merge | conflict, failing check | the card goes back to its author |
 | `stopped` | by you, a freeze, the server stopping | resumed or relaunched |
 
 To give a card another try after a failure: `wzdr card relaunch <id>`.

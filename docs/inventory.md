@@ -2,7 +2,7 @@
 
 Every screen, command, setting and notion of the application, and the page of the guide that explains it, in
 both languages. `crates/wzdr/tests/guide.rs` fails when the code holds a screen, a command, a settings page,
-a setting, a `config.toml` key that has no row here, and when a row's words are not on its page. `\|` never occurs.
+a setting, a `config.toml` key that has no row here, and when a row's words are not on its page.
 
 | Kind | Item | Page | Found by (en) | Found by (fr) |
 |---|---|---|---|---|
@@ -146,9 +146,9 @@ a setting, a `config.toml` key that has no row here, and when a row's words are 
 | notion | role and instance | roles-and-review | ## Roles and instances | ## Rôles et instances |
 | notion | review by another harness | roles-and-review | `review.cross_harness` | `review.cross_harness` |
 | notion | delegation | roles-and-review | ## Who validates | ## Qui valide |
-| notion | run | runs | A **run** | Un **run** |
+| notion | run | runs | A **run** | Une **exécution** |
 | notion | why a card waits | runs | ## Why a card waits | ## Pourquoi une carte attend |
-| notion | how a run ends | runs | ## How a run ends | ## Comment finit un run |
+| notion | how a run ends | runs | ## How a run ends | ## Comment finit une exécution |
 | notion | freeze | runs | ## Freeze | ## Le gel |
 | notion | request | asking-you | ## Requests | ## Les demandes |
 | notion | gesture | asking-you | ## Gestures | ## Les gestes |

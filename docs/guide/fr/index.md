@@ -14,7 +14,7 @@ wzdr est un seul programme (`wzdr`) : il fait tourner un serveur local sur `127.
 |---|---|
 | **Vous (`user`)** | Le seul humain : vous décidez, répondez et validez. |
 | **Le lead** | Une session interactive sur votre propre harnais (`claude-code`, `hermes` ou `agy`). Il cadre le travail, écrit les cartes, répond aux avis et valide par délégation les cartes approuvées. |
-| **Les agents sans écran** | Des runs d’arrière-plan lancés par le répartiteur quand une carte entre dans `todo` ou `review`. Chaque run travaille dans son worktree git et son bac à sable. |
+| **Les agents sans écran** | Des exécutions d’arrière-plan lancées par le dispatcher quand une carte entre dans `todo` ou `review`. Chaque exécution travaille dans son worktree git et son bac à sable. |
 | **Le tableau** | Cinq colonnes (`backlog`, `todo`, `in_progress`, `review`, `done`), une file de fusion qui fait avancer votre branche principale, et un accueil qui montre ce qui vous attend. |
 
 Un **harnais** est le programme qui fait tourner un modèle : Claude Code, Hermes ou Antigravity (`agy`).
@@ -35,7 +35,7 @@ index-graph
 - [Premiers pas](first-steps.md) — installer, puis mener une première carte jusqu’à votre branche principale.
 - [Concepts](concepts.md) — le lead, les cartes, les colonnes.
 - [Rôles et relecture](roles-and-review.md) — qui travaille, qui relit, qui valide.
-- [Les runs](runs.md) — ce que fait un agent, pourquoi une carte attend, comment un run se termine.
+- [Les exécutions](runs.md) — ce que fait un agent, pourquoi une carte attend, comment une exécution se termine.
 - [Quand il a besoin de vous](asking-you.md) — demandes, gestes, mentions, accueil.
 - [Worktrees et fusion](worktrees-and-merge.md) — comment le travail arrive sur votre branche.
 - [Les projets](projects.md) — plusieurs applications, cahiers des charges, livrables.
@@ -45,5 +45,5 @@ index-graph
 - [Configuration](configuration.md) — clés de réglage, `config.toml`, variables, dossier `<home>`.
 - [Harnais](harnesses.md) — Claude Code, Hermes et `agy` côte à côte.
 - [Sécurité](security.md) — ce que voit un agent et ce qui reste ouvert.
-- [Étendre wzdr](extending.md) — rôles, skills, adaptateurs.
+- [Étendre wzdr](extending.md) — rôles, compétences, adaptateurs.
 - [Mise à niveau](upgrading.md) — nouvelles versions, sauvegardes, retour en arrière.

@@ -17,11 +17,11 @@ wzdr setting set dispatcher.max_runs 4
 
 | Clé | Défaut | Sens |
 |---|---|---|
-| `dispatcher.paused` | `off` | ne plus lancer de runs de travail ni de relecture |
-| `dispatcher.max_runs` | `3` | runs de travail et de relecture à la fois |
-| `run.max_secs` | `10800` | durée maximale d’un run |
+| `dispatcher.paused` | `off` | ne plus lancer d’exécutions de travail ni de relecture |
+| `dispatcher.max_runs` | `3` | exécutions de travail et de relecture à la fois |
+| `run.max_secs` | `10800` | durée maximale d’une exécution |
 | `merge.verify_max_secs` | `3600` | durée maximale de la vérification avant fusion |
-| `runs.keep_days` | `30` | durée de conservation des journaux de run |
+| `runs.keep_days` | `30` | durée de conservation des journaux d’exécution |
 | `delegation` | `on` | le lead peut valider les cartes approuvées |
 | `review.cross_harness` | `prefer` | `off`, `prefer`, `require` |
 | `lead.project` | vide | projet par défaut du lead (vide : le premier) |
@@ -88,8 +88,8 @@ config-graph
 | `duty` | `work` ou `review` |
 | `harness` | `claude-code`, `hermes`, `agy` |
 | `model`, `effort` | vide : celui du harnais |
-| `prompt`, `skills` | ce qu’on dit au run |
-| `max_instances` | runs à la fois |
+| `prompt`, `skills` | ce qu’on dit à l’exécution |
+| `max_instances` | exécutions à la fois |
 | `network` | `host` ou `none` |
 | `sandbox` | `enforced` ou `off` |
 

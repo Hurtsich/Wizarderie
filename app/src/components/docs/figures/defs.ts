@@ -13,7 +13,7 @@ export const FIGURES: Record<string, FigureDef> = {
         focus: true,
         items: [
           { label: ['Board', 'Tableau'], note: ['cards, comments, requests', 'cartes, commentaires, demandes'] },
-          { label: ['Dispatcher', 'Répartiteur'], note: ['starts the runs', 'lance les runs'] },
+          { label: ['Dispatcher', 'Dispatcher'], note: ['starts the runs', 'lance les exécutions'] },
           { label: ['Merge queue', 'File de fusion'], note: ['the only way to your branch', 'seul chemin vers votre branche'] },
         ],
       },
@@ -27,7 +27,7 @@ export const FIGURES: Record<string, FigureDef> = {
     actors: [['You', 'Vous'], ['wzdr', 'wzdr'], ['Agents', 'Agents']],
     messages: [
       [0, 1, ['a card in todo', 'une carte dans todo']],
-      [1, 2, ['starts a run', 'lance un run']],
+      [1, 2, ['starts a run', 'lance une exécution']],
       [2, 1, ['commits, asks for review', 'commite, demande relecture']],
       [1, 2, ['starts a reviewer', 'lance un relecteur']],
       [2, 1, ['approve', 'approve']],
@@ -58,7 +58,7 @@ export const FIGURES: Record<string, FigureDef> = {
       main: ['merged into main', 'fusionnée dans main'],
     },
     edges: [
-      ['create', 'run', ['dispatcher', 'répartiteur']],
+      ['create', 'run', ['dispatcher', 'dispatcher']],
       ['run', 'review', ['commits', 'commits']],
       ['review', 'ok', ['approve', 'approve']],
       ['ok', 'done', ['card move 1 done', 'card move 1 done']],
@@ -74,7 +74,7 @@ export const FIGURES: Record<string, FigureDef> = {
         { label: ['Card', 'Carte'], note: ['plan, assignee, reviewer, priority', 'plan, responsable, relecteur, priorité'], items: [
           { label: ['Comments', 'Commentaires'] },
           { label: ['Sub-cards', 'Sous-cartes'] },
-          { label: ['Runs', 'Runs'] },
+          { label: ['Runs', 'Exécutions'] },
           { label: ['Branch card/<id>', 'Branche card/<id>'] },
         ] },
       ] },
@@ -95,7 +95,7 @@ export const FIGURES: Record<string, FigureDef> = {
     },
     edges: [
       ['backlog', 'todo', ['you or the lead', 'vous ou le lead']],
-      ['todo', 'progress', ['a run starts', 'un run démarre']],
+      ['todo', 'progress', ['a run starts', 'une exécution démarre']],
       ['progress', 'review', ['work handed over', 'travail remis']],
       ['review', 'done', ['validated', 'validée']],
       ['done', 'merged', ['merge queue', 'file de fusion']],
@@ -114,7 +114,7 @@ export const FIGURES: Record<string, FigureDef> = {
       { label: ['Review', 'Relecture'], items: [{ label: ['qc', 'qc'], note: ['2 instances', '2 instances'] }] },
       { label: ['A role is', 'Un rôle, c’est'], focus: true, items: [
         { label: ['Harness, model', 'Harnais, modèle'] },
-        { label: ['Prompt, skills', 'Prompt, skills'] },
+        { label: ['Prompt, skills', 'Prompt, compétences'] },
         { label: ['Network, sandbox', 'Réseau, bac à sable'] },
       ] },
     ],
@@ -135,12 +135,12 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'runs-schema': {
     kind: 'schema',
-    title: ['What a run sees', 'Ce que voit un run'],
+    title: ['What a run sees', 'Ce que voit une exécution'],
     boxes: [
       { label: ['Sandbox', 'Bac à sable'], focus: true, items: [
         { label: ['Worktree', 'Worktree'], note: ['read and write', 'lecture et écriture'] },
         { label: ['Repository', 'Dépôt'], note: ['read only, .env masked', 'lecture seule, .env masqués'] },
-        { label: ['Context', 'Contexte'], note: ['card, spec, skills', 'carte, cahier des charges, skills'] },
+        { label: ['Context', 'Contexte'], note: ['card, spec, skills', 'carte, cahier des charges, compétences'] },
         { label: ['Its token', 'Son jeton'], note: ['this card only', 'cette carte seulement'] },
         { label: ['Harness', 'Harnais'], note: ['its own login', 'sa propre connexion'] },
       ] },
@@ -149,9 +149,9 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'runs-graph': {
     kind: 'flow',
-    title: ['The life of a run', 'La vie d’un run'],
+    title: ['The life of a run', 'La vie d’une exécution'],
     nodes: {
-      wait: ['card asks for a run', 'la carte demande un run'],
+      wait: ['card asks for a run', 'la carte demande une exécution'],
       gate: ['gates: caps, harness, sandbox', 'portes : plafonds, harnais, bac à sable'],
       run: ['running', 'en cours'],
       end: ['ended, with a cause', 'fini, avec une cause'],
@@ -183,7 +183,7 @@ export const FIGURES: Record<string, FigureDef> = {
       [0, 0, ['ends its turn', 'finit son tour']],
       [1, 2, ['shown on Home', 'affichée sur l’accueil']],
       [2, 1, ['request answer', 'request answer']],
-      [1, 0, ['thaws, new run', 'dégel, nouveau run']],
+      [1, 0, ['thaws, new run', 'dégel, nouvelle exécution']],
       [0, 1, ['request applied', 'request applied']],
     ],
   },
@@ -269,7 +269,7 @@ export const FIGURES: Record<string, FigureDef> = {
     nodes: {
       home: ['Home', 'Accueil'],
       card: ['card panel', 'fiche de la carte'],
-      read: ['changes and runs', 'changements et runs'],
+      read: ['changes and runs', 'changements et exécutions'],
       decide: ['validate or ask for changes', 'valider ou demander des changements'],
     },
     edges: [
@@ -286,7 +286,7 @@ export const FIGURES: Record<string, FigureDef> = {
       { label: ['Server', 'Serveur'], note: ['serve, setup, doctor, backup', 'serve, setup, doctor, backup'] },
       { label: ['Board', 'Tableau'], note: ['card, board, why, deliver', 'card, board, why, deliver'], focus: true },
       { label: ['Asking', 'Demandes'], note: ['request, gesture, note', 'request, gesture, note'] },
-      { label: ['Runs and lead', 'Runs et lead'], note: ['run, wait, inbox, lead', 'run, wait, inbox, lead'] },
+      { label: ['Runs and lead', 'Exécutions et lead'], note: ['run, wait, inbox, lead', 'run, wait, inbox, lead'] },
       { label: ['Administration', 'Administration'], note: ['project, role, setting, harness, ops', 'project, role, setting, harness, ops'] },
     ],
   },
@@ -392,7 +392,7 @@ export const FIGURES: Record<string, FigureDef> = {
     boxes: [
       { label: ['You', 'Vous'], note: ['user token, everything', 'jeton user, tout'] },
       { label: ['Lead', 'Lead'], note: ['on the host, lead token', 'sur la machine, jeton lead'] },
-      { label: ['Agent in a sandbox', 'Agent en bac à sable'], focus: true, note: ['run token, one card', 'jeton de run, une carte'], items: [
+      { label: ['Agent in a sandbox', 'Agent en bac à sable'], focus: true, note: ['run token, one card', 'jeton d’exécution, une carte'], items: [
         { label: ['Sees its harness login', 'Voit la connexion du harnais'] },
         { label: ['Network: all or nothing', 'Réseau : tout ou rien'] },
       ] },
@@ -400,13 +400,13 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'security-graph': {
     kind: 'sequence',
-    title: ['The life of a run token', 'La vie d’un jeton de run'],
-    actors: [['Engine', 'Moteur'], ['Run', 'Run'], ['Server', 'Serveur']],
+    title: ['The life of a run token', 'La vie d’un jeton d’exécution'],
+    actors: [['Engine', 'Moteur'], ['Run', 'Exécution'], ['Server', 'Serveur']],
     messages: [
       [0, 1, ['issues it for one card', 'le donne pour une carte']],
       [1, 2, ['acts with it', 'agit avec']],
       [2, 1, ['403 elsewhere', '403 ailleurs']],
-      [0, 2, ['run ends: revoked', 'fin du run : révoqué']],
+      [0, 2, ['run ends: revoked', 'fin d’exécution : révoqué']],
     ],
   },
   'extending-schema': {
@@ -415,7 +415,7 @@ export const FIGURES: Record<string, FigureDef> = {
     boxes: [
       { label: ['On your board', 'Sur votre tableau'], focus: true, items: [
         { label: ['Roles', 'Rôles'] },
-        { label: ['Skills', 'Skills'], note: ['<home>/skills', '<home>/skills'] },
+        { label: ['Skills', 'Compétences'], note: ['<home>/skills', '<home>/skills'] },
       ] },
       { label: ['In the code', 'Dans le code'], items: [
         { label: ['Harness adapter', 'Adaptateur de harnais'] },
@@ -425,11 +425,11 @@ export const FIGURES: Record<string, FigureDef> = {
   },
   'extending-graph': {
     kind: 'flow',
-    title: ['A skill reaches a run', 'Une skill arrive à un run'],
+    title: ['A skill reaches a run', 'Une compétence arrive à une exécution'],
     nodes: {
       write: ['write SKILL.md', 'écrire SKILL.md'],
       check: ['wzdr skills', 'wzdr skills'],
-      prompt: ['listed in the run’s first message', 'listée au premier message du run'],
+      prompt: ['listed in the run’s first message', 'listée au premier message'],
       read: ['the agent reads it', 'l’agent la lit'],
     },
     edges: [
@@ -445,7 +445,7 @@ export const FIGURES: Record<string, FigureDef> = {
       { label: ['Upgraded for you', 'Mis à jour pour vous'], focus: true, items: [
         { label: ['Database', 'Base'], note: ['copied first', 'copiée d’abord'] },
         { label: ['config.toml', 'config.toml'], note: ['old kept', 'ancien gardé'] },
-        { label: ['Skills', 'Skills'], note: ['yours kept', 'les vôtres gardées'] },
+        { label: ['Skills', 'Compétences'], note: ['yours kept', 'les vôtres gardées'] },
       ] },
       { label: ['Left to you', 'À vous'], items: [
         { label: ['Desktop application', 'Application de bureau'] },
@@ -461,7 +461,7 @@ export const FIGURES: Record<string, FigureDef> = {
       replace: ['replace the program', 'remplacer le programme'],
       start: ['wzdr serve --detach', 'wzdr serve --detach'],
       migrate: ['backup, then migrations', 'sauvegarde, puis migrations'],
-      back: ['wzdr restore + old program', 'wzdr restore + ancien programme'],
+      back: ['stop, restore, old program', 'stop, restore, ancien programme'],
     },
     edges: [
       ['stop', 'replace'],

@@ -18,9 +18,11 @@ install-schema
 
 ## Installer
 
-Depuis un clone du dépôt de wzdr :
+Clonez le dépôt, puis compilez depuis le clone :
 
 ```sh
+git clone https://github.com/Hurtsich/Wizarderie.git
+cd Wizarderie
 make build
 cargo install --path crates/wzdr --locked
 ```
@@ -76,7 +78,7 @@ wzdr why 1
 install-graph
 ```
 
-Le répartiteur prend la carte, la passe en `in_progress`, crée `.worktrees/card-1` sur la branche `card/1` et lance un run `worker` dans le bac à sable. L’agent commite et remet la carte en `review`, où un rôle de relecture la lit. `wzdr run log 1` montre ce qu’un run a dit.
+Le dispatcher prend la carte, la passe en `in_progress`, crée `.worktrees/card-1` sur la branche `card/1` et lance une exécution `worker` dans le bac à sable. L’agent commite et remet la carte en `review`, où un rôle de relecture la lit. `wzdr run log 1` montre ce qu’une exécution a dit.
 
 ## Valider
 
