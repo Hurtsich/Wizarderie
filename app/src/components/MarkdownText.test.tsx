@@ -88,4 +88,9 @@ describe('MarkdownText', () => {
     expect(web.getAttribute('target')).toBe('_blank');
     expect(web.getAttribute('rel')).toBe('noreferrer noopener');
   });
+
+  it('leaves the characters as they are unless asked to show them', () => {
+    const { container } = render(<MarkdownText text={'a\u202eb'} />);
+    expect(container.textContent).toBe('a\u202eb');
+  });
 });
