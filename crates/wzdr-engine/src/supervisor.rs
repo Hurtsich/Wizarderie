@@ -1041,23 +1041,27 @@ async fn session(
     // The standard error is a stream of its own — Hermes prints the session's id there from the
     // start — and it goes to the log as it did when the log was its file.
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut process = spawn(command, None).map_err(|e| Ending::because(EndCause::Launch, e))?;
+    let kept = adapter.capabilities().steer == Steer::Stdin;
+    // Locked from before the process exists: whoever has heard from the session finds its input.
+    let mut process = {
+        let mut slot = lock(&stdin_slot);
+        let mut process = spawn(command, None).map_err(|e| Ending::because(EndCause::Launch, e))?;
+        *slot = process.stdin.take().and_then(|pipe| {
+            let stdin = Stdin::new(pipe);
+            if !first.is_empty() {
+                stdin.send(first);
+            }
+            // A harness that is not told on its input sees it end once what the command holds is
+            // written: the writer's thread drops the pipe when the last sender is gone.
+            kept.then_some(stdin)
+        });
+        process
+    };
     lock(held).pgid = Some(process.pid);
     // What the next start of the server kills, should this one die without ending the run.
     let identity = format!("{} {}\n", process.pid, process.start.as_deref().unwrap_or("-"));
     fs::write(prepared.context.run_dir.join("pid"), identity)
         .map_err(|e| Ending::because(EndCause::Internal, e))?;
-    let kept = adapter.capabilities().steer == Steer::Stdin;
-    *lock(&stdin_slot) = process.stdin.take().and_then(|pipe| {
-        let stdin = Stdin::new(pipe);
-        if !first.is_empty() {
-            stdin.send(first);
-        }
-        // A harness that is not told on its input sees it end once what the command holds is written:
-        // the writer's thread drops the pipe when the last sender is gone.
-        kept.then_some(stdin)
-    });
-
     let mut this = Session {
         ctx,
         claimed,

@@ -460,8 +460,8 @@ pub fn merging(rig: &Rig, card: CardId, sha: Option<&str>) -> RunId {
     rig.store.claim_run(&launch, 8).unwrap().run.id
 }
 
-/// Writes `text` on the run's input. A script may act before the engine holds its input: the write
-/// is tried until it is taken.
+/// Writes `text` on the run's input. A run exists before its process, which alone has an input: the
+/// write is tried until it is taken.
 pub async fn send(engine: &EngineHandle, run: RunId, text: &str) {
     let taken = |delivery| matches!(delivery, Delivery::Written | Delivery::Queued);
     wait("the run's input", || taken(engine.message_run(run, text).unwrap()).then_some(())).await;

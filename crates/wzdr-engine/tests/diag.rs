@@ -3,6 +3,7 @@
 
 mod support;
 
+use std::process::Command;
 use std::sync::atomic::Ordering;
 
 use support::{Rig, git, wait};
@@ -94,6 +95,32 @@ async fn t09_a_message_is_written_queued_or_not_delivered() {
         assert_eq!(engine.message_run(run.id, "late").unwrap(), Delivery::None, "inbox: {inbox}");
         engine.shutdown().await;
     }
+}
+
+/// A script speaks as soon as it is started. Here the engine is held just after the start, on the
+/// write of the run's `pid` file (a named pipe nobody reads yet): the input is there already.
+#[tokio::test(flavor = "multi_thread")]
+async fn t09c_a_session_that_has_spoken_takes_a_message() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let work = rig.work(card);
+    let run_dir = rig.home.join("runs/1");
+    std::fs::create_dir_all(&run_dir).unwrap();
+    let pid = run_dir.join("pid");
+    assert!(Command::new("mkfifo").arg(&pid).status().unwrap().success());
+    rig.scripts().then(card, format!("started; echo up > {}/up; sleep 30", work.display()));
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    assert_eq!(run.id, 1, "the pipe is this run's");
+    rig.read(&work.join("up")).await;
+    let delivery = engine.message_run(run.id, "hello").unwrap();
+    // Releases the engine, before anything can fail and leave it held.
+    std::fs::read_to_string(&pid).unwrap();
+    assert_eq!(delivery, Delivery::Written);
+
+    engine.stop_run(run.id).unwrap();
+    rig.ended(run.id).await;
+    engine.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
