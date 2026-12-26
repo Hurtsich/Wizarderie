@@ -129,4 +129,88 @@ describe('search', () => {
     expect(search(pages, 'also')[0].excerpt).toBe('# also kept');
     expect(search(pages, 'out')[0].excerpt).toBe('Out');
   });
+
+  it('t03_marks_that_a_line_wrap_cuts_are_left_out', () => {
+    const text = [
+      'Refused, in this order: **a base that is',
+      'not the current one** and a [link',
+      'to read](cli.md), then `a',
+      'command` and *an',
+      'aside*.',
+      '',
+      '- **Saving** is refused: **a stale',
+      '  base** reads 409.',
+      '> a quoted **warning',
+      '> over two lines** here',
+    ].join('\n');
+    const pages = [page('w', 'Alpha', text)];
+    const excerptOf = (word: string) => search(pages, word)[0].excerpt;
+    expect(
+      ['base that', 'current', 'link', 'to read', 'command', 'aside', 'stale', '409', 'warning', 'two lines'].map(excerptOf),
+    ).toEqual([
+      'Refused, in this order: a base that is',
+      'not the current one and a link',
+      'not the current one and a link',
+      'to read, then a',
+      'command and an',
+      'aside.',
+      'Saving is refused: a stale',
+      'base reads 409.',
+      'a quoted warning',
+      'over two lines here',
+    ]);
+  });
+
+  it('t03_a_lone_mark_pairs_with_none_of_another_block', () => {
+    const text = [
+      '- one * alone',
+      '- two * alone',
+      'and its sequel',
+      '',
+      'three * alone',
+      '',
+      'four * alone',
+      '## five * alone',
+      'six * alone',
+      '| seven * alone |',
+      'eight * alone',
+      '![nine](a.webp)',
+      'ten * alone',
+      '```',
+      'code',
+      '```',
+      'eleven * alone',
+      '',
+      'twelve * alone',
+      '---',
+      'thirteen * alone',
+      '> fourteen * alone',
+      '>',
+      '> fifteen * alone',
+      '1. sixteen * alone',
+    ].join('\n');
+    const pages = [page('l', 'Alpha', text)];
+    const words = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen'];
+    expect(words.map((word) => search(pages, `${word} *`)[0].excerpt)).toEqual(
+      words.map((word) => `${word} * alone`),
+    );
+  });
+
+  it('t03_the_asterisks_of_code_are_kept_and_pair_with_none', () => {
+    const text = ['Events `card.*`, `run.*` and', '`note.*` under `src/**/*.rs`.', '', '| `a.*` or `b.*` |'].join('\n');
+    const pages = [page('k', 'Alpha', text)];
+    expect(search(pages, 'events')[0].excerpt).toBe('Events card.*, run.* and');
+    expect(search(pages, 'under')[0].excerpt).toBe('note.* under src/**/*.rs.');
+    expect(search(pages, 'or')[0].excerpt).toBe('a.* or b.*');
+  });
+
+  it('t03_a_span_of_two_backticks_shields_no_text_after_it', () => {
+    const text = 'Why (`` `claude-code` is left ``), then **a bold** and `x`.';
+    expect(search([page('d', 'Alpha', text)], 'why')[0].excerpt).not.toContain('*');
+  });
+
+  it('t03_a_line_of_a_block_keeps_no_space_that_a_mark_held', () => {
+    const pages = [page('s', 'Alpha', 'First line,\n[ then a link](a.md).')];
+    expect(search(pages, 'link')[0].excerpt).toBe('then a link.');
+  });
 });

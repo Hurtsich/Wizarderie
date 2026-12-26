@@ -27,39 +27,79 @@ const FENCE = /^(`{3,}|~{3,})\s*(.*)$/;
 const DRAWN_ONLY = /^(?=.*[-*_])[|\s:*_-]+$/;
 // A quote, a heading, a bullet, a number or a task box, each followed by a space: `--lead` is none.
 const BLOCK_MARK = /^(?:>\s*|(?:#{1,6}|[-*+]|\d+[.)]|\[[ xX]\])\s+)/;
+// A heading is a block of one line, a bullet or a number starts one: inside a quote or not.
+const HEADING = /^(?:>\s*)*#{1,6}\s/;
+const ITEM = /^(?:>\s*)*(?:[-*+]|\d+[.)])\s/;
+const IMAGE = /^!\[([^\]]*)\]\([^)]*\)$/;
+// A code span closes on a run of backticks as long as the one that opened it.
+const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
+// Stands for an asterisk of code while the marks are taken out.
+const CODE_STAR = '\uE000';
 
-function readLine(line: string): Line {
-  if (line.startsWith('|')) {
-    const cells = line
-      .split(/(?<!\\)\|/)
-      .map((cell) => stripInlineMarkdown(cell.replace(/\\\|/g, '|')))
-      .filter(Boolean);
-    return { text: cells.join(' · '), prose: false };
-  }
+function stripMarks(text: string): string {
+  const shielded = text.replace(CODE_SPAN, (code) => code.replaceAll('*', CODE_STAR));
+  return stripInlineMarkdown(shielded).replaceAll(CODE_STAR, '*');
+}
 
-  let rest = line;
-  while (BLOCK_MARK.test(rest)) rest = rest.replace(BLOCK_MARK, '');
-  const image = /^!\[([^\]]*)\]\([^)]*\)$/.exec(rest);
-  if (image) return { text: image[1], prose: false };
-  return { text: stripInlineMarkdown(rest), prose: rest === line };
+function readRow(line: string): Line {
+  const cells = line
+    .split(/(?<!\\)\|/)
+    .map((cell) => stripMarks(cell.replace(/\\\|/g, '|')))
+    .filter(Boolean);
+  return { text: cells.join(' · '), prose: false };
+}
+
+/** The lines of one block, read together: a pair of marks may open on one and close on the next. */
+function readBlock(block: Line[]): Line[] {
+  const texts = stripMarks(block.map((line) => line.text).join('\n')).split('\n');
+  return texts.map((text, i) => ({ text: text.trim(), prose: block[i].prose }));
 }
 
 function readLines(markdown: string): Line[] {
   const lines: Line[] = [];
   let fence: { mark: string; figure: boolean } | null = null;
+  let block: Line[] = [];
+  const endBlock = () => {
+    if (block.length) lines.push(...readBlock(block));
+    block = [];
+  };
+
+  let quoted = false;
 
   for (const line of markdown.split('\n').map((l) => l.trim())) {
+    // A quote interrupts the paragraph before it.
+    const opensQuote = !quoted && line.startsWith('>');
+    quoted = line.startsWith('>');
     const found = FENCE.exec(line);
     if (fence) {
       if (found && found[1].startsWith(fence.mark) && !found[2]) fence = null;
       // Code keeps its characters; a figure's block only names the drawing.
       else if (!fence.figure) lines.push({ text: line, prose: false });
-    } else if (found) {
+      continue;
+    }
+
+    let rest = line;
+    while (BLOCK_MARK.test(rest)) rest = rest.replace(BLOCK_MARK, '');
+    const image = IMAGE.exec(rest);
+
+    if (found) {
+      endBlock();
       fence = { mark: found[1], figure: found[2] === 'figure' };
-    } else if (!DRAWN_ONLY.test(line)) {
-      lines.push(readLine(line));
+    } else if (!rest || DRAWN_ONLY.test(line)) {
+      endBlock();
+    } else if (line.startsWith('|')) {
+      endBlock();
+      lines.push(readRow(line));
+    } else if (image) {
+      endBlock();
+      lines.push({ text: image[1], prose: false });
+    } else {
+      if (opensQuote || HEADING.test(line) || ITEM.test(line)) endBlock();
+      block.push({ text: rest, prose: rest === line });
+      if (HEADING.test(line)) endBlock();
     }
   }
+  endBlock();
 
   return lines.filter((line) => line.text);
 }
