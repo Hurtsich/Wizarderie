@@ -963,6 +963,61 @@ const PROJECT_EVENTS: ReadonlySet<string> = new Set([
   'project.unlinked',
 ]);
 
+/** The home and the logbook are read from the whole board: events read each at most once per window (plan §10.4). */
+const EVENT_READ_WINDOW_MS = 10_000;
+
+interface ReadWindow {
+  timer: ReturnType<typeof setTimeout>;
+  /** An event came after the window's read: it is owed one at the end. */
+  owed: boolean;
+}
+
+/** The windows open on each client, by the first element of the key they hold back. */
+const readWindows = new WeakMap<QueryClient, Map<string, ReadWindow>>();
+
+/**
+ * Reads `queryKey` at once when no window is open, and opens one. Within it the query is only marked stale
+ * (a page opened meanwhile reads it) and one read is made when it ends, which opens the next window.
+ */
+function readOncePerWindow(qc: QueryClient, queryKey: readonly [string]): void {
+  const windows = readWindows.get(qc) ?? new Map<string, ReadWindow>();
+  readWindows.set(qc, windows);
+  const [name] = queryKey;
+  const open = windows.get(name);
+  if (open) {
+    open.owed = true;
+    void qc.invalidateQueries({ queryKey, refetchType: 'none' });
+    return;
+  }
+  void qc.invalidateQueries({ queryKey });
+  const slot: ReadWindow = {
+    owed: false,
+    timer: setTimeout(() => {
+      windows.delete(name);
+      if (slot.owed) readOncePerWindow(qc, queryKey);
+    }, EVENT_READ_WINDOW_MS),
+  };
+  windows.set(name, slot);
+}
+
+function closeReadWindows(qc: QueryClient): void {
+  for (const { timer } of readWindows.get(qc)?.values() ?? []) clearTimeout(timer);
+  readWindows.delete(qc);
+}
+
+/**
+ * What the user does on this page shows without waiting for a window: every mutation that ends, done or
+ * refused (the page was then behind), reads the home and the logbook at once. Returns the unsubscribe.
+ */
+function readAfterGestures(qc: QueryClient): () => void {
+  return qc.getMutationCache().subscribe((change) => {
+    if (change.type !== 'updated') return;
+    if (change.action.type !== 'success' && change.action.type !== 'error') return;
+    void qc.invalidateQueries({ queryKey: queryKeys.home });
+    void qc.invalidateQueries({ queryKey: queryKeys.logbooks });
+  });
+}
+
 /** Invalidates only the queries concerned by an event from the SSE stream. */
 export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event: BoardEvent): void {
   const kind = event.kind;
@@ -977,13 +1032,9 @@ export function invalidateForEvent(qc: ReturnType<typeof useQueryClient>, event:
   };
 
   // What waits for the user is made of cards, runs, requests, mentions and settings.
-  const invalidateHome = () => {
-    void qc.invalidateQueries({ queryKey: queryKeys.home });
-  };
+  const invalidateHome = () => readOncePerWindow(qc, queryKeys.home);
   // The logbook is drawn from runs (its spans) and from requests and cards (its marks).
-  const invalidateLogbook = () => {
-    void qc.invalidateQueries({ queryKey: queryKeys.logbooks });
-  };
+  const invalidateLogbook = () => readOncePerWindow(qc, queryKeys.logbooks);
 
   if (kind.startsWith('note.')) {
     // A note's text is in no event (GC18): the list is read again, nothing else moves.
@@ -1184,6 +1235,7 @@ export function useBoardStream(enabled: boolean, onUnauthorized?: () => void): v
 
     let cancelled = false;
     let stopStream: (() => void) | null = null;
+    const stopGestures = readAfterGestures(qc);
 
     const start = async () => {
       // The journal's last event is the point to follow from: one small read, never a walk through the journal.
@@ -1213,6 +1265,8 @@ export function useBoardStream(enabled: boolean, onUnauthorized?: () => void): v
     return () => {
       cancelled = true;
       stopStream?.();
+      stopGestures();
+      closeReadWindows(qc);
     };
   }, [enabled, qc]);
 }

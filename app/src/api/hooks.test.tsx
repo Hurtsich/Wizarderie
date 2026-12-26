@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStoredToken } from '../shell/browser';
@@ -16,8 +16,10 @@ import {
   useCreateProject,
   useDiagnostic,
   useHarnessSheets,
+  useHome,
   useIncidents,
   useLinkProject,
+  useLogbook,
   usePerformance,
   useProject,
   useRemoveRepo,
@@ -694,5 +696,131 @@ describe('the settings and operations hooks', () => {
     expect(calls[1]).toBe('/api/events?kind=card.&before=101&limit=100');
     expect(result.current.events.map((e) => e.id).filter((id) => id === 101)).toHaveLength(1);
     expect(result.current.events[result.current.events.length - 1].id).toBe(100);
+  });
+});
+
+describe('the home and the logbook under a burst of events (plan §10.4)', () => {
+  beforeEach(() => {
+    setStoredToken('stream-token');
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** A board that counts the reads of the home and of the logbook, and speaks when `emit` is called. */
+  async function live() {
+    const reads = { home: 0, logbook: 0 };
+    let push: ((bytes: Uint8Array) => void) | null = null;
+    let id = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const { pathname } = new URL(String(input));
+        if (pathname === '/api/events') return new Response('[]', { status: 200 });
+        if (pathname === '/api/stream') {
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              push = (bytes) => controller.enqueue(bytes);
+            },
+          });
+          return new Response(body, { status: 200 });
+        }
+        if (pathname === '/api/home') reads.home += 1;
+        if (pathname === '/api/logbook') reads.logbook += 1;
+        return new Response('{}', { status: 200 });
+      }),
+    );
+    const { qc, Wrap } = wrapper();
+    const view = renderHook(
+      () => {
+        useBoardStream(true);
+        useHome();
+        useLogbook(24);
+        return useMutation({ mutationFn: (fails: boolean) => (fails ? Promise.reject(new Error('no')) : Promise.resolve()) });
+      },
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(push).not.toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    reads.home = 0;
+    reads.logbook = 0;
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const emit = async (kind = 'card.moved') => {
+      id += 1;
+      const sent = { ...event(kind, 1), id };
+      push?.(new TextEncoder().encode(`id: ${id}\ndata: ${JSON.stringify(sent)}\n\n`));
+      await pass(0);
+    };
+    return { qc, reads, emit, pass, ...view };
+  }
+
+  it('reads_once_at_once_then_once_at_the_end_of_a_burst', async () => {
+    const { reads, emit, pass } = await live();
+    for (let i = 0; i < 6; i++) {
+      await emit();
+      await pass(150);
+    }
+    expect(reads).toEqual({ home: 1, logbook: 1 });
+    await pass(10_000);
+    expect(reads).toEqual({ home: 2, logbook: 2 });
+    await pass(30_000);
+    expect(reads).toEqual({ home: 2, logbook: 2 });
+  });
+
+  it('reads_a_lone_event_once', async () => {
+    const { reads, emit, pass } = await live();
+    await emit();
+    await pass(30_000);
+    expect(reads).toEqual({ home: 1, logbook: 1 });
+  });
+
+  it('reads_at_most_once_a_window_while_the_events_go_on', async () => {
+    const { reads, emit, pass } = await live();
+    for (let i = 0; i < 35; i++) {
+      await emit();
+      await pass(1_000);
+    }
+    // At 0, 10, 20 and 30 s.
+    expect(reads).toEqual({ home: 4, logbook: 4 });
+    await pass(20_000);
+    expect(reads).toEqual({ home: 5, logbook: 5 });
+  });
+
+  it('counts_the_window_of_the_home_and_of_the_logbook_apart', async () => {
+    const { reads, emit, pass } = await live();
+    await emit('mention.read');
+    await pass(1_000);
+    await emit();
+    expect(reads).toEqual({ home: 1, logbook: 1 });
+  });
+
+  it('reads_at_once_what_a_gesture_of_this_page_changed_done_or_refused', async () => {
+    const { reads, emit, pass, result } = await live();
+    await emit();
+    await pass(1_000);
+    await act(async () => {
+      result.current.mutate(false);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(reads).toEqual({ home: 2, logbook: 2 });
+    await act(async () => {
+      result.current.mutate(true);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(reads).toEqual({ home: 3, logbook: 3 });
+  });
+
+  it('keeps_no_read_waiting_once_the_page_stops_following', async () => {
+    const { qc, emit, pass, unmount } = await live();
+    await emit();
+    await emit();
+    unmount();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    await pass(30_000);
+    expect(invalidate).not.toHaveBeenCalled();
   });
 });

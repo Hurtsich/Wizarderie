@@ -224,3 +224,35 @@ test('t05_setup_block_wraps_long_detail_at_390px', async ({ page }) => {
     await rig.stop();
   }
 });
+
+test('t07c_six_moves_in_a_burst_read_the_home_and_the_logbook_twice', async ({ page }) => {
+  test.setTimeout(60_000);
+  const rig = await Rig.create({ withProject: true });
+  const guards = attachPageGuards(page);
+  try {
+    const cards = Array.from({ length: 6 }, (_, i) =>
+      rig.wzdrJson<Created>(['card', 'create', `Card ${i}`, '--status', 'backlog']),
+    );
+    await gotoWithStream(page, rig.url('/'));
+    await expect(page.getByText('Nothing waits for you')).toBeVisible();
+    await expect(page.locator('[data-block="logbook"]')).toBeVisible();
+
+    const reads = { home: 0, logbook: 0 };
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname === '/api/home') reads.home += 1;
+      if (pathname === '/api/logbook') reads.logbook += 1;
+    });
+    for (const card of cards) {
+      rig.wzdr(['card', 'move', String(card.id), 'todo']);
+      await page.waitForTimeout(150);
+    }
+    // One read at once, one when the window of §10.4 ends, and no other.
+    await expect.poll(() => reads, SLOW).toEqual({ home: 2, logbook: 2 });
+    await page.waitForTimeout(12_000);
+    expect(reads).toEqual({ home: 2, logbook: 2 });
+    guards.assertClean();
+  } finally {
+    await rig.stop();
+  }
+});
