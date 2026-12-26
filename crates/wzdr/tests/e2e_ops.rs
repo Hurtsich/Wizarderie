@@ -956,8 +956,10 @@ fn s34_quota_windows_from_two_sources() {
     role(&rig, "worker", &["--harness", "agy"]);
     let run = ended(&rig, card(&rig, "runs on the other", "", BY_HAND), 1);
     assert_eq!(end(&run), ("work", "succeeded", "delivered"), "{run}");
-    let status =
-        wait("the window of the status command", || windows(&rig, "agy").into_iter().next());
+    // The reading is recorded behind the run, and `windows` reads two pages one after the other: it
+    // is called once the event, written with the row, says the reading is in.
+    wait("the window of the status command", || (told(&rig, "agy") == 1).then_some(()));
+    let status = windows(&rig, "agy").remove(0);
     assert_eq!(
         (&status["name"], &status["label"], &status["used"], &status["source"]),
         (&"bucket-one".into(), &"Family — 5h".into(), &0.25.into(), &"status".into())
