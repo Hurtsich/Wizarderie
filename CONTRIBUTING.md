@@ -12,11 +12,34 @@
       sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
         libayatana-appindicator3-dev librsvg2-dev
 
+## Your git identity
+
+The repository is public, and a commit carries your name and address for good. Use a noreply address: GitHub's
+is advised (« Keep my email addresses private » in the account's email settings shows it). Set it for this
+repository before your first commit, with your own name and number:
+
+```sh
+git config user.name "<your name>"
+git config user.email "<number>+<login>@users.noreply.github.com"
+```
+
+`scripts/public-check.sh`, the last step of `make check`, reads every commit of `HEAD` and refuses:
+
+- an author or committer address, or one in a `…-by:` trailer, that is not a noreply one (`…@users.noreply.github.com`,
+  `noreply@…`; the reserved `.invalid` and `example` domains pass);
+- in a name or a message: a home path, a host of a local network (`.local`, `.lan`…), something that looks like a
+  token or a key;
+- in a message: a card of a private board (`#` and four digits, or « card #… », « task #… »).
+
+It prints the commit and the field. Rewrite that commit before pushing (`git commit --amend --reset-author`,
+or `git rebase -i`). Commits GitHub made itself (committer `noreply@github.com`) are not read
+([decision](docs/decisions/2026-12-26-the-public-check-reads-the-commits.md)).
+
 ## The gates
 
 | Command | What it does | Last line |
 |---|---|---|
-| `make check` | `scripts/untracked-check.sh` (no ignored or untracked file under `app/src`, `app/public`, `crates/*/src`, `crates/*/tests`, `docs` or `scripts`, `__pycache__` aside), `cargo fmt --check`, clippy, Rust tests and the tests of the gates, the desktop shell (`make check-app`, **skipped with a note** when Tauri's system libraries are missing), `npm ci` if needed, generated files, TypeScript, ESLint, Vitest, `make docs-check` (`docs/html/` is what its sources give, every page of the guide has its schema and its graph, stands under an entry of the front page, no dead link, no missing or unused picture, `docs/html/` under 5 MB), `scripts/public-check.sh` | `check: OK <sha> in <n> s` or `check: FAILED at <step>` |
+| `make check` | `scripts/untracked-check.sh` (no ignored or untracked file under `app/src`, `app/public`, `crates/*/src`, `crates/*/tests`, `docs` or `scripts`, `__pycache__` aside), `cargo fmt --check`, clippy, Rust tests and the tests of the gates, the desktop shell (`make check-app`, **skipped with a note** when Tauri's system libraries are missing), `npm ci` if needed, generated files, TypeScript, ESLint, Vitest, `make docs-check` (`docs/html/` is what its sources give, every page of the guide has its schema and its graph, stands under an entry of the front page, no dead link, no missing or unused picture, `docs/html/` under 5 MB), `scripts/public-check.sh` (tracked files and every commit of `HEAD`, see [your git identity](#your-git-identity)) | `check: OK <sha> in <n> s` or `check: FAILED at <step>` |
 | `make build` | the page into `app/dist`, then `cargo build --release -p wzdr` | `build: OK …` or `build: FAILED at <step>` |
 | `make e2e` | builds, then the suites `core` (Rust, `crates/wzdr/tests/e2e_*.rs`) and `ui` (Playwright, `app/e2e`); `TEST_ONLY=core` or `ui` plays one | `e2e: OK …`, `e2e: FAILED at build` or `e2e: FAILED <suite>…` |
 | `make app` | the page, then `cargo install` of `wzdr` and of the desktop application `wzdr-app` (with `tauri/custom-protocol`: the page is embedded) | |

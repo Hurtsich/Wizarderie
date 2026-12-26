@@ -116,6 +116,61 @@ t11_a_file_git_does_not_have_is_refused() {
   done
 }
 
+# A commit on top of HEAD: author address, committer address, message, then author and committer names.
+commit_as() {
+  GIT_AUTHOR_NAME=${4:-test} GIT_AUTHOR_EMAIL=$1 GIT_COMMITTER_NAME=${5:-test} GIT_COMMITTER_EMAIL=$2 \
+    git commit -q --allow-empty --no-verify -m "$3"
+}
+
+t12_a_commit_that_would_leak_is_refused() {
+  cd "$(new_repo t12)" || fail "no repository"
+  # Written in pieces, as in t04: this file, and the address check, read nothing of an installation here.
+  local at="@" home="/ho""me" sk="s""k-" hash="#"
+  local ok="1+somebody${at}users.noreply.github.com" own="somebody${at}somewhere.org"
+  local box="someone${at}somebox.lo""cal" sha
+  "$repo/scripts/public-check.sh" >out || fail "the first commit is refused: $(cat out)"
+
+  # What a history may hold.
+  commit_as "$ok" "noreply${at}anthropic.com" "Read settings.local.json and .env.local, see ${hash}12 of the forge
+
+Card 5 waits, /home/agent and <root>${home}/runs are no machine's, colour ${hash}000000.
+
+Co-Authored-By: A Model <noreply${at}anthropic.com>"
+  "$repo/scripts/public-check.sh" >out || fail "a public commit is refused: $(cat out)"
+  # What GitHub committed itself is published already.
+  commit_as "$own" "noreply${at}github.com" "Initial commit"
+  "$repo/scripts/public-check.sh" >out || fail "a commit of the forge is refused: $(cat out)"
+  git branch -q base
+
+  # refused <field> <what commit_as gets>…
+  refused() {
+    local field=$1
+    shift
+    git reset -q --hard base
+    commit_as "$@"
+    sha=$(git rev-parse --short HEAD)
+    "$repo/scripts/public-check.sh" >out && fail "accepted: $*"
+    [[ $(head -n 1 out) == "commit $sha $field: "* && $(wc -l <out) == 2 ]] || fail "for $*, printed: $(cat out)"
+  }
+  refused author "$own" "$ok" "Do it"
+  grep -qF "$own" out && fail "the address is printed"
+  refused committer "$ok" "$own" "Do it"
+  refused "author name" "$ok" "$ok" "Do it" "${box}"
+  refused "committer name" "$ok" "$ok" "Do it" test "${home}/somebody"
+  local sample
+  for sample in "Built in ${home}/somebody/x" "Sent by ${box}" "Runs on somebox.lo""cal." "Runs on somebox.la""n" \
+    "Ask somebody${at}somebox.ho""me" \
+    "key ${sk}0123456789abcdef" "token = $(printf 'a1%.0s' {1..20})" "As asked in ${hash}1234" \
+    "Follow card ${hash}7" "Task ${hash}12 again"; do
+    refused "message line 3" "$ok" "$ok" $'Do it\n\n'"$sample"
+  done
+  refused "trailer of message line 3" "$ok" "$ok" $'Do it\n\nCo-Authored-By: Some Body <'"$own>"
+  # A bad commit stays found under later good ones.
+  commit_as "$ok" "$ok" "Go on"
+  "$repo/scripts/public-check.sh" >out && fail "a commit below HEAD is not read"
+  grep -q "^commit $sha " out || fail "printed: $(cat out)"
+}
+
 # A folder of stubs to put first in PATH: `pkg-config` answers $1, `cargo` writes its arguments to the
 # file `cargo.args` beside it and answers $2.
 stubs() {
@@ -198,7 +253,7 @@ for current in t01_a_failing_step_stops_the_gate t02_a_green_gate_says_the_commi
   t05_without_the_libraries_the_shell_is_skipped_aloud t06_with_the_libraries_a_broken_shell_is_red \
   t07_check_app_asked_for_by_name_never_skips t08_check_plays_the_shell \
   t09_a_page_that_points_to_the_plans_is_refused t10_app_installs_both_programs_with_the_page_inside \
-  t11_a_file_git_does_not_have_is_refused; do
+  t11_a_file_git_does_not_have_is_refused t12_a_commit_that_would_leak_is_refused; do
   ("$current") || exit 1
   echo "gates: $current ok"
 done

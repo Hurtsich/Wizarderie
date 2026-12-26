@@ -24,8 +24,9 @@ Nothing of this repository had been pushed when this was written. Before the fir
 1. **The git identities of the commits are rewritten.** The commits of I1 were made by the agents that built
    it, on one machine: their author and committer lines carry that machine's address and those agents'
    names. Neither belongs in a public history.
-2. **`scripts/public-check.sh` passes, and reads the commits' metadata too.** Today it reads the tracked
-   files of the working tree only: step 1 is not something it can see yet.
+2. **`scripts/public-check.sh` passes, and reads the commits' metadata too.** When this was written it read the
+   tracked files of the working tree only; it reads the commits since
+   [`2026-12-26-the-public-check-reads-the-commits.md`](2026-12-26-the-public-check-reads-the-commits.md).
 3. **The plans are taken out**: the plan, its measures, its briefs and the acceptance page were written on a
    private installation, with paths shortened by hand. The first answer was that a human reads them before the
    push; on 2026-12-22 the user chose not to publish them at all
