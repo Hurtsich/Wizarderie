@@ -108,4 +108,25 @@ describe('search', () => {
     expect(search(pages, 'list the runs')[0].excerpt).toBe('# list the runs');
     expect(search(pages, '```sh')[0].excerpt).toBe('Run it.');
   });
+
+  it('t03_a_figure_block_and_a_table_separator_are_never_shown', () => {
+    const text = ['Read the drawing.', '', '```figure', 'harnesses-schema', '```', '', '| Name |', '|------|'].join('\n');
+    const pages = [page('h', 'Alpha', text)];
+    expect(search(pages, 'harnesses')[0].excerpt).toBe('Read the drawing.');
+    expect(search(pages, '---')[0].excerpt).toBe('Read the drawing.');
+  });
+
+  it('t03_an_image_is_read_by_its_text_and_is_no_first_sentence', () => {
+    const pages = [page('h', 'Home', '# Home\n\n![The board](../../html/images/en/board.webp)\n\nWhat waits for you.')];
+    expect(search(pages, 'board')[0].excerpt).toBe('The board');
+    expect(search(pages, 'home')[0].excerpt).toBe('What waits for you.');
+  });
+
+  it('t03_a_shorter_or_named_fence_inside_code_does_not_close_it', () => {
+    const text = ['````markdown', '```', '# kept', '````sh', '# also kept', '````', '## Out'].join('\n');
+    const pages = [page('c', 'Alpha', text)];
+    expect(search(pages, 'kept')[0].excerpt).toBe('# kept');
+    expect(search(pages, 'also')[0].excerpt).toBe('# also kept');
+    expect(search(pages, 'out')[0].excerpt).toBe('Out');
+  });
 });
