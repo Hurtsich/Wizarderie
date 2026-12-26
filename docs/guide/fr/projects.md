@@ -33,6 +33,8 @@ wzdr project repo list demo
 
 Chaque projet a un cahier des charges en Markdown, versionné. L’enregistrer nomme la version de départ, pour que deux personnes ne s’écrasent pas ; les agents trouvent la version courante dans `spec.md`.
 
+Dans le navigateur, un brouillon modifié et non enregistré n’est pas perdu sans question : en suivant un lien, avec retour ou avant, au rechargement ou à la fermeture de l’onglet.
+
 ```sh
 wzdr project spec demo
 wzdr project spec demo --set spec.md --base 1 -m "add the export"

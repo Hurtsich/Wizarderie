@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Actor, NewSpec, Project, ProjectPatch, Repository, Spec } from '../api/types';
 import { setLocale } from '../i18n';
@@ -337,6 +337,127 @@ describe('ProjectPage specification', () => {
     // Declined: the page stays on the project, the draft intact.
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Alpha');
     expect((screen.getByLabelText(/^Specification \(Markdown\)/) as HTMLTextAreaElement).value).toBe('one\nmore');
+  });
+});
+
+describe('ProjectPage draft and the browser history', () => {
+  const position = () => (window.history.state as { idx: number } | null)?.idx;
+  const path = () => window.location.pathname;
+  const value = () => (screen.getByLabelText(/^Specification \(Markdown\)/) as HTMLTextAreaElement).value;
+
+  // Listens before the guard does, which stops the event it refuses from reaching a later listener.
+  let pops = 0;
+  const count = () => pops++;
+  beforeEach(() => window.addEventListener('popstate', count, true));
+  afterEach(() => window.removeEventListener('popstate', count, true));
+
+  /** Moves as the browser's buttons do, and waits for the `popstate` events it ends on. */
+  async function traverse(steps: number, events = 1) {
+    const last = pops + events;
+    await act(async () => {
+      window.history.go(steps);
+      await waitFor(() => expect(pops).toBe(last));
+    });
+  }
+
+  /** The history `gamma, beta, alpha (shown), gamma, beta`, numbered as the router numbers it. */
+  async function drawAmongEntries() {
+    window.history.pushState({ idx: 0 }, '', '/projects/gamma');
+    window.history.pushState({ idx: 1 }, '', '/projects/beta');
+    window.history.pushState({ idx: 2 }, '', '/projects/alpha');
+    window.history.pushState({ idx: 3 }, '', '/projects/gamma');
+    window.history.pushState({ idx: 4 }, '', '/projects/beta');
+    await traverse(-2);
+    drawInBrowser();
+  }
+
+  function drawInBrowser() {
+    rig.versions = [spec(1, 'one')];
+    rig.project = project({ spec_version: 1 });
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <BrowserRouter>
+          <Link to="/projects/alpha?again">this page again</Link>
+          <Routes>
+            <Route path="/projects/:slug" element={<ProjectPage actor={{ type: 'human' }} />} />
+          </Routes>
+        </BrowserRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  async function write() {
+    fireEvent.change(await openEditor(), { target: { value: 'one\nmine' } });
+  }
+
+  it('back_and_forward_ask_and_a_refusal_keeps_the_address_the_text_and_the_place', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await drawAmongEntries();
+    await write();
+    // Listens after the guard, as the router would have to: a refused step is not heard, only the return is.
+    const heard: string[] = [];
+    const hear = () => heard.push(path());
+    window.addEventListener('popstate', hear, true);
+    for (const [asked, steps] of [-1, 1, -2, 2].entries()) {
+      // The step, then the way back.
+      await traverse(steps, 2);
+      expect(confirm).toHaveBeenCalledTimes(asked + 1);
+      expect([path(), position()]).toEqual(['/projects/alpha', 2]);
+      expect(value()).toBe('one\nmine');
+    }
+    window.removeEventListener('popstate', hear, true);
+    expect(heard).toEqual(Array(4).fill('/projects/alpha'));
+  });
+
+  it('a_step_accepted_leaves_once', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await drawAmongEntries();
+    await write();
+    await traverse(-1);
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Beta'));
+    expect([path(), position()]).toEqual(['/projects/beta', 1]);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    await traverse(-1);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('nothing_is_asked_of_an_unchanged_text', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await drawAmongEntries();
+    await openEditor();
+    await traverse(-1);
+    expect([path(), position()]).toEqual(['/projects/beta', 1]);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('another_entry_of_the_same_page_keeps_the_draft_and_becomes_the_place_to_stay', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await drawAmongEntries();
+    await write();
+    // Followed to the page already shown: a new entry, the fourth, and what was ahead is gone.
+    fireEvent.click(screen.getByRole('link', { name: 'this page again' }));
+    expect([path(), position()]).toEqual(['/projects/alpha', 3]);
+    confirm.mockClear().mockReturnValue(false);
+    await traverse(-2, 2);
+    expect([path(), position()]).toEqual(['/projects/alpha', 3]);
+    await traverse(-1);
+    expect([path(), position()]).toEqual(['/projects/alpha', 2]);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(value()).toBe('one\nmine');
+    await traverse(-1, 2);
+    expect([path(), position()]).toEqual(['/projects/alpha', 2]);
+  });
+
+  it('a_refused_step_to_an_entry_the_router_did_not_number_puts_the_address_back', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    window.history.pushState(null, '', '/projects/beta');
+    window.history.pushState({ idx: 1 }, '', '/projects/alpha');
+    drawInBrowser();
+    await write();
+    await traverse(-1);
+    expect([path(), position()]).toEqual(['/projects/alpha', 1]);
+    expect(value()).toBe('one\nmine');
   });
 });
 

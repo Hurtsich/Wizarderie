@@ -33,6 +33,8 @@ wzdr project repo list demo
 
 Each project has a versioned Markdown specification. Saving names the version you started from, so two people cannot overwrite each other; agents find the current one as `spec.md`.
 
+In the browser, a draft that was changed and not saved is asked about before it is lost: when you follow a link, go back or forward, reload or close the tab.
+
 ```sh
 wzdr project spec demo
 wzdr project spec demo --set spec.md --base 1 -m "add the export"

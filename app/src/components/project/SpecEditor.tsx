@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useLocation } from 'react-router';
 import { ApiError } from '../../api/client';
 import { queryKeys, useSaveSpec } from '../../api/hooks';
 import type { Actor, Spec } from '../../api/types';
@@ -46,12 +47,17 @@ export function savedAt(ms: number): string {
 
 /**
  * Asks before the page is left with a draft that differs: the browser's own question when the tab is closed or
- * reloaded, and a confirmation when a link of the page is followed (the router in use cannot block a
- * navigation, so the click is caught before it reaches it).
+ * reloaded, and a confirmation when a link of the page is followed or the browser goes back or forward. The router
+ * in use cannot block a navigation: a click is caught before it reaches it, and so is `popstate`, which comes when
+ * the address has already moved, so a refusal walks the history back to the entry of the draft.
  */
 function useLeaveGuard(dirty: boolean) {
+  // Changes with each entry the router moves to: when the draft's page stays, the place to stay is read again.
+  const { key } = useLocation();
   useEffect(() => {
     if (!dirty) return;
+    const { pathname, href: address } = window.location;
+    const state: unknown = window.history.state;
     const beforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
@@ -65,13 +71,33 @@ function useLeaveGuard(dirty: boolean) {
         event.stopPropagation();
       }
     };
+    const onPopState = (event: PopStateEvent) => {
+      // The draft stays on its own page: another entry of it, or the return from a refusal.
+      if (window.location.pathname === pathname) return;
+      if (window.confirm(t('projects.spec.leave'))) return;
+      event.stopImmediatePropagation();
+      const here = entryIndex(state);
+      const there = entryIndex(event.state);
+      if (here !== null && there !== null) window.history.go(here - there);
+      // An entry the router did not number: how far it is cannot be told, so the draft's address is put back.
+      else window.history.pushState(state, '', address);
+    };
     window.addEventListener('beforeunload', beforeUnload);
     document.addEventListener('click', onClick, true);
+    // In the capture phase, to run before the router's own listener, registered first.
+    window.addEventListener('popstate', onPopState, true);
     return () => {
       window.removeEventListener('beforeunload', beforeUnload);
       document.removeEventListener('click', onClick, true);
+      window.removeEventListener('popstate', onPopState, true);
     };
-  }, [dirty]);
+  }, [dirty, key]);
+}
+
+/** The position the router writes in a history entry, or null on an entry it did not write. */
+function entryIndex(state: unknown): number | null {
+  const index = (state as { idx?: unknown } | null)?.idx;
+  return typeof index === 'number' ? index : null;
 }
 
 interface SpecEditorProps {

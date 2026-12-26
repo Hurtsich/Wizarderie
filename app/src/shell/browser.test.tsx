@@ -15,6 +15,13 @@ describe('browserShell', () => {
     expect(window.location.search).toBe('?project=demo');
     expect(window.sessionStorage.getItem('wzdr.token')).toBe('secret-123');
   });
+
+  it('leaves_the_state_of_the_history_entry_as_it_takes_the_token_out', async () => {
+    window.history.replaceState({ idx: 0 }, '', '/#token=secret-123');
+    await browserShell.serverInfo();
+    expect(window.location.hash).toBe('');
+    expect(window.history.state).toEqual({ idx: 0 });
+  });
 });
 
 describe('browserShell sign-in and sign-out', () => {

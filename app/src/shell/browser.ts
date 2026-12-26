@@ -32,7 +32,8 @@ function takeFromHash(name: string): string | null {
   params.delete(name);
   const remaining = params.toString();
   const nextUrl = `${window.location.pathname}${window.location.search}${remaining ? `#${remaining}` : ''}`;
-  window.history.replaceState(null, '', nextUrl);
+  // The entry's state stays: the router keeps its position in the history there.
+  window.history.replaceState(window.history.state, '', nextUrl);
   return value;
 }
 
