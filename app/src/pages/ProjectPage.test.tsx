@@ -398,7 +398,7 @@ describe('ProjectPage draft and the browser history', () => {
     // Listens after the guard, as the router would have to: a refused step is not heard, only the return is.
     const heard: string[] = [];
     const hear = () => heard.push(path());
-    window.addEventListener('popstate', hear, true);
+    window.addEventListener('popstate', hear);
     for (const [asked, steps] of [-1, 1, -2, 2].entries()) {
       // The step, then the way back.
       await traverse(steps, 2);
@@ -406,7 +406,7 @@ describe('ProjectPage draft and the browser history', () => {
       expect([path(), position()]).toEqual(['/projects/alpha', 2]);
       expect(value()).toBe('one\nmine');
     }
-    window.removeEventListener('popstate', hear, true);
+    window.removeEventListener('popstate', hear);
     expect(heard).toEqual(Array(4).fill('/projects/alpha'));
   });
 

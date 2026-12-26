@@ -10,8 +10,9 @@ needs a data router, a different shape for the whole page.
 
 ## Decision
 
-- The router stays as it is. The editor listens for `popstate` in the capture phase, ahead of the router, and only
-  while its draft differs.
+- The router stays as it is. One `popstate` listener is added as the page's code is read, so ahead of the
+  router's: Chromium calls the listeners of `window` in the order they were added, the capture phase changing
+  nothing. The editor hands it its question only while its draft differs.
 - A refusal hides the event from the router and walks the history back by the difference of the two positions.
   The position is `idx`, which the router writes in each entry's state: what else writes an entry keeps that state.
 - An entry without `idx` cannot be measured: the draft's address is pushed again, and what was ahead is lost.

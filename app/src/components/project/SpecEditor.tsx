@@ -6,6 +6,7 @@ import { queryKeys, useSaveSpec } from '../../api/hooks';
 import type { Actor, Spec } from '../../api/types';
 import { actorName, byActor, dateLocale, t } from '../../i18n';
 import { diffLines } from '../../lib/diff';
+import { guardHistory } from '../../lib/history';
 import { MarkdownText } from '../MarkdownText';
 import { DiffView } from './DiffView';
 
@@ -84,12 +85,11 @@ function useLeaveGuard(dirty: boolean) {
     };
     window.addEventListener('beforeunload', beforeUnload);
     document.addEventListener('click', onClick, true);
-    // In the capture phase, to run before the router's own listener, registered first.
-    window.addEventListener('popstate', onPopState, true);
+    const unguard = guardHistory(onPopState);
     return () => {
       window.removeEventListener('beforeunload', beforeUnload);
       document.removeEventListener('click', onClick, true);
-      window.removeEventListener('popstate', onPopState, true);
+      unguard();
     };
   }, [dirty, key]);
 }
