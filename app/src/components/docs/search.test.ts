@@ -66,4 +66,46 @@ describe('search', () => {
       },
     ]);
   });
+
+  it('t03_a_table_row_is_read_without_its_pipes', () => {
+    const pages = [
+      page(
+        'runs',
+        'Runs',
+        [
+          '# Runs',
+          '',
+          '| State | What it means |',
+          '|:------|--------------:|',
+          '| `stuck` | the agent **waits** on a \\| b |',
+        ].join('\n'),
+      ),
+    ];
+    expect(search(pages, 'stuck')[0].excerpt).toBe('stuck · the agent waits on a | b');
+    expect(search(pages, 'state means')[0].excerpt).toBe('State · What it means');
+  });
+
+  it('t03_list_heading_and_quote_markers_are_left_out', () => {
+    const lines = ['- apple', '* banana *ripe*', '+ cherry', '12. damson', '3) elder', '- [x] fig', '> - grape', '### hazel', '--lead names it'];
+    const pages = [page('a', 'Alpha', lines.join('\n'))];
+    const excerptOf = (word: string) => search(pages, word)[0].excerpt;
+    expect(
+      ['apple', 'banana', 'cherry', 'damson', 'elder', 'fig', 'grape', 'hazel', 'names'].map(excerptOf),
+    ).toEqual(['apple', 'banana ripe', 'cherry', 'damson', 'elder', 'fig', 'grape', 'hazel', '--lead names it']);
+  });
+
+  it('t03_a_page_found_by_its_title_shows_its_first_prose', () => {
+    const text = ['# Commands', '## All of them', '| Command | Does |', '|---|---|', '- one', '```sh', 'wzdr up', '```', 'Every action has a command.'].join('\n');
+    expect(search([page('c', 'Commands', text)], 'commands')[0].excerpt).toBe('Every action has a command.');
+    const listOnly = '# Commands\n\n---\n\n- only a list';
+    expect(search([page('c', 'Commands', listOnly)], 'commands')[0].excerpt).toBe('only a list');
+  });
+
+  it('t03_code_keeps_its_characters_and_its_fence_is_never_shown', () => {
+    const text = 'Run it.\n\n```sh\n# list the runs\nwzdr run list | grep stuck\n```';
+    const pages = [page('c', 'Alpha', text)];
+    expect(search(pages, 'grep')[0].excerpt).toBe('wzdr run list | grep stuck');
+    expect(search(pages, 'list the runs')[0].excerpt).toBe('# list the runs');
+    expect(search(pages, '```sh')[0].excerpt).toBe('Run it.');
+  });
 });
