@@ -334,16 +334,104 @@ pub(crate) fn git_error(error: GitError) -> Error {
     Error::Internal(error.to_string())
 }
 
-/// The title as a folder's name: lower-case letters, digits and `-`.
+/// The title as a folder's name: lower-case letters, digits and `-`, [`SLUG_MAX`] at most. An accented
+/// letter is written plain, and the name stops between two words: only a first word longer than the
+/// whole name is cut.
 fn slug(title: &str) -> String {
-    let words: Vec<String> = title
-        .to_lowercase()
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect();
-    let mut slug = words.join("-");
-    slug.truncate(SLUG_MAX);
-    let slug = slug.trim_end_matches('-');
-    if slug.is_empty() { "card".to_owned() } else { slug.to_owned() }
+    let title = plain_letters(&title.to_lowercase());
+    let mut slug = String::new();
+    for word in title.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty()) {
+        if slug.is_empty() {
+            slug.push_str(&word[..word.len().min(SLUG_MAX)]);
+        } else if slug.len() + 1 + word.len() <= SLUG_MAX {
+            slug.push('-');
+            slug.push_str(word);
+        } else {
+            break;
+        }
+    }
+    if slug.is_empty() { "card".to_owned() } else { slug }
+}
+
+/// `text`, in lower case, with its Latin letters in ASCII (Latin-1, Latin Extended-A, `ș` and `ț`). An
+/// accent written as a mark after its letter is dropped. Any other character is left as it is.
+fn plain_letters(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    for c in text.chars() {
+        plain.push_str(match c {
+            '\u{300}'..='\u{36f}' => "",
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
+            'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => "c",
+            'ď' | 'đ' | 'ð' => "d",
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => "e",
+            'ĝ' | 'ğ' | 'ġ' | 'ģ' => "g",
+            'ĥ' | 'ħ' => "h",
+            'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' => "i",
+            'ĵ' => "j",
+            'ķ' | 'ĸ' => "k",
+            'ĺ' | 'ļ' | 'ľ' | 'ŀ' | 'ł' => "l",
+            'ñ' | 'ń' | 'ņ' | 'ň' | 'ŉ' | 'ŋ' => "n",
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => "o",
+            'ŕ' | 'ŗ' | 'ř' => "r",
+            'ś' | 'ŝ' | 'ş' | 'š' | 'ș' | 'ſ' => "s",
+            'ţ' | 'ť' | 'ŧ' | 'ț' => "t",
+            'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => "u",
+            'ŵ' => "w",
+            'ý' | 'ÿ' | 'ŷ' => "y",
+            'ź' | 'ż' | 'ž' => "z",
+            'æ' => "ae",
+            'œ' => "oe",
+            'ß' => "ss",
+            'þ' => "th",
+            'ĳ' => "ij",
+            _ => {
+                plain.push(c);
+                continue;
+            }
+        });
+    }
+    plain
+}
+
+#[cfg(test)]
+mod tests {
+    use super::slug;
+
+    #[test]
+    fn accents_are_written_in_plain_letters() {
+        assert_eq!(slug("Un aperçu imprimable"), "un-apercu-imprimable");
+        assert_eq!(slug("L’Œuvre : Ça, Éléphant à Noël"), "l-oeuvre-ca-elephant-a-noel");
+        assert_eq!(
+            slug("Straße, Ægir, Łódź, İstanbul, Știință"),
+            "strasse-aegir-lodz-istanbul-stiinta"
+        );
+        assert_eq!(slug("àáâãäåāăą çćĉċč ďđð èéêëēĕėęě"), "aaaaaaaaa-ccccc-ddd-eeeeeeeee");
+        assert_eq!(slug("ĝğġģ ĥħ ìíîïĩīĭįı ĵ ķĸ ĺļľŀł"), "gggg-hh-iiiiiiiii-j-kk-lllll");
+        assert_eq!(slug("ñńņňŉŋ òóôõöøōŏő ŕŗř śŝşšșſ"), "nnnnnn-ooooooooo-rrr-ssssss");
+        assert_eq!(slug("ţťŧț ùúûüũūŭůűų ŵ ýÿŷ źżž þ ĳ"), "tttt-uuuuuuuuuu-w-yyy-zzz-th-ij");
+    }
+
+    #[test]
+    fn a_decomposed_accent_cuts_no_word() {
+        assert_eq!(slug("aperc\u{327}u de\u{301}ja\u{300}"), "apercu-deja");
+    }
+
+    #[test]
+    fn a_long_title_stops_between_two_words() {
+        let fits = format!("{} {}", "a".repeat(20), "b".repeat(19));
+        assert_eq!(slug(&fits), fits.replace(' ', "-"));
+        let over = format!("{} {} c", "a".repeat(20), "b".repeat(20));
+        assert_eq!(slug(&over), "a".repeat(20));
+    }
+
+    #[test]
+    fn a_first_word_longer_than_the_name_is_the_one_word_cut() {
+        assert_eq!(slug(&format!("{} b", "a".repeat(41))), "a".repeat(40));
+    }
+
+    #[test]
+    fn a_title_with_no_latin_letter_still_names_a_folder() {
+        assert_eq!(slug("Предпросмотр — 预览 !"), "card");
+        assert_eq!(slug(""), "card");
+    }
 }

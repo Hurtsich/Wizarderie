@@ -9,6 +9,9 @@ kitchen apart for its drafts.</p>
       versions/&lt;YYYY-MM-DD&gt;/  a file that was replaced, under its name (…-2, -3: that folder already holds the name)
   work/&lt;id&gt;-&lt;slug&gt;/           the card&#x27;s kitchen: drafts, proofs, intermediate files
 </code></pre>
+<p><code>&lt;slug&gt;</code> is the card&#x27;s title in lower-case letters, digits and <code>-</code>, 40 characters at most: an accented Latin letter is
+written plain (<code>ç</code> as <code>c</code>, <code>œ</code> as <code>oe</code>), and the name stops between two words unless the first one is longer than
+that. The folder is found again by its <code>&lt;id&gt;-</code>: it keeps the name it was made under.</p>
 <h2 id="delivering">Delivering</h2>
 <p><code>wzdr deliver &lt;card&gt; &lt;file&gt; --element &lt;domain&gt;/&lt;element&gt; [--what &lt;text&gt;]</code> (<a href="cli.html">command</a>,
 <a href="api.html">route</a>). The user and the lead deliver for any card, an agent for its own.</p>

@@ -12,6 +12,10 @@ kitchen apart for its drafts.
   work/<id>-<slug>/           the card's kitchen: drafts, proofs, intermediate files
 ```
 
+`<slug>` is the card's title in lower-case letters, digits and `-`, 40 characters at most: an accented Latin letter is
+written plain (`ç` as `c`, `œ` as `oe`), and the name stops between two words unless the first one is longer than
+that. The folder is found again by its `<id>-`: it keeps the name it was made under.
+
 ## Delivering
 
 `wzdr deliver <card> <file> --element <domain>/<element> [--what <text>]` ([command](cli.md),
