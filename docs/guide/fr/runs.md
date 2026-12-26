@@ -50,7 +50,7 @@ freeze-graph
 
 ## Suivre une exécution
 
-La fiche d’une carte montre ce que fait son agent, et **Voir le journal** ouvre le fil : ce qu’il dit, ses commandes avec leurs résultats repliés, les fichiers écrits, la fin ; le journal brut montre les lignes du harnais telles quelles. Vous pouvez aussi lui écrire, ou l’arrêter :
+La fiche d’une carte montre ce que fait son agent, et **Voir le journal** ouvre le fil : ce qu’il dit, ses commandes avec leurs résultats repliés, les fichiers écrits, la fin ; le journal brut montre les lignes du harnais, leurs caractères invisibles écrits par leur code. Vous pouvez aussi lui écrire, ou l’arrêter :
 
 ```sh
 wzdr runs --active

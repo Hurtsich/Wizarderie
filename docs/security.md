@@ -467,7 +467,8 @@ path holds.
 What a card changes is read by the user and the lead alone (an agent's token is a 403: it would read another
 project's code), with git's own external programs off, and drawn as text: a file's name, a commit's subject or a
 line holding a tag shows the tag. The characters that draw nothing or turn a text around (controls, bidirectional
-marks, spaces of no width) are written as their code, `⟨U+202E⟩`, in the changes and in a run's thread.
+marks, spaces of no width) are written as their code, `⟨U+202E⟩`, in the changes and in a run's thread, its raw
+log included. Text copied from there carries the codes; `wzdr run log <id>` gives the lines as they are kept.
 
 A link written in Markdown (`MarkdownText`) or in a form (`RequestView`) opens outside the page
 (`target="_blank"`, `rel="noreferrer noopener"`) and only an `http` or `https` address is one (GC19): a `mailto:`,

@@ -365,7 +365,8 @@ path holds.</p>
 <p>What a card changes is read by the user and the lead alone (an agent&#x27;s token is a 403: it would read another
 project&#x27;s code), with git&#x27;s own external programs off, and drawn as text: a file&#x27;s name, a commit&#x27;s subject or a
 line holding a tag shows the tag. The characters that draw nothing or turn a text around (controls, bidirectional
-marks, spaces of no width) are written as their code, <code>⟨U+202E⟩</code>, in the changes and in a run&#x27;s thread.</p>
+marks, spaces of no width) are written as their code, <code>⟨U+202E⟩</code>, in the changes and in a run&#x27;s thread, its raw
+log included. Text copied from there carries the codes; <code>wzdr run log &lt;id&gt;</code> gives the lines as they are kept.</p>
 <p>A link written in Markdown (<code>MarkdownText</code>) or in a form (<code>RequestView</code>) opens outside the page
 (<code>target=&quot;_blank&quot;</code>, <code>rel=&quot;noreferrer noopener&quot;</code>) and only an <code>http</code> or <code>https</code> address is one (GC19): a <code>mailto:</code>,
 a <code>file:</code>, a relative path or any other scheme is drawn as plain text, so a click never makes the desktop

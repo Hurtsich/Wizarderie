@@ -17,7 +17,11 @@ const ran = (command: string, over: Partial<Extract<Entry, { kind: 'did' }>> = {
   ...over,
 });
 
-function show(told: Partial<Transcript>, of: Run = run()) {
+function show(
+  told: Partial<Transcript>,
+  of: Run = run(),
+  log: string[] = ['{"type":"assistant","message":{}}'],
+) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) =>
@@ -25,7 +29,7 @@ function show(told: Partial<Transcript>, of: Run = run()) {
         JSON.stringify(
           String(input).includes('/transcript')
             ? { entries: [], earlier: 0, touched: [], ...told }
-            : ['{"type":"assistant","message":{}}'],
+            : log,
         ),
       ),
     ),
@@ -96,6 +100,15 @@ describe('Thread', () => {
     expect(container.textContent).toContain('runs/12/log.jsonl');
     fireEvent.click(screen.getByRole('button', { name: 'Back to the thread' }));
     await screen.findByText('Hello');
+  });
+
+  it('t04_the_raw_log_hides_no_character_and_keeps_its_lines', async () => {
+    const container = show({}, run(), ['one\u202e two\u200b', 'three\u001b[0m\r']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the raw log' }));
+    await screen.findByText(/one/);
+    expect(container.querySelector('pre')?.textContent).toBe(
+      'one⟨U+202E⟩ two⟨U+200B⟩\nthree⟨U+001B⟩[0m␍',
+    );
   });
 
   it('t04_a_hostile_output_is_text', async () => {

@@ -158,7 +158,7 @@ function Raw({ run }: { run: Run }) {
           color: 'var(--wz-text)',
         }}
       >
-        {lines.join('\n')}
+        {lines.map(visible).join('\n')}
       </pre>
     </>
   );
