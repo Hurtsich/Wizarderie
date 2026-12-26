@@ -12,7 +12,8 @@ the working tree alone, so a commit made under a machine's address passed `make 
 - **Every commit of `HEAD` is read**, pushed or not: the check says the same thing on every clone.
 - **Generic patterns only.** The script is public: it holds no name, no number and no path of an installation.
 - **Addresses are allowed, not listed as bad**: a noreply address (GitHub's, or `noreply@…`) or a reserved domain
-  (`.invalid`, `example`), which the tool's own merges use. No name is imposed.
+  (`.invalid`, `example`), which the tool's own merges use. No name is imposed. The same holds for every address a
+  message holds, `git@<host>` aside.
 - **A commit whose committer is `noreply@github.com` is skipped.** GitHub made it, so it is published: nothing is
   left to stop. The first commit of the repository is one, with a personal author address.
 - **A card number is `#` and four digits, or « card #… », « task #… »**, in messages only: a shorter bare number

@@ -135,6 +135,7 @@ t12_a_commit_that_would_leak_is_refused() {
 
 Card 5 waits, /home/agent and <root>${home}/runs are no machine's, colour ${hash}000000.
 
+Cloned from git${at}github.com:somebody/repo.git, as somebody${at}example.org would.
 Co-Authored-By: A Model <noreply${at}anthropic.com>"
   "$repo/scripts/public-check.sh" >out || fail "a public commit is refused: $(cat out)"
   # What GitHub committed itself is published already.
@@ -158,13 +159,16 @@ Co-Authored-By: A Model <noreply${at}anthropic.com>"
   refused "author name" "$ok" "$ok" "Do it" "${box}"
   refused "committer name" "$ok" "$ok" "Do it" test "${home}/somebody"
   local sample
-  for sample in "Built in ${home}/somebody/x" "Sent by ${box}" "Runs on somebox.lo""cal." "Runs on somebox.la""n" \
-    "Ask somebody${at}somebox.ho""me" \
+  for sample in "Built in ${home}/somebody/x" "Sent by noreply${at}somebox.lo""cal" "Runs on somebox.lo""cal." "Runs on somebox.la""n" \
+    "Ask noreply${at}somebox.ho""me" \
     "key ${sk}0123456789abcdef" "token = $(printf 'a1%.0s' {1..20})" "As asked in ${hash}1234" \
-    "Follow card ${hash}7" "Task ${hash}12 again"; do
+    "Follow card ${hash}7" "Task ${hash}12 again" \
+    "cmd >${home}/somebody/out"; do
     refused "message line 3" "$ok" "$ok" $'Do it\n\n'"$sample"
   done
-  refused "trailer of message line 3" "$ok" "$ok" $'Do it\n\nCo-Authored-By: Some Body <'"$own>"
+  for sample in "Co-Authored-By: Some Body <$own>" "Reported by $own, yesterday" "git${at}github.com:a/b then $own"; do
+    refused "address of message line 3" "$ok" "$ok" $'Do it\n\n'"$sample"
+  done
   # A bad commit stays found under later good ones.
   commit_as "$ok" "$ok" "Go on"
   "$repo/scripts/public-check.sh" >out && fail "a commit below HEAD is not read"

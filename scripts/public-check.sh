@@ -68,24 +68,28 @@ if git rev-parse -q --verify HEAD >/dev/null; then
     !published {
       number++
       put("message line " number, $0)
-      if (tolower($0) ~ /^[a-z-]+-by:.*<[^>]*>/) {
-        address = $0; sub(/^[^<]*</, "", address); sub(/>.*/, "", address)
-        put("trailer of message line " number, address)
+      # Every address the line holds, the ssh form `git@<host>` aside.
+      rest = $0
+      while (match(rest, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z][A-Za-z]+/)) {
+        address = substr(rest, RSTART, RLENGTH)
+        rest = substr(rest, RSTART + RLENGTH)
+        if (index(address, "git@") != 1) put("address of message line " number, address)
       }
     }
   ' "$work/log" || exit 2
   # Nor a path under a placeholder (`<root>/home/…`).
-  sed -E 's#/home/agent##g; s#>/(home|Users)/#>/#g' "$work/text" >"$work/allowed" || exit 2
+  sed -E 's#/home/agent##g; s#(<[A-Za-z0-9_-]+>)/(home|Users)/#\1/#g' "$work/text" >"$work/allowed" || exit 2
 
   {
     # Addresses: those that are not public.
-    grep -nvE "$public_address" "$work/text" | cut -d: -f1 |
+    grep -anvE "$public_address" "$work/text" | cut -d: -f1 |
       awk 'NR == FNR { bad[$1] = 1; next }
-        (FNR in bad) && / (author|committer)$|trailer of/ { print FNR " " $0 ": not a noreply address" }' - "$work/where"
+        (FNR in bad) && / (author|committer)$|address of/ { print FNR " " $0 ": not a noreply address" }' - "$work/where"
     # Anywhere: a machine or a key.
-    { grep -nE "$home|$prefixed" "$work/allowed"; grep -niE "$labelled|$host" "$work/allowed"; } | cut -d: -f1 |
-      awk 'NR == FNR { bad[$1] = 1; next } FNR in bad { print FNR " " $0 ": names a machine or a key" }' - "$work/where"
-    grep -niE "$card" "$work/text" | cut -d: -f1 |
+    { grep -anE "$home|$prefixed" "$work/allowed"; grep -aniE "$labelled|$host" "$work/allowed"; } | cut -d: -f1 |
+      awk 'NR == FNR { bad[$1] = 1; next }
+        (FNR in bad) && !/address of/ { print FNR " " $0 ": names a machine or a key" }' - "$work/where"
+    grep -aniE "$card" "$work/text" | cut -d: -f1 |
       awk 'NR == FNR { bad[$1] = 1; next }
         (FNR in bad) && / message line / { print FNR " " $0 ": cites a card of a private board" }' - "$work/where"
   } >"$work/found"

@@ -25,7 +25,7 @@ git config user.email "<number>+<login>@users.noreply.github.com"
 
 `scripts/public-check.sh`, the last step of `make check`, reads every commit of `HEAD` and refuses:
 
-- an author or committer address, or one in a `…-by:` trailer, that is not a noreply one (`…@users.noreply.github.com`,
+- an author or committer address, or any address in a message (trailers included, `git@<host>` aside), that is not a noreply one (`…@users.noreply.github.com`,
   `noreply@…`; the reserved `.invalid` and `example` domains pass);
 - in a name or a message: a home path, a host of a local network (`.local`, `.lan`…), something that looks like a
   token or a key;
