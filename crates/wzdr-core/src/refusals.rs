@@ -125,6 +125,10 @@ const PATTERNS: &[(&str, &str)] = &[
         "`{name}` n'est pas un nom de dépôt : utilisez a-z, 0-9 et `-`, {max} caractères au plus",
     ),
     (
+        "a project already has the slug `{slug}`: use another one",
+        "un projet a déjà le nom court `{slug}` : choisissez un autre nom",
+    ),
+    (
         "project `{slug}` already has a repository named `{name}`: use another name",
         "le projet `{slug}` a déjà un dépôt nommé `{name}` : choisissez un autre nom",
     ),

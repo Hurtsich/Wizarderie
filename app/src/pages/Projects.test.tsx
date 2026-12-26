@@ -174,6 +174,19 @@ describe('Projects', () => {
     expect(posted).toEqual([{ slug: 'my-new-app', name: 'My New App!', repo: '/work/new' }]);
   });
 
+  it('a_taken_short_name_said_in_french_is_shown_under_the_name', async () => {
+    refusal = 'un projet a déjà le nom court `gamma` : choisissez un autre nom';
+    draw({ type: 'human' });
+    await screen.findByText('The first app');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Gamma' } });
+    fireEvent.change(screen.getByLabelText(/^Repository/), { target: { value: '/work/new' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create the project' }));
+    const alert = await screen.findByRole('alert');
+    // Before the repository's field, not after it.
+    const repo = screen.getByLabelText(/^Repository/);
+    expect(alert.compareDocumentPosition(repo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('t02_a_refused_path_is_shown_under_its_field_with_the_project_it_names', async () => {
     refusal = '`/work/new` is already the repository of project `alpha`: a repository is one project\'s';
     draw({ type: 'human' });

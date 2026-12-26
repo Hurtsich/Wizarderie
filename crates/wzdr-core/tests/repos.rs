@@ -101,6 +101,11 @@ fn t2_a_folders_name_becomes_a_repositorys() {
     assert_eq!(repo_name("/r/Shop-API"), "shop-api");
     assert_eq!(repo_name("/r/my_service.v2/"), "my-service-v2");
     assert_eq!(repo_name("/r/---"), "repo");
+    assert_eq!(repo_name("/r/Épicerie d’été"), "epicerie-d-ete");
+    assert_eq!(repo_name("/r/Cœur_Straße.v2"), "coeur-strasse-v2");
+    assert_eq!(repo_name("/r/日本"), "repo");
+    // The cut counts plain letters.
+    assert_eq!(repo_name(&format!("/r/{}", "œ".repeat(30))), "oe".repeat(20));
     assert_eq!(repo_name("/"), "repo");
     let long = format!("/r/{}", "ab-".repeat(30));
     let name = repo_name(&long);
@@ -135,4 +140,13 @@ fn t3_a_card_changes_repository_only_before_it_has_run() {
         panic!("a card that has run is refused");
     };
     assert!(sentence.contains("card 9") && sentence.contains("own repository"), "{sentence}");
+}
+
+#[test]
+fn a_projects_name_becomes_its_slug() {
+    let cases: Vec<(String, String)> =
+        serde_json::from_str(include_str!("fixtures/project-slugs.json")).unwrap();
+    for (name, slug) in cases {
+        assert_eq!(project_slug(&name), slug, "{name}");
+    }
 }

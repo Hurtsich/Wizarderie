@@ -7,6 +7,7 @@ pub mod dispatch;
 pub mod error;
 pub mod home;
 pub mod lead;
+pub mod letters;
 pub mod logbook;
 pub mod mentions;
 pub mod model;

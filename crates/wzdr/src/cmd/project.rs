@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
+use wzdr_core::rules::project_slug;
 use wzdr_git::Repo;
 
 use super::{Context, each, encoded, field, fields, instant, text_or_stdin};
@@ -137,14 +138,6 @@ fn main_branch(root: &Path) -> Result<Option<String>, CliError> {
     Ok(head.trim().strip_prefix("ref: refs/heads/").map(str::to_owned))
 }
 
-/// A name as a project's slug: lower-case letters, digits and `-`.
-fn slug(name: &str) -> String {
-    let name = name.to_lowercase();
-    let words: Vec<&str> =
-        name.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
-    if words.is_empty() { "project".to_owned() } else { words.join("-") }
-}
-
 pub fn init(context: &Context, args: &InitArgs) -> Result<(), CliError> {
     let root = repository().ok_or_else(|| {
         CliError::refused(tr!(
@@ -167,7 +160,7 @@ pub(super) fn register(
     let folder = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let name = name.unwrap_or(folder);
     let body = json!({
-        "slug": slug(&name),
+        "slug": project_slug(&name),
         "name": name,
         "repo": root.to_string_lossy(),
         "main_branch": main_branch(root)?,

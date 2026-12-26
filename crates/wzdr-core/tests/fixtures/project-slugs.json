@@ -1,0 +1,17 @@
+[
+  ["My New App!", "my-new-app"],
+  ["Épicerie d’été", "epicerie-d-ete"],
+  ["E\u0301picerie d\u2019e\u0301te\u0301", "epicerie-d-ete"],
+  ["L’Œuvre : Ça, Éléphant à Noël", "l-oeuvre-ca-elephant-a-noel"],
+  ["El Niño, Straße, Ægir, Łódź, İstanbul, Știință", "el-nino-strasse-aegir-lodz-istanbul-stiinta"],
+  ["àáâãäåāăą çćĉċč ďđð èéêëēĕėęě", "aaaaaaaaa-ccccc-ddd-eeeeeeeee"],
+  ["ĝğġģ ĥħ ìíîïĩīĭįı ĵ ķĸ ĺļľŀł", "gggg-hh-iiiiiiiii-j-kk-lllll"],
+  ["ñńņňŉŋ òóôõöøōŏő ŕŗř śŝşšșſ", "nnnnnn-ooooooooo-rrr-ssssss"],
+  ["ţťŧț ùúûüũūŭůűų ŵ ýÿŷ źżž þ ĳ", "tttt-uuuuuuuuuu-w-yyy-zzz-th-ij"],
+  ["ÀÇÉÑÖØÞẞ", "acenoothss"],
+  ["Café 日本", "cafe"],
+  ["Phở", "ph"],
+  ["日本", "project"],
+  ["🎲", "project"],
+  ["", "project"]
+]

@@ -16,6 +16,8 @@ wzdr project list
 wzdr project show demo
 ```
 
+Its **short name** (`demo` here), which the commands take and which names its folder, is made of the name once, at registration: accents are written plain (`Épicerie d’été` gives `epicerie-d-ete`), and renaming the project does not change it. Two projects cannot share one: give the second another name.
+
 A project has a status (`scoping`, `active`, `done` — only you set `done`), a description, a main branch and a check command. It can be archived once none of its cards is open (`wzdr project archive demo`, then `unarchive`), and it can say that it builds on another (`wzdr project link`).
 
 ## More than one repository

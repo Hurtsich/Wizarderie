@@ -105,7 +105,7 @@ function CreateForm() {
       setError(err instanceof Error ? err.message : String(err));
     }
   };
-  const aboutName = error !== null && /slug|name/i.test(error) && !/repository/i.test(error);
+  const aboutName = error !== null && /slug|name|nom court/i.test(error) && !/repository/i.test(error);
 
   return (
     <form

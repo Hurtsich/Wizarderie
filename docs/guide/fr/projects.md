@@ -16,6 +16,8 @@ wzdr project list
 wzdr project show demo
 ```
 
+Son **nom court** (ici `demo`), que les commandes prennent et qui nomme son dossier, est tiré du nom une fois pour toutes, à l’enregistrement : les accents tombent (`Épicerie d’été` donne `epicerie-d-ete`), et renommer le projet ne le change pas. Deux projets ne peuvent pas en partager un : donnez un autre nom au second.
+
 Un projet a un état : Cadrage (`scoping`), Actif (`active`) ou Terminé (`done`), que vous seul posez, une description, une branche principale et une commande de vérification. Il peut être archivé quand aucune de ses cartes n’est ouverte (`wzdr project archive demo`, puis `unarchive`), et déclarer qu’il s’appuie sur un autre (`wzdr project link`).
 
 ## Plusieurs dépôts

@@ -34,10 +34,24 @@ export function statusLabel(status: ProjectStatus): string {
   return t(`projects.status.${status}`);
 }
 
+/** The Latin letters written plain: the table of `plain_letters` in `wzdr-core`, letter for letter. */
+const PLAIN_LETTERS: [string, string][] = [
+  ['àáâãäåāăą', 'a'], ['çćĉċč', 'c'], ['ďđð', 'd'], ['èéêëēĕėęě', 'e'], ['ĝğġģ', 'g'], ['ĥħ', 'h'],
+  ['ìíîïĩīĭįı', 'i'], ['ĵ', 'j'], ['ķĸ', 'k'], ['ĺļľŀł', 'l'], ['ñńņňŉŋ', 'n'], ['òóôõöøōŏő', 'o'],
+  ['ŕŗř', 'r'], ['śŝşšșſ', 's'], ['ţťŧț', 't'], ['ùúûüũūŭůűų', 'u'], ['ŵ', 'w'], ['ýÿŷ', 'y'],
+  ['źżž', 'z'], ['æ', 'ae'], ['œ', 'oe'], ['ß', 'ss'], ['þ', 'th'], ['ĳ', 'ij'],
+];
+const PLAIN = new Map(
+  PLAIN_LETTERS.flatMap(([letters, plain]) => [...letters].map((letter) => [letter, plain] as const)),
+);
+
 /** A name as a slug: lower-case letters, digits and `-`, as `wzdr init` writes it. */
 export function slugOf(name: string): string {
-  const words = name
-    .toLowerCase()
+  // An accent written as a mark after its letter is dropped.
+  const plain = [...name.toLowerCase().replace(/[\u0300-\u036f]/g, '')]
+    .map((c) => PLAIN.get(c) ?? c)
+    .join('');
+  const words = plain
     .split(/[^a-z0-9]+/)
     .filter((word) => word !== '');
   return words.length > 0 ? words.join('-') : 'project';

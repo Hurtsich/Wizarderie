@@ -1126,3 +1126,36 @@ fn why_says_the_local_hour_and_ends_a_question_once() {
         assert!(frozen.trim_end().ends_with(ends), "{lang}: {frozen}");
     }
 }
+
+#[test]
+fn an_accented_name_is_written_in_plain_letters() {
+    let rig = Rig::with_project();
+    // By its folder, when no name is given.
+    let folder = repository(&rig, "Épicerie d’été");
+    let made = run_from(&rig, &folder, &["--json", "init"]).json();
+    assert_eq!(made["slug"], "epicerie-d-ete");
+    assert_eq!(made["name"], "Épicerie d’été");
+
+    // Two names that come to one slug: the second is refused, the first is untouched.
+    let twin = repository(&rig, "twin");
+    let refused = run_from(&rig, &twin, &["init", "--name", "Epicerie d'ete"]);
+    assert_eq!(refused.code, 1, "{}", refused.err);
+    let sentence = "a project already has the slug `epicerie-d-ete`: use another one";
+    assert!(refused.err.contains(sentence), "{}", refused.err);
+    assert_eq!(rig.get("/api/projects/epicerie-d-ete")["name"], "Épicerie d’été");
+
+    // A name with no Latin letter still has a slug; the next one is told what to do, in French too.
+    let first = run_from(&rig, &twin, &["--json", "init", "--name", "日本"]).json();
+    assert_eq!(first["slug"], "project");
+    let dice = repository(&rig, "dice");
+    let mut french = rig.command(&["init", "--name", "🎲"]);
+    french.current_dir(&dice).env("WZDR_LANG", "fr");
+    let refused = support::Ran::from(french.output().unwrap());
+    assert_eq!(refused.code, 1, "{}", refused.err);
+    let sentence = "un projet a déjà le nom court `project` : choisissez un autre nom";
+    assert!(refused.err.contains(sentence), "{}", refused.err);
+
+    // A new name is not a new slug.
+    rig.run(&["project", "set", "epicerie-d-ete", "--name", "Marché"]).ok();
+    assert_eq!(rig.get("/api/projects/epicerie-d-ete")["name"], "Marché");
+}

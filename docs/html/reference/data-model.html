@@ -17,7 +17,8 @@
 read-only connection and sees one state of the database.</p>
 <h3 id="projects"><code>projects</code></h3>
 <p>A git repository the cards are about — an app, a lane of the board: <code>slug</code> (a-z, 0-9, <code>-</code>; it names the
-project&#x27;s folder and never changes), <code>name</code>, <code>repo</code> (<code>UNIQUE</code>: a repository is one project&#x27;s), <code>main_branch</code>,
+project&#x27;s folder and never changes: it is made of the name when the project is registered, an accented Latin letter
+written plain, <code>é</code> as <code>e</code>, <code>œ</code> as <code>oe</code>, and <code>project</code> when no letter or digit is left), <code>name</code>, <code>repo</code> (<code>UNIQUE</code>: a repository is one project&#x27;s), <code>main_branch</code>,
 <code>verify_cmd</code> (the merge queue&#x27;s check; NULL: none), <code>created_at</code>, <code>archived_at</code>, and, from migration 5,
 <code>description</code> (one line, 200 characters at most; empty by default), <code>status</code> (<code>scoping</code>, <code>active</code>, <code>done</code>;
 <code>active</code> by default; the dispatcher never reads it) and <code>spec_version</code> (the current version of the

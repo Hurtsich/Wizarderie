@@ -3,6 +3,7 @@
 //! the request's content (400), except where a function says otherwise.
 
 use crate::error::Error;
+use crate::letters::plain_letters;
 use crate::model::{
     Actor, Card, CardId, CardPatch, CrossHarness, Duty, FieldKind, FieldValue, Network, NewCard,
     NewFreeze, NewGesture, NewRequest, NewSpec, Note, Project, ProjectId, ProjectPatch,
@@ -1138,12 +1139,22 @@ pub fn independent(
     }
 }
 
-/// A folder's name as a repository's: lower-case, each run of what is not a letter or a digit one `-`,
-/// none at either end, cut at `MAX_REPO_NAME`; `repo` when nothing is left.
+/// A name as a project's slug: lower-case letters, digits and `-`, an accented Latin letter written
+/// plain ([`plain_letters`]); `project` when nothing is left. The page writes the same one (`slugOf`).
+pub fn project_slug(name: &str) -> String {
+    let name = plain_letters(&name.to_lowercase());
+    let words: Vec<&str> =
+        name.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    if words.is_empty() { "project".to_owned() } else { words.join("-") }
+}
+
+/// A folder's name as a repository's: lower-case, an accented Latin letter written plain, each run of
+/// what is not a letter or a digit one `-`, none at either end, cut at `MAX_REPO_NAME`; `repo` when
+/// nothing is left.
 pub fn repo_name(path: &str) -> String {
     let last = path.trim_end_matches('/').rsplit('/').next().unwrap_or("");
     let mut name = String::new();
-    for c in last.chars().flat_map(char::to_lowercase) {
+    for c in plain_letters(&last.to_lowercase()).chars() {
         if c.is_ascii_lowercase() || c.is_ascii_digit() {
             name.push(c);
         } else if !name.ends_with('-') {

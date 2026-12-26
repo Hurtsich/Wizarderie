@@ -56,7 +56,7 @@ Projects, roles, settings (the user alone changes them):
 
 | Command | |
 |---|---|
-| `wzdr init [--name <n>] [--verify <cmd>]` | register the repository of the current folder |
+| `wzdr init [--name <n>] [--verify <cmd>]` | register the repository of the current folder. The project's short name (slug) is made of `--name`, or of the folder's name: lower case, accented Latin letters written plain (`Épicerie d’été` gives `epicerie-d-ete`), `-` between words, `project` when no letter or digit is left; a short name already taken is refused: give another `--name` |
 | `wzdr project list` | the projects, with their status and description |
 | `wzdr project show <slug>` | one project: status, description, links, and a `repository:` line for each repository more; where there is no check command it says « none: cards are merged with no verification » |
 | `wzdr project set <slug> [--name <n>] [--main-branch <b>] [--verify <cmd>] [--description <text>] [--status <s>] [--merge <local\|pull_request>]` | change it; an empty `--verify` clears the check; `--merge` is the user's: `local` merges here, `pull_request` pushes a branch and opens a pull request ([the merge queue](workflow.md)); `--description` (one line) and `--status` `scoping` or `active` are the lead's too, `done` the user's |
@@ -64,7 +64,7 @@ Projects, roles, settings (the user alone changes them):
 | `wzdr project unarchive <slug>` | bring an archived project back as it was (the user) |
 | `wzdr project link <slug> <to>` | say that a project builds on another (the user or the lead) |
 | `wzdr project unlink <slug> <to>` | take that back (the user or the lead) |
-| `wzdr project repo add <slug> [--path <path>] [--name <name>] [--main-branch <b>] [--verify <cmd>]` | add a repository to a project (the user): the one of the current folder, or `--path`; the name defaults to the folder's. The server resolves the path; `wzdr init` in a repository that a project holds is refused, the sentence names the project |
+| `wzdr project repo add <slug> [--path <path>] [--name <name>] [--main-branch <b>] [--verify <cmd>]` | add a repository to a project (the user): the one of the current folder, or `--path`; the name defaults to the folder's, in lower case with accented Latin letters written plain. The server resolves the path; `wzdr init` in a repository that a project holds is refused, the sentence names the project |
 | `wzdr project repo list <slug>` | the repositories more of a project: name, path, branch, check command |
 | `wzdr project repo set <slug> <name> [--main-branch <b>] [--verify <cmd>]` | change its branch or check command (the user); an empty `--verify` clears it |
 | `wzdr project repo remove <slug> <name>` | remove it (the user), while no card names it; prints those left |

@@ -21,7 +21,8 @@ read-only connection and sees one state of the database.
 ### `projects`
 
 A git repository the cards are about — an app, a lane of the board: `slug` (a-z, 0-9, `-`; it names the
-project's folder and never changes), `name`, `repo` (`UNIQUE`: a repository is one project's), `main_branch`,
+project's folder and never changes: it is made of the name when the project is registered, an accented Latin letter
+written plain, `é` as `e`, `œ` as `oe`, and `project` when no letter or digit is left), `name`, `repo` (`UNIQUE`: a repository is one project's), `main_branch`,
 `verify_cmd` (the merge queue's check; NULL: none), `created_at`, `archived_at`, and, from migration 5,
 `description` (one line, 200 characters at most; empty by default), `status` (`scoping`, `active`, `done`;
 `active` by default; the dispatcher never reads it) and `spec_version` (the current version of the
