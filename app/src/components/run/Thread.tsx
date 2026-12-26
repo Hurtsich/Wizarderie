@@ -98,7 +98,7 @@ function Action({ entry, active }: { entry: Did; active: boolean }) {
 const Line = memo(function Line({ entry, active }: { entry: Entry; active: boolean }) {
   switch (entry.kind) {
     case 'said':
-      return <MarkdownText text={entry.text} />;
+      return <MarkdownText text={entry.text} showHidden />;
     case 'did':
       return <Action entry={entry} active={active} />;
     case 'printed':

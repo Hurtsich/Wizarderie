@@ -116,6 +116,35 @@ describe('Thread', () => {
     expect(container.textContent).not.toMatch(/[\u001b\u0007\u202e]/);
   });
 
+  it('t04_what_it_said_hides_no_character_and_stays_markdown', async () => {
+    const text = [
+      'I **add**\u202e the total,',
+      'then &#x2066; &rlm;',
+      '',
+      '- one',
+      '- two\u200b',
+      '',
+      '```',
+      'if (a)\u2067 {',
+      '}',
+      '```',
+      '',
+      '<div>\u2068raw</div>',
+      '',
+      '![shot\u2069](pictures/a.png)',
+    ].join('\r\n');
+    const container = show({ entries: [{ kind: 'said', text }] });
+    await screen.findByText('two⟨U+200B⟩');
+    const read = container.textContent;
+    for (const code of ['202E', '2066', '200F', '200B', '2067', '2068', '2069']) {
+      expect(read).toContain(`⟨U+${code}⟩`);
+    }
+    expect(read).not.toMatch(/[\u200b\u200f\u202e\u2066-\u2069]|␊|␍/);
+    expect(container.querySelector('strong')?.textContent).toBe('add');
+    expect(container.querySelectorAll('li')).toHaveLength(2);
+    expect(container.querySelector('pre')?.textContent).toBe('if (a)⟨U+2067⟩ {\n}\n');
+  });
+
   it('t03_an_action_under_way_says_so_and_a_dead_one_says_it_got_no_answer', async () => {
     const waits = { entries: [ran('sleep 60', { answered: 'not_yet' })] };
     show(waits, run({ ended_at: null, outcome: null }));
