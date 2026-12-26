@@ -377,6 +377,9 @@ test('S19: a card only the user can validate — the lead’s panel offers what 
   const rig = await Rig.create({ withProject: true, fakeHarness: true });
   const guards = attachPageGuards(page);
   const context = await browser.newContext({ locale: 'en-US' });
+  // Nothing below is a gesture of the user's page: its home follows at the end of a window (10 s).
+  const HELD = { timeout: 20_000 };
+  test.setTimeout(150_000);
   try {
     await pinTheme(context);
     rig.wzdr(['role', 'set', 'qc', '--harness', 'fake']);
@@ -450,25 +453,26 @@ test('S19: a card only the user can validate — the lead’s panel offers what 
     // The user turns `delegation` off: the three are counted, and the button leaves the lead's open panel;
     // on again, one leaves the count and the button is back. Neither page is reloaded.
     rig.wzdr(['setting', 'set', 'delegation', 'off']);
-    await expect(page.locator('[data-home-count="3"]')).toBeVisible();
-    await expect(mine).toContainText('Approved by a role');
+    await expect(page.locator('[data-home-count="3"]')).toBeVisible(HELD);
+    await expect(mine).toContainText('Approved by a role', HELD);
     await expect(validate).toHaveCount(0);
     await expect(toDone).toHaveCount(0);
     await expect(reason).not.toContainText('or the lead');
     rig.wzdr(['setting', 'set', 'delegation', 'on']);
-    await expect(page.locator('[data-home-count="2"]')).toBeVisible();
+    // Set outside the page: the count follows when the window of the events ends.
+    await expect(page.locator('[data-home-count="2"]')).toBeVisible(HELD);
     await expect(validate).toBeVisible();
 
     // The lead validates the one that is its own, from its panel.
     await validate.click();
     await expect.poll(() => card(rig, byRole).merged_sha, SLOW).not.toBeNull();
-    await expect(page.locator('[data-block="lead-validates"]')).toHaveCount(0);
+    await expect(page.locator('[data-block="lead-validates"]')).toHaveCount(0, HELD);
 
     // A fourth card, approved by a review role of its author's own harness: the lead's, and its panel open.
     const same = create(rig, 'Same harness', script('d'), ['--reviewer', 'qc', '--status', 'todo']);
     await approved(rig, same);
-    await expect(page.locator('[data-block="lead-validates"]')).toContainText('Same harness');
-    await expect(page.locator('[data-home-count="2"]')).toBeVisible();
+    await expect(page.locator('[data-block="lead-validates"]')).toContainText('Same harness', HELD);
+    await expect(page.locator('[data-home-count="2"]')).toBeVisible(HELD);
     await asLead(rig, leadPage, `/board?card=${same}`);
     await expect(reason).toContainText('or the lead');
     await expect(validate).toBeVisible();
@@ -479,8 +483,8 @@ test('S19: a card only the user can validate — the lead’s panel offers what 
     await expect(validate).toHaveCount(0);
     await expect(toDone).toHaveCount(0);
     await expect(reason).toContainText('waits to be validated by the user.');
-    await expect(page.locator('[data-home-count="3"]')).toBeVisible();
-    await expect(mine).toContainText('Same harness');
+    await expect(page.locator('[data-home-count="3"]')).toBeVisible(HELD);
+    await expect(mine).toContainText('Same harness', HELD);
     guards.assertClean();
     leadGuards.assertClean();
   } finally {

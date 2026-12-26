@@ -49,8 +49,9 @@ test('t07_a_gesture_appears_and_leaves_when_done', async ({ page }) => {
     ]);
     const block = page.locator('[data-block="gestures"]');
     await expect(block).toContainText('Plug the cable');
+    // Made outside the page, within the window the gesture opened: read when it ends.
     rig.wzdr(['card', 'move', String(gesture.id), 'done']);
-    await expect(page.locator('[data-block="gestures"]')).toHaveCount(0);
+    await expect(page.locator('[data-block="gestures"]')).toHaveCount(0, SLOW);
     guards.assertClean();
   } finally {
     await rig.stop();
@@ -104,10 +105,12 @@ test('t08_a_note_typed_on_the_page_becomes_a_card_of_the_backlog', async ({ page
 test('t09_a_card_in_todo_is_a_session_while_it_runs_and_a_bar_after', async ({ page }) => {
   const rig = await Rig.create({ withProject: true, fakeHarness: true });
   const guards = attachPageGuards(page);
+  test.setTimeout(90_000);
   try {
     await gotoWithStream(page, rig.url('/'));
+    // The run outlasts the window that the card's creation opens: its session is read when that ends.
     const description =
-      'What to do.\n\nfake:\nsleep 2500\ncommit notes/h.txt hi\ncomment done\nmove review\n';
+      'What to do.\n\nfake:\nsleep 14000\ncommit notes/h.txt hi\ncomment done\nmove review\n';
     rig.wzdrJson<Created>([
       'card',
       'create',
@@ -233,16 +236,22 @@ test('t07c_six_moves_in_a_burst_read_the_home_and_the_logbook_twice', async ({ p
     const cards = Array.from({ length: 6 }, (_, i) =>
       rig.wzdrJson<Created>(['card', 'create', `Card ${i}`, '--status', 'backlog']),
     );
-    await gotoWithStream(page, rig.url('/'));
-    await expect(page.getByText('Nothing waits for you')).toBeVisible();
-    await expect(page.locator('[data-block="logbook"]')).toBeVisible();
-
     const reads = { home: 0, logbook: 0 };
     page.on('request', (request) => {
       const { pathname } = new URL(request.url());
       if (pathname === '/api/home') reads.home += 1;
       if (pathname === '/api/logbook') reads.logbook += 1;
     });
+    await gotoWithStream(page, rig.url('/'));
+    await expect(page.getByText('Nothing waits for you')).toBeVisible();
+    // The page's own first reads are over once a second passes without one.
+    let seen = '';
+    while (seen !== JSON.stringify(reads) || reads.logbook === 0) {
+      seen = JSON.stringify(reads);
+      await page.waitForTimeout(1_000);
+    }
+    reads.home = 0;
+    reads.logbook = 0;
     for (const card of cards) {
       rig.wzdr(['card', 'move', String(card.id), 'todo']);
       await page.waitForTimeout(150);
