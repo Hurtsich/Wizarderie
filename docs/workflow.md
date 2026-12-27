@@ -462,7 +462,7 @@ the run's session, and says **what became of them** in one of three words:
 | `none` | no live session, a merge, a harness with no transport, a write that failed, a run that is over, or a line not begun in time on the input, which is then never written | « not delivered: kept as a comment » |
 
 `delivered`, in the answer and in the `run.message` event, is true for `written` alone: a `queued` line is not
-yet known taken. What the engine cannot know — that a queued line *was* taken — it does
+yet known taken. What the engine cannot know — that a line put in the inbox *was* taken — it does
 not say: the inbox emptied is the proof, and the run's end with no later `run.message` for it is its trace. A line
 still in the inbox when the run ends is journaled at that end as not delivered.
 
