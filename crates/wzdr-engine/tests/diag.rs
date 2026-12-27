@@ -99,7 +99,9 @@ async fn t09_a_message_is_written_queued_or_not_delivered() {
 
 /// A script speaks as soon as it is started. Here the engine is held just after the start, on the
 /// write of the run's `pid` file (a named pipe nobody reads yet): the input is there already.
-#[tokio::test(flavor = "multi_thread")]
+/// The held write occupies a worker, so a second one is needed to keep the timers running: the
+/// default is one per CPU.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn t09c_a_session_that_has_spoken_takes_a_message() {
     let rig = Rig::new();
     let card = rig.card();
