@@ -37,7 +37,9 @@ pub(crate) struct MessageRunBody {
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct MessageRunResponse {
     pub comment: Comment,
-    /// True for `written` alone: the session read its input. A `queued` message is in its inbox.
+    /// True for `written` alone: the session read its input. A `queued` message is not yet known
+    /// taken: it is in the run's inbox, or its write on the input of a session that does not read
+    /// is begun.
     pub delivered: bool,
     pub delivery: Delivery,
 }

@@ -8566,7 +8566,7 @@
           },
           "delivered": {
             "type": "boolean",
-            "description": "True for `written` alone: the session read its input. A `queued` message is in its inbox."
+            "description": "True for `written` alone: the session read its input. A `queued` message is not yet known\ntaken: it is in the run's inbox, or its write on the input of a session that does not read\nis begun."
           },
           "delivery": {
             "$ref": "#/components/schemas/Delivery"

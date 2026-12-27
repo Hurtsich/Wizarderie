@@ -160,7 +160,7 @@ pub trait EnginePort: Send + Sync {
     /// The commit a live review run reads.
     fn reviewed_sha(&self, run: RunId) -> Result<Option<String>, Error>;
     fn stop_run(&self, run: RunId) -> Result<(), Error>;
-    /// What became of the message: written on the session's input, queued in its inbox, or neither.
+    /// What became of the message: written on the session's input, queued, or neither.
     fn message_run(&self, run: RunId, text: &str) -> Result<Delivery, Error>;
     fn run_log(&self, run: RunId, tail: usize) -> Result<Vec<String>, Error>;
     /// The run's log as a thread anybody can read, whatever its harness.

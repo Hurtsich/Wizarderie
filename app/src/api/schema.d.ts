@@ -2145,7 +2145,11 @@ export interface components {
         };
         MessageRunResponse: {
             comment: components["schemas"]["Comment"];
-            /** @description True for `written` alone: the session read its input. A `queued` message is in its inbox. */
+            /**
+             * @description True for `written` alone: the session read its input. A `queued` message is not yet known
+             *     taken: it is in the run's inbox, or its write on the input of a session that does not read
+             *     is begun.
+             */
             delivered: boolean;
             delivery: components["schemas"]["Delivery"];
         };
