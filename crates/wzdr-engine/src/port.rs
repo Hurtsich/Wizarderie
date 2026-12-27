@@ -138,9 +138,8 @@ impl EnginePort for EngineHandle {
             Steer::Stdin => {
                 let bytes = adapter.encode_message(text);
                 // The lock is released before the wait: the run must stay able to end.
-                let written = lock(&slot).as_ref().map(|stdin| stdin.send_acked(bytes));
-                let acked = written.is_some_and(|w| w.recv_timeout(WRITE_WAIT).unwrap_or(false));
-                Ok(if acked { Delivery::Written } else { Delivery::None })
+                let sent = lock(&slot).as_ref().map(|stdin| stdin.send_acked(bytes));
+                Ok(sent.map_or(Delivery::None, |sent| sent.wait(WRITE_WAIT)))
             }
         }
     }

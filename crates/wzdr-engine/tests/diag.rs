@@ -125,6 +125,47 @@ async fn t09c_a_session_that_has_spoken_takes_a_message() {
     engine.shutdown().await;
 }
 
+/// A session that does not read its input: what the answer says of a message stays true afterwards.
+/// The first message fills the pipe, so its write is begun and cannot be taken back; the second
+/// waits behind it and is taken back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn t09d_a_message_that_is_not_read_in_time_is_queued_or_taken_back() {
+    let rig = Rig::new();
+    let card = rig.card();
+    let work = rig.work(card);
+    let at = work.display();
+    rig.scripts().then(
+        card,
+        format!(
+            "started; echo up > {at}/up; \
+             while [ ! -f {at}/read ]; do sleep 0.05; done; cat > {at}/received"
+        ),
+    );
+    let engine = rig.start();
+    let run = rig.run(card, 0).await;
+    rig.read(&work.join("up")).await;
+    // Several times what a pipe holds.
+    let long = "a".repeat(1 << 20);
+    assert_eq!(engine.message_run(run.id, &long).unwrap(), Delivery::Queued);
+    assert_eq!(engine.message_run(run.id, "behind").unwrap(), Delivery::None);
+
+    std::fs::write(work.join("read"), "").unwrap();
+    assert_eq!(engine.message_run(run.id, "after").unwrap(), Delivery::Written);
+    // The input keeps its order: once the last line is there, nothing earlier is still to come.
+    let received = wait("the last message", || {
+        std::fs::read_to_string(work.join("received")).ok().filter(|text| text.contains("after"))
+    })
+    .await;
+    let lines: Vec<&str> = received.lines().collect();
+    assert_eq!(lines.len(), 2, "what was not delivered never arrives");
+    assert!(lines[0].contains(&long), "what was queued arrives whole");
+    assert!(!received.contains("behind"));
+
+    engine.stop_run(run.id).unwrap();
+    rig.ended(run.id).await;
+    engine.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn t09b_the_adapters_declare_what_they_can() {
     let rig = Rig::new();

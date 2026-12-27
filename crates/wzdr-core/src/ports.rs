@@ -127,9 +127,11 @@ pub struct DeliverableFile {
 pub enum Delivery {
     /// The session reads its input: the line was written and acknowledged.
     Written,
-    /// The harness is told through a file: the line is in the run's inbox, not yet known taken.
+    /// Not yet known taken: the line is in the run's inbox, or its write on the input of a session
+    /// that does not read is begun and not finished.
     Queued,
-    /// No live session, a merge, a harness with no transport, or a write that failed.
+    /// No live session, a merge, a harness with no transport, a write that failed, or a line the
+    /// session did not take in time and that is never written.
     None,
 }
 

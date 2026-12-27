@@ -7,7 +7,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc as std_mpsc};
 use std::time::Duration;
 
@@ -17,6 +17,7 @@ use tokio::time::{Instant, sleep_until};
 use wzdr_core::error::Error;
 use wzdr_core::model::{Card, EndCause, EventId, Project, Role, RunKind, Status, Timestamp, Usage};
 use wzdr_core::ops::QuotaSource;
+use wzdr_core::ports::Delivery;
 use wzdr_core::transcript::{Places, doing};
 use wzdr_git::{GitMounts, Repo};
 use wzdr_harness::{
@@ -40,20 +41,54 @@ const STOP_GRACE: Duration = Duration::from_millis(STOP_GRACE_MS);
 
 // ---- processes ---------------------------------------------------------------------------------
 
-type Written = (Vec<u8>, Option<std_mpsc::SyncSender<bool>>);
+/// What the writer and a sender who stops waiting share: whoever claims the message first decides
+/// whether it is written.
+struct Ack {
+    claimed: Arc<AtomicBool>,
+    written: std_mpsc::SyncSender<bool>,
+}
+
+type Queue = (Vec<u8>, Option<Ack>);
+
+/// A message handed to the writer, whose sender waits to hear of it.
+pub(crate) struct Sent {
+    claimed: Arc<AtomicBool>,
+    written: std_mpsc::Receiver<bool>,
+}
+
+impl Sent {
+    /// What became of the message after at most `wait`. The answer stays true afterwards: a message
+    /// not yet begun is taken back, and one whose write is begun is queued, never « not delivered ».
+    pub(crate) fn wait(self, wait: Duration) -> Delivery {
+        match self.written.recv_timeout(wait) {
+            Ok(true) => Delivery::Written,
+            // The writer has it already: it cannot be taken back.
+            Err(std_mpsc::RecvTimeoutError::Timeout)
+                if self.claimed.swap(true, Ordering::SeqCst) =>
+            {
+                Delivery::Queued
+            }
+            _ => Delivery::None,
+        }
+    }
+}
 
 /// A session's input. A thread writes it, so that a harness that does not read blocks no one.
-pub(crate) struct Stdin(std_mpsc::Sender<Written>);
+pub(crate) struct Stdin(std_mpsc::Sender<Queue>);
 
 impl Stdin {
     fn new(mut pipe: ChildStdin) -> Stdin {
-        let (sender, receiver) = std_mpsc::channel::<Written>();
+        let (sender, receiver) = std_mpsc::channel::<Queue>();
         std::thread::spawn(move || {
             for (bytes, ack) in receiver {
+                // Taken back by its sender: never written.
+                if ack.as_ref().is_some_and(|ack| ack.claimed.swap(true, Ordering::SeqCst)) {
+                    continue;
+                }
                 let written = pipe.write_all(&bytes).and_then(|()| pipe.flush()).is_ok();
                 if let Some(ack) = ack {
                     // Nobody may be waiting any more.
-                    let _ = ack.send(written);
+                    let _ = ack.written.send(written);
                 }
             }
         });
@@ -65,11 +100,13 @@ impl Stdin {
         let _ = self.0.send((bytes, None));
     }
 
-    /// The receiver says whether the bytes were written.
-    pub(crate) fn send_acked(&self, bytes: Vec<u8>) -> std_mpsc::Receiver<bool> {
-        let (ack, written) = std_mpsc::sync_channel(1);
+    /// As `send`, for a sender who says what became of the bytes.
+    pub(crate) fn send_acked(&self, bytes: Vec<u8>) -> Sent {
+        let (sender, written) = std_mpsc::sync_channel(1);
+        let claimed = Arc::new(AtomicBool::new(false));
+        let ack = Ack { claimed: Arc::clone(&claimed), written: sender };
         let _ = self.0.send((bytes, Some(ack)));
-        written
+        Sent { claimed, written }
     }
 }
 
