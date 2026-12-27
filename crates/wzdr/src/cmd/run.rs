@@ -114,8 +114,8 @@ fn fate(answer: &Value) -> &'static str {
     match answer["delivery"].as_str() {
         Some("written") => written,
         Some("queued") => pick(
-            "queued: the session takes it at its next step",
-            "en file : la session le prend à sa prochaine étape",
+            "queued: the session has not taken it yet",
+            "en file : la session ne l’a pas encore pris",
         ),
         Some(_) => kept,
         None if answer["delivered"] == true => written,

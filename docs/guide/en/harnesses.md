@@ -34,7 +34,7 @@ harnesses-graph
 ## What each can and cannot do
 
 - **Sandbox isolation:** all three run inside the sandbox when the role has `sandbox = enforced`. None of your personal `~/.claude`, `~/.hermes`, or user `agy` state is mounted.
-- **Steer delivery:** `claude-code` receives messages directly on stdin (`written`). `hermes` and `agy` receive messages through `<run>/steer/inbox` (`queued`), picked up at the next tool or model call; any message still in the inbox when a run ends is journaled as not delivered.
+- **Steer delivery:** `claude-code` receives messages directly on stdin (`written`; `queued`, or not delivered, when the session does not read for five seconds). `hermes` and `agy` receive messages through `<run>/steer/inbox` (`queued`), picked up at the next tool or model call; any message still in the inbox when a run ends is journaled as not delivered.
 - **Another provider or key for Hermes:** the login asks for a provider and a model only when the tool's home of Hermes has none, so a second login does not ask again. Remove `<home>/harness/hermes/home/config.yaml`, then run `wzdr harness login hermes` in a terminal: Hermes's own screen opens.
 - **Lead watch:** waking the interactive lead session automatically via its watch has not yet been verified across all three harnesses in a live trial.
 - **Cross-harness review:** with at least two available harnesses and `review.cross_harness = require`, every card is reviewed by a different harness than the one that authored it.

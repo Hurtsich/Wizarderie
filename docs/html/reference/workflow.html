@@ -313,11 +313,16 @@ asks nothing, or freezes its card and is brought back at the answer.</p>
 <h3 id="a-message-to-a-run">A message to a run</h3>
 <p><code>wzdr run message</code> (and <code>POST /api/runs/{id}/messages</code>) keeps the words as a comment on the card, then hands them to
 the run&#x27;s session, and says <strong>what became of them</strong> in one of three words:</p>
-<div class="table"><table class="stack"><thead><tr><th><code>delivery</code></th><th>When</th><th>The command says</th></tr></thead><tbody><tr><td data-th="delivery"><code>written</code></td><td data-th="When">the session reads its input, and the line was written and acknowledged</td><td data-th="The command says">« written to the session »</td></tr><tr><td data-th="delivery"><code>queued</code></td><td data-th="When">the harness is told through a file, and the line is in the run&#x27;s inbox</td><td data-th="The command says">« queued: the session takes it at its next step »</td></tr><tr><td data-th="delivery"><code>none</code></td><td data-th="When">no live session, a merge, a harness with no transport, a write that failed, or a run that is over</td><td data-th="The command says">« not delivered: kept as a comment »</td></tr></tbody></table></div>
+<div class="table"><table class="stack"><thead><tr><th><code>delivery</code></th><th>When</th><th>The command says</th></tr></thead><tbody><tr><td data-th="delivery"><code>written</code></td><td data-th="When">the session is told on its input, and the line was written and acknowledged in time</td><td data-th="The command says">« written to the session »</td></tr><tr><td data-th="delivery"><code>queued</code></td><td data-th="When">the line is in the run&#x27;s inbox (a harness told through a file), or its write on the input of a session that does not read is begun and not finished</td><td data-th="The command says">« queued: the session has not taken it yet »</td></tr><tr><td data-th="delivery"><code>none</code></td><td data-th="When">no live session, a merge, a harness with no transport, a write that failed, a run that is over, or a line not begun in time on the input, which is then never written</td><td data-th="The command says">« not delivered: kept as a comment »</td></tr></tbody></table></div>
 <p><code>delivered</code>, in the answer and in the <code>run.message</code> event, is true for <code>written</code> alone: a <code>queued</code> line is in the
 inbox, which is not the session having read it. What the engine cannot know — that a queued line <em>was</em> taken — it does
 not say: the inbox emptied is the proof, and the run&#x27;s end with no later <code>run.message</code> for it is its trace. A line
 still in the inbox when the run ends is journaled at that end as not delivered.</p>
+<p>A session told on its input has five seconds (<code>WRITE_WAIT</code>) to make room for a line. Past them, a line whose write
+is not begun is taken back and never written: « not delivered » stays true, and sending it again cannot make it
+arrive twice. A write already begun cannot be taken back without cutting the line in two: it is answered <code>queued</code>
+and finishes when the session reads. Should the run end first, the line is lost, and nothing later in the journal
+says so.</p>
 <h3 id="what-a-merge-removes">What a merge removes</h3>
 <p>After a merge, and at every start, the card&#x27;s worktree, its store and its branch are removed. One rule comes
 first: <strong>nothing is removed that was not seen committed and taken by the merge</strong>. The worktree was clean when

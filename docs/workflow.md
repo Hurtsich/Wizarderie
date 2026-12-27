@@ -457,14 +457,20 @@ the run's session, and says **what became of them** in one of three words:
 
 | `delivery` | When | The command says |
 |---|---|---|
-| `written` | the session reads its input, and the line was written and acknowledged | « written to the session » |
-| `queued` | the harness is told through a file, and the line is in the run's inbox | « queued: the session takes it at its next step » |
-| `none` | no live session, a merge, a harness with no transport, a write that failed, or a run that is over | « not delivered: kept as a comment » |
+| `written` | the session is told on its input, and the line was written and acknowledged in time | « written to the session » |
+| `queued` | the line is in the run's inbox (a harness told through a file), or its write on the input of a session that does not read is begun and not finished | « queued: the session has not taken it yet » |
+| `none` | no live session, a merge, a harness with no transport, a write that failed, a run that is over, or a line not begun in time on the input, which is then never written | « not delivered: kept as a comment » |
 
 `delivered`, in the answer and in the `run.message` event, is true for `written` alone: a `queued` line is in the
 inbox, which is not the session having read it. What the engine cannot know — that a queued line *was* taken — it does
 not say: the inbox emptied is the proof, and the run's end with no later `run.message` for it is its trace. A line
 still in the inbox when the run ends is journaled at that end as not delivered.
+
+A session told on its input has five seconds (`WRITE_WAIT`) to make room for a line. Past them, a line whose write
+is not begun is taken back and never written: « not delivered » stays true, and sending it again cannot make it
+arrive twice. A write already begun cannot be taken back without cutting the line in two: it is answered `queued`
+and finishes when the session reads. Should the run end first, the line is lost, and nothing later in the journal
+says so.
 
 ### What a merge removes
 

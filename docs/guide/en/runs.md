@@ -59,7 +59,7 @@ wzdr run message 1 "Also update the README."
 wzdr run stop 1
 ```
 
-A message is *written* to the session, *queued* for its next step, or *not delivered* and kept as a comment. The token count of a run includes what the provider reads again from its cache; the cost appears when the harness gives it.
+A message is *written* to the session, *queued* when the session has not taken it yet, or *not delivered* and kept as a comment. The token count of a run includes what the provider reads again from its cache; the cost appears when the harness gives it.
 
 ## Read next
 

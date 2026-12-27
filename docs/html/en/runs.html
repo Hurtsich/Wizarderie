@@ -25,7 +25,7 @@ wzdr run log 1 --tail 50
 wzdr run message 1 &quot;Also update the README.&quot;
 wzdr run stop 1
 </code></pre>
-<p>A message is <em>written</em> to the session, <em>queued</em> for its next step, or <em>not delivered</em> and kept as a comment. The token count of a run includes what the provider reads again from its cache; the cost appears when the harness gives it.</p>
+<p>A message is <em>written</em> to the session, <em>queued</em> when the session has not taken it yet, or <em>not delivered</em> and kept as a comment. The token count of a run includes what the provider reads again from its cache; the cost appears when the harness gives it.</p>
 <h2 id="read-next">Read next</h2>
 <ul>
 <li><a href="asking-you.html">When it needs you</a> — a run that asks.</li>

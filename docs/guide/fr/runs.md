@@ -59,7 +59,7 @@ wzdr run message 1 "Also update the README."
 wzdr run stop 1
 ```
 
-Un message est *écrit* à la session, *mis en file* pour son prochain pas, ou *non remis* et gardé en commentaire. Le nombre de jetons d’une exécution compte ceux que le fournisseur relit dans son cache ; le coût apparaît quand le harnais le donne.
+Un message est *écrit* à la session, *mis en file* quand la session ne l’a pas encore pris, ou *non remis* et gardé en commentaire. Le nombre de jetons d’une exécution compte ceux que le fournisseur relit dans son cache ; le coût apparaît quand le harnais le donne.
 
 ## À lire ensuite
 

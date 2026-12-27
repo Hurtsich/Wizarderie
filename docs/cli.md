@@ -139,7 +139,7 @@ Runs:
 |---|---|
 | `wzdr run log <id> [--tail <lines>]` | the harness's stream |
 | `wzdr run stop <id>` | stop a run |
-| `wzdr run message <id> <text>` | write to a running agent; the words are kept as a comment, and the answer says what became of them: « written to the session », « queued: the session takes it at its next step » (a harness told through a file) or « not delivered: kept as a comment » (also for a run that is over) |
+| `wzdr run message <id> <text>` | write to a running agent; the words are kept as a comment, and the answer says what became of them: « written to the session », « queued: the session has not taken it yet » (a harness told through a file, or a session slow to read its input) or « not delivered: kept as a comment » (also for a run that is over) |
 
 ## For an agent (and everybody)
 

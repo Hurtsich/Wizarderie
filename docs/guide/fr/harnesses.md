@@ -34,7 +34,7 @@ harnesses-graph
 ## Ce que chacun peut et ne peut pas faire
 
 - **Isolation par bac à sable :** tous trois tournent dans le bac à sable lorsque le rôle a `sandbox = enforced`. Rien de vos dossiers personnels `~/.claude`, `~/.hermes` ou de votre état `agy` n’est monté.
-- **Remise des messages :** `claude-code` reçoit les messages directement sur son entrée standard (`written`). `hermes` et `agy` les reçoivent via `<run>/steer/inbox` (`queued`), lus à l’appel suivant ; tout message encore présent à la fin de l’exécution est consigné comme non remis.
+- **Remise des messages :** `claude-code` reçoit les messages directement sur son entrée standard (`written` ; `queued`, ou non remis, quand la session ne lit pas pendant cinq secondes). `hermes` et `agy` les reçoivent via `<run>/steer/inbox` (`queued`), lus à l’appel suivant ; tout message encore présent à la fin de l’exécution est consigné comme non remis.
 - **Un autre fournisseur ou une autre clé pour Hermes :** la connexion ne demande un fournisseur et un modèle que si le dossier Hermes de l’outil n’en a pas ; une seconde connexion ne les redemande donc pas. Supprimez `<home>/harness/hermes/home/config.yaml`, puis relancez `wzdr harness login hermes` dans un terminal : l’écran de Hermes s’ouvre.
 - **Veille du lead :** le réveil automatique de la session interactive du lead par sa veille n’a pas encore été vérifié en essai réel sur les trois harnais.
 - **Relecture croisée :** avec au moins deux harnais disponibles et `review.cross_harness = require`, chaque carte est relue par un autre harnais que celui de son auteur.
